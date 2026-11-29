@@ -14,6 +14,7 @@ import { setupChecker } from "./check.ts";
 import { BackupSchedule } from "./backups.ts";
 import { FolderWatch } from "./folder-watch.ts";
 import { LocalFiles } from "./local-files.ts";
+import { AgentSignIns } from "./signin.ts";
 import { VoiceInstalls } from "./voice.ts";
 import { Phone, phoneChoice, rememberPhone } from "./phone.ts";
 import { FRONT, PROGRAMS, startOrder, url, type Program, type Wiring } from "./programs.ts";
@@ -252,7 +253,7 @@ export async function run(w: Wiring, options: RunOptions, programs: Program[] = 
   const ownWindow = w.env[OWN_WINDOW_ENV]?.trim();
   const reopen = (to: string) => (ownWindow ? askOwnWindow(ownWindow, to) : openInBrowser(openAddress(frontUrl, openCodes.issue().code, to)));
   if (w.ports.phone && w.ports["phone-control"] && w.ports.web) {
-    phone = new Phone({ home: w.home, webPort: w.ports.web, doorPort: w.ports.phone, controlPort: w.ports["phone-control"], token: w.secrets.PHONE_TOKEN, say, ansi, openCodes, voices: new VoiceInstalls({ root: w.root, home: w.home }), check: setupChecker(w.root), ...(backups ? { backups } : {}), reopen, ...(w.keys ? { keys: w.keys } : {}) });
+    phone = new Phone({ home: w.home, webPort: w.ports.web, doorPort: w.ports.phone, controlPort: w.ports["phone-control"], token: w.secrets.PHONE_TOKEN, say, ansi, openCodes, voices: new VoiceInstalls({ root: w.root, home: w.home }), check: setupChecker(w.root), signIns: new AgentSignIns({ root: w.root }), ...(backups ? { backups } : {}), reopen, ...(w.keys ? { keys: w.keys } : {}) });
     try {
       await phone.start(options.phone ?? phoneChoice(w.home));
     } catch (error) {

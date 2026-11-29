@@ -150,6 +150,7 @@ export function claudeAdapter(options: ClaudeOptions = {}): AgentAdapter {
       upstream: () => (options.apiKey ? { origin: options.apiOrigin ?? ANTHROPIC, headers: { "x-api-key": options.apiKey }, allows: anthropicAllows } : undefined),
     },
     signIn: `${name} auth login`,
+    signInCommand: () => ({ bin: where(), args: ["auth", "login"] }),
     // From its own install page.
     install: {
         command: "curl -fsSL https://claude.ai/install.sh | bash",

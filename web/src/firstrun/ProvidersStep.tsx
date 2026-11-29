@@ -7,6 +7,7 @@ import { OutlineButton, PrimaryButton } from "../design/Buttons";
 import { Icon } from "../design/Icon";
 import { ProviderMark } from "../design/ProviderMark";
 import { byName, isConnected } from "./rules";
+import { SignInStep } from "./SignInStep";
 
 /** The words under a name; the short ones (phone) are the part not marked long. */
 function Status({ p }: { p: Provider }): ReactNode {
@@ -57,13 +58,7 @@ function HowTo({ p, onCheck, checking, checked }: { p: Provider; onCheck: () => 
       ),
     );
   }
-  if (p.signIn) {
-    steps.push(
-      <>
-        Sign in once in a terminal: <code>{p.signIn}</code>
-      </>,
-    );
-  }
+  if (p.signIn || p.state === "signedOut") steps.push(<SignInStep p={p} onSignedIn={onCheck} />);
   steps.push(<>Come back here and press Check again.</>);
   return (
     <div className="fr-how" role="group" aria-label={`How to connect ${p.label}`}>
@@ -92,7 +87,7 @@ function HowTo({ p, onCheck, checking, checked }: { p: Provider; onCheck: () => 
  * Step 1: the agents the engine lists, A to Z, each with Connect or how to
  * connect it. Nothing is picked for the person and none comes first.
  */
-export function ProvidersStep({ onNext, onConnected }: { onNext: () => void; onConnected: (count: number) => void }) {
+export function ProvidersStep({ onNext, onConnected, onChecked }: { onNext: () => void; onConnected: (count: number) => void; onChecked?: () => void }) {
   const client = useApi();
   const loaded = useLoad(() => client.providers(), [client]);
   const [open, setOpen] = useState<string[]>([]);
@@ -125,6 +120,7 @@ export function ProvidersStep({ onNext, onConnected }: { onNext: () => void; onC
     try {
       replace(await client.providers({ fresh: true }));
       setChecked(true);
+      onChecked?.();
     } catch (e) {
       setError(e);
     } finally {
@@ -177,7 +173,7 @@ export function ProvidersStep({ onNext, onConnected }: { onNext: () => void; onC
             const on = isConnected(p);
             const expanded = open.includes(p.id);
             // Installed but not signed in: the one thing left, signing in, shows at once, connected or not.
-            const howTo = p.state === "signedOut" ? !!p.signIn : !on && expanded;
+            const howTo = p.state === "signedOut" ? true : !on && expanded;
             return (
               <li key={p.id}>
                 <div className="fr-row">

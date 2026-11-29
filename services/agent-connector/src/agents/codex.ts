@@ -71,6 +71,7 @@ export function codexAdapter(options: CodexOptions = {}): AgentAdapter {
     ownLock: { note: CODEX_OWN },
     boxing: { note: CODEX_FULL, unready, upstream: () => (options.apiKey ? { origin: options.apiOrigin ?? OPENAI, headers: { authorization: `Bearer ${options.apiKey}` }, allows: openaiAllows } : undefined) },
     signIn: `${name} login`,
+    signInCommand: () => ({ bin: where(), args: ["login"] }),
     // From its own install page.
     install: { command: "curl -fsSL https://chatgpt.com/codex/install.sh | sh", url: "https://github.com/openai/codex" },
     defaultEfforts: { work: "high" },

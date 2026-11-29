@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { homeAddress, Phone, phoneChoice, rememberPhone } from "../phone.ts";
+import { UnknownAgent } from "../signin.ts";
 import { parseArgs } from "../main.ts";
 
 function call(port: number, method: string, path: string, headers: Record<string, string>): Promise<{ status: number; body: any }> {
@@ -150,6 +151,44 @@ test("setup check: the launcher answers what this computer lacks, read only, onl
   } finally {
     await phone.stop();
     await bare.stop();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("signing in from the setup screen: the launcher says where it stands and starts the agent's own sign-in, only with its token, and says plainly what it has no button for", async () => {
+  const home = mkdtempSync(join(tmpdir(), "opensourcebook-phone-signin-"));
+  const started: string[] = [];
+  const signIns = {
+    state: async (id: string) => {
+      if (id === "nope") throw new UnknownAgent(`"nope" is not an agent Open Sourcebook knows.`);
+      return id === "cursor" ? { agent: id, state: "unsupported" } : { agent: id, state: "idle" };
+    },
+    start: async (id: string) => {
+      if (id === "nope") throw new UnknownAgent(`"nope" is not an agent Open Sourcebook knows.`);
+      if (id === "cursor") return { agent: id, state: "unsupported" };
+      started.push(id);
+      return { agent: id, state: "waiting", since: "2026-11-28T10:00:00.000Z" };
+    },
+  };
+  const phone = new Phone({ home, webPort: 1, doorPort: 0, controlPort: 0, token: "phone-token-0123456789", say: () => undefined, ansi: false, listenHost: "127.0.0.1", signIns: signIns as any });
+  try {
+    await phone.start(false);
+    const port = phone.controlPort;
+    const ok = { host: `127.0.0.1:${port}`, "x-phone-token": "phone-token-0123456789" };
+    assert.equal((await call(port, "POST", "/launcher/agents/claude/sign-in", { host: ok.host })).status, 401);
+    assert.deepEqual(started, [], "nothing is started for a caller without the token");
+    assert.deepEqual((await call(port, "GET", "/launcher/agents/claude/sign-in", ok)).body, { agent: "claude", state: "idle" });
+    const go = await call(port, "POST", "/launcher/agents/claude/sign-in", ok);
+    assert.equal(go.status, 202);
+    assert.equal(go.body.state, "waiting");
+    assert.deepEqual(started, ["claude"]);
+    const none = await call(port, "POST", "/launcher/agents/cursor/sign-in", ok);
+    assert.deepEqual([none.status, none.body.state], [200, "unsupported"]);
+    const unknown = await call(port, "GET", "/launcher/agents/nope/sign-in", ok);
+    assert.deepEqual([unknown.status, unknown.body.error], [404, "not_found"]);
+    assert.equal((await call(port, "DELETE", "/launcher/agents/claude/sign-in", ok)).status, 404);
+  } finally {
+    await phone.stop();
     rmSync(home, { recursive: true, force: true });
   }
 });

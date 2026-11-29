@@ -196,6 +196,12 @@ export interface AgentAdapter {
   /** What to run on this computer to sign in to it, shown in its "How to connect" and when it is signed out. */
   readonly signIn?: string;
   /**
+   * How to start its own sign-in without a terminal: its program as it is found now, and the arguments. Only for an
+   * agent whose sign-in finishes by itself in the person's browser, so nothing is typed back anywhere. Open Sourcebook
+   * only starts it (the launcher's sign-in button); the sign-in is the agent's own and its login is never read.
+   */
+  readonly signInCommand?: () => { bin: string; args: string[] };
+  /**
    * How to install it, from its own documentation: its install page, and the one-line command that page gives for
    * this kind of computer when it gives one. Shown in its "How to connect"; never run by the connector.
    */

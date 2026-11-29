@@ -50,6 +50,8 @@ export function FirstRun() {
   const { step } = useParams<{ step?: string }>();
   const setup = useLoad(() => client.setup(), [client]);
   const [connected, setConnected] = useState<number>();
+  // Counted up each time the agents are checked again, so the list of what this computer needs looks again too.
+  const [checks, setChecks] = useState(0);
 
   if (!setup.data) return (
     <div className="fr">
@@ -77,8 +79,8 @@ export function FirstRun() {
       <main className="fr-main">
         <div className="fr-col">
           <Stepper at={at} />
-          {known.id === "providers" && <SetupCheck />}
-          {known.id === "providers" && <ProvidersStep onConnected={setConnected} onNext={() => go("voice")} />}
+          {known.id === "providers" && <SetupCheck again={checks} />}
+          {known.id === "providers" && <ProvidersStep onConnected={setConnected} onChecked={() => setChecks((n) => n + 1)} onNext={() => go("voice")} />}
           {known.id === "voice" && <VoiceStep onBack={() => go("providers")} onNext={() => go("try")} />}
           {known.id === "try" && <TryStep onBack={() => go("voice")} />}
         </div>

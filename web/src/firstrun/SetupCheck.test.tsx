@@ -36,9 +36,32 @@ describe("first-time setup: what this computer needs", () => {
     expect(within(list).getByText(/winget install ffmpeg/)).toBeInTheDocument();
     expect(within(list).getByText("Waiting for a coding agent")).toBeInTheDocument();
     // Only a missing row with something to do says it; a waiting row has nothing to do yet.
-    expect(list.querySelectorAll(".fr-detail")).toHaveLength(2);
+    expect(list.querySelectorAll(".fr-detail")).toHaveLength(1);
     expect(rows[3]!.querySelector(".fr-detail")).toBeNull();
-    expect(within(list).getAllByText("Optional")).toHaveLength(1);
+  });
+
+  it("shows a voice that is not set up yet in grey, saying it is set up in the next step, because that step is next", async () => {
+    open({ rows: lacking });
+    const list = await screen.findByRole("list", { name: "What this computer needs" });
+    const voice = within(list).getAllByRole("listitem")[4]!;
+    expect(within(voice).getByText("Set up in the next step")).toBeInTheDocument();
+    expect(within(voice).queryByText(/videos are made without sound/)).not.toBeInTheDocument();
+    expect(voice.querySelector(".fr-mark")).toHaveClass("waiting");
+    expect(voice.querySelector(".fr-mark")).not.toHaveClass("missing");
+    expect(voice.querySelector(".fr-detail")).toBeNull();
+    expect(within(voice).queryByText("Optional")).not.toBeInTheDocument();
+    // What is missing and needed first stays red.
+    expect(within(list).getAllByRole("listitem")[1]!.querySelector(".fr-mark")).toHaveClass("missing");
+  });
+
+  it("still says so in red when the voice setting is wrong, which the next step does not fix by itself", async () => {
+    const wrong: SetupRow[] = [...there.slice(0, 4), { id: "voice", label: "Voice", state: "missing", text: "The voice setting is wrong", detail: "SCENES_VOICE=robot is not a voice." }];
+    open({ rows: wrong });
+    const list = await screen.findByRole("list", { name: "What this computer needs" });
+    const voice = within(list).getAllByRole("listitem")[4]!;
+    expect(voice.querySelector(".fr-mark")).toHaveClass("missing");
+    expect(within(voice).getByText("The voice setting is wrong")).toBeInTheDocument();
+    expect(within(voice).getByText(/SCENES_VOICE=robot/)).toBeInTheDocument();
   });
 
   it("shows no instructions when everything is there", async () => {

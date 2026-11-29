@@ -1220,6 +1220,15 @@ export interface PairedDevice {
 /** An install of a voice that runs on this computer, as the launcher runs it (cli/voice.ts). */
 export type VoiceInstallState = { voice: string } & ({ state: "idle" } | { state: "installing"; since: string } | { state: "done" } | { state: "failed"; message: string });
 
+/** Signing in to an agent from the setup screen, as the launcher runs it (cli/signin.ts). `unsupported`: its sign-in needs a terminal. */
+export type AgentSignInState = { agent: string } & (
+  | { state: "idle" }
+  | { state: "unsupported" }
+  | { state: "waiting"; since: string; url?: string }
+  | { state: "done" }
+  | { state: "failed"; message: string }
+);
+
 /** One thing this computer needs, as the launcher reports it for first-time setup (cli/check.ts). */
 export interface SetupRow {
   id: "node" | "ffmpeg" | "agent" | "signin" | "voice" | (string & {});

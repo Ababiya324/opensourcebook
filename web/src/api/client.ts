@@ -62,6 +62,7 @@ import type {
   VoiceSetup,
   VoiceServiceView,
   VoiceOption,
+  AgentSignInState,
   SetupCheck,
   SetupState,
   DrawingSettings,
@@ -593,6 +594,14 @@ export class ApiClient {
   }
   voiceInstall(id: string): Promise<VoiceInstallState> {
     return this.request("GET", `/launcher/voices/${enc(id)}`);
+  }
+
+  // Signing in to an agent from the setup screen: the launcher starts the agent's own sign-in, which opens the browser (cli/signin.ts), through the proxy. Only this computer reaches it.
+  agentSignIn(id: string): Promise<AgentSignInState> {
+    return this.request("GET", `/launcher/agents/${enc(id)}/sign-in`);
+  }
+  startAgentSignIn(id: string): Promise<AgentSignInState> {
+    return this.request("POST", `/launcher/agents/${enc(id)}/sign-in`);
   }
 
   // What this computer has and lacks (Node, ffmpeg, an agent, its sign-in, a voice), asked of the launcher through the proxy. Only this computer reaches it.

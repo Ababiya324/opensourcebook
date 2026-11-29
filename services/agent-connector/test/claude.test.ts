@@ -192,6 +192,13 @@ test("each agent's program is found by its own <ID>_BIN, and only a registered a
   assert.equal((createDefaultAgents({ claude: "/opt/claude" }).get("claude")!.signIn), "/opt/claude auth login");
 });
 
+test("the sign-in button starts the agents' own sign-in where it finishes in the browser by itself: Claude Code's and Codex's, nobody else's yet", () => {
+  const agents = createDefaultAgents({ claude: "/opt/claude", codex: "/opt/codex" });
+  assert.deepEqual(agents.get("claude")!.signInCommand!(), { bin: "/opt/claude", args: ["auth", "login"] });
+  assert.deepEqual(agents.get("codex")!.signInCommand!(), { bin: "/opt/codex", args: ["login"] });
+  for (const other of ["opencode", "antigravity", "cursor", "copilot"]) assert.equal(agents.get(other)!.signInCommand, undefined, `${other} asks something in a terminal, so it keeps the terminal line`);
+});
+
 test("claudeAdapter tags its model tiers, effort weights, and high work effort", () => {
   const adapter = claudeAdapter();
   assert.deepEqual(adapter.defaultModels, { chat: "haiku", work: "sonnet" });
