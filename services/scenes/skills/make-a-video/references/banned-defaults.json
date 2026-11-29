@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "purpose": "On-demand structural craft reference of generic visual defaults to avoid when designing scenes from an idea. Weigh against what the idea needs.",
+  "defaults": [
+    {
+      "id": "generic-bullet-cards",
+      "pattern": "Listing points in stacked boxes or generic bullet cards",
+      "why": "Turning an explanation into boxed bullets flattens relationships into a slide deck and hides how parts interact.",
+      "instead": "Stage the parts in the spatial structure of the idea itself (flow, split comparison, cycle, layered cross-section, or one object transforming in place)."
+    },
+    {
+      "id": "unmotivated-decorative-icons",
+      "pattern": "Adding generic icons or badges that carry no visual mechanism",
+      "why": "Decorative marks compete with the focal subject on a small phone screen without helping the viewer see how the idea works.",
+      "instead": "Draw the real subject, quantity, or mechanism the voice names and let open space frame it."
+    },
+    {
+      "id": "cramped-margins",
+      "pattern": "Pushing marks, labels, or containers into the frame edges or caption band",
+      "why": "Phone screens crop edges, overlays sit near margins, and crowded frames lose hierarchy.",
+      "instead": "Keep key marks inside the central safe area, leave generous open space, and split crowded thoughts across beats."
+    },
+    {
+      "id": "disconnected-floating-labels",
+      "pattern": "Floating labels far from what they name or routing thin pale lines across text",
+      "why": "Faint strokes vanish on phones, crossing lines break readability, and distant labels force the eye to hunt.",
+      "instead": "Place labels beside bold strokes at readable contrast and route connectors cleanly around text."
+    },
+    {
+      "id": "static-slides-without-motion",
+      "pattern": "Holding a fixed title-graphic-caption slide still under speech or fading everything in uniformly",
+      "why": "Static frames and identical fades disconnect the picture from the voice and make every beat feel passive.",
+      "instead": "Stagger reveals on the words that name them, match entrance and transform motion to the mechanism, and pause only when settling at a key turn."
+    },
+    {
+      "id": "uniform-grid-monotony",
+      "pattern": "Repeating the same centered composition, equal-sized grid, or three-card row across beats",
+      "why": "Identical staging and cramped multi-column tiles shrink on a tall phone screen and blur beats together.",
+      "instead": "Vary the focal anchor from beat to beat, use the tall frame along its height, and sequence interacting parts rather than tiling them."
+    },
+    {
+      "id": "unfocused-wall-of-text",
+      "pattern": "Putting full sentences or competing equal-weight text blocks on screen",
+      "why": "Viewers cannot read prose while listening, and equal-weight labels leave no clear focal point.",
+      "instead": "Keep one dominant focal phrase or number per beat with clear title-to-label scale contrast while the voice carries the explanation."
+    },
+    {
+      "id": "ring-pointer",
+      "pattern": "Drawing a plain ring around something to point at it",
+      "why": "An added circle reads like a pasted sticker instead of real visual hierarchy.",
+      "instead": "Direct attention with the style world's pointing (do point), dimming the rest, contrast, scale, or camera framing."
+    },
+    {
+      "id": "flat-screenshot-card",
+      "pattern": "Pasting a flat screenshot or page crop onto a card",
+      "why": "Raw crops blur on a phone, clash with the style, and cannot animate part by part with the voice.",
+      "instead": "Rebuild figures cleanly as editable vector parts in the video's style, or integrate a real photograph directly into the frame."
+    },
+    {
+      "id": "reset-between-beats",
+      "pattern": "Clearing and redrawing the whole frame when the same subject continues into the next beat",
+      "why": "Hard resets break visual continuity and force the viewer to re-identify objects they already understood.",
+      "instead": "Reuse ids across beats with @0 carry and transform existing parts in place (lift-out, unfold, split, merge, morph, replace-in-place)."
+    }
+  ]
+}

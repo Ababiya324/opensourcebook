@@ -20,6 +20,8 @@ import { silentVoice } from "../src/voice.ts";
 import { elevenVoice } from "../src/eleven.ts";
 import { fakeTts } from "./fixtures/voice.ts";
 import { passages, script, sources } from "./fixtures/scenes.ts";
+import { shelf as shelfPieces } from "../src/shelf.ts";
+import { shelfToolFraming } from "../src/shelf-tools.ts";
 
 useChrome();
 const folder = mkdtempSync(join(tmpdir(), "opensourcebook-scenes-tools-"));
@@ -133,39 +135,59 @@ test("write_beat answers a picture that does not build with its lines, and one t
 test("a beat whose picture is only words and plain shapes is answered with the shelf as a picture once, then a line", async () => {
   const fresh = { ...ctx, draft: emptyDraft() };
   const drawn = await callTool("write_beat", { ...beat(0), source: sources.s1 }, fresh);
-  assert.doesNotMatch(drawn.text, /The shelf has/, "a beat that draws says nothing of the shelf");
+  // The shelf is framed the way its feature switches say (shelfToolFraming), as building blocks by default.
+  const framing = shelfToolFraming(shelfPieces().length);
+  assert.ok(!drawn.text.includes(framing), "a beat that draws says nothing of the shelf");
   const first = await callTool("write_beat", { ...beat(1), source: sources.s2 }, fresh);
   assert.match(first.text, /Only words and plain shapes/);
-  assert.match(first.text, /The shelf has \d+ pieces that draw themselves in this video's style and follow the voice: the second picture below shows each/);
+  assert.ok(first.text.includes(`${framing}: the second picture below shows each`), first.text);
   assert.equal(first.images?.length, 2, "the strip, then the shelf");
   assert.equal(fresh.draft.shelfShown, "s2");
-  const shelf = first.text.slice(first.text.indexOf("The shelf has")).split("\n")[0]!;
+  const shelf = first.text.slice(first.text.indexOf(framing)).split("\n")[0]!;
   assert.doesNotMatch(shelf, /\b(must|should|always|try)\b/i, "what is there, never which to use");
   const again = await callTool("write_beat", { beat: "s2", source: `${sources.s2}\n` }, fresh);
   assert.match(again.text, /the picture of all of them came with s2's answer, and find_piece with no want shows it again/);
   assert.equal(again.images?.length, 1, "the strip alone");
 
-  // Calling about_video with an idea shows the shelf picture once, before beat 1, without pre-selecting pieces.
+  // With ideaDesign on (default), about_video before beat 1 does not pre-prime the shelf contact sheet;
+  // it shares the style's world capabilities and points to on-demand design references instead.
   const preBeat = { ...ctx, draft: emptyDraft() };
   const withoutIdea = await callTool("about_video", { title: "How a bill becomes law" }, preBeat);
   assert.equal(withoutIdea.images, undefined);
   assert.equal(preBeat.draft.shelfShown, undefined);
   const withIdea = await callTool("about_video", { title: "How a bill becomes law", idea: "How a bill moves through committee, both chambers, and the president's desk to become law.", style: "flat" }, preBeat);
   assert.equal(withIdea.isError, undefined, withIdea.text);
-  assert.match(withIdea.text, /The shelf has \d+ pieces/);
-  assert.doesNotMatch(withIdea.text, /Pieces on the shelf whose words meet this idea/);
-  assert.equal(withIdea.images?.length, 1, "whole-shelf contact sheet only");
-  assert.equal(preBeat.draft.shelfShown, "about_video");
-  // A second about_video call does not re-attach the sheet.
-  const secondAbout = await callTool("about_video", { idea: "How a bill moves through both chambers to become law." }, preBeat);
-  assert.equal(secondAbout.images, undefined);
+  assert.equal(withIdea.images, undefined, "about_video does not dump the shelf sheet when ideaDesign is on");
+  assert.equal(preBeat.draft.shelfShown, undefined);
+  assert.match(withIdea.text, /World: stage space;/);
+  assert.match(withIdea.text, /references\/visual-composition\.md/);
+  assert.match(withIdea.text, /references\/banned-defaults\.json/);
 
-  // Calling about_video with an idea AFTER beat 1 is already written does not attach the shelf sheet.
-  const postBeat = { ...ctx, draft: emptyDraft() };
-  await callTool("write_beat", { ...beat(0), source: sources.s1 }, postBeat);
-  const lateAbout = await callTool("about_video", { idea: "Two tracks through House and Senate.", style: "flat" }, postBeat);
-  assert.equal(lateAbout.images, undefined);
-  assert.equal(postBeat.draft.shelfShown, undefined);
+  // With ideaDesign disabled, about_video falls back to showing the shelf contact sheet once before beat 1.
+  const savedDisable = process.env.SCENES_DISABLE;
+  try {
+    process.env.SCENES_DISABLE = "ideaDesign";
+    const legacy = { ...ctx, draft: emptyDraft() };
+    const legacyIdea = await callTool("about_video", { title: "How a bill becomes law", idea: "How a bill moves through committee, both chambers, and the president's desk to become law.", style: "flat" }, legacy);
+    assert.equal(legacyIdea.isError, undefined, legacyIdea.text);
+    assert.ok(legacyIdea.text.includes(shelfToolFraming(shelfPieces().length)), legacyIdea.text);
+    assert.doesNotMatch(legacyIdea.text, /Pieces on the shelf whose words meet this idea/);
+    assert.equal(legacyIdea.images?.length, 1, "whole-shelf contact sheet only");
+    assert.equal(legacy.draft.shelfShown, "about_video");
+    // A second about_video call does not re-attach the sheet.
+    const secondAbout = await callTool("about_video", { idea: "How a bill moves through both chambers to become law." }, legacy);
+    assert.equal(secondAbout.images, undefined);
+
+    // Calling about_video with an idea AFTER beat 1 is already written does not attach the shelf sheet.
+    const postBeat = { ...ctx, draft: emptyDraft() };
+    await callTool("write_beat", { ...beat(0), source: sources.s1 }, postBeat);
+    const lateAbout = await callTool("about_video", { idea: "Two tracks through House and Senate.", style: "flat" }, postBeat);
+    assert.equal(lateAbout.images, undefined);
+    assert.equal(postBeat.draft.shelfShown, undefined);
+  } finally {
+    if (savedDisable === undefined) delete process.env.SCENES_DISABLE;
+    else process.env.SCENES_DISABLE = savedDisable;
+  }
 
   // shelfBeside on a plain-shapes beat lists high-confidence structural matches, and stays silent on vague/non-matching visual words.
   const structuralBeat = { ...ctx, draft: emptyDraft() };

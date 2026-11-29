@@ -5,6 +5,7 @@ import React, { useId } from "react";
 import { evaluate, parseGradient } from "../core/evaluate.ts";
 import type { Props, Resolved, Scene, Theme, Value } from "../core/types.ts";
 import { blendOf, bounds, filterOf, gradientGeometry, IDENTITY, inverse, line, list, matrixOf, n, safeId, themed, times, tintMatrix, transformOf, type Box, type Matrix } from "./effects.ts";
+import { withAmbientBackdrop } from "./shaders.ts";
 import { ShaderLayer } from "./ShaderLayer.tsx";
 import { dryMask, StyleDefs, StyledPath, StyledText, Surface } from "../style/draw.tsx";
 import { roleProps } from "../core/roles.ts";
@@ -250,7 +251,7 @@ const Lifted: React.FC<{ place: Place; ctx: Ctx }> = ({ place, ctx }) => {
 
 export const SceneView: React.FC<{ scene: Scene; theme: Theme; frame: number }> = ({ scene, theme, frame }) => {
   const prefix = `s${useId().replace(/[^a-zA-Z0-9]/g, "")}-`;
-  const painted = themed(scene, theme);
+  const painted = themed(withAmbientBackdrop(scene, theme, frame), theme);
   const roots = evaluate(painted, frame);
   const { places, away, lifted } = survey(roots);
   const ctx: Ctx = { theme, time: frame / scene.fps, prefix, places, away, depth: 0, surface: String(painted.background), short: Math.min(scene.width, scene.height) };
@@ -261,7 +262,7 @@ export const SceneView: React.FC<{ scene: Scene; theme: Theme; frame: number }> 
   if (pen) {
     return (
       <div style={{ position: "relative", width: scene.width, height: scene.height, overflow: "hidden" }}>
-        <Surface style={pen} color={String(painted.background)} theme={theme} width={scene.width} height={scene.height} />
+        <Surface style={pen} color={String(painted.background)} theme={theme} width={scene.width} height={scene.height} time={frame / scene.fps} />
         <svg width={scene.width} height={scene.height} viewBox={`0 0 ${scene.width} ${scene.height}`} style={{ position: "absolute", left: 0, top: 0 }}>
           <StyleDefs style={pen} />
           {lifted.filter((p) => n(p.r.props.layer) < 0).map(show)}

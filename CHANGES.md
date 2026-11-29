@@ -4,6 +4,7 @@ The newest first. `opensourcebook update` prints the lines here that your copy d
 
 ## 2026-11-28
 
+- Videos now design scenes directly around the idea instead of falling back to one repeated slide layout, carry objects smoothly across scenes instead of starting every scene blank, plan automatic camera moves, rebuild source diagrams and charts as editable drawn parts with the new `osb` inspection tools (`pdf`, `img`, `chart`), check bold stroke and spacing legibility for phones, and give Whiteboard, Blueprint, Flat illustrated, and Documentary distinct motion worlds (also fixing stray `\N` text escapes in uppercase styles).
 - The website now offers desktop downloads for Mac (Apple Silicon), Windows and Linux, with instructions for opening the unsigned apps. Windows and Linux builds are beta: each release is installed, started and stopped on those systems automatically, but few people have used them yet.
 - Starting a local copy now uses the same database configuration every time, so a separate deploy configuration cannot hide your projects. If just one earlier database has projects, they are recovered into the shared database with the earlier file kept as a backup; if several have projects, Open Sourcebook names them and leaves them untouched.
 - Desktop packages now include Node and ffmpeg for their system, and app updates choose the matching download while keeping your projects and settings.

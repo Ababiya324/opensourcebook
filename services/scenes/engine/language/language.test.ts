@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { evaluate } from "../core/evaluate.ts";
 import type { CompileContext, Resolved, Scene } from "../core/types.ts";
+import { themeFrom } from "../render/theme.ts";
+import { mathKit } from "../kits/math.ts";
 import { languagePrompt } from "./author.ts";
 import { build, formatProblems, measureLines } from "./build.ts";
 import { harvest, loadLibrary, readPiece, saveProgram, testProgram } from "./library.ts";
@@ -485,4 +487,42 @@ end
   assert.match(lines[0]!, /value: 50 at 0\.0 s, lowest/);
   const silent = await build(src.replace(/measure\("value", f, v\);/, ""), { ctx });
   assert.match(measureLines(silent, ctx.fps)[0]!, /measured nothing/);
+});
+
+test("escape newlines render as real line breaks in uppercase styles while LaTeX attributes stay intact", async () => {
+  const src = `@0
+  text t1 "alpha\\nbeta" role=title
+  box b1 "top\\nbottom"
+  box b2 "target"
+  arrow b1 -> b2 "go\\nhere"
+  tag b2 "one\\ntwo"
+  math m1 latex="\\nabla"`;
+  const parsed = parse(src, ["math"]);
+  assert.deepEqual(parsed.problems, []);
+  const mathItem = parsed.doc.states[0]!.items.find((i) => i.id === "m1");
+  assert.equal(mathItem?.attrs.latex, "\\nabla");
+
+  const blueprintCtx: CompileContext = { ...ctx, theme: themeFrom("blueprint"), kits: [mathKit] };
+  const r = await build(src, { ctx: blueprintCtx });
+  assert.deepEqual(r.problems, [], formatProblems(r.problems));
+
+  const rendered = evaluate(r.scene!, 40);
+  const texts: string[] = [];
+  const walk = (nodes: Resolved[]) => {
+    for (const node of nodes) {
+      if (node.kind === "text" && typeof node.props.text === "string") texts.push(node.props.text);
+      walk(node.children);
+    }
+  };
+  walk(rendered);
+
+  assert.ok(!texts.some((t) => /\\[nN]/.test(t)), `unexpected literal backslash-n in texts: ${JSON.stringify(texts)}`);
+  assert.ok(texts.includes("ALPHA"));
+  assert.ok(texts.includes("BETA"));
+  assert.ok(texts.includes("TOP"));
+  assert.ok(texts.includes("BOTTOM"));
+  assert.ok(texts.includes("GO"));
+  assert.ok(texts.includes("HERE"));
+  assert.ok(texts.includes("ONE"));
+  assert.ok(texts.includes("TWO"));
 });

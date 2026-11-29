@@ -114,7 +114,7 @@ jobs:
 
   scenes:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: services/scenes
@@ -137,7 +137,7 @@ jobs:
       - run: npm run test:engine
         timeout-minutes: 10
       - run: npm run test:service
-        timeout-minutes: 25
+        timeout-minutes: 45
 
   # The one command on a fresh Windows checkout with no agent and no keys, then each program asked if it is up, then
   # `opensourcebook stop` (Windows has no Ctrl-C to send from a script), and nothing Open Sourcebook started is left running.

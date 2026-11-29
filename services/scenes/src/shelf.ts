@@ -333,3 +333,51 @@ export function programIn(source: string, name: string): { params: Record<string
   const p = doc.programs.find((x) => x.name === name);
   return p ? { params: p.params, source: p.source, ...(p.doc ? { doc: p.doc } : {}) } : undefined;
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A piece's anatomy: what an agent can target, restyle, lift out or strip when it uses the piece as a building block
+
+export interface PieceAnatomy {
+  /** Addressable parts the program draws, as `id (kind)`; a `*` stands for a number or word that varies. */
+  parts: string[];
+  /** Drawing and timing helpers the program calls. */
+  helpers: string[];
+  /** Each setting with its default and what it means. */
+  params: { name: string; defaultValue: string; about?: string }[];
+  /** The program follows the voice: it places things at the moments the words are said. */
+  timed: boolean;
+  /** It draws named parts inside whatever box it is given, so it can be adapted or combined with others. */
+  composable: boolean;
+}
+
+const HELPERS = ["circle", "arc", "rect", "rounded", "polygon", "curve", "wrapText", "fitSize", "textWidth", "anim", "key", "appear", "beats", "said", "lerp", "clamp", "smooth", "items"];
+const PART_CALL = /\b(path|text|group)\(\s*(?:"([^"\n]*)"|'([^'\n]*)'|`([^`\n]*)`)\s*(\+)?/g;
+
+/** A program's source with whole-line and trailing `//` comments taken out, so a comment never counts as a part. */
+const withoutComments = (source: string): string => source.replace(/^\s*\/\/.*$/gm, "").replace(/([;{},])[ \t]*\/\/[^\n]*$/gm, "$1");
+
+/**
+ * What a piece is made of, read from its program with plain pattern matches (no piece is named): the ids it gives its
+ * paths, texts and groups (so a scene can point at, restyle, lift out or drop them), the helpers it leans on, its
+ * settings, and whether it follows the voice. A `*` in a part stands for what the program counts or names in a loop.
+ */
+export function pieceAnatomy(p: LibraryEntry): PieceAnatomy {
+  const src = withoutComments(p.source);
+  const parts: string[] = [];
+  for (const m of src.matchAll(PART_CALL)) {
+    const raw = m[2] ?? m[3] ?? m[4] ?? "";
+    const id = raw.replace(/\$\{[^}]*\}/g, "*").replace(/\*{2,}/g, "*") + (m[5] ? "*" : "");
+    if (!id || id === "*") continue;
+    const part = `${id} (${m[1]})`;
+    if (!parts.includes(part)) parts.push(part);
+  }
+  const helpers = HELPERS.filter((h) => new RegExp(`\\b${h}\\s*\\(`).test(src));
+  const params = Object.entries(p.params).map(([name, defaultValue]) => ({ name, defaultValue, ...(p.about?.[name] ? { about: p.about[name] } : {}) }));
+  return {
+    parts,
+    helpers,
+    params,
+    timed: /\b(beats|said)\s*\(/.test(src),
+    composable: parts.length > 0 && /\b[WH]\b/.test(src),
+  };
+}

@@ -1,5 +1,7 @@
 // Turns a scene document into a scene: resolves spoken moments, expands kits into primitives, and writes the tracks.
 // How overlapping changes combine is decided in engine/motion/compose.ts.
+import { featuresFromEnv } from "./features.ts";
+import { parseBackdrop } from "../render/shaders.ts";
 import { Timeline } from "../motion/compose.ts";
 import { CAMERA, cameraConstraint, cameraProps, usesCamera } from "../motion/camera.ts";
 import { BEHAVIORS } from "./behaviors.ts";
@@ -169,5 +171,5 @@ export function compile(doc: SceneDoc, ctx: CompileContext): Scene {
     for (const p of s.play ?? []) run(p.behavior, p.target, at, p.args);
     for (const e of s.emit ?? []) events.push({ ...e, at });
   }
-  return { fps: ctx.fps, width: ctx.width, height: ctx.height, frames: ctx.frames, background: String(color(doc.background ?? "paper")), nodes, tracks: timeline.finish(), events };
+  return { ...(doc.backdrop ? { backdrop: parseBackdrop(doc.backdrop) } : {}), features: { ...featuresFromEnv(), ...ctx.features }, fps: ctx.fps, width: ctx.width, height: ctx.height, frames: ctx.frames, background: String(color(doc.background ?? "paper")), nodes, tracks: timeline.finish(), events };
 }

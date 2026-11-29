@@ -10,6 +10,7 @@ import { boxPoint } from "../design/depict/points.ts";
 import type { RelationKind } from "../design/types.ts";
 
 export type Box = { x: number; y: number; w: number; h: number }; // x and y are the center
+export const keywordArea = (box: Box) => ({ x: box.x - box.w / 2, y: box.y - box.h / 2, w: box.w, h: box.h });
 export type Part = NodeSpec & { props: Props; line: number };
 export type Measure = (text: string, size: number, font?: string) => number;
 export type Env = {
@@ -75,7 +76,7 @@ const look = (item: Item, keys: string[]): Props => Object.fromEntries(keys.filt
 // Greedy line breaking, done at natural size so the breaks stay the same when the whole board scales.
 export function wrap(text: string, size: number, width: number, measure: Measure, font?: string): string[] {
   const out: string[] = [];
-  for (const para of text.split("\\n")) {
+  for (const para of text.split(/\r?\n|\\[nN]/)) {
     let cur = "";
     for (const w of para.split(/\s+/).filter(Boolean)) {
       const next = cur ? `${cur} ${w}` : w;
@@ -221,7 +222,7 @@ export function layout(items: Item[], env: Env, cap = MAX_SCALE, stretch?: Item[
 
   const shapeSize = (item: Item, s: number) => {
     const size = fontSize(item, TEXT_SIZE.small!) * s;
-    const label = item.text ? wrap(item.text, size, 460 * s, measure) : [];
+    const label = item.text ? wrap(item.text, size, 460 * s, measure, fontKey(item)) : [];
     const tw = Math.max(0, ...label.map((l) => measure(l, size, fontKey(item))));
     const th = label.length * size * 1.2;
     if (item.kind === "dot") return { w: n(item.attrs.w, 36) * s, h: n(item.attrs.h, n(item.attrs.w, 36)) * s, label, size };

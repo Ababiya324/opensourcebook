@@ -42,7 +42,7 @@ import { dirname, join } from "node:path";
 import { plainEnv, programReads, tempEnv, toolReads, within, type BoxSpec } from "../box.ts";
 import { epochToIso, heardLimit } from "./limit.ts";
 import { marks } from "./marks.ts";
-import { agentEnv, allLines, firstLine, Remembered, run, saidOf, stop } from "./process.ts";
+import { toolkitReads, toolkitEnv, agentEnv, allLines, firstLine, Remembered, run, saidOf, stop } from "./process.ts";
 import type { AgentAdapter, AgentInfo, Problem, RunningTurn, TurnEnd, TurnSpec } from "./types.ts";
 import type { Box, Reach } from "../box.ts";
 
@@ -259,7 +259,7 @@ export function claudeBoxSpec(bin: string, spec: TurnSpec, env: NodeJS.ProcessEn
   return {
     workspace: spec.cwd,
     home,
-    read: [...toolReads(env.PATH, home), ...programReads(bin, env.PATH, home)],
+    read: [...toolkitReads, ...toolReads(env.PATH, home), ...programReads(bin, env.PATH, home)],
     // Its logs, which it writes beside the person's own sessions' logs; read and write, nothing else of theirs.
     write: [boxConfigDir(tmp), join(home, "Library", "Caches", "claude-cli-nodejs")],
     // Shut by the home folder's wall already; named again so nothing opened above (e.g. a program kept in ~/.claude/local) reaches them.
@@ -274,7 +274,7 @@ export function claudeBoxSpec(bin: string, spec: TurnSpec, env: NodeJS.ProcessEn
  * go with the turn's secret, as a gateway's bearer token (`ANTHROPIC_AUTH_TOKEN`); the connector puts the key on.
  */
 export function claudeBoxEnv(spec: TurnSpec, env: NodeJS.ProcessEnv = process.env, tmp: string = tmpdir()): NodeJS.ProcessEnv {
-  return { ...plainEnv(env), ...claudeTempEnv(spec.workspace!.tmp), CLAUDE_CONFIG_DIR: boxConfigDir(tmp), ANTHROPIC_BASE_URL: spec.workspace!.model!.baseUrl, ANTHROPIC_AUTH_TOKEN: spec.workspace!.model!.secret, DISABLE_AUTOUPDATER: "1", ENABLE_TOOL_SEARCH: "false" };
+  return { ...toolkitEnv(plainEnv(env)), ...claudeTempEnv(spec.workspace!.tmp), CLAUDE_CONFIG_DIR: boxConfigDir(tmp), ANTHROPIC_BASE_URL: spec.workspace!.model!.baseUrl, ANTHROPIC_AUTH_TOKEN: spec.workspace!.model!.secret, DISABLE_AUTOUPDATER: "1", ENABLE_TOOL_SEARCH: "false" };
 }
 
 /**
@@ -287,7 +287,7 @@ export function claudeFilesBoxSpec(bin: string, spec: TurnSpec, env: NodeJS.Proc
   return {
     workspace: spec.cwd,
     home,
-    read: [...toolReads(env.PATH, home), ...programReads(bin, env.PATH, home)],
+    read: [...toolkitReads, ...toolReads(env.PATH, home), ...programReads(bin, env.PATH, home)],
     write: [],
     own: [join(home, ".claude"), join(home, "Library", "Keychains"), join(home, "Library", "Caches", "claude-cli-nodejs")],
     connectorPort: spec.workspace!.connectorPort,

@@ -314,8 +314,9 @@ The camera starts at rest, showing the frame as laid out. It keeps its view thro
     camera p1 zoom=1.1                          a little closer than framing it
     camera zoom=1                               back to the whole frame
     camera p1 at=... frames=60 ease=smooth drift=0.015
+    camera p1 yaw=20 orbit=30                   turn the board in 2.5D: yaw swings its right side back, orbit circles it
 
-`frames` is how long the move takes (in a cut, it is there at once). `drift` keeps it pushing closer by that much each second after it lands, until its next move: the slow push-in that keeps a still picture alive. When a picture fills the frame, the camera never shows past its edges. Anything can be framed: a part of a diagram, a node of a graph, a word.
+`frames` is how long the move takes (in a cut, it is there at once). `drift` keeps it pushing closer by that much each second after it lands, until its next move: the slow push-in that keeps a still picture alive. `yaw` (-60 to 60) and `orbit` (-180 to 180) are degrees; the next camera line without them, or the return to rest, sets the board flat again, and `do parallax id depth=0.4` keeps a backdrop sliding behind the board as it turns. When a picture fills the frame, the camera never shows past its edges. Anything can be framed: a part of a diagram, a node of a graph, a word.
 
 [[toolbox]]
 # A board

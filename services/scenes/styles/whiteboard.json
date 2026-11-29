@@ -2,12 +2,12 @@
   "name": "whiteboard",
   "label": "Whiteboard",
   "offered": true,
-  "description": "A clean whiteboard: confident black marker lines on white, shapes lightly filled in, brushy handwriting throughout, one blue for what matters, green for answers and red for what is wrong, things that settle with a little bounce as they are drawn. Suits plain step-by-step explanations, comparisons, quick sketches of an idea and anything a person would draw on a board in a meeting.",
+  "description": "A studio dry-erase whiteboard: confident chisel-tip black marker lines on a warm white enamel surface, shapes lightly hatched in, brushy handwriting written stroke by stroke, vivid cobalt blue for key concepts, crimson red for callout labels and corrections, yellow highlighter sweeps, and continuous camera travel across one unbroken board that pulls back at the end. Suits step-by-step explanations, mental models, comparisons, quick sketches of an idea and anything a teacher would map out live on a board.",
   "palette": {
-    "paper": "#ffffff",
-    "ink": "#1b1b1b",
-    "accent": "#2463c8",
-    "highlight": "#ffd93d"
+    "paper": "#faf9f5",
+    "ink": "#181b20",
+    "accent": "#1e56b5",
+    "highlight": "#ffe14d"
   },
   "fonts": {
     "caption": "Archivo Black",
@@ -15,9 +15,9 @@
     "body": "Caveat Brush"
   },
   "art": {
-    "scene": "Whiteboard explainer drawing: confident black marker line art on a clean white board, simple grey shading, one blue accent color, the subject instantly recognizable.",
-    "object": "Black marker line drawing of one simple subject on a pure white background: confident clean lines, simple grey shading, one blue accent, no background, nothing around it.",
-    "diagram": "Whiteboard marker diagram: confident black line art on a clean white board, one blue accent color, simple clear shapes, one idea only."
+    "scene": "Studio whiteboard explainer drawing: confident chisel-tip black marker line art on a warm white dry-erase board, light grey shading, vivid cobalt blue and crimson red marker accents, generous open board space, the subject instantly recognizable.",
+    "object": "Chisel-tip black marker line drawing of one simple subject on a clean warm white dry-erase background: confident clean lines, light marker shading, one cobalt blue accent, no clutter around it.",
+    "diagram": "Whiteboard marker diagram: confident black chisel-tip line art on a warm white dry-erase board, cobalt blue and crimson red marker callouts, clear uncluttered shapes, one idea only."
   },
   "realAssets": "proof",
   "grain": 0,
@@ -27,66 +27,82 @@
     "model": "eleven_v4"
   },
   "hand": {
-    "wobble": 1.5,
-    "weight": 1.3
+    "wobble": 1.6,
+    "weight": 1.2
   },
   "motion": "board",
   "render": {
     "line": {
       "pen": "marker",
-      "weight": 1.2
+      "weight": 1.15,
+      "wobble": 1.8,
+      "pressure": 0.14,
+      "nib": 0.48
     },
     "fill": {
       "kind": "hatch",
-      "spacing": 15,
-      "angle": 52,
+      "spacing": 14,
+      "angle": 48,
       "base": 0.9
     },
     "surface": {
-      "kind": "board"
+      "kind": "board",
+      "grain": 0.04,
+      "smudge": 0.16,
+      "light": 0.08
     },
     "type": {
       "title": "\"Caveat Brush\", cursive",
       "body": "\"Caveat Brush\", cursive",
-      "jitter": 0.3,
-      "mono": "\"PT Mono\", monospace"
+      "jitter": 0.25,
+      "mono": "\"PT Mono\", monospace",
+      "halo": 0.55
     },
     "motion": {
-      "feel": "steady"
+      "feel": "steady",
+      "frames": 18,
+      "ease": "smooth",
+      "enter": "draw",
+      "write": 1
+    },
+    "caption": {
+      "kind": "outline",
+      "size": 60,
+      "words": 4
     }
   },
   "design": {
     "moves": {
       "leans": [
         {
+          "move": "draw",
+          "why": "a live whiteboard builds stroke by stroke: drawing lines and handwriting on in real time lets the viewer follow the thought as it forms"
+        },
+        {
           "move": "spring",
-          "why": "marker drawings on a board read as hand-made and alive: things that settle with a little overshoot feel drawn by a person, not slid by software"
+          "why": "marker drawings on a board read as hand-made and alive: things that settle with a little overshoot feel placed by a person, not slid by software"
         },
         {
           "move": "squash",
-          "why": "squash and stretch is the board animator's own grammar: a landing or a beat that flattens and rebounds gives a drawn thing weight"
-        },
-        {
-          "move": "hop",
-          "why": "a drawn thing that jumps with a crouch and a landing reads as a character on the board, which suits playful explanations"
+          "why": "squash and stretch gives a sketched shape physical weight on the board when a beat lands"
         },
         {
           "move": "drop",
-          "why": "dropping a new drawing in so it lands with a bounce feels like it was just placed on the board"
+          "why": "dropping a new sketch in so it lands with a gentle bounce feels like pinning a fresh thought onto the board"
         }
       ]
     },
     "colors": {
-      "red": "#d0352b",
-      "green": "#1d7f45",
-      "ghost": "#76808f",
-      "pencil": "#545d6a",
-      "pane": "#f2f5f9",
-      "blueDeep": "#1f57b3"
+      "red": "#b9231d",
+      "green": "#18733d",
+      "ghost": "#5e6773",
+      "pencil": "#4b5360",
+      "pane": "#f0f2f5",
+      "blueDeep": "#163f8a"
     },
     "scale": {
       "base": 0.046,
-      "ratio": 1.25
+      "ratio": 1.26
     },
     "roles": {
       "title": {
@@ -114,7 +130,7 @@
         "glow": 0
       },
       "label": {
-        "color": "ink",
+        "color": "red",
         "step": -1,
         "weight": 400,
         "font": "body",
@@ -185,7 +201,7 @@
       },
       "pointer": {
         "color": "red",
-        "stroke": 1.1,
+        "stroke": 1.15,
         "glow": 0
       }
     },
@@ -229,7 +245,11 @@
       },
       "highlight": {
         "text": "ink",
-        "roles": []
+        "roles": [
+          "key",
+          "body",
+          "label"
+        ]
       }
     },
     "elements": {
@@ -239,7 +259,7 @@
         "edgeWidth": 4,
         "shadow": 0,
         "rotate": 0,
-        "pad": 0.8
+        "pad": 0.85
       },
       "caption": {
         "rotate": -1,
@@ -250,7 +270,7 @@
       },
       "label": {
         "back": "paper",
-        "leader": "ink",
+        "leader": "red",
         "leaderWidth": 4
       },
       "table": {
@@ -266,9 +286,9 @@
         "width": 7
       },
       "highlight": {
-        "kind": "ring",
-        "color": "red",
-        "opacity": 1
+        "kind": "marker",
+        "color": "highlight",
+        "opacity": 0.78
       },
       "dim": {
         "amount": 0.45,
@@ -282,11 +302,79 @@
       "contrast": 1.02,
       "brightness": 1.0,
       "tint": "paper",
-      "tintAmount": 0,
+      "tintAmount": 0.04,
       "border": "paper",
       "borderWidth": 16,
       "shadow": 0.25,
       "rotate": 1.5
+    },
+    "world": {
+      "space": "canvas",
+      "transition": {
+        "mode": "continuous",
+        "frames": 24,
+        "neverCut": true,
+        "direction": "right"
+      },
+      "transforms": [
+        "drawOn",
+        "eraseAndRedraw",
+        "morph",
+        "liftOut"
+      ],
+      "pointing": {
+        "mode": "label",
+        "color": "red"
+      },
+      "camera": {
+        "feel": "travel",
+        "minZoomGain": 1.25,
+        "holdFrames": 28,
+        "zoomGapFrames": 75,
+        "endPullback": true,
+        "maxZoom": 2.2,
+        "moveFrames": 24
+      },
+      "pacing": {
+        "holdFrames": 28,
+        "maxConcurrent": 2,
+        "cadence": "steady"
+      },
+      "text": {
+        "maxWordsPerFrame": 12,
+        "titleRatio": 2.5,
+        "keywords": {
+          "show": true,
+          "maxPerScene": 2
+        }
+      },
+      "sound": {
+        "beds": [
+          "curious",
+          "focus"
+        ],
+        "cues": [
+          "finger-tap",
+          "paper",
+          "pop",
+          "sorted-chime"
+        ],
+        "sparse": true
+      },
+      "rules": {
+        "lineWeight": {
+          "min": 3,
+          "max": 9,
+          "boldThinRatio": 2.4
+        },
+        "fullness": {
+          "maxItems": 6,
+          "minEmptyShare": 0.4
+        },
+        "pacingMinHoldFrames": 20,
+        "titleLabelRatio": 3.0,
+        "maxAccentShare": 0.18
+      }
     }
   }
 }

@@ -188,6 +188,20 @@ design.picture:  how every picture is treated so archival photos and generated p
                  border (color or none), borderWidth 0 to 40 px, shadow 0 to 1, rotate 0 to 4 degrees.
 design.moves:    optional. leans: [{ move, why }], moves of the motion vocabulary this style leans toward (spring,
                  squash, cut, fade ...), each with its reason. Suggestions shown to the agents, never a limit.
+design.pointing: optional. { mode } (react | dim | zoom | pullout | redraw | label): default pointing mode.
+design.world:    optional. Makes the style a whole world beyond paint: space (canvas | drafting | stage | vector |
+                 editorial | slate | panel | sheet), transition { mode, frames? 1 to 90, neverCut?, direction? }
+                 between scenes: continuous (one canvas travelling), carry (shared parts carried), cut, dip (through
+                 the page), wipe, whip-pan, iris, match-cut (cut on a part both scenes have), morph (one part's
+                 outline becomes the next); direction (left | right | up | down | diag) for continuous, carry, wipe
+                 and whip-pan; neverCut is not for cut or dip. transforms (preferred transform moves), pointing
+                 { mode, color?, dim?, grow? }, camera { feel (travel | orbit | step | glide | snappy | panel),
+                 minZoomGain?, holdFrames?, zoomGapFrames?, endPullback?, maxZoom?, moveFrames?, drift? 0 to 0.15
+                 (a slow push in long holds), and for the orbit feel only pitch? 0 to 40, tilt? -15 to 15, orbit?
+                 0 to 35 (degrees the board tips, the camera leans and swings) }, pacing { holdFrames, maxConcurrent, cadence? }, text
+                 { maxWordsPerFrame, titleRatio, keywords? { show?, maxPerScene? } }, sound { beds?, cues?, sparse? },
+                 and rules { lineWeight { min, max, boldThinRatio }, fullness { maxItems, minEmptyShare },
+                 pacingMinHoldFrames, titleLabelRatio, maxAccentShare }.
 
 Example render block, "pencil on grey paper, unhurried":
 { "line": { "pen": "ink", "pressure": 0.3, "grain": 0.4, "passes": 2 }, "fill": { "kind": "hatch" }, "surface": { "kind": "paper" }, "motion": { "feel": "calm" } }`;

@@ -1,44 +1,80 @@
 // How many parts relate: attaching, connecting, staggering, splitting one into many and merging many into one.
+import { featureEnabled } from "../core/features.ts";
 import type { Behavior, Constraint, Key, MotionTools, NodeSpec, Value } from "../core/types.ts";
 import { area, centroid, closeRing, isLoop, ring, slice, toFlat, wedges, type Pt } from "./geometry.ts";
 import { apply, decompose, invert, mul, type Mat } from "./matrix.ts";
 import { matchShapes } from "./morph.ts";
 import { seeded } from "./random.ts";
-import { ease, lineOf, num, str, worldAt, worldOutline } from "./util.ts";
+import { anticipateMove, springSettle, toward } from "./moves.ts";
+import { ease, lineOf, num, over, str, worldAt, worldOutline } from "./util.ts";
 
 const meta = (f: Behavior, selects = true): Behavior => Object.assign(f, { selects });
 
-const STAGGER_ARGS = new Set(["use", "gap", "order", "seed", "from"]);
+// The settings a stagger keeps for itself. The shape of a cascade, wave or radial order is read only for that order, so
+// a behavior that has its own angle (a wipe, say) still gets it.
+const staggerArgs = (order: string) => new Set(["use", "gap", "order", "seed", "from", ...(order === "cascade" || order === "wave" ? ["angle", "cycles", "amplitude"] : []), ...(order === "radial" ? ["cx", "cy"] : [])]);
 
-// The order parts take their turn in, as a delay rank for each. Parts may share a rank.
-function ranks(tools: MotionTools, ids: string[], start: number, args: Record<string, Value>): number[] {
-  const n = ids.length;
-  const order = str(args.order, "index");
-  const by = (score: (id: string, i: number) => number) => {
-    const scores = ids.map(score);
+export const STAGGER_ORDERS = ["index", "reverse", "center", "edges", "x", "y", "random", "distance", "cascade", "radial", "wave"] as const;
+export type StaggerShape = { seed?: number; from?: Pt; angle?: number; cycles?: number; amplitude?: number };
+
+// Spread scores evenly over 0 to n - 1, so parts placed evenly get even delays whatever their spacing.
+const spreadOver = (scores: number[]) => {
+  const [lo, hi] = [Math.min(...scores), Math.max(...scores)];
+  // Rounded, so parts that sit level (on one diagonal, say) share their turn exactly.
+  return scores.map((s) => (hi - lo > 1e-9 ? Math.round(((s - lo) / (hi - lo)) * (scores.length - 1) * 1e9) / 1e9 : 0));
+};
+
+// The order parts take their turn in, as a delay rank for each, from where they sit alone. Parts may share a rank.
+// cascade sweeps across them along `angle` (degrees, 45 runs from the top left), radial spreads out from `from` (or their
+// middle), and wave is a cascade whose front ripples `cycles` times across the way it sweeps, by `amplitude`.
+export function orderRanks(points: Pt[], order: string, shape: StaggerShape = {}): number[] {
+  const n = points.length;
+  const by = (scores: number[]) => {
     const sorted = [...scores].sort((a, b) => a - b);
     return scores.map((s) => sorted.indexOf(s));
   };
+  const turn = ((shape.angle ?? 45) * Math.PI) / 180;
+  const [ux, uy] = [Math.cos(turn), Math.sin(turn)];
   switch (order) {
-    case "index": return ids.map((_, i) => i);
-    case "reverse": return ids.map((_, i) => n - 1 - i);
-    case "center": return ids.map((_, i) => Math.round(Math.abs(i - (n - 1) / 2)));
-    case "edges": return ids.map((_, i) => Math.round((n - 1) / 2 - Math.abs(i - (n - 1) / 2)));
-    case "x": return by((id) => worldAt(tools, id, start)[0]);
-    case "y": return by((id) => worldAt(tools, id, start)[1]);
+    case "index": return points.map((_, i) => i);
+    case "reverse": return points.map((_, i) => n - 1 - i);
+    case "center": return points.map((_, i) => Math.round(Math.abs(i - (n - 1) / 2)));
+    case "edges": return points.map((_, i) => Math.round((n - 1) / 2 - Math.abs(i - (n - 1) / 2)));
+    case "x": return by(points.map((p) => p[0]));
+    case "y": return by(points.map((p) => p[1]));
     case "random": {
-      const r = seeded(num(args.seed, 1));
-      return by(() => r());
+      const r = seeded(shape.seed ?? 1);
+      return by(points.map(() => r()));
     }
-    case "distance": {
-      if (typeof args.from !== "string") throw new Error("stagger by distance needs `from`: a part");
-      const o = worldAt(tools, args.from, start);
-      const far = ids.map((id) => Math.hypot(worldAt(tools, id, start)[0] - o[0], worldAt(tools, id, start)[1] - o[1]));
+    case "distance": case "radial": {
+      if (order === "distance" && !shape.from) throw new Error("stagger by distance needs `from`: a part");
+      const o = shape.from ?? centroid(points);
+      const far = points.map((p) => Math.hypot(p[0] - o[0], p[1] - o[1]));
+      if (order === "radial") return spreadOver(far);
       const most = Math.max(...far) || 1;
       return far.map((d) => (d / most) * (n - 1));
     }
-    default: throw new Error(`unknown stagger order ${order}`);
+    case "cascade": return spreadOver(points.map((p) => p[0] * ux + p[1] * uy));
+    case "wave": {
+      const along = points.map((p) => p[0] * ux + p[1] * uy);
+      const across = points.map((p) => -p[0] * uy + p[1] * ux);
+      const [lo, hi] = [Math.min(...across), Math.max(...across)];
+      const span = Math.max(...along) - Math.min(...along) || hi - lo || 1;
+      const cycles = shape.cycles ?? 1;
+      const amp = shape.amplitude ?? 0.25;
+      return spreadOver(along.map((a, i) => a + amp * span * Math.sin(2 * Math.PI * cycles * ((across[i]! - lo) / (hi - lo || 1)))));
+    }
+    default: throw new Error(`unknown stagger order ${order}; the orders are ${STAGGER_ORDERS.join(", ")}`);
   }
+}
+
+// The same ranks for parts on screen, read from where each one sits at `start`.
+export function staggerRanks(tools: MotionTools, ids: string[], start: number, args: Record<string, Value>): number[] {
+  const order = str(args.order, "index");
+  const from: Pt | undefined = typeof args.from === "string" ? worldAt(tools, args.from, start) : args.cx !== undefined || args.cy !== undefined ? [num(args.cx, 0), num(args.cy, 0)] : undefined;
+  if (order === "distance" && typeof args.from !== "string") throw new Error("stagger by distance needs `from`: a part");
+  const points = ["index", "reverse", "center", "edges", "random"].includes(order) ? ids.map((): Pt => [0, 0]) : ids.map((id) => worldAt(tools, id, start));
+  return orderRanks(points, order, { seed: num(args.seed, 1), from, angle: typeof args.angle === "number" ? args.angle : undefined, cycles: typeof args.cycles === "number" ? args.cycles : undefined, amplitude: typeof args.amplitude === "number" ? args.amplitude : undefined });
 }
 
 // Fades one thing out and another in over the last frames of a move.
@@ -60,6 +96,100 @@ function slicesFor(whole: Pt[], parts: { id: string; line: Pt[] }[]) {
   const phase = ((sized[0]!.angle / (Math.PI * 2) - sized[0]!.size / total / 2) % 1 + 1) % 1;
   const cut = wedges(edge, sized.map((p) => p.size), phase);
   return sized.map((p, i) => ({ id: p.id, wedge: cut[i]! }));
+}
+
+
+export type TreeFeel = {
+  bend?: number; // how far the path bows off the straight line, as a share of the distance; the sign picks the side
+  back?: number; // wind-up before a departure, as a share of the way
+  bounce?: number; // overshoot on arrival, as a share of the way (a departure arrives with none unless asked)
+  fade?: number; // share of the time the fade takes: at the start of an arrival, at the end of a departure
+};
+
+// Moves a whole tree through its root, retaining the children's own geometry and hierarchy. With `reveal` the tree comes
+// out of `to` and springs into its own place; otherwise it winds up, travels to `to` and fades into it. Either way it
+// lands on its exact pose on the last frame.
+export function transferTree(tools: MotionTools, id: string, to: string, start: number, frames: number, reveal = false, feel: TreeFeel = {}) {
+  const parent = tools.parent(id);
+  const origin = tools.matrix(to, start) as Mat;
+  const pose = decompose(parent ? mul(invert(tools.matrix(parent, start) as Mat), origin) : origin);
+  const n = Math.max(1, Math.round(frames));
+  const end = start + n;
+  const curve = reveal ? (t: number) => springSettle(t, { bounce: feel.bounce ?? 0.14 }) : (t: number) => anticipateMove(t, { back: feel.back ?? 0.06, lead: 0.2, bounce: feel.bounce ?? 0 });
+  const span: Record<string, [number, number]> = {};
+  for (const prop of ["x", "y", "rotate", "skew", "scaleX", "scaleY"] as const) {
+    const own = num(tools.value(id, prop, start), prop.startsWith("scale") ? 1 : 0);
+    let [a, b] = reveal ? [pose[prop], own] : [own, pose[prop]];
+    // A turn takes the short way round. Only the end that is not the tree's own pose is moved by whole turns.
+    if (prop === "rotate" || prop === "skew") {
+      const near = (v: number, ref: number) => v - 360 * Math.round((v - ref) / 360);
+      if (reveal) a = near(a, b);
+      else b = near(b, a);
+    }
+    span[prop] = [a, b];
+  }
+  const [x0, x1] = span.x!;
+  const [y0, y1] = span.y!;
+  const chord = Math.hypot(x1 - x0, y1 - y0);
+  const sag = num(feel.bend, 0) * chord;
+  const [nx, ny] = chord > 1e-9 ? [-(y1 - y0) / chord, (x1 - x0) / chord] : [0, 0];
+  // A bow that follows the travel: widest halfway along, gone on arrival, and swinging a touch the other way while the
+  // tree passes its mark and comes back.
+  const bow = (t: number) => {
+    if (t <= 0 || t >= 1) return 0;
+    const p = curve(t);
+    return 4 * sag * p * (1 - p);
+  };
+  for (const [prop, [a, b]] of Object.entries(span)) {
+    const arcs = (prop === "x" || prop === "y") && Math.abs(sag) > 1e-9;
+    if (Math.abs(a - b) < 1e-12 && !arcs) {
+      tools.write({ target: id, prop, keys: [{ at: start, value: a }, { at: end, value: b, ease: "linear" }] });
+      continue;
+    }
+    const lean = prop === "x" ? nx : prop === "y" ? ny : 0;
+    tools.write({ target: id, prop, keys: over(start, n, (t) => toward(a, b, curve(t), t) + (arcs ? lean * bow(t) : 0)) });
+  }
+  const shown = num(tools.value(id, "opacity", start), 1);
+  const fade = Math.max(1, Math.round(n * Math.max(0.05, Math.min(1, num(feel.fade, 0.4)))));
+  tools.write({ target: id, prop: "opacity", keys: reveal
+    ? [{ at: 0, value: 0 }, { at: start, value: 0 }, { at: start + fade, value: shown, ease: "smooth" }]
+    : [{ at: start, value: shown }, { at: end - fade, value: shown }, { at: end, value: 0, ease: "smooth" }] });
+}
+
+function splitGroup(tools: MotionTools, target: string, start: number, frames: number, args: Record<string, Value>) {
+  if (typeof args.into === "string") {
+    const ids = args.into.split(",").flatMap((pattern) => tools.select(pattern.trim()));
+    if (ids.includes(target)) throw new Error("split destinations must differ from the source");
+    // The pieces fan out on alternate sides of their straight paths, a beat apart, and spring into place.
+    const gap = Math.max(0, num(args.gap, 2));
+    const bend = num(args.bend, 0.16);
+    ids.forEach((id, i) => transferTree(tools, id, target, start + i * gap, Math.max(1, frames - i * gap), true, { bend: (i % 2 ? -1 : 1) * bend, bounce: num(args.bounce, 0.14) }));
+    tools.write({ target, prop: "opacity", keys: [{ at: start, value: num(tools.value(target, "opacity", start), 1) }, { at: start + frames, value: 0, ease: "smooth" }] });
+    return;
+  }
+  const children = tools.children(target);
+  if (children.length < 2) throw new Error("group split needs at least two children or into= destinations");
+  const clone = (id: string, as: string, parent: string) => {
+    tools.spawn({ id: as, kind: tools.kind(id), parent, props: Object.fromEntries(Object.entries(tools.props(id)).map(([p, v]) => [p, tools.value(id, p, start) ?? v])) });
+    for (const child of tools.children(id)) clone(child, as + "." + child.split(".").at(-1), as);
+  };
+  for (let i = 0; i < 2; i++) {
+    const id = target + ".part." + i;
+    tools.spawn({ id, kind: "group", parent: tools.parent(target), props: { ...tools.props(target), opacity: 0 } });
+    for (const [j, child] of children.entries()) if (j % 2 === i) clone(child, id + "." + j, id);
+    for (const p of ["x", "y", "rotate", "skew", "scaleX", "scaleY"]) tools.write({ target: id, prop: p, keys: [{ at: start, value: tools.value(target, p, start) ?? (p.startsWith("scale") ? 1 : 0) }] });
+    // The halves press together for a beat, part, pass their marks and settle; each tips away from the other and rights
+    // itself as it lands, so the break reads as a force rather than a slide.
+    const x = num(tools.value(target, "x", start), 0);
+    const side = i ? 1 : -1;
+    const goal = x + side * num(args.spread, 120);
+    const feel = { back: num(args.back, 0.08), lead: 0.2, bounce: num(args.bounce, 0.12) };
+    tools.write({ target: id, prop: "x", keys: over(start, frames, (t) => toward(x, goal, anticipateMove(t, feel), t)) });
+    const tilt = num(args.tilt, 4);
+    if (tilt) tools.write({ target: id, prop: "rotate", blend: "add", keys: over(start, frames, (t) => (t <= 0 || t >= 1 ? 0 : side * tilt * Math.sin(Math.PI * t) * Math.exp(-2.5 * t))) });
+    tools.write({ target: id, prop: "opacity", keys: [{ at: start, value: num(tools.value(target, "opacity", start), 1) }] });
+  }
+  tools.write({ target, prop: "opacity", keys: [{ at: start, value: 0 }] });
 }
 
 export const PARTS: Record<string, Behavior> = {
@@ -130,13 +260,42 @@ export const PARTS: Record<string, Behavior> = {
   },
 
   // Runs any behavior across many parts, each a beat after the last.
-  // args: use, gap, order (index, reverse, center, edges, x, y, distance, random), from, seed, then anything for `use`
+  // args: use, gap, order (index, reverse, center, edges, x, y, distance, random, cascade, radial, wave), from, seed;
+  // angle, cycles, amplitude (for cascade and wave), cx, cy (a centre for radial), then anything for `use`
   stagger: meta(({ target, start, args, tools }) => {
     if (typeof args.use !== "string") throw new Error("stagger needs `use`: a behavior");
     const ids = tools.select(target);
     const gap = num(args.gap, 4);
-    const rest = Object.fromEntries(Object.entries(args).filter(([k]) => !STAGGER_ARGS.has(k)));
-    ranks(tools, ids, start, args).forEach((rank, i) => tools.run(args.use as string, ids[i]!, start + Math.round(rank * gap), rest));
+    const own = staggerArgs(str(args.order, "index"));
+    const rest = Object.fromEntries(Object.entries(args).filter(([k]) => !own.has(k)));
+    staggerRanks(tools, ids, start, args).forEach((rank, i) => tools.run(args.use as string, ids[i]!, start + Math.round(rank * gap), rest));
+    return [];
+  }),
+
+  // Many parts arrive one after another in a shaped order: each comes in from an offset, grows, turns upright and
+  // settles on a spring, and is hidden until its turn. It works on top of any other motion the parts have.
+  // args: order (as stagger: index, reverse, center, edges, x, y, distance, random, cascade, radial, wave), gap, frames,
+  // dx, dy (where each comes from, relative to its place), scale (the size it starts at), turn (degrees it starts
+  // turned by), bounce, fade (share of the time it takes to appear), from, seed, angle, cycles, amplitude, cx, cy
+  staggeredEnter: meta(({ target, start, args, ctx, tools }) => {
+    const ids = tools.select(target);
+    const gap = Math.max(0, num(args.gap, 3));
+    const frames = Math.max(2, Math.round(num(args.frames, ctx.theme.moveFrames * 2)));
+    const [dx, dy] = [num(args.dx, 0), num(args.dy, 40)];
+    const [scale, turn] = [num(args.scale, 0.6), num(args.turn, 0)];
+    const bounce = num(args.bounce, 0.22);
+    const fade = Math.max(1, Math.round(frames * Math.max(0.05, Math.min(1, num(args.fade, 0.35)))));
+    staggerRanks(tools, ids, start, args).forEach((rank, i) => {
+      const id = ids[i]!;
+      const at = start + Math.round(rank * gap);
+      const p = (t: number) => springSettle(t, { bounce });
+      const offset = (size: number) => over(at, frames, (t) => (t <= 0 ? size : t >= 1 ? 0 : size * (1 - p(t))));
+      if (dx) tools.write({ target: id, prop: "x", blend: "add", keys: offset(dx) });
+      if (dy) tools.write({ target: id, prop: "y", blend: "add", keys: offset(dy) });
+      if (turn) tools.write({ target: id, prop: "rotate", blend: "add", keys: offset(turn) });
+      if (scale !== 1) for (const prop of ["scaleX", "scaleY"]) tools.write({ target: id, prop, blend: "multiply", keys: over(at, frames, (t) => toward(scale, 1, p(t), t)) });
+      tools.write({ target: id, prop: "opacity", blend: "multiply", keys: [{ at: 0, value: 0 }, { at, value: 0 }, { at: at + fade, value: 1, ease: "smooth" }] });
+    });
     return [];
   }),
 
@@ -147,6 +306,10 @@ export const PARTS: Record<string, Behavior> = {
     const frames = num(args.frames, ctx.theme.moveFrames * 2);
     const curve = ease(args.ease, typeof args.into === "string" ? "smooth" : "overshoot");
     const end = start + frames;
+    if (tools.kind(target) === "group" && featureEnabled("transforms", ctx.features)) {
+      splitGroup(tools, target, start, frames, args);
+      return [];
+    }
     const line = lineOf(tools, target, start);
     const loop = isLoop(line) || !!tools.value(target, "closed", start);
     const random = seeded(num(args.seed, 1));
@@ -161,7 +324,7 @@ export const PARTS: Record<string, Behavior> = {
     tools.write({ target, prop: "opacity", keys: [{ at: start, value: 0 }] });
 
     if (typeof args.into === "string") {
-      const ids = tools.select(args.into);
+      const ids = args.into.split(",").flatMap((pattern) => tools.select(pattern.trim()));
       const self = tools.matrix(target, start) as Mat;
       const toSelf = invert(self);
       const goals = ids.map((id) => ({ id, line: worldOutline(tools, id, start).map((p) => apply(toSelf, p)) }));
@@ -220,6 +383,12 @@ export const PARTS: Record<string, Behavior> = {
     const curve = ease(args.ease, "smooth");
     const end = start + frames;
     const blend = Math.min(8, Math.max(1, Math.round(frames / 3)));
+    if (featureEnabled("transforms", ctx.features) && (tools.kind(whole) === "group" || ids.some((id) => tools.kind(id) === "group"))) {
+      if (ids.includes(whole)) throw new Error("merge destination must differ from its sources");
+      for (const id of ids) transferTree(tools, id, whole, start, frames);
+      tools.write({ target: whole, prop: "opacity", keys: [{ at: 0, value: 0 }, { at: start, value: 0 }, { at: end, value: 1, ease: curve }] });
+      return [];
+    }
     const shape = lineOf(tools, whole, start);
     const self = tools.matrix(whole, start) as Mat;
     const toWhole = invert(self);

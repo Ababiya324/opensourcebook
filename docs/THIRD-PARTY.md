@@ -38,6 +38,11 @@ Licences as published by each package when this page was written.
 | scenes | `katex` | MIT | Maths on screen |
 | scenes | `@napi-rs/canvas` | MIT | Measuring text |
 | scenes | `unpdf` | MIT | Reading a PDF for the video agent |
+| scenes | `sharp` | Apache-2.0 | Preparing pictures and turning chart SVG into PNG |
+| scenes | `@img/sharp-libvips-*` (through `sharp`) | LGPL-3.0-or-later | Unchanged libvips image runtime; npm keeps its licence alongside it |
+| scenes | `tesseract.js`, `tesseract.js-core` | Apache-2.0 | Reading text in scans, with a WebAssembly runtime |
+| scenes | `imagetracerjs` | Unlicense (public domain dedication) | Tracing figures into SVG and stroke paths |
+| scenes | `vega`, `vega-lite` | BSD-3-Clause | Laying out charts as SVG, without a Cairo runtime |
 | scenes | `@meta-sam/parser` | The SAM License (Meta); read it before use | Cut-outs, only when a `META_API_KEY` is set |
 | engine | `@cloudflare/puppeteer` | Apache-2.0 | Reading pages |
 | engine | `@mozilla/readability` | Apache-2.0 | Reading pages |

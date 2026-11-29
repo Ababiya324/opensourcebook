@@ -152,10 +152,16 @@ test("a kit takes size words like text, and nothing laid out beside it ends up w
   assert.ok(r1 && Number.isFinite(Number(r1.props.y)));
 });
 
-// Where a part is on the frame: its own place through every parent's place and scale.
+// Where a part is on the board: its own place through every parent's place and scale. The camera moves the whole
+// board as one, so it is left out: it is not part of the layout (its framing has its own tests).
 const placeOf = (s: Scene, f: number, id: string) => {
   const walk = (list: Resolved[], x: number, y: number, k: number): { x: number; y: number; k: number } | undefined => {
     for (const r of list) {
+      if (r.id === "camera") {
+        const hit = walk(r.children, x, y, k);
+        if (hit) return hit;
+        continue;
+      }
       const [rx, ry, rk] = [x + num(r.props.x) * k, y + num(r.props.y) * k, k * num(r.props.scaleX ?? 1)];
       if (r.id === id) return { x: rx, y: ry, k: rk };
       const hit = walk(r.children, rx, ry, rk);

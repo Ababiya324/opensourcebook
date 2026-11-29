@@ -2,25 +2,25 @@
   "name": "flat",
   "label": "Flat illustrated",
   "offered": true,
-  "description": "A modern explainer: bold flat shapes on a warm cream page, navy ink and one orange for what matters, things that pop in with a spring and settle, crisp cuts between scenes and captions on a navy strip. Suits processes, cycles, systems and how everyday things work.",
+  "description": "A crisp vector stage: bold flat shapes and geometric type on warm studio ivory, deep navy ink and one sculpted vermilion accent, kinetic titles that slam or wipe in with spring snap, whip-pan transitions and captions on a navy strip. Suits processes, systems, comparisons and how everyday things work.",
   "palette": {
-    "paper": "#f4eee1",
-    "ink": "#16324f",
-    "accent": "#e8833a",
-    "highlight": "#ffd93d"
+    "paper": "#f8f6f0",
+    "ink": "#102138",
+    "accent": "#cb3b11",
+    "highlight": "#ffd43b"
   },
   "fonts": {
     "caption": "Archivo Black",
-    "title": "Mulish",
+    "title": "Jost",
     "body": "Mulish"
   },
   "art": {
-    "scene": "Flat vector illustration in a modern science explainer style: bold simple shapes, soft gradients, limited palette of teal, navy, warm orange and cream, no outlines, the subject instantly recognizable.",
-    "object": "Flat vector illustration of a single object shown whole on a plain cream background: bold simple shapes, limited palette of teal, navy and warm orange, no outlines.",
-    "diagram": "Flat vector explainer diagram: simple clear shapes, limited palette of teal, navy and warm orange, plain cream background, one idea only."
+    "scene": "Crisp flat vector stage illustration: bold geometric shapes, clean solid planes, limited palette of deep navy, sculpted vermilion, studio teal and warm ivory, generous negative space, no outlines, the subject instantly recognizable.",
+    "object": "Crisp flat vector illustration of a single object shown whole on a clean warm ivory stage: bold geometric shapes, limited palette of deep navy, sculpted vermilion and studio teal, no outlines.",
+    "diagram": "Crisp flat vector stage diagram: clean geometric forms, strong size hierarchy, limited palette of deep navy, sculpted vermilion and studio teal on warm ivory, generous breathing room, one idea only."
   },
   "realAssets": "proof",
-  "grain": 0.06,
+  "grain": 0,
   "vignette": 0,
   "voice": {
     "id": "JBFqnCBsd6RMkjVDRZzb",
@@ -43,20 +43,23 @@
       "kind": "plain"
     },
     "type": {
-      "title": "\"Mulish\", sans-serif",
+      "title": "\"Jost\", sans-serif",
       "body": "\"Mulish\", sans-serif",
       "bold": 800,
       "mono": "\"PT Mono\", monospace",
+      "tracking": -0.01,
       "halo": 0.5
     },
     "motion": {
       "feel": "springy",
-      "cut": "cut"
+      "frames": 12,
+      "cut": "cut",
+      "cutFrames": 6
     },
     "caption": {
       "kind": "strip",
-      "size": 60,
-      "words": 6
+      "size": 58,
+      "words": 5
     }
   },
   "design": {
@@ -64,38 +67,42 @@
       "leans": [
         {
           "move": "spring",
-          "why": "flat interface-like shapes come alive with springy motion, as in modern product animation"
+          "why": "crisp flat shapes snap onto the stage with lively spring overshoot and a clean settle"
+        },
+        {
+          "move": "slam",
+          "why": "bold geometric headlines drop in with weight, squash on impact, and lock into place"
+        },
+        {
+          "move": "reveal",
+          "why": "clean masked wipes slide key phrases into view without crowding the stage"
         },
         {
           "move": "squash",
-          "why": "simple flat shapes carry squash and stretch well: it gives them weight without detail"
+          "why": "simple flat forms carry tactile weight through brief squash and stretch"
         },
         {
-          "move": "drop",
-          "why": "a flat shape that drops in and settles with a bounce feels friendly and light"
-        },
-        {
-          "move": "jiggle",
-          "why": "a small wobble after a change is follow-through that suits playful flat graphics"
+          "move": "morph",
+          "why": "one vector form reshapes directly into the next instead of fading out and back in"
         }
       ]
     },
     "colors": {
-      "block": "#ebe1cc",
-      "orangeDeep": "#a04512",
-      "slate": "#53637a",
-      "red": "#c0392b",
-      "teal": "#136660"
+      "block": "#eae5d9",
+      "orangeDeep": "#a8310c",
+      "slate": "#4a5b72",
+      "red": "#c92a2a",
+      "teal": "#0e6b64"
     },
     "scale": {
-      "base": 0.044,
-      "ratio": 1.333
+      "base": 0.043,
+      "ratio": 1.35
     },
     "roles": {
       "title": {
         "color": "ink",
         "step": 3,
-        "weight": 800,
+        "weight": 900,
         "font": "title",
         "case": "asis",
         "glow": 0
@@ -142,7 +149,7 @@
         "back": "highlight"
       },
       "answer": {
-        "color": "orangeDeep",
+        "color": "accent",
         "step": 2,
         "weight": 800,
         "font": "title",
@@ -188,7 +195,7 @@
         "stroke": 1
       },
       "pointer": {
-        "color": "orangeDeep",
+        "color": "accent",
         "stroke": 1.2,
         "glow": 0
       }
@@ -232,7 +239,7 @@
         ]
       },
       "accent": {
-        "text": "ink",
+        "text": "paper",
         "roles": []
       },
       "ink": {
@@ -244,12 +251,12 @@
     },
     "elements": {
       "panel": {
-        "radius": 0.06,
+        "radius": 0.08,
         "edge": "none",
         "edgeWidth": 0,
-        "shadow": 0,
+        "shadow": 0.16,
         "rotate": 0,
-        "pad": 0.8
+        "pad": 0.9
       },
       "caption": {
         "rotate": 0,
@@ -288,15 +295,87 @@
       }
     },
     "picture": {
-      "saturation": 0.9,
-      "contrast": 1.04,
+      "saturation": 0.92,
+      "contrast": 1.05,
       "brightness": 1.0,
       "tint": "paper",
-      "tintAmount": 0.08,
+      "tintAmount": 0.06,
       "border": "none",
       "borderWidth": 0,
       "shadow": 0,
       "rotate": 0
+    },
+    "world": {
+      "space": "stage",
+      "transition": {
+        "mode": "whip-pan",
+        "frames": 12,
+        "direction": "left",
+        "neverCut": false
+      },
+      "transforms": [
+        "morph",
+        "split",
+        "merge",
+        "growFrom",
+        "buildUp"
+      ],
+      "pointing": {
+        "mode": "react",
+        "color": "accent",
+        "grow": 1.1,
+        "dim": 0.45
+      },
+      "camera": {
+        "feel": "snappy",
+        "minZoomGain": 1.2,
+        "holdFrames": 14,
+        "zoomGapFrames": 42,
+        "endPullback": false,
+        "maxZoom": 2.1,
+        "moveFrames": 10
+      },
+      "pacing": {
+        "holdFrames": 14,
+        "maxConcurrent": 3,
+        "cadence": "snappy"
+      },
+      "text": {
+        "maxWordsPerFrame": 10,
+        "titleRatio": 2.45,
+        "keywords": {
+          "show": true,
+          "maxPerScene": 3
+        }
+      },
+      "sound": {
+        "beds": [
+          "curious",
+          "focus"
+        ],
+        "cues": [
+          "pop",
+          "whoosh",
+          "impact",
+          "number-tick",
+          "sorted-chime"
+        ],
+        "sparse": false
+      },
+      "rules": {
+        "lineWeight": {
+          "min": 2,
+          "max": 9,
+          "boldThinRatio": 3.0
+        },
+        "fullness": {
+          "maxItems": 5,
+          "minEmptyShare": 0.4
+        },
+        "pacingMinHoldFrames": 12,
+        "titleLabelRatio": 3.2,
+        "maxAccentShare": 0.16
+      }
     }
   }
 }

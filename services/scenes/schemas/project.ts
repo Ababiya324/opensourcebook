@@ -1,3 +1,5 @@
+import type { Transition } from "../engine/language/continuity.ts";
+import type { ClipTransition } from "../engine/motion/transitions.ts";
 // The Project JSON: one file per run. Each pipeline stage reads earlier fields and writes its own.
 // Types here are the contract between stages; the JSON Schemas below are what the models must return.
 import type { Scene, Theme } from "../engine/core/types.ts";
@@ -203,7 +205,10 @@ export type Timeline = {
   captions: { words: { text: string; highlight: boolean }[]; startFrame: number; endFrame: number }[];
 };
 // `punch` marks a clip that reuses the previous clip's image, so it zooms in harder instead of repeating.
-export type Clip = { shotId: string; type: ShotType; from: number; frames: number; image?: string; cutout?: string; text?: string; receipt?: Shot["receipt"]; punch?: boolean; size?: [number, number]; focus?: Box; zoom?: boolean; marks?: TimedMark[]; credit?: string; credits?: Credits; stage?: StageState[]; scene?: Scene; theme?: Theme; board?: { elements: TimedElement[]; camera: BoardCamera[] } };
+// `transition`: how the clip comes in after the clip before it (engine/motion/transitions.ts): the scene language's
+// cut or carry, or a change drawn across the cut. A clip with none comes in the way its style cuts.
+export type { ClipTransition };
+export type Clip = { transition?: ClipTransition; shotId: string; type: ShotType; from: number; frames: number; image?: string; cutout?: string; text?: string; receipt?: Shot["receipt"]; punch?: boolean; size?: [number, number]; focus?: Box; zoom?: boolean; marks?: TimedMark[]; credit?: string; credits?: Credits; stage?: StageState[]; scene?: Scene; theme?: Theme; board?: { elements: TimedElement[]; camera: BoardCamera[] } };
 // The teaching stage: what is on the board at each spoken moment. An id that appears in two states is one thing, which travels.
 export type StageAtom = { id: string; text: string };
 export type StagePart = StageAtom & { type: "text" | "frac" | "matrix"; num: StageAtom[]; den: StageAtom[]; rows: StageAtom[][]; bars: boolean };
@@ -223,7 +228,7 @@ export type BoardCamera = { frame: number; x: number; y: number; w: number; hold
 // `author` "intent": `source` is the part's intent plan (scripts/design-brain/intent-prompt.md), and the design brain
 // composed it into a compiled scene kept in `design.file` (relative to the project folder), with what it decided.
 // Absent or "language": `source` is scene language.
-export type SceneSection = { id: string; firstWord: number; lastWord: number; source: string; ok: boolean; rounds: number; usd: number; author?: "language" | "intent"; design?: { file: string; decisions: string[]; notes: string[] } };
+export type SceneSection = { transition?: Transition; id: string; firstWord: number; lastWord: number; source: string; ok: boolean; rounds: number; usd: number; author?: "language" | "intent"; design?: { file: string; decisions: string[]; notes: string[] } };
 // `decisions`: what the design brain decided and every correction the director made to the plan, as visible notes.
 export type ScenePlan = { sections: SceneSection[]; assets: Record<string, string>; decisions?: string[] };
 // The end card: every source the facts rest on, and who made each image.

@@ -7,13 +7,48 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { featureEnabled, type FeatureEnv, type FeatureFlags } from "./features.ts";
 import { jpegBase64 } from "./scene.ts";
-import { describe, matchPieces, noteMiss, pieceExample, programIn, savePiece, score, search, shelf, shelfSheet, usage } from "./shelf.ts";
+import { describe, matchPieces, noteMiss, pieceAnatomy, pieceExample, programIn, savePiece, score, search, shelf, shelfSheet, usage } from "./shelf.ts";
 import type { Tool, ToolAnswer } from "./tools.ts";
 import { loadShelf, type LibraryEntry } from "../engine/language/library.ts";
 
+export interface ShelfToolOptions {
+  flags?: Partial<FeatureFlags>;
+  env?: FeatureEnv;
+}
+
 const fail = (text: string): ToolAnswer => ({ text, isError: true });
 const picture = (folder: string | undefined) => (folder && existsSync(join(folder, "still.jpg")) ? [{ mimeType: "image/jpeg", dataBase64: jpegBase64(join(folder, "still.jpg")) }] : []);
+
+/** Framing for `find_piece` based on active `buildingBlocks` and `ideaDesign` switches. */
+export function findPieceDescription(options?: ShelfToolOptions): string {
+  const blocks = featureEnabled("buildingBlocks", options?.flags, options?.env);
+  const idea = featureEnabled("ideaDesign", options?.flags, options?.env);
+  if (!blocks) {
+    return "Look on the shelf of pieces: ready-made things that draw themselves in the video's style and follow the voice (charts, timelines, cycles, processes and flows with branches, maps, comparisons, sentences taken apart, physical motion and more), shipped with Open Sourcebook or saved by you in earlier videos. Say in plain words what you want to show (what, not the topic: \"a quantity growing over time\", \"two sides weighed against each other\", \"a process with stages\") and the few that fit come back with their line, how to write them, their settings and a picture of each, to choose by looking. With name, one piece in full: its settings, its built scene and its program, to adapt into a program of your own. With neither, every piece by name and line, and one picture of the whole shelf. A piece is a starting point: change its settings, or copy its program and change it.";
+  }
+  const lead = idea
+    ? "Design each scene from the idea first; inspect the shelf as building blocks and fallbacks when designing from scratch finds nothing better."
+    : "Inspect the shelf of pieces as building blocks to adapt, decompose, and bend to the idea rather than finished full-scene templates.";
+  return `${lead} Pieces draw themselves in the video's style and follow the voice (shipped with Open Sourcebook or saved by you in earlier videos). Say in plain words what visual mechanism you want (\"a quantity growing over time\", \"two sides weighed against each other\", \"a process with stages\") to inspect matching building blocks with their settings and pictures. With name, inspect one building block in full — its settings, built scene, and program — to take apart, adapt, or bend into a program of your own. With neither, list every building block and see one picture of the whole shelf.`;
+}
+
+/**
+ * Concise framing line for callers such as `shelfBeside` in `src/tools.ts`, so shelf reminders stay aligned with
+ * `buildingBlocks` and `ideaDesign`.
+ */
+export function shelfToolFraming(count: number, options?: ShelfToolOptions): string {
+  const blocks = featureEnabled("buildingBlocks", options?.flags, options?.env);
+  const idea = featureEnabled("ideaDesign", options?.flags, options?.env);
+  if (!blocks) {
+    return `The shelf has ${count} pieces that draw themselves in this video's style and follow the voice`;
+  }
+  if (idea) {
+    return `Design from the idea first; the shelf holds ${count} inspectable building blocks you can decompose, adapt to your scene, or fall back to when designing from scratch finds nothing better`;
+  }
+  return `The shelf holds ${count} inspectable building blocks you can decompose and adapt into your own scene rather than use as fixed full-scene templates`;
+}
 
 /**
  * The sheet of the whole shelf for this video's folder, made once for each set of pieces (a piece saved since makes a
@@ -34,13 +69,20 @@ export async function sheetImage(pieces: LibraryEntry[], folder: string): Promis
  * The picture of the whole shelf returned from `about_video` before beat 1, once per video when the sheet image
  * renders cleanly. Returns undefined when the shelf is empty or the sheet cannot be made.
  */
-export async function shelfForIdea(folder: string): Promise<{ text: string; images: { mimeType: string; dataBase64: string }[] } | undefined> {
+export async function shelfForIdea(
+  folder: string,
+  options?: ShelfToolOptions,
+): Promise<{ text: string; images: { mimeType: string; dataBase64: string }[] } | undefined> {
   const pieces = shelf();
   if (!pieces.length) return undefined;
   const sheet = await sheetImage(pieces, folder);
   if (!sheet) return undefined;
+  const blocks = featureEnabled("buildingBlocks", options?.flags, options?.env);
+  const text = blocks
+    ? `${shelfToolFraming(pieces.length, options)}: the picture below shows all of them as parts to borrow, adapt, or fall back to — never as finished scene templates (find_piece with a name opens a piece's full program to decompose or reshape).`
+    : `The shelf has ${pieces.length} pieces that draw themselves in this video's style and follow the voice: the picture below shows all of them, each with its name under it (find_piece with a name gives one's settings and program).`;
   return {
-    text: `The shelf has ${pieces.length} pieces that draw themselves in this video's style and follow the voice: the picture below shows all of them, each with its name under it (find_piece with a name gives one's settings and program).`,
+    text,
     images: [sheet],
   };
 }
@@ -50,18 +92,40 @@ export function nearestPieceLines(query: string, n = 3): string[] {
   return matchPieces(query, shelf(), n).map(({ piece: p }) => `- ${p.name}: ${p.doc} — \`${usage(p)}\``);
 }
 
+/**
+ * The "Building-block anatomy" section of `find_piece` with a name: the parts a scene can address in the piece's
+ * program, the helpers it leans on and the settings that bend it, so a part can be restyled, lifted out, exploded or
+ * stripped without reading every line.
+ */
+export function anatomyText(p: LibraryEntry, max = 24): string {
+  const a = pieceAnatomy(p);
+  const shown = a.parts.slice(0, max);
+  const lines = [
+    "Building-block anatomy (once you define your version, its parts take the ids below, so you can restyle one, lift it out, take the piece apart, or strip what the idea does not need):",
+    `- Addressable parts: ${shown.length ? shown.join(", ") : "none by name; its program draws without ids you can target"}${a.parts.length > shown.length ? `, and ${a.parts.length - shown.length} more` : ""}`,
+    `- Helpers it uses: ${a.helpers.length ? a.helpers.join(", ") : "none"}`,
+    `- Settings that bend it: ${a.params.length ? a.params.map((x) => `${x.name}${x.about ? ` (${x.about})` : ""}`).join("; ") : "none"}`,
+    `- Follows the voice: ${a.timed ? "yes, it places things at the moments the words are said (its when setting overrides)" : "no, it places things by its own timing"}`,
+    `- ${a.composable ? "Draws inside whatever box it is given, so it combines with other blocks and fits a smaller area." : "Fixed to its own layout; copy only the parts you need."}`,
+  ];
+  return lines.join("\n");
+}
+
 export const findPiece: Tool = {
   name: "find_piece",
-  description:
-    "Look on the shelf of pieces: ready-made things that draw themselves in the video's style and follow the voice (charts, timelines, cycles, processes and flows with branches, maps, comparisons, sentences taken apart, physical motion and more), shipped with Open Sourcebook or saved by you in earlier videos. Say in plain words what you want to show (what, not the topic: \"a quantity growing over time\", \"two sides weighed against each other\", \"a process with stages\") and the few that fit come back with their line, how to write them, their settings and a picture of each, to choose by looking. With name, one piece in full: its settings, its built scene and its program, to adapt into a program of your own. With neither, every piece by name and line, and one picture of the whole shelf. A piece is a starting point: change its settings, or copy its program and change it.",
+  get description(): string {
+    return findPieceDescription();
+  },
   inputSchema: {
     type: "object",
     properties: {
-      want: { type: "string", description: "What you want to show, in plain words." },
-      name: { type: "string", description: "One piece by name, to see it whole with its program." },
+      want: { type: "string", description: "What visual mechanism or structure you want, in plain words." },
+      name: { type: "string", description: "One piece by name, to inspect it whole with its program and adapt it." },
     },
   },
   async run(input, ctx) {
+    const blocks = featureEnabled("buildingBlocks");
+    const idea = featureEnabled("ideaDesign");
     const { pieces, broken } = loadShelf();
     const name = typeof input.name === "string" ? input.name.trim().toLowerCase() : "";
     const want = typeof input.want === "string" ? input.want.trim() : "";
@@ -77,12 +141,19 @@ export const findPiece: Tool = {
         example = "";
       }
       const params = Object.entries(p.params).map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(" ");
-      return { text: `${describe(p)}${example}\n\nIts program, to adapt as your own (define it before the first state, then run it by your name):\nprogram my-${p.name} ${params}\n${p.source.trimEnd().split("\n").map((l) => `  ${l}`).join("\n")}\nend`, images: picture(p.folder) };
+      const programLead = blocks
+        ? `Its program, as an inspectable building block to decompose, adapt, and bend to your idea (define your own version before the first state, then run it by your name):`
+        : `Its program, to adapt as your own (define it before the first state, then run it by your name):`;
+      const anatomy = blocks ? `\n\n${anatomyText(p)}` : "";
+      return { text: `${describe(p)}${example}${anatomy}\n\n${programLead}\nprogram my-${p.name} ${params}\n${p.source.trimEnd().split("\n").map((l) => `  ${l}`).join("\n")}\nend`, images: picture(p.folder) };
     }
     if (!want) {
       const sheet = await sheetImage(pieces, ctx.folder);
+      const lead = blocks
+        ? `The shelf: ${pieces.length} inspectable building blocks (${idea ? "design from the idea first, then adapt parts or use these as fallbacks; " : ""}find_piece with want shows matching blocks with pictures; with name, opens one's program to take apart or reshape).`
+        : `The shelf: ${pieces.length} pieces (find_piece with want shows the ones that fit with their pictures; with name, one in full).`;
       return {
-        text: `The shelf: ${pieces.length} pieces (find_piece with want shows the ones that fit with their pictures; with name, one in full).${sheet ? " The picture below shows every piece as its own small scene ends, with its name under it, in this order." : ""}\n${pieces.map((p) => `- ${p.name}${p.origin === "saved" ? " (saved)" : ""}: ${p.doc}`).join("\n")}${brokenNote}`,
+        text: `${lead}${sheet ? " The picture below shows every piece as its own small scene ends, with its name under it, in this order." : ""}\n${pieces.map((p) => `- ${p.name}${p.origin === "saved" ? " (saved)" : ""}: ${p.doc}`).join("\n")}${brokenNote}`,
         ...(sheet ? { images: [sheet] } : {}),
       };
     }
@@ -90,15 +161,24 @@ export const findPiece: Tool = {
     if (!found.length) {
       const nearest = pieces.map((piece) => ({ piece, score: score(piece, want) })).filter((f) => f.score > 0).sort((a, b) => b.score - a.score).slice(0, 3);
       noteMiss(want, nearest);
+      const afterMiss = blocks
+        ? "Design it directly from the idea with a custom program; if a general building block emerges, save_piece keeps it for future videos."
+        : "Otherwise draw it yourself with a program; if it comes out good and general, save_piece keeps it for the next video.";
       return {
-        text: `Nothing on the shelf fits "${want}" (no piece's name, tags or line meets most of those words${nearest.length ? `; nearest: ${nearest.map((f) => f.piece.name).join(", ")}` : ""}). It is noted, so the gaps show what to build next. Other words for the same thing may find one, and find_piece with no want lists every piece. Otherwise draw it yourself with a program; if it comes out good and general, save_piece keeps it for the next video.${brokenNote}`,
+        text: `Nothing on the shelf fits "${want}" (no piece's name, tags or line meets most of those words${nearest.length ? `; nearest: ${nearest.map((f) => f.piece.name).join(", ")}` : ""}). It is noted, so the gaps show what to build next. Other words for the same thing may find one, and find_piece with no want lists every piece. ${afterMiss}${brokenNote}`,
       };
     }
+    const header = blocks
+      ? `Building blocks that fit "${want}", best first (inspect and adapt to your idea, or use as fallbacks — not fixed scene templates; the pictures below are in the same order):`
+      : `Pieces that fit "${want}", best first (shipped with Open Sourcebook and saved on this person's shelf together; the pictures below are in the same order, each the end of a small scene that uses it):`;
+    const footer = blocks
+      ? "Settings you leave out keep their defaults. Call find_piece with name to inspect a building block's program and decompose or reshape it for your scene."
+      : "Settings you leave out keep their defaults. find_piece with name shows a piece's program, to change it into your own.";
     const text = [
-      `Pieces that fit "${want}", best first (shipped with Open Sourcebook and saved on this person's shelf together; the pictures below are in the same order, each the end of a small scene that uses it):`,
+      header,
       ...found.map((f, i) => describe(f.piece, i + 1)),
       "",
-      "Settings you leave out keep their defaults. find_piece with name shows a piece's program, to change it into your own.",
+      footer,
     ].join("\n");
     return { text: text + brokenNote, images: found.flatMap((f) => picture(f.piece.folder)) };
   },

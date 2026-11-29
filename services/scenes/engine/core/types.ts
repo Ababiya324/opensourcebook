@@ -3,7 +3,9 @@
 // A scene is a tree of nodes whose properties change over time. Kits expand rich things (a graph, a matrix, a photo)
 // into four primitives, so anything a kit makes can be animated, styled and blended like anything else.
 
+import type { AmbientBackdrop } from "../render/shaders.ts";
 import type { Design } from "../style/design.ts";
+import type { FeatureFlags } from "./features.ts";
 
 export type Value = number | string | number[];
 export type Props = Record<string, Value>;
@@ -64,11 +66,11 @@ export type Step = {
 };
 
 export type SceneEvent = { name: string; at?: number; data?: Record<string, unknown> };
-export type SceneDoc = { background?: string; steps: Step[] };
+export type SceneDoc = { background?: string; backdrop?: AmbientBackdrop; steps: Step[] };
 
 // `held`: room the layout keeps free in a stretch of states for what a later state shows, on the frame, by the frames
 // it is kept in; checks of how full a frame is count it as used, since it is filled on purpose later.
-export type Scene = { fps: number; width: number; height: number; frames: number; background: string; nodes: SceneNode[]; tracks: Track[]; events: SceneEvent[]; held?: { from: number; to: number; boxes: { x: number; y: number; w: number; h: number }[] }[]; measure?: string };
+export type Scene = { backdrop?: AmbientBackdrop; features?: Partial<FeatureFlags>; fps: number; width: number; height: number; frames: number; background: string; nodes: SceneNode[]; tracks: Track[]; events: SceneEvent[]; held?: { from: number; to: number; boxes: { x: number; y: number; w: number; h: number }[] }[]; measure?: string };
 
 // Tree of nodes with every property worked out for one frame. This is all a renderer sees.
 export type Resolved = { id: string; kind: Primitive; props: Props; children: Resolved[] };
@@ -191,6 +193,7 @@ export type CompileContext = {
   words?: { start: number }[];
   kits?: Kit[];
   measure?: TextMeasure;
+  features?: Partial<FeatureFlags>;
 };
 
 // A kit adds kinds of thing and behaviors. It can never add a new primitive, which is what keeps everything blendable.

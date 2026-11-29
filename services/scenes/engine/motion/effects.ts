@@ -3,7 +3,10 @@ import { EASES } from "../core/ease.ts";
 import type { Behavior, Key, MotionTools, NodeSpec, Value } from "../core/types.ts";
 import { circle } from "../kits/shapes.ts";
 import { bounds, clipLine, clipLoop, closeRing, densify, isLoop, length, ring, toFlat, walker, type Pt } from "./geometry.ts";
+import { DRAFTING } from "./drafting.ts";
 import { apply, invert, type Mat } from "./matrix.ts";
+import { drawStroke, strokeSpeed } from "./moves.ts";
+import { staggerRanks } from "./parts.ts";
 import { ease, lineOf, num, over, str, unique, worldAt, worldOutline } from "./util.ts";
 
 const clamp = (t: number) => Math.max(0, Math.min(1, t));
@@ -28,6 +31,52 @@ function fillLine(tools: MotionTools, edge: string, start: number, frames: numbe
   tools.write({ target: id, prop: "opacity", keys: [{ at: start, value: 1 }, { at: end + 1, value: 0, ease: "step" }] });
   tools.write({ target: id, prop: "drawn", keys: [{ at: start, value: 0 }, { at: end, value: 1, ease: "linear" }] });
   tools.write({ target: edge, prop: "stroke", keys: [{ at: end, value: color }] });
+}
+
+// How a drawing's time is shared among its strokes, as a hand shares it: a longer stroke takes longer, though not in
+// proportion (a hand speeds up on a long line), none takes less than `least` frames, and the pen is lifted for `lift`
+// frames between strokes. Whole frames, starting at 0, that add up to `frames` exactly.
+export function inkSchedule(lengths: number[], frames: number, lift = 2, least = 3): { start: number; frames: number }[] {
+  const n = lengths.length;
+  if (!n) return [];
+  const total = Math.max(n, Math.round(frames));
+  let gap = Math.max(0, Math.round(lift));
+  if (n > 1 && total - gap * (n - 1) < Math.max(1, least) * n) gap = Math.max(0, Math.floor((total - Math.max(1, least) * n) / (n - 1)));
+  const room = total - gap * (n - 1);
+  const floor = Math.max(1, Math.min(Math.round(least), Math.floor(room / n)));
+  const weight = lengths.map((l) => Math.max(1e-6, l) ** 0.75);
+  const fixed = new Set<number>();
+  let share: number[] = [];
+  for (let round = 0; round <= n; round++) {
+    const free = weight.reduce((sum, w, i) => sum + (fixed.has(i) ? 0 : w), 0);
+    const left = room - floor * fixed.size;
+    share = weight.map((w, i) => (fixed.has(i) ? floor : free > 0 ? (w / free) * left : floor));
+    const short = share.flatMap((f, i) => (!fixed.has(i) && f < floor ? [i] : []));
+    if (!short.length) break;
+    for (const i of short) fixed.add(i);
+  }
+  // Whole frames by largest remainder, so the strokes still fill the time exactly.
+  const whole = share.map((f) => Math.max(floor, Math.floor(f)));
+  let spare = room - whole.reduce((a, b) => a + b, 0);
+  const byRest = share.map((f, i) => ({ i, rest: f - Math.floor(f) })).sort((a, b) => b.rest - a.rest || a.i - b.i);
+  for (let k = 0; spare > 0; k = (k + 1) % n, spare--) whole[byRest[k]!.i]!++;
+  for (let k = n - 1; spare < 0; k = (k + n - 1) % n) {
+    const i = byRest[k]!.i;
+    if (whole[i]! > floor) { whole[i]!--; spare++; }
+    else if (whole.every((w) => w <= floor)) break;
+  }
+  let at = 0;
+  return whole.map((f) => {
+    const slot = { start: at, frames: f };
+    at += f + gap;
+    return slot;
+  });
+}
+
+// The line a path draws in its own coordinates, closed up when the path is, as the renderer measures it.
+function strokeLine(tools: MotionTools, id: string, frame: number): Pt[] {
+  const line = lineOf(tools, id, frame);
+  return num(tools.value(id, "closed", frame), 0) && !isLoop(line) ? closeRing(line) : line;
 }
 
 export const EFFECTS: Record<string, Behavior> = {
@@ -215,6 +264,108 @@ export const EFFECTS: Record<string, Behavior> = {
     }
     return [];
   },
+
+  // Draws a path, or every path in a group one stroke after another, the way a hand does: each stroke speeds up and
+  // slows down, a longer stroke takes longer, and the pen lifts between strokes. Words in a group are written in their
+  // turn. Everything is hidden until its stroke. args: frames, gap (frames the pen is lifted), attack (where a stroke is
+  // fastest, 0.2 to 0.8 of it), order (index, reverse, x, y, cascade, radial, wave, ...), pen (1: a nib rides each
+  // stroke and travels between them), penSize, penColor, pulse (how much the nib swells with speed)
+  inkDraw: ({ target, start, args, ctx, tools }) => {
+    const leaves = [target, ...descendants(tools, target)].filter((id) => tools.kind(id) !== "group");
+    if (!leaves.length) throw new Error(`nothing to draw in ${target}`);
+    const ranks = str(args.order, "index") === "index" ? leaves.map((_, i) => i) : staggerRanks(tools, leaves, start, args);
+    const sorted = leaves.map((id, i) => ({ id, r: ranks[i]!, i })).sort((a, b) => a.r - b.r || a.i - b.i).map((x) => x.id);
+    const sizes = sorted.map((id) => {
+      if (tools.kind(id) === "path") return length(strokeLine(tools, id, start).map((p) => apply(tools.matrix(id, start) as Mat, p)));
+      return bounds(worldOutline(tools, id, start)).w;
+    });
+    const frames = Math.max(sorted.length, Math.round(num(args.frames, Math.max(ctx.theme.moveFrames * 2, sorted.length * 8))));
+    const slots = inkSchedule(sizes, frames, num(args.gap, 2), 3);
+    const attack = num(args.attack, 0.45);
+    sorted.forEach((id, k) => {
+      const at = start + slots[k]!.start;
+      const span = slots[k]!.frames;
+      const kind = tools.kind(id);
+      if (kind === "path") {
+        tools.write({ target: id, prop: "drawn", keys: [{ at: 0, value: 0 }, ...over(at, span, (t) => drawStroke(t, attack))] });
+      } else if (kind === "text" && String(tools.value(id, "text", start) ?? "").length) {
+        tools.run("type", id, at, { frames: span });
+      } else {
+        tools.write({ target: id, prop: "opacity", blend: "multiply", keys: [{ at: 0, value: 0 }, { at, value: 0 }, { at: at + span, value: 1, ease: "smooth" }] });
+      }
+    });
+    const strokes = sorted.flatMap((id, k) => (tools.kind(id) === "path" ? [{ id, from: start + slots[k]!.start, frames: slots[k]!.frames }] : []));
+    if (!args.pen || !strokes.length) return [];
+    // One nib for the whole drawing, worked out from where every stroke is on each frame, so it stays on the line even
+    // when the drawing itself is moving.
+    const host = tools.kind(target) === "group" ? target : tools.parent(target);
+    const pen = unique(tools, `${target}.pen`);
+    const width = num(tools.value(strokes[0]!.id, "strokeWidth", start), 6);
+    const r = num(args.penSize, Math.max(6, width * 1.6)) / 2;
+    tools.spawn({ id: pen, kind: "path", parent: host, props: { points: circle(0, 0, r, 24), closed: 1, fill: args.penColor ?? tools.value(strokes[0]!.id, "stroke", start) ?? "ink", opacity: 0 } });
+    const under = tools.parent(pen);
+    const walks = strokes.map((s) => walker(strokeLine(tools, s.id, start)));
+    const pulse = num(args.pulse, 0.35);
+    const tail = 6;
+    const first = strokes[0]!.from;
+    const last = strokes.at(-1)!.from + strokes.at(-1)!.frames;
+    tools.constrain({
+      target: pen,
+      props: ["x", "y", "scaleX", "scaleY", "opacity"],
+      start: Math.max(0, first - 3),
+      end: last + tail,
+      solve: (f, read) => {
+        const head = (k: number, u: number): Pt => {
+          const w = walks[k]!(drawStroke(u, attack));
+          return apply(read.matrix(strokes[k]!.id, f) as Mat, [w.x, w.y]);
+        };
+        let at: Pt = head(0, 0);
+        let [size, shown] = [1, 1];
+        if (f < first) {
+          shown = clamp((f - (first - 3)) / 3);
+          size = 0.7;
+        } else if (f >= last) {
+          const v = clamp((f - last) / tail);
+          at = head(strokes.length - 1, 1);
+          shown = 1 - EASES.smooth(v);
+          size = 1 - 0.4 * v;
+        } else {
+          for (let k = 0; k < strokes.length; k++) {
+            const s = strokes[k]!;
+            const end = s.from + s.frames;
+            if (f >= s.from && f <= end) {
+              const u = (f - s.from) / s.frames;
+              at = head(k, u);
+              // Fuller with speed, and a small blot where the nib touches down.
+              size = 1 + pulse * (0.7 * strokeSpeed(u, attack) + 0.6 * Math.exp(-14 * u));
+              break;
+            }
+            const next = strokes[k + 1];
+            if (next && f > end && f < next.from) {
+              const v = (f - end) / (next.from - end);
+              const [a, b] = [head(k, 1), head(k + 1, 0)];
+              const p = drawStroke(v);
+              at = [a[0] + (b[0] - a[0]) * p, a[1] + (b[1] - a[1]) * p];
+              // Lifted off the page between strokes: smaller and fainter.
+              size = 1 - 0.4 * Math.sin(Math.PI * v);
+              shown = 1 - 0.45 * Math.sin(Math.PI * v);
+              break;
+            }
+          }
+        }
+        const local = under ? apply(invert(read.matrix(under, f) as Mat), at) : at;
+        return { x: local[0], y: local[1], scaleX: size, scaleY: size, opacity: shown };
+      },
+    });
+    return [];
+  },
+
+  // Measures a thing on screen with a drafter's dimension: witness lines grow out from it, the dimension line runs out
+  // from its middle to both ends, the ends arrive, and the words say the length (counting up when they are the number).
+  // args: side (bottom, top, left, right) or to (a second part, measured origin to origin along axis: x, y or along),
+  // offset, label, unit, per (units a pixel, for a label read from the drawing), decimals, ends (arrow, tick, dot),
+  // labelAt (above or inline), size, stroke, color, strokeWidth, gap, extend, frames
+  dimension: DRAFTING.dimension!,
 
   // Text appearing letter by letter. It is hidden until `start`. args: frames, ease
   type: ({ target, start, args, now }) => {

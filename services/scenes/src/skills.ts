@@ -132,7 +132,7 @@ export function skillFiles(video: ForVideo): string[] {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
       const path = join(dir, e.name);
       if (e.isDirectory()) walk(path);
-      else if (e.name.endsWith(".md")) out.push(relative(SKILLS, path).split(sep).join("/"));
+      else if (e.name.endsWith(".md") || e.name.endsWith(".json")) out.push(relative(SKILLS, path).split(sep).join("/"));
     }
   };
   walk(SKILLS);

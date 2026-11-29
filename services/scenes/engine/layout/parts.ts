@@ -1,6 +1,7 @@
 // What text and math have in common: a thing made of small parts, shown in one or more states. A part that exists in
 // two states is the same part: it travels from where it was to where it is now, as on the teaching stage. New parts
 // appear and finished ones fade. Each part is a plain primitive, so nothing here is ever visible as a container.
+import { TYPOGRAPHY } from "../motion/typography.ts";
 import { EASES } from "../core/ease.ts";
 import type { CompileContext, Ease, Key, Kit, NodeSpec, Props, Track, Value } from "../core/types.ts";
 
@@ -305,7 +306,9 @@ export const partBehaviors: NonNullable<Kit["behaviors"]> = {
     });
   },
   // Parts arrive one after another. `rise` lifts them into place; the default just fades them in.
-  reveal: ({ target, start, args, ctx }) => {
+  reveal: (a) => {
+    if (a.tools.kind(a.target) === "text") return TYPOGRAPHY.reveal!(a);
+    const { target, start, args, ctx } = a;
     const parts = entryFor(ctx, target).members(String(args.part ?? "all"));
     const frames = num(args.frames, ctx.theme.moveFrames);
     const stagger = num(args.stagger, 2);

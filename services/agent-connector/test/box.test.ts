@@ -1,3 +1,4 @@
+import { toolkitEnv, toolkitReads } from "../src/agents/process.ts";
 /** The box's walls as written for macOS's sandbox, and the checks on what goes in them, without running sandbox-exec. */
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -243,7 +244,7 @@ test("in a workspace Claude Code gets its own tools, inside the box; without one
     assert.doesNotMatch(profile, /allow[^\n]*\/Users\/ann\/\.claude/, "nothing of the person's ~/.claude is opened");
     // Only plain settings pass, its own settings folder, and the turn's secret for its model calls through the
     // connector, as a gateway's token: never a login, an OAuth token, the connector's token or other keys.
-    assert.deepEqual(command.env, { PATH: "/usr/bin", HOME: "/Users/ann", CLAUDE_CONFIG_DIR: boxConfigDir(tmp), ANTHROPIC_BASE_URL: "http://127.0.0.1:8650/model/t1", ANTHROPIC_AUTH_TOKEN: "turn-secret", DISABLE_AUTOUPDATER: "1", ENABLE_TOOL_SEARCH: "false" });
+    assert.deepEqual(command.env, { PATH: toolkitEnv({ PATH: "/usr/bin" }).PATH, HOME: "/Users/ann", CLAUDE_CONFIG_DIR: boxConfigDir(tmp), ANTHROPIC_BASE_URL: "http://127.0.0.1:8650/model/t1", ANTHROPIC_AUTH_TOKEN: "turn-secret", DISABLE_AUTOUPDATER: "1", ENABLE_TOOL_SEARCH: "false" });
     assert.ok(!Object.keys(command.env).some((key) => /OAUTH/.test(key)), "no subscription token of any kind");
   } finally {
     rmSync(tmp, { recursive: true, force: true });
@@ -289,7 +290,8 @@ test("its second wall: the box opens the folder, the program and its own login a
   const own = p.indexOf('(allow file-read* file-write* (regex "^/Users/ann/\\\\.claude") (regex "^/Users/ann/Library/Keychains") (regex "^/Users/ann/Library/Caches/claude-cli-nodejs"))');
   assert.ok(own > p.indexOf('(deny file-read* file-write* (subpath "/Users/ann/Library/Keychains"))'), "opened after the keychain wall, so it wins");
   assert.ok(p.includes('(subpath "/Users/ann/opensourcebook/.data/v1/work")'));
-  assert.doesNotMatch(p, /Desktop|Documents|\.ssh|\.codex/);
+  const profileBody = toolkitReads.reduce((s, r) => s.replaceAll(`(subpath "${r}")`, "(subpath <toolkit>)"), p);
+  assert.doesNotMatch(profileBody, /Desktop|Documents|\.ssh|\.codex/);
   // A full workspace never opens them.
   assert.doesNotMatch(seatbeltProfile({ workspace: "/w", home: "/Users/ann", read: [], write: [], connectorPort: 1 }), /regex/);
 });

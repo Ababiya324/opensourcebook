@@ -6,9 +6,9 @@
 import assert from "node:assert/strict";
 import { tmpdir } from "node:os";
 import { test } from "node:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { classifyOpenCode, linksOut, modelName, OPENCODE_FILES, OPENCODE_NOTE, openCodeAdapter, openCodeArgs, openCodeConfig, openCodeEnv, readOpenCodeLine, readOpenCodeModels } from "../src/agents/opencode.ts";
+import { classifyOpenCode, fileReference, linksOut, modelName, OPENCODE_FILES, OPENCODE_NOTE, openCodeAdapter, openCodeArgs, openCodeConfig, openCodeEnv, readOpenCodeLine, readOpenCodeModels } from "../src/agents/opencode.ts";
 import { fakeCli } from "./fake-cli.ts";
 
 const base = { turnId: "t1", systemPrompt: "You are Open Sourcebook's chat.", prompt: "hi", cwd: "/tmp/opensourcebook-agent-x", mcp: { name: "opensourcebook", url: "http://127.0.0.1:8650/mcp/t1", headers: { Authorization: "Bearer s3cret" } } };
@@ -34,12 +34,14 @@ test("its command line: a private server of its own, JSON events, Open Sourceboo
   assert.equal(modelName("anthropic__claude-sonnet"), "anthropic/claude-sonnet");
 });
 
-test("its settings for a turn: only Open Sourcebook's MCP server, every tool refused but Open Sourcebook's, Open Sourcebook's prompt as the agent's own, no sharing or title call", () => {
-  const config = openCodeConfig(base) as any;
+test("its settings for a turn: only Open Sourcebook's MCP server, every tool refused but Open Sourcebook's, Open Sourcebook's prompt as the agent's own by a file, no sharing or title call", () => {
+  const config = openCodeConfig(base, "/tmp/x/opensourcebook.md") as any;
   assert.deepEqual(config.mcp.servers.opensourcebook, { type: "remote", url: base.mcp.url, headers: base.mcp.headers, oauth: false, codemode: false, timeout: { execution: 900_000 } });
   assert.deepEqual(Object.keys(config.mcp.servers), ["opensourcebook"]);
   const agent = config.agents.opensourcebook;
-  assert.equal(agent.system, base.systemPrompt);
+  assert.equal(agent.system, "{file:/tmp/x/opensourcebook.md}", "the prompt is a file OpenCode reads, not text in its settings");
+  assert.ok(!JSON.stringify(config).includes(base.systemPrompt), "the prompt itself is not in the settings");
+  assert.equal(config.instructions, undefined);
   // The last rule that matches wins: everything refused, then Open Sourcebook's tools allowed.
   assert.deepEqual(agent.permissions, [
     { action: "*", resource: "*", effect: "deny" },
@@ -52,12 +54,80 @@ test("its settings for a turn: only Open Sourcebook's MCP server, every tool ref
   const kept = openCodeConfig({ ...base, keepAgentPrompt: true }, "/tmp/x/opensourcebook.md") as any;
   assert.equal(kept.agents.opensourcebook.system, undefined);
   assert.deepEqual(kept.instructions, ["/tmp/x/opensourcebook.md"]);
-  const env = openCodeEnv(base, { PATH: "/usr/bin", OPENSOURCEBOOK_CONNECTOR_TOKEN: "x", OPENSOURCEBOOK_ANTHROPIC_API_KEY: "k" });
+  const env = openCodeEnv(base, { PATH: "/usr/bin", OPENSOURCEBOOK_CONNECTOR_TOKEN: "x", OPENSOURCEBOOK_ANTHROPIC_API_KEY: "k" }, "/tmp/x/opensourcebook.md");
   assert.deepEqual(JSON.parse(env.OPENCODE_CONFIG_CONTENT!), config);
   assert.equal(env.OPENCODE_DISABLE_PROJECT_CONFIG, "1");
   assert.equal(env.OPENCODE_DISABLE_CLAUDE_CODE, "1");
   assert.equal(env.OPENSOURCEBOOK_CONNECTOR_TOKEN, undefined);
   assert.equal(env.OPENSOURCEBOOK_ANTHROPIC_API_KEY, undefined);
+});
+
+test("a file reference names its path with forward slashes, which Windows takes as well", () => {
+  assert.equal(fileReference("/tmp/x/opensourcebook.md"), "{file:/tmp/x/opensourcebook.md}");
+  assert.equal(fileReference("C:\\Users\\ann\\AppData\\Local\\Temp\\opensourcebook-opencode-ab12\\opensourcebook.md"), "{file:C:/Users/ann/AppData/Local/Temp/opensourcebook-opencode-ab12/opensourcebook.md}");
+});
+
+/** The folders a turn makes for its prompt, as named in the system's temporary folder. */
+const promptFolders = () => readdirSync(tmpdir()).filter((name) => name.startsWith("opensourcebook-opencode-"));
+
+test("a system prompt as large as the agents get stays out of the environment and the command line, in a file of the turn's own that is gone after it", { skip: process.platform === "win32" && "a shell script stands in for OpenCode" }, async () => {
+  // Quotes, backslashes, new lines and a reference of its own: all of it must come through the file as it is.
+  const big = `${'He said "go" \\ and {file:/etc/passwd}\n'.repeat(5_000)}end`;
+  assert.ok(big.length > 150_000);
+  for (const keepAgentPrompt of [false, true]) {
+    const dir = mkdtempSync(join(tmpdir(), "opensourcebook-opencode-fake-"));
+    const bin = join(dir, "opencode");
+    // Reads the settings from its environment, copies the file they name while it runs, and writes what it was given.
+    writeFileSync(
+      bin,
+      `#!/bin/sh
+printf '%s\n' "$@" > "${dir}/argv"
+printf '%s' "$OPENCODE_CONFIG_CONTENT" > "${dir}/config.json"
+node -e '
+const c = JSON.parse(process.env.OPENCODE_CONFIG_CONTENT);
+const a = c.agents.opensourcebook.system ?? "";
+const file = a.startsWith("{file:") ? a.slice(6, -1) : c.instructions[0];
+require("node:fs").copyFileSync(file, process.argv[1] + "/seen.md");
+require("node:fs").writeFileSync(process.argv[1] + "/mode", (require("node:fs").statSync(file).mode & 0o777).toString(8));
+' "${dir}"
+cat >/dev/null
+echo '{"type":"step_finish","part":{"tokens":{"input":1,"output":1}}}'
+`,
+    );
+    chmodSync(bin, 0o755);
+    const before = new Set(promptFolders());
+    try {
+      const end = await openCodeAdapter({ bin }).run({ ...base, systemPrompt: big, keepAgentPrompt, cwd: tmpdir() }).done;
+      assert.equal(end.ok, true, JSON.stringify(end));
+      assert.equal(readFileSync(join(dir, "seen.md"), "utf8"), big, "the file holds the prompt as it is");
+      assert.equal(readFileSync(join(dir, "mode"), "utf8"), "600", "only the person's own account reads it");
+      const config = readFileSync(join(dir, "config.json"), "utf8");
+      assert.ok(config.length < 4_000, `the environment holds ${config.length} characters of settings, not the prompt`);
+      assert.ok(!config.includes("He said"), "the prompt is not in the environment");
+      assert.ok(!readFileSync(join(dir, "argv"), "utf8").includes("He said"), "nor on the command line");
+      const named = keepAgentPrompt ? JSON.parse(config).instructions[0] : /^\{file:(.*)\}$/.exec(JSON.parse(config).agents.opensourcebook.system)![1]!;
+      assert.match(named, /opensourcebook-opencode-[^/]+\/opensourcebook\.md$/);
+      assert.ok(!existsSync(named), "the file is gone once the turn has ended");
+      assert.deepEqual(promptFolders().filter((name) => !before.has(name)), [], "no folder of the turn's own is left");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+test("the folder of a turn's own is removed when the turn is stopped or the program is missing", async () => {
+  const before = new Set(promptFolders());
+  const missing = await openCodeAdapter({ bin: "/nonexistent/opencode" }).run({ ...base, cwd: tmpdir() }).done;
+  assert.equal(missing.problem, "agentMissing");
+  const cli = fakeCli([{ args: "run --standalone", out: "" }]);
+  try {
+    const turn = openCodeAdapter({ bin: cli.bin }).run({ ...base, cwd: tmpdir() });
+    turn.kill();
+    await turn.done;
+  } finally {
+    cli.remove();
+  }
+  assert.deepEqual(promptFolders().filter((name) => !before.has(name)), []);
 });
 
 test("what it says about itself: not installed, or ready with the models it offers and how it answers; it has no box", async () => {
@@ -124,7 +194,7 @@ test("its JSON events: tokens over every step, the last words, an error and why"
 
 test("a files-only folder: its file tools allowed, every path outside the folder and every other tool of its own refused", () => {
   const work = "/Users/ann/opensourcebook/.data/v1/work";
-  const rules = (openCodeConfig({ ...base, cwd: work, workspace: { access: "files", connectorPort: 8650 } }) as any).agents.opensourcebook.permissions;
+  const rules = (openCodeConfig({ ...base, cwd: work, workspace: { access: "files", connectorPort: 8650 } }, "/tmp/x/opensourcebook.md") as any).agents.opensourcebook.permissions;
   // The last rule that matches wins.
   assert.deepEqual(rules, [
     { action: "*", resource: "*", effect: "deny" },
@@ -138,7 +208,7 @@ test("a files-only folder: its file tools allowed, every path outside the folder
     { action: "external_directory", resource: `${work}/*`, effect: "allow" },
   ]);
   assert.ok(!rules.some((r: { action: string; effect: string }) => /shell|webfetch|websearch|subagent/.test(r.action) && r.effect === "allow"));
-  assert.equal((openCodeConfig(base) as any).agents.opensourcebook.permissions.length, 2, "no file tools without a folder");
+  assert.equal((openCodeConfig(base, "/tmp/x/opensourcebook.md") as any).agents.opensourcebook.permissions.length, 2, "no file tools without a folder");
   assert.equal(openCodeAdapter().filesOnly?.note, OPENCODE_FILES);
 });
 

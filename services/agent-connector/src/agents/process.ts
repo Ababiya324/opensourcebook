@@ -1,4 +1,6 @@
 /** Running a CLI as a child process: its output line by line, a clean stop, and a plain answer for "is it installed". */
+import { delimiter, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { spawn, type ChildProcess } from "node:child_process";
 import { isOwnSetting } from "../names.ts";
 import { commandFor } from "./command.ts";
@@ -10,7 +12,7 @@ export interface Spawned {
 }
 
 export function run(bin: string, args: string[], options: { cwd?: string; stdin?: string; onLine?: (line: string) => void; env?: NodeJS.ProcessEnv }): Spawned {
-  const env = options.env ?? agentEnv();
+  const env = toolkitEnv(options.env ?? agentEnv());
   // On Windows an agent npm installed is a .cmd file, started here through the script it runs (command.ts).
   const command = commandFor(bin, args, env);
   const child = spawn(command.bin, command.args, { cwd: options.cwd, env, stdio: ["pipe", "pipe", "pipe"], windowsHide: true, ...(command.verbatim ? { windowsVerbatimArguments: true } : {}) });
@@ -79,9 +81,20 @@ export async function allLines(bin: string, args: string[], options: { timeoutMs
   return { lines: out, code: result.code, missing: result.missing };
 }
 
+/** Runtime files are opened read only by the box; outputs remain in the job folder. */
+export const toolkitRoot = fileURLToPath(new URL("../../../scenes/", import.meta.url));
+export const toolkitReads = ["bin", "package.json", "src/toolkit", "src/features.ts", "src/toolbox/pdf.ts", "engine/core/features.ts", "node_modules"].map(p => resolve(toolkitRoot, p));
+export function toolkitEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const bin = resolve(toolkitRoot, "bin");
+  // Windows environment keys are case insensitive; do not pass competing Path/PATH entries.
+  const entries = Object.entries(env);
+  const path = entries.find(([key]) => key.toUpperCase() === "PATH")?.[1] ?? "";
+  return { ...Object.fromEntries(entries.filter(([key]) => key.toUpperCase() !== "PATH")), PATH: [bin, ...path.split(delimiter).filter(p => p && p !== bin)].join(delimiter) };
+}
+
 /**
- * The environment an agent runs with outside the box: the connector's own, less Open Sourcebook's settings (`OPENSOURCEBOOK_*`, and `RE_*` as they were named before: the
- * connector's token, the API keys the person gave it), plus `extra`. The agent finds its own login as it always does.
+ * The connector's environment without Open Sourcebook settings or keys, plus `extra`.
+ * The agent finds its own login as it always does.
  */
 export function agentEnv(env: NodeJS.ProcessEnv = process.env, extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   return { ...Object.fromEntries(Object.entries(env).filter(([key]) => !isOwnSetting(key))), ...extra };

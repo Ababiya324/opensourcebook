@@ -14,7 +14,17 @@ import { copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 // tools.ts and cut.ts import each other, and tools.ts reads cut.ts's values as it loads: tools.ts goes first.
 import "./tools.ts";
+import {
+  detectBannedDefaultsInDraft,
+  formatBannedDefaultsList,
+  formatBannedFindings,
+  readBannedDefaults,
+  recordReviewDefaults,
+  type BannedDefault,
+  type BannedMatch,
+} from "./banned.ts";
 import { momentOf, PHONE_TILE, sheetOf, timesOver, type Cut } from "./cut.ts";
+import { featureEnabled, type FeatureEnv, type FeatureFlags } from "./features.ts";
 import { clock } from "./report.ts";
 import { jpegBase64 } from "./scene.ts";
 import type { VideoRequest } from "./request.ts";
@@ -62,6 +72,8 @@ export interface Review {
   weakestMoment: string;
   /** The one change that would help this video most. */
   topChange: string;
+  /** Newly spotted cheap visual defaults the viewer recommends adding to this video's banned list. */
+  cheapDefaults?: string[];
   /** How it came: by submit_review, or read from the viewer's last words. */
   via: "tool" | "text";
 }
@@ -98,11 +110,26 @@ export interface ViewerSession {
   video: string;
   /** Where its sheets and frames are written. */
   folder: string;
+  /** Optional job/project folder where the persistent banned-defaults list lives (defaults to `folder`). */
+  bannedFolder?: string;
+  /** Optional feature switch overrides for review helpers. */
+  features?: Partial<FeatureFlags>;
+  /** Optional environment overrides for feature resolution. */
+  env?: FeatureEnv;
   /** The viewer report's text for the cut, when it could be read. */
   report?: string;
   watched: number;
   framesShown: number;
   review?: Review;
+}
+
+export interface ReviewDefaultsOptions {
+  /** Job folder where `banned-defaults.json` is stored and grown. */
+  folder?: string;
+  /** Optional project-level folder whose banned defaults are merged. */
+  projectFolder?: string;
+  flags?: Partial<FeatureFlags>;
+  env?: FeatureEnv;
 }
 
 const fail = (text: string): ToolAnswer => ({ text, isError: true });
@@ -164,6 +191,7 @@ export function viewerPrompt(s: ViewerSession): string {
   const seconds = s.cut.durationMs / 1000;
   const spoken = s.cut.spans.length ? s.cut.spans.at(-1)!.endMs / 1000 : seconds;
   const words = spokenLines(s.cut);
+  const banned = readBannedDefaults(s.bannedFolder ?? s.folder, { flags: s.features, env: s.env });
   return [
     `The video was made to teach: "${r.title}".${r.brief ? ` ${r.brief}` : ""}`,
     `It runs ${clock(seconds)} (${Math.round(seconds)} s), the end card after the last words at ${clock(spoken)}${r.targetSeconds ? `; about ${Math.round(r.targetSeconds)} s of narration was asked for` : ""}. The frame is ${r.frame.width} by ${r.frame.height}${r.frame.height > r.frame.width ? ", a phone held upright" : ""}, captions near the bottom.`,
@@ -171,6 +199,9 @@ export function viewerPrompt(s: ViewerSession): string {
     words.length ? `What is said, with when (minutes:seconds):\n${words.join("\n")}` : "Nothing is said in it.",
     s.report
       ? `What code measured in the video, for you to weigh against what you see (s1, s2 and so on are its scenes in order; these are measurements, not a verdict):\n${s.report}`
+      : "",
+    banned.length
+      ? `Cheap visual defaults to watch out for (note them in faults if they get in the way, and list any newly spotted cheap default in cheapDefaults so this video avoids it next round):\n${formatBannedDefaultsList(banned)}`
       : "",
     "Watch it with watch_video, look closer with watch_frame when you need to, then answer with submit_review.",
   ]
@@ -257,6 +288,11 @@ const submitReview = {
       },
       weakestMoment: { type: "string", description: "The weakest moment, with its time, and why." },
       topChange: { type: "string", description: "The single change that would help this video most." },
+      cheapDefaults: {
+        type: "array",
+        items: { type: "string" },
+        description: "Optional: newly spotted cheap or repetitive visual defaults to add to this video's banned list.",
+      },
     },
     required: ["taught", "worked", "faults", "weakestMoment", "topChange"],
   },
@@ -264,6 +300,9 @@ const submitReview = {
     const read = readReview(input, "tool");
     if (!read.review) return fail(`Not taken:\n- ${read.problems.join("\n- ")}`);
     s.review = read.review;
+    if (featureEnabled("bannedDefaults", s.features, s.env) && (s.bannedFolder || s.folder)) {
+      recordReviewDefaults(s.bannedFolder ?? s.folder, read.review, s.cut.number, { flags: s.features, env: s.env });
+    }
     return { text: `Taken: ${read.review.faults.length === 0 ? "no faults" : read.review.faults.length === 1 ? "one fault" : `${read.review.faults.length} faults`}. That is the whole viewing; stop now.` };
   },
 };
@@ -318,8 +357,23 @@ export function readReview(raw: unknown, via: Review["via"]): { review?: Review;
       : { strengths: typeof w === "string" && w.trim() ? [str(w, 400)] : [], bestMoment: str(r.bestMoment, 400) };
   if (r.faults !== undefined && !Array.isArray(r.faults)) problems.push("faults: a list, empty when nothing got in your way.");
   const faults = (Array.isArray(r.faults) ? r.faults : []).map(faultOf).filter((f): f is Fault => !!f).slice(0, 12);
+  const cheapDefaults = (Array.isArray(r.cheapDefaults) ? r.cheapDefaults : [])
+    .map((x) => str(x, 300))
+    .filter(Boolean)
+    .slice(0, 8);
   if (problems.length) return { problems };
-  return { review: { taught, worked, faults, weakestMoment: str(r.weakestMoment, 600), topChange: str(r.topChange, 600), via }, problems };
+  return {
+    review: {
+      taught,
+      worked,
+      faults,
+      weakestMoment: str(r.weakestMoment, 600),
+      topChange: str(r.topChange, 600),
+      ...(cheapDefaults.length ? { cheapDefaults } : {}),
+      via,
+    },
+    problems,
+  };
 }
 
 const TIME_AT_START = /^\s*(?:\*\*)?\[?((?:\d{1,2}:\d{2}(?:\.\d+)?|\d+(?:\.\d+)?\s*s)(?:\s*(?:-|–|to)\s*(?:\d{1,2}:\d{2}(?:\.\d+)?|\d+(?:\.\d+)?\s*s))?|the end card|end card)\]?(?:\*\*)?\s*[:,—–-]?\s*/i;
@@ -332,6 +386,7 @@ const HEADINGS: [RegExp, string][] = [
   [/^(?:(?:the )?weakest ?moment)$/i, "weakestMoment"],
   [/^(?:faults|what got in (?:my|the) way|problems)$/i, "faults"],
   [/^(?:top ?change|the single change|single change|one change|the one change(?: i would make)?)$/i, "topChange"],
+  [/^(?:cheap ?defaults|banned ?defaults|new cheap ?defaults)$/i, "cheapDefaults"],
 ];
 
 /** The field a line opens, and what follows its heading on the same line; undefined for a line that is not a heading. */
@@ -376,12 +431,14 @@ export function reviewFromText(text: string): Review | undefined {
   const items = (k: string) => (parts[k] ?? []).map((l) => l.replace(/^[-*•]\s*|^\d+[.)]\s*/, "").trim()).filter((l) => l && !/^(none|no faults?\.?|nothing\.?)$/i.test(l));
   const taught = join_("taught");
   if (!taught) return undefined;
+  const cheapDefaults = items("cheapDefaults").slice(0, 8).map((x) => x.slice(0, 300));
   return {
     taught: taught.slice(0, 2000),
     worked: { strengths: items("strengths").slice(0, 3).map((x) => x.slice(0, 400)), bestMoment: join_("bestMoment").slice(0, 400) },
     faults: items("faults").map(faultOf).filter((f): f is Fault => !!f).slice(0, 12),
     weakestMoment: join_("weakestMoment").slice(0, 600),
     topChange: join_("topChange").slice(0, 600),
+    ...(cheapDefaults.length ? { cheapDefaults } : {}),
     via: "text",
   };
 }
@@ -419,16 +476,63 @@ const soundText = (sound: SoundPlan | undefined) =>
   !sound ? "No sound placed (voice only)." : `Sound: ${sound.music.length ? `music ${sound.music.map((c) => `${c.name} at ${c.scene} @${c.at}, ${c.level} dB`).join("; ")}` : "no music"}; ${sound.effects.length ? `effects ${sound.effects.map((c) => `${c.name} at ${c.scene} @${c.at}, ${c.level} dB`).join("; ")}` : "no effects"}.`;
 
 /**
- * What the maker hears in its polish turn: a viewer watched its finished video, and what it said, as a viewer's notes
- * it weighs for itself; then its beats as they stand, words and sources and the sound, so it can change only what it
- * agrees with.
+ * Evaluates banned defaults for a review round: persists any newly spotted cheap defaults from `review` into the job
+ * folder (when `options.folder` is provided) and runs structural detection over `draft`'s scenes. Returns empty arrays
+ * cleanly when `bannedDefaults` is disabled.
  */
-export function polishText(review: Review, draft: Draft, cut: Cut): string {
+export function reviewBannedDefaults(
+  draft: Draft,
+  review?: Review,
+  options?: ReviewDefaultsOptions,
+  cutNumber?: number,
+): { active: BannedDefault[]; matches: BannedMatch[]; added: BannedDefault[] } {
+  if (!featureEnabled("bannedDefaults", options?.flags, options?.env)) {
+    return { active: [], matches: [], added: [] };
+  }
+  let added: BannedDefault[] = [];
+  let active: BannedDefault[];
+  if (options?.folder && review) {
+    const recorded = recordReviewDefaults(options.folder, review, cutNumber, options);
+    active = recorded.entries;
+    added = recorded.added;
+  } else {
+    active = readBannedDefaults(options?.folder, options);
+  }
+  const matches = detectBannedDefaultsInDraft(draft, options);
+  return { active, matches, added };
+}
+
+/**
+ * What the maker hears in its polish turn: a viewer watched its finished video, and what it said, as a viewer's notes
+ * it weighs for itself; then any cheap defaults spotted in the scenes or added from the review (when `bannedDefaults`
+ * is on); then its beats as they stand, words and sources and the sound, so it can change only what it agrees with.
+ */
+export function polishText(review: Review, draft: Draft, cut: Cut, options?: ReviewDefaultsOptions): string {
+  const checked = reviewBannedDefaults(draft, review, options, cut.number);
+  const bannedBlocks: string[] = [];
+  if (checked.matches.length) {
+    bannedBlocks.push(
+      "# Cheap defaults spotted",
+      `Automated checks spotted these banned cheap defaults in cut ${cut.number}'s scenes (for you to weigh and redesign from the idea):\n${formatBannedFindings(checked.matches)}`,
+    );
+  }
+  const newlySpotted = checked.added.length
+    ? checked.added.map((a) => `- ${a.pattern}`)
+    : featureEnabled("bannedDefaults", options?.flags, options?.env) && review.cheapDefaults?.length
+      ? review.cheapDefaults.map((c) => `- ${c}`)
+      : [];
+  if (newlySpotted.length) {
+    bannedBlocks.push(
+      "# Added to this video's banned defaults",
+      `Added from this review so the next pass avoids them:\n${newlySpotted.join("\n")}`,
+    );
+  }
   return [
     `You made this video and finished it. A viewer then watched cut ${cut.number} once, fresh: it saw only what a person sees (the frames at phone size, the words with their times, the measured numbers), never your script, scenes or passages. Its notes are below. They are one viewer's notes, for you to weigh: where you agree a change would make the video clearer for the person, make it; where you judge the video right as it is, leave it. Keep what worked. This is the one round of notes on this video.`,
     "Change only what you choose to, with write_beat and only the fields that change (your beats are in this video's draft as they stand below), then render, watch what you changed, and call finish. If you change nothing, call finish and the person gets the cut they would have had.",
     "# The viewer's notes",
     ...reviewLines(review),
+    ...bannedBlocks,
     "# Your video as it stands",
     `Cut ${cut.number}: ${(cut.durationMs / 1000).toFixed(1)} s with the end card. The viewer's times are the cut's; each beat below says where it is in it.`,
     ...draft.script!.scenes.map((s) => beatText(draft, cut, s.id)),

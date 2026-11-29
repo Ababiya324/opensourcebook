@@ -18,33 +18,39 @@ const Noise: React.FC<{ id: string; frequency: string; octaves: number; seed: nu
   </filter>
 );
 
-// The backdrop: painted below everything, in its own unchanging layer, so it costs one paint rather than one per frame.
-export const Surface = React.memo<{ style: StyleSpec; color: string; theme: Theme; width: number; height: number }>(({ style, color, theme, width, height }) => {
-  const s = paintSurface(style, color, theme);
+type SurfaceProps = { style: StyleSpec; color: string; theme: Theme; width: number; height: number; time?: number };
+// Texture stays below the subjects; the caller supplies scene time for frame-pure grain.
+export const Surface = React.memo<SurfaceProps>((props) => {
+  const { style, color, theme, width, height, time } = props;
+  const s = paintSurface(style, color, theme, time);
   const full = { x: 0, y: 0, width, height };
   return (
     <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} style={{ position: "absolute", left: 0, top: 0, willChange: "transform" }}>
       <defs>
         {s.light && <radialGradient id="sg-light" cx="50%" cy="42%" r="72%"><stop offset="0" stopColor={s.light.color} /><stop offset="1" stopColor={s.light.color} stopOpacity={0} /></radialGradient>}
-        {s.grain && <Noise id="sg-tooth" frequency="0.75" octaves={3} seed={3} matrix={specks(s.grain.color, 5, 0.5)} />}
+        {s.sheen && <linearGradient id="sg-sheen" x1="0" y1="0" x2="0.85" y2="1"><stop offset="0" stopColor={s.sheen.color} stopOpacity={0} /><stop offset="0.34" stopColor={s.sheen.color} /><stop offset="0.7" stopColor={s.sheen.color} stopOpacity={0} /></linearGradient>}
+        {s.grain && <Noise id="sg-tooth" frequency="0.75" octaves={3} seed={s.grain.seed} matrix={specks(s.grain.color, 5, 0.5)} />}
         {s.smudge && <Noise id="sg-smudge" frequency="0.0022 0.0046" octaves={3} seed={8} matrix={specks(s.smudge.color, 3, 0.42)} />}
         {s.grid && (
           <pattern id="sg-grid" width={s.grid.spacing} height={s.grid.spacing} patternUnits="userSpaceOnUse">
-            <path d={`M${s.grid.spacing} 0H0V${s.grid.spacing}`} fill="none" stroke={s.grid.color} strokeWidth={1.4} />
+            <path d={`M${s.grid.spacing} 0H0V${s.grid.spacing}`} fill="none" stroke={s.grid.color} strokeWidth={s.grid.width} />
           </pattern>
         )}
         {s.grid?.major ? (
           <pattern id="sg-major" width={s.grid.spacing * s.grid.major} height={s.grid.spacing * s.grid.major} patternUnits="userSpaceOnUse">
-            <path d={`M${s.grid.spacing * s.grid.major} 0H0V${s.grid.spacing * s.grid.major}`} fill="none" stroke={s.grid.color} strokeWidth={3} />
+            <path d={`M${s.grid.spacing * s.grid.major} 0H0V${s.grid.spacing * s.grid.major}`} fill="none" stroke={s.grid.color} strokeWidth={s.grid.majorWidth} />
           </pattern>
         ) : null}
+        {s.grid && <pattern id="sg-registration" x={-s.grid.spacing * (s.grid.major || 1) / 2} y={-s.grid.spacing * (s.grid.major || 1) / 2} width={s.grid.spacing * (s.grid.major || 1)} height={s.grid.spacing * (s.grid.major || 1)} patternUnits="userSpaceOnUse"><path d={s.grid.ticks} stroke={s.grid.color} strokeWidth={1} fill="none" /></pattern>}
       </defs>
       <rect {...full} fill={s.color} />
       {s.light && <rect {...full} fill="url(#sg-light)" opacity={s.light.opacity} />}
       {s.smudge && <rect {...full} filter="url(#sg-smudge)" opacity={s.smudge.opacity} />}
-      {s.grain && <rect {...full} filter="url(#sg-tooth)" opacity={s.grain.opacity} />}
+      {s.sheen && <rect {...full} fill="url(#sg-sheen)" opacity={s.sheen.opacity} />}
+      {s.grain && <svg {...full} overflow="hidden"><rect x={-4} y={-4} width={width + 8} height={height + 8} filter="url(#sg-tooth)" transform={`translate(${s.grain.x} ${s.grain.y})`} opacity={s.grain.opacity} /></svg>}
       {s.grid && <rect {...full} fill="url(#sg-grid)" opacity={s.grid.opacity} />}
-      {s.grid?.major ? <rect {...full} fill="url(#sg-major)" opacity={s.grid.opacity * 1.5} /> : null}
+      {s.grid?.major ? <rect {...full} fill="url(#sg-major)" opacity={s.grid.majorOpacity} /> : null}
+      {s.grid && <rect {...full} fill="url(#sg-registration)" opacity={0.24} />}
     </svg>
   );
 });
@@ -95,7 +101,7 @@ export const StyledPath: React.FC<{ id: string; a: Props; style: StyleSpec; surf
               <image href={tintedTile(style.line.grain, paint!)} width={TILE} height={TILE} preserveAspectRatio="none" />
             </pattern>
           )}
-          <path d={l.d} fill={tint && l.fill ? `url(#${tint})` : (l.fill ?? "none")} stroke={tint && l.stroke ? `url(#${tint})` : (l.stroke ?? "none")} strokeWidth={l.width} opacity={l.opacity} strokeLinecap="round" strokeLinejoin="round" mask={l.dry && !tint ? dryMask("sg-dry") : undefined} />
+          <path d={l.d} fill={tint && l.fill ? `url(#${tint})` : (l.fill ?? "none")} stroke={tint && l.stroke ? `url(#${tint})` : (l.stroke ?? "none")} strokeWidth={l.width} opacity={l.opacity} style={l.blur ? { filter: `blur(${l.blur}px)` } : undefined} strokeLinecap="round" strokeLinejoin="round" mask={l.dry && !tint ? dryMask("sg-dry") : undefined} />
         </React.Fragment>
       );
     })}
@@ -159,7 +165,7 @@ export const StyledSceneView: React.FC<{ scene: Scene; theme: Theme; frame: numb
   const style = theme.style ?? PLAIN;
   return (
     <div style={{ position: "relative", width: scene.width, height: scene.height, overflow: "hidden" }}>
-      <Surface style={style} color={scene.background} theme={theme} width={scene.width} height={scene.height} />
+      <Surface style={style} color={scene.background} theme={theme} width={scene.width} height={scene.height} time={frame / scene.fps} />
       <svg width={scene.width} height={scene.height} viewBox={`0 0 ${scene.width} ${scene.height}`} style={{ position: "absolute", left: 0, top: 0 }}>
         <StyleDefs style={style} />
         {evaluate(scene, frame).map((r) => <Item key={r.id} r={r} theme={theme} style={style} surface={scene.background} />)}

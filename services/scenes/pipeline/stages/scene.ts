@@ -6,10 +6,13 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DemoPhase, DirectionEvent, Project } from "../../schemas/project.ts";
 import { when } from "../../engine/core/compile.ts";
+import { featuresFromEnv, type FeatureFlags } from "../../engine/core/features.ts";
 import { bundled } from "../../engine/render/bundle.ts";
 import { evaluate } from "../../engine/core/evaluate.ts";
 import type { CompileContext, Kit, Resolved, Scene, Theme } from "../../engine/core/types.ts";
 import { KITS } from "../../engine/kits/index.ts";
+import { measure as measureText } from "../../engine/kits/text-browser.ts";
+import { figureKitWithAssets } from "../../engine/kits/figure.ts";
 import { mathKit } from "../../engine/kits/math.ts";
 import { stepLines } from "../../engine/kits/steps.ts";
 import { numbered, reviewText, truthKinds } from "../../engine/language/author.ts";
@@ -156,17 +159,21 @@ export const SCENE_KITS: Kit[] = [...KITS, mathFormulas];
 
 // With a toolbox, the language also draws things as themselves (`depict`, `do change`, `do act`) from the depictions in
 // it, so every build of the same scene draws the same things.
-export function sceneContext(p: Project, theme: Theme = themeFrom(p.input.style), toolbox?: Toolbox): CompileContext {
+export function sceneContext(p: Project, theme: Theme = themeFrom(p.input.style), toolbox?: Toolbox, features?: Partial<FeatureFlags>): CompileContext {
   const words = p.narration!.words.map((w) => ({ text: w.text, start: w.start }));
   const [width, height] = p.input.frame ?? [WIDTH, HEIGHT];
-  return { fps: FPS, width, height, frames: Math.ceil((p.narration!.seconds + 0.5) * FPS), theme, words, kits: toolbox ? [...SCENE_KITS, toolboxKit(toolbox)] : SCENE_KITS };
+  const resolvedFeatures: FeatureFlags = { ...featuresFromEnv(), ...features };
+  return { fps: FPS, width, height, frames: Math.ceil((p.narration!.seconds + 0.5) * FPS), theme, words, measure: measureText, kits: toolbox ? [...SCENE_KITS, toolboxKit(toolbox)] : SCENE_KITS, features: resolvedFeatures };
 }
 
 // Build options for this project's scene. `assets` maps asset names to an image source the renderer can load.
 // Words are measured in the style's real fonts, so what is laid out is what the renderer draws.
-export function sceneBuildOptions(p: Project, assets: Record<string, string> = {}, toolbox?: Toolbox): BuildOptions {
-  const ctx = sceneContext(p, themeFrom(p.input.style), toolbox);
-  return { ctx, words: p.narration!.words.map((w) => w.text), assets, library: loadLibrary(), seed: 11, measure: fontMeasure(ctx.theme), holds: holdsOf(p) };
+export function sceneBuildOptions(p: Project, assets: Record<string, string> = {}, toolbox?: Toolbox, features?: Partial<FeatureFlags>, figures: Record<string, unknown> = {}): BuildOptions {
+  const ctx = sceneContext(p, themeFrom(p.input.style), toolbox, features);
+  if (Object.keys(figures).length > 0) {
+    ctx.kits = ctx.kits?.map((kit) => (kit.name === "figure" ? figureKitWithAssets(figures) : kit));
+  }
+  return { ctx, words: p.narration!.words.map((w) => w.text), assets, library: loadLibrary(), seed: 11, measure: fontMeasure(ctx.theme), holds: holdsOf(p), features: ctx.features };
 }
 
 // The silences the voice left, as the language reads them.

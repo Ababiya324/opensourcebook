@@ -1,6 +1,6 @@
 // How one thing travels and carries weight: morphs, paths, arcs, physics, squash and stretch.
 import { EASES } from "../core/ease.ts";
-import type { Behavior, Value } from "../core/types.ts";
+import type { Behavior, Track, Value } from "../core/types.ts";
 import { bounds, closeRing, isLoop, polyline, toFlat, toPts, walker, type Pt } from "./geometry.ts";
 import { apply, invert, mul, type Mat } from "./matrix.ts";
 import { matchShapes } from "./morph.ts";
@@ -11,6 +11,123 @@ import { ease, needPath, num, over, pointsArg, str } from "./util.ts";
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const clamp = (t: number) => Math.max(0, Math.min(1, t));
 const smooth = EASES.smooth;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Progress curves with weight. Each maps time 0 to 1 onto progress that starts at exactly 0 and ends at exactly 1, may
+// pass 1 on the way, and depends on its arguments alone, so any frame can be asked for in any order.
+
+// How far from rest a calibrated spring may still be when its time is up. The last of it is blended away, so it lands.
+const REST = 2e-3;
+const springs = new Map<number, Spring>();
+
+// The spring for a bounce: its damping gives a first overshoot of exactly `bounce` of the way, and its stiffness brings
+// it to within REST of the end by t = 1. A bounce of 0 is critically damped: the quickest arrival with no overshoot.
+export function settleSpring(bounce: number): Spring {
+  const b = Math.round(Math.max(0, Math.min(0.6, bounce)) * 1e4) / 1e4;
+  const hit = springs.get(b);
+  if (hit) return hit;
+  let w0: number;
+  let zeta = 1;
+  if (b < 1e-4) {
+    // e^-w (1 + w) = REST, solved by bisection: the envelope of a critically damped spring let go from rest.
+    let [lo, hi] = [1, 40];
+    for (let i = 0; i < 60; i++) {
+      const mid = (lo + hi) / 2;
+      if (Math.exp(-mid) * (1 + mid) > REST) lo = mid;
+      else hi = mid;
+    }
+    w0 = (lo + hi) / 2;
+  } else {
+    const l = Math.log(b);
+    zeta = -l / Math.sqrt(Math.PI * Math.PI + l * l);
+    w0 = Math.log(1 / (REST * Math.sqrt(1 - zeta * zeta))) / zeta;
+  }
+  const s: Spring = { stiffness: w0 * w0, damping: 2 * zeta * w0, mass: 1 };
+  springs.set(b, s);
+  return s;
+}
+
+export type SettleFeel = { bounce?: number; velocity?: number };
+
+// A spring that arrives on time. `bounce` is the share of the way its first overshoot goes past the end (0 to 0.6) and
+// `velocity` the speed it starts with, in progress per unit of time, so a move that interrupts another keeps its speed.
+export function springSettle(t: number, feel: SettleFeel = {}): number {
+  if (t <= 0) return 0;
+  if (t >= 1) return 1;
+  const s = settleSpring(feel.bounce ?? 0.2);
+  const v = Math.max(-20, Math.min(20, feel.velocity ?? 0));
+  const away = springAt(t, 1, -v, s);
+  const left = springAt(1, 1, -v, s);
+  return 1 - away + left * t * t * t;
+}
+
+export type AnticipateFeel = { back?: number; lead?: number; bounce?: number };
+
+// Wind-up and follow-through: eases back by `back` of the way over the first `lead` of the time, comes to a stop, then
+// launches and settles on a calibrated spring (`bounce`). Speed is continuous everywhere, including at the turn.
+export function anticipateMove(t: number, feel: AnticipateFeel = {}): number {
+  if (t <= 0) return 0;
+  if (t >= 1) return 1;
+  const back = Math.max(0, Math.min(0.5, feel.back ?? 0.1));
+  const lead = Math.max(0, Math.min(0.6, feel.lead ?? 0.22));
+  const bounce = feel.bounce ?? 0.12;
+  if (back <= 0 || lead <= 0) return springSettle(t, { bounce });
+  if (t < lead) {
+    const u = t / lead;
+    return -back * u * u * (3 - 2 * u);
+  }
+  return -back + (1 + back) * springSettle((t - lead) / (1 - lead), { bounce });
+}
+
+// How a hand draws one stroke: still at both ends and fastest at `attack` (0.2 to 0.8 of the time; 0.5 is symmetric).
+// Its speed is the bell t^a (1 - t)^b with a = 4 attack and b = 4 - a, so the symmetric stroke is minimum-jerk motion,
+// whose speed and acceleration both start and end at zero, and a lopsided one moves its peak without losing that.
+type StrokeShape = { a: number; b: number; cum: Float64Array; total: number };
+const STROKE_STEPS = 512;
+const shapes = new Map<number, StrokeShape>();
+const clampAttack = (attack: number) => Math.round(Math.max(0.2, Math.min(0.8, attack)) * 1e4) / 1e4;
+const bell = (t: number, a: number, b: number) => (t <= 0 || t >= 1 ? 0 : t ** a * (1 - t) ** b);
+
+function strokeShape(attack: number): StrokeShape {
+  const key = clampAttack(attack);
+  const hit = shapes.get(key);
+  if (hit) return hit;
+  const a = 4 * key;
+  const b = 4 - a;
+  // Its distance so far, by Simpson's rule on each step, worked out once for each attack.
+  const cum = new Float64Array(STROKE_STEPS + 1);
+  const h = 1 / STROKE_STEPS;
+  for (let i = 0; i < STROKE_STEPS; i++) cum[i + 1] = cum[i]! + (h / 6) * (bell(i * h, a, b) + 4 * bell((i + 0.5) * h, a, b) + bell((i + 1) * h, a, b));
+  const shape = { a, b, cum, total: cum[STROKE_STEPS]! };
+  shapes.set(key, shape);
+  return shape;
+}
+
+export function drawStroke(t: number, attack = 0.5): number {
+  if (t <= 0) return 0;
+  if (t >= 1) return 1;
+  if (Math.abs(clampAttack(attack) - 0.5) < 1e-9) return t * t * t * (10 - 15 * t + 6 * t * t);
+  const { a, b, cum, total } = strokeShape(attack);
+  // Between steps, cubic Hermite on the exact speed, so the curve stays smooth and true between the table's points.
+  const h = 1 / STROKE_STEPS;
+  const i = Math.min(STROKE_STEPS - 1, Math.floor(t / h));
+  const u = (t - i * h) / h;
+  const [p0, p1] = [cum[i]! / total, cum[i + 1]! / total];
+  const [v0, v1] = [bell(i * h, a, b) / total, bell((i + 1) * h, a, b) / total];
+  const [u2, u3] = [u * u, u * u * u];
+  return (2 * u3 - 3 * u2 + 1) * p0 + (u3 - 2 * u2 + u) * h * v0 + (-2 * u3 + 3 * u2) * p1 + (u3 - u2) * h * v1;
+}
+
+// How fast a stroke is moving, from 0 at rest to 1 at its fastest.
+export function strokeSpeed(t: number, attack = 0.5): number {
+  if (t <= 0 || t >= 1) return 0;
+  const key = clampAttack(attack);
+  const [a, b] = [4 * key, 4 - 4 * key];
+  return bell(t, a, b) / bell(key, a, b);
+}
+
+// From a to b by progress p, landing on b itself when the time is up, so the last frame is the exact value.
+export const toward = (a: number, b: number, p: number, t: number) => (t >= 1 ? b : t <= 0 ? a : a + (b - a) * p);
 
 // A place named by another thing's id: where that thing's origin is, in the moving thing's parent's coordinates, so a
 // writer says where a thing goes without a pixel position.
@@ -179,6 +296,64 @@ export const MOVES: Record<string, Behavior> = {
       const frames = num(args.frames, Math.max(2, Math.ceil(springSettles(delta, velocity, s, tolerance) * ctx.fps)));
       return { target, prop, keys: over(start, frames, (t, i) => (t === 1 ? to : to + springAt(i / ctx.fps, delta, velocity, s))) };
     });
+  },
+
+  // Reaches one or more values in exactly `frames`, on a spring tuned so its first overshoot goes `bounce` of the way past
+  // and it is at rest when the time is up. Keeps the speed the property already has. args: any numeric props to reach,
+  // frames, bounce (0 to 0.6; 0 arrives as fast as it can without passing)
+  settle: ({ target, start, args, ctx, tools }) => {
+    const reserved = new Set(["frames", "bounce"]);
+    const props = Object.keys(args).filter((k) => !reserved.has(k));
+    if (!props.length) throw new Error("settle needs at least one value to reach, such as x");
+    const frames = Math.max(2, Math.round(num(args.frames, ctx.theme.moveFrames * 2)));
+    const bounce = num(args.bounce, 0.2);
+    return props.map((prop) => {
+      const to = args[prop];
+      if (typeof to !== "number") throw new Error(`settle can only reach numbers, and ${prop} is not one`);
+      const here = num(tools.value(target, prop, start), to);
+      const step = here - num(tools.value(target, prop, start - 1), here);
+      const velocity = Math.abs(to - here) > 1e-9 ? (step * frames) / (to - here) : 0;
+      return { target, prop, keys: over(start, frames, (t) => toward(here, to, springSettle(t, { bounce, velocity }), t)) };
+    });
+  },
+
+  // Any move with wind-up and follow-through: it eases back against the way it is going, launches, passes the mark and
+  // settles exactly on time. A move in x or y can also stretch along the way it travels. args: any numeric props to
+  // reach, frames, back (share of the move it winds up by), lead (share of the time it winds up for), bounce, squash
+  anticipate: ({ target, start, args, ctx, tools }) => {
+    const reserved = new Set(["frames", "back", "lead", "bounce", "squash"]);
+    const props = Object.keys(args).filter((k) => !reserved.has(k));
+    if (!props.length) throw new Error("anticipate needs at least one value to reach, such as x");
+    const frames = Math.max(4, Math.round(num(args.frames, ctx.theme.moveFrames * 3)));
+    const feel: AnticipateFeel = { back: num(args.back, 0.1), lead: num(args.lead, 0.22), bounce: num(args.bounce, 0.12) };
+    const curve = (t: number) => anticipateMove(t, feel);
+    const travel: Record<string, number> = {};
+    const tracks: Track[] = props.map((prop) => {
+      const to = args[prop];
+      if (typeof to !== "number") throw new Error(`anticipate can only reach numbers, and ${prop} is not one`);
+      const here = num(tools.value(target, prop, start), to);
+      travel[prop] = to - here;
+      return { target, prop, keys: over(start, frames, (t) => toward(here, to, curve(t), t)) };
+    });
+    const squash = num(args.squash, 0);
+    const [dx, dy] = [Math.abs(travel.x ?? 0), Math.abs(travel.y ?? 0)];
+    if (squash > 0 && dx + dy > 0) {
+      // Squashed against the wind-up, stretched with speed, and back to its own shape as it settles. Area stays the same.
+      const lead = feel.lead!;
+      const along = dx >= dy ? "scaleX" : "scaleY";
+      const across = along === "scaleX" ? "scaleY" : "scaleX";
+      const h = 1 / (4 * frames);
+      const speed = (t: number) => Math.abs(curve(Math.min(1, t + h)) - curve(Math.max(0, t - h))) / (2 * h);
+      const fastest = Math.max(1e-9, ...Array.from({ length: 64 }, (_, i) => speed(i / 63)));
+      const stretch = (t: number) => {
+        if (t >= 1 || t <= 0) return 1;
+        if (t < lead) return 1 - squash * 0.6 * Math.sin((Math.PI * t) / lead);
+        return 1 + squash * (speed(t) / fastest);
+      };
+      tracks.push({ target, prop: along, blend: "multiply", keys: over(start, frames, stretch) });
+      tracks.push({ target, prop: across, blend: "multiply", keys: over(start, frames, (t) => 1 / stretch(t)) });
+    }
+    return tracks;
   },
 
   // Falls under gravity and bounces, worked out exactly. Each bounce emits a "bounce" event for sound.

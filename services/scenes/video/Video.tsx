@@ -1,12 +1,14 @@
-// The main composition: renders a Timeline (schemas/project.ts). Shots are hard cuts on word times;
-// captions, grain and vignette sit on top; the narration is the only audio for now.
+// The main composition: renders a Timeline (schemas/project.ts). Shots meet on word times, each coming in the way its
+// clip's transition says (video/transitions.tsx) or its style cuts; captions, grain and vignette sit on top; the
+// narration is the only audio for now.
 import React, { useMemo } from "react";
 import { AbsoluteFill, Audio, Img, Sequence, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import type { Theme } from "../engine/core/types.ts";
 import type { Clip, StyleFile, Timeline } from "../schemas/project.ts";
 import { EngineCredits, EngineShot } from "./Engine.tsx";
-import { Surface } from "../engine/style/draw.tsx";
+import { drawnTransition, planBoundaries, type Boundary } from "../engine/motion/transitions.ts";
 import { type Look, sceneLook } from "./look.ts";
+import { Change, Cover, coversOnly } from "./transitions.tsx";
 
 // Only the engine's clips are here (the photo, cut-out, receipt, title, board and stage shots of older routes are
 // left out): a scene, and the end card in the scene's style.
@@ -63,25 +65,11 @@ export const Caption: React.FC<{ words: { text: string; highlight: boolean }[]; 
   );
 };
 
-// How one scene gives way to the next, in the style's own way (render.motion.cut): a dip through the page, or the page
-// wiped across the frame, half before the cut and half after. A hard cut draws nothing.
+// How one scene gives way to the next in the style's own way (render.motion.cut): a dip through the page, or the page
+// wiped across the frame, half before the cut and half after. A hard cut draws nothing. `frames` is the whole change.
 export const Between: React.FC<{ theme: Theme; kind: string; frames: number; width: number; height: number }> = ({ theme, kind, frames, width, height }) => {
-  const frame = useCurrentFrame();
-  const half = frames / 2;
-  const t = frame / Math.max(1, frames); // 0 to 1 across the change, the cut at its middle
-  const page = theme.colors.paper!;
-  const surface = theme.style ? <Surface style={theme.style} color={page} theme={theme} width={width} height={height} /> : null;
-  if (kind === "dip") {
-    const cover = 1 - Math.abs(frame - half) / half;
-    return <AbsoluteFill style={{ backgroundColor: page, opacity: Math.max(0, Math.min(1, cover)) }}>{surface}</AbsoluteFill>;
-  }
-  if (kind === "wipe") {
-    // The page comes in from the left until it covers the frame at the cut, then leaves to the right.
-    const ease = (x: number) => x * x * (3 - 2 * x);
-    const [from, to] = t < 0.5 ? [0, ease(t * 2)] : [ease((t - 0.5) * 2), 1];
-    return <AbsoluteFill style={{ backgroundColor: page, clipPath: `inset(0 ${(1 - to) * 100}% 0 ${from * 100}%)` }}>{surface}</AbsoluteFill>;
-  }
-  return null;
+  const transition = kind === "dip" || kind === "wipe" ? drawnTransition(undefined, { cut: kind, cutFrames: frames }) : undefined;
+  return transition ? <Cover theme={theme} transition={transition} frames={frames} width={width} height={height} /> : null;
 };
 
 // `scenes`: engine scenes kept out of the props, by clip, as files in the project folder (pipeline/stages/render.ts).
@@ -90,6 +78,24 @@ export const Video: React.FC<{ timeline: Timeline; scenes?: Record<string, strin
   const frame = useCurrentFrame();
   const engine = t.clips.find((c) => c.type === "engine" && c.theme);
   const look = useMemo(() => (engine ? sceneLook(engine.theme!) : photoLook(t)), [engine, t]);
+  // Every change between clips: a clip's own transition, else its style's cut. Cut, carry and continuous draw nothing.
+  const changes = useMemo(() => (engine ? planBoundaries(t.clips.map((c) => ({ from: c.from, frames: c.frames, transition: c.transition, scene: c.type === "engine" })), { fps: t.fps, style: engine.theme!.style?.motion }) : []), [engine, t]);
+  const shot = (clip: Clip, i: number) => {
+    const Shot = SHOTS[clip.type]!;
+    return <Shot clip={clip} style={t.style} index={i} sceneFile={scenes?.[clip.shotId]} imageCredits={imageCredits} />;
+  };
+  // A change that draws both scenes itself sits with the scenes, under the style's surface filter, so they look the
+  // same inside it as out. A dip, a wipe or an iris through a color, and a morph, cover the scenes as they play, on
+  // top of them as the style's cut always was.
+  const change = ({ index, start, frames, transition }: Boundary) => {
+    const [before, c] = [t.clips[index - 1]!, t.clips[index]!];
+    const own = !coversOnly(transition);
+    return (
+      <Sequence key={`between-${c.shotId}`} from={start} durationInFrames={frames} layout="none">
+        <Change transition={transition} frames={frames} beforeFrames={before.frames} theme={(c.theme ?? engine!.theme)!} width={t.width} height={t.height} outgoing={own ? shot(before, index - 1) : null} incoming={own ? shot(c, index) : null} />
+      </Sequence>
+    );
+  };
   return (
     <AbsoluteFill style={{ backgroundColor: "black" }}>
       <AbsoluteFill style={{ filter: t.style.surface?.filter }}>
@@ -105,21 +111,9 @@ export const Video: React.FC<{ timeline: Timeline; scenes?: Record<string, strin
             </Sequence>
           );
         })}
+        {changes.filter((b) => !coversOnly(b.transition)).map(change)}
       </AbsoluteFill>
-      {engine?.theme?.style && engine.theme.style.motion.cut !== "cut" &&
-        t.clips.slice(1).map((c, i) => {
-          const pen = engine.theme!.style!.motion;
-          const before = t.clips[i]!;
-          if (before.type !== "engine") return null;
-          const half = Math.round(pen.cutFrames / 2);
-          // Never longer than a third of either side, so a short scene is not mostly change.
-          const k = Math.max(1, Math.min(half, Math.floor(before.frames / 3), Math.floor(c.frames / 3)));
-          return (
-            <Sequence key={`between-${c.shotId}`} from={c.from - k} durationInFrames={k * 2} layout="none">
-              <Between theme={(c.theme ?? engine.theme)!} kind={pen.cut} frames={k * 2} width={t.width} height={t.height} />
-            </Sequence>
-          );
-        })}
+      {changes.filter((b) => coversOnly(b.transition)).map(change)}
       {!!t.style.surface?.paper && <Img src={staticFile("paper.png")} style={{ position: "absolute", width: "100%", height: "100%", mixBlendMode: "multiply", opacity: t.style.surface.paper }} />}
       {t.captions.map((c, i) => (
         <Sequence key={i} from={c.startFrame} durationInFrames={Math.max(1, c.endFrame - c.startFrame)} layout="none">

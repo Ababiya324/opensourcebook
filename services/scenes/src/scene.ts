@@ -1,3 +1,5 @@
+import { handoff, type Handoff, type Transition } from "../engine/language/continuity.ts";
+import type { ClipTransition } from "../engine/motion/transitions.ts";
 /**
  * One scene of an Open Sourcebook video, built and read the way the scene stage builds and reads a section: each scene of
  * the script is its own part, with its own words numbered from 0, its own length from the voice, and the video's
@@ -9,8 +11,11 @@ import { existsSync, readFileSync } from "node:fs";
 import { promisify } from "node:util";
 import { join } from "node:path";
 import { when } from "../engine/core/compile.ts";
+import { featureEnabled, type FeatureFlags } from "../engine/core/features.ts";
 import type { Scene, Theme } from "../engine/core/types.ts";
 import type { BuildOptions } from "../engine/language/build.ts";
+import { themeFrom } from "../engine/render/theme.ts";
+import { worldOf } from "../engine/style/world.ts";
 import { parse } from "../engine/language/syntax.ts";
 import type { Project } from "../schemas/project.ts";
 import { frameReadings } from "../pipeline/lib/instrument-notes.ts";
@@ -44,6 +49,8 @@ export interface Hold {
 }
 
 export interface SceneContext {
+  previous?: Handoff;
+  transition?: Transition;
   title: string;
   idea: string;
   brief: string;
@@ -55,6 +62,8 @@ export interface SceneContext {
   toolbox?: Toolbox;
   /** The pictures the scene may show: names to files relative to `root` (the job's folder, which the render serves). */
   assets?: { root: string; files: Record<string, string> };
+  /** Optional per-step feature overrides for 0.3 motion capabilities. */
+  features?: Partial<FeatureFlags>;
 }
 
 /** The scene as a one-part project, so the stage's own helpers (context, viewing, checks) read it as they would. */
@@ -76,10 +85,16 @@ export function sceneJob(c: SceneContext, folder: string): Job {
   const p = sceneProject(c);
   const words = wordsOf(c.scene.narration);
   if (words.length !== c.timing.words.length) throw new Error(`${c.scene.id}: ${words.length} words in the narration but ${c.timing.words.length} timed`);
-  return { p, range: { id: c.scene.id, firstWord: 0, lastWord: words.length - 1 }, carry: [], handoff: [], system: "", request: "", opts: sceneBuildOptions(p, c.assets?.files ?? {}, c.toolbox ?? emptyToolbox()), folder, log: () => undefined };
+  const opts = sceneBuildOptions(p, c.assets?.files ?? {}, c.toolbox ?? emptyToolbox(), c.features);
+  opts.previous = c.previous;
+  opts.transition = c.transition;
+  return { p, range: { id: c.scene.id, firstWord: 0, lastWord: words.length - 1 }, carry: [], handoff: [], system: "", request: "", opts, folder, log: () => undefined };
 }
 
 export interface Built {
+  handoff?: Handoff;
+  /** How the scene comes in after the one before: carried, one canvas, or a change drawn across the cut. */
+  transition?: ClipTransition;
   ok: boolean;
   scene?: Scene;
   theme: Theme;
@@ -120,8 +135,10 @@ const sec = (frame: number, fps: number) => `${(frame / fps).toFixed(1)} s`;
  * The scene as it plays: its first state is on screen from the first frame (a cut), unless the writer gave that state
  * its own `enter=`. Each scene is cut to from the one before, so a fade-in would only show an empty board; things that
  * arrive later still arrive their way. Only the first state line changes, so line numbers stay the writer's.
+ * A style whose scenes join into one another passes its way (`carry` or `continuous`) and keeps its first state as written.
  */
-export function opening(source: string): string {
+export function opening(source: string, defaultMode: "cut" | "carry" | "continuous" = "cut"): string {
+  if (defaultMode !== "cut") return source;
   const lines = source.split("\n");
   let inProgram = false;
   for (const [i, line] of lines.entries()) {
@@ -132,7 +149,7 @@ export function opening(source: string): string {
     }
     if (/^program\s/.test(t)) inProgram = true;
     else if (/^@\S/.test(t)) {
-      if (!/(^|\s)(cut|enter=\S+)(\s|$)/.test(t.replace(/#.*$/, ""))) lines[i] = `${line.replace(/\s+$/, "")} cut`;
+      if (!/(^|\s)(cut|carry|enter=\S+)(\s|$)/.test(t.replace(/#.*$/, ""))) lines[i] = `${line.replace(/\s+$/, "")} cut`;
       break;
     }
   }
@@ -141,7 +158,8 @@ export function opening(source: string): string {
 
 /** Builds a scene's source on these timings with the stage's checker, and reads it. */
 export async function buildScene(c: SceneContext, written: string, folder: string): Promise<Built> {
-  const source = opening(written);
+  const joins = c.previous && featureEnabled("continuity", c.features) ? worldOf(themeFrom(c.style), c.features)?.transition : undefined;
+  const source = opening(written, joins?.mode === "continuous" ? "continuous" : joins?.mode === "carry" || joins?.neverCut ? "carry" : "cut");
   const job = sceneJob(c, folder);
   const theme = job.opts.ctx.theme;
   const seconds = job.opts.ctx.frames / job.opts.ctx.fps;
@@ -177,7 +195,7 @@ export async function buildScene(c: SceneContext, written: string, folder: strin
   const found = measured(job, scene, source);
   serious.push(...found.filter((x) => SERIOUS.has(x.kind)).map((x) => x.text));
   const rest = [...checked.warnings, ...found.filter((x) => !SERIOUS.has(x.kind)).map((x) => x.text), ...crafted.filter((w) => !serious.includes(w))];
-  return { ok: true, scene, theme, problems: [], warnings: [...serious, ...rest], serious, notes, seconds };
+  return { ok: true, scene, handoff: handoff(scene), transition: result.transition, theme, problems: [], warnings: [...serious, ...rest], serious, notes, seconds };
 }
 
 /** What the depicter is asked for a thing, as the agent answers it: the depicter's own request, unchanged. */
@@ -244,6 +262,7 @@ const label: Record<string, string> = { off_frame: "Words cut by the frame edge"
 function craft(job: Job, source: string, scene: Scene, fill: { largest: number; emptyBand: number }): string[] {
   const out: string[] = [];
   const fps = scene.fps;
+  const maxWords = worldOf(job.opts.ctx.theme, job.opts.features)?.text.maxWordsPerFrame ?? 18;
   const picked = moments(job, scene, source).filter((m) => m.why === "settled");
   const crowded: string[] = [];
   const shown = new Map<string, { text: string; from: number; to: number }>();
@@ -251,7 +270,7 @@ function craft(job: Job, source: string, scene: Scene, fill: { largest: number; 
     const things = inventory(scene, m.frame).filter((t) => t.opacity > 0.3);
     const words = wordsOnScreen(things);
     const count = words.join(" ").split(/\s+/).filter(Boolean).length;
-    if (count > 18) crowded.push(`${sec(m.frame, fps)} (${count} words: ${words.map((w) => `"${w.slice(0, 30)}"`).join(", ")})`);
+    if (count > maxWords) crowded.push(`${sec(m.frame, fps)} (${count} words: ${words.map((w) => `"${w.slice(0, 30)}"`).join(", ")})`);
   }
   for (let f = 0; f < scene.frames; f += Math.round(fps / 2)) {
     for (const t of inventory(scene, f)) {
@@ -262,7 +281,7 @@ function craft(job: Job, source: string, scene: Scene, fill: { largest: number; 
     }
   }
   if (fill.largest < 0.12) out.push(`Size: the biggest single thing covers ${Math.round(fill.largest * 100)}% of the usable frame${fill.emptyBand > 0.3 ? `, and an empty band takes ${Math.round(fill.emptyBand * 100)}% of its height` : ""}. On a phone the subject should fill a good part of the frame (a quarter or more): draw it larger, give a program more room (w= h=), or put fewer things beside it.`);
-  if (crowded.length) out.push(`Words: more than about 18 words on screen at ${crowded.slice(0, 3).join("; ")}. The narration already says them; keep on screen only a few words the picture cannot say.`);
+  if (crowded.length) out.push(`Words: more than about ${maxWords} words on screen at ${crowded.slice(0, 3).join("; ")}. The narration already says them; keep on screen only a few words the picture cannot say.`);
   const { doc } = parse(plainMoments(source, job.opts), kitKinds());
   // A title may stay; other writing that stays through most of a long scene is what the voice has left behind.
   const titles = new Set<string>();

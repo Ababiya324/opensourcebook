@@ -6,7 +6,7 @@
  * Each program is started the way its own README starts it, with node run directly (no npm in between, so stopping
  * reaches the real process). Settings go in through the environment, under the names the programs already read.
  */
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { appDataOf, engineState } from "./app-data.ts";
 import { formatEnv, namesIn, readEnvFile } from "./envfile.ts";
 import { newNameOf, settingOf, underNewNames } from "./old-names.ts";
@@ -149,6 +149,7 @@ export const PROGRAMS: Program[] = [
       env: {
         OPENSOURCEBOOK_CONNECTOR_TOKEN: w.secrets.OPENSOURCEBOOK_CONNECTOR_TOKEN,
         OPENSOURCEBOOK_CONNECTOR_PORT: String(w.ports.connector),
+        PATH: [join(w.root, "services", "scenes", "bin"), w.env.PATH].filter(Boolean).join(delimiter),
         OPENSOURCEBOOK_USAGE_LOG: join(w.home, "logs", "usage.jsonl"),
         // The scenes service holds a narrower token: turns only in its own folder, and only its own turns.
         OPENSOURCEBOOK_CONNECTOR_SCENES_TOKEN: w.secrets.SCENES_CONNECTOR_TOKEN,

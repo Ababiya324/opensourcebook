@@ -105,5 +105,20 @@ export function writePrivate(file: string, text: string): void {
   const temp = `${file}.${process.pid}.tmp`;
   writeFileSync(temp, text, { mode: 0o600 });
   chmodSync(temp, 0o600);
-  renameSync(temp, file);
+  replaceFile(temp, file);
+}
+
+// Windows refuses to replace a file for a moment while another program has it open (another copy reading its record,
+// a virus scanner), so a refused replace is tried again for up to about two seconds before it counts as a failure.
+const BUSY = new Set(["EPERM", "EACCES", "EBUSY"]);
+function replaceFile(from: string, to: string): void {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      renameSync(from, to);
+      return;
+    } catch (error) {
+      if (process.platform !== "win32" || attempt >= 40 || !BUSY.has((error as NodeJS.ErrnoException).code ?? "")) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    }
+  }
 }

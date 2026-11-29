@@ -8,6 +8,8 @@ import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import type { Scene, Theme } from "../engine/core/types.ts";
+import type { ContinuousScene } from "../engine/language/continuity.ts";
+import { measureTransition, normalizeTransition, type ClipTransition } from "../engine/motion/transitions.ts";
 import type { Clip, Project, Timeline } from "../schemas/project.ts";
 import { captions } from "../pipeline/stages/timeline.ts";
 import { styleFile } from "./styles.ts";
@@ -35,6 +37,11 @@ function merged(sources: CardSource[]): CardSource[] {
 }
 
 export interface Placed {
+  /**
+   * How the scene comes in after the one before: the scene language's cut or carry, or a change drawn across the cut
+   * (engine/motion/transitions.ts). Unset, the scene's own (a carried scene keeps its carry), else its style's cut.
+   */
+  transition?: ClipTransition;
   id: string;
   scene: Scene;
   theme: Theme;
@@ -58,6 +65,16 @@ export interface Laid {
   offsets: number[];
 }
 
+/**
+ * A scene's transition, checked, with what it needs measured from the scene before it and its own: where a match-cut's
+ * or an iris's part stands, a morph's outlines. The video draws a change from these numbers alone, because its scenes
+ * may be files it cannot open to look inside.
+ */
+export function clipTransition(p: Placed, before?: Placed): ClipTransition | undefined {
+  const t = normalizeTransition(p.transition ?? (p.scene as ContinuousScene).transition, `scene ${p.id}'s transition`);
+  return t && before ? measureTransition(t, before.scene, p.scene, `scene ${p.id}'s transition`) : t;
+}
+
 export function layOut(placed: Placed[], style: string, frame: { width: number; height: number }, sources: CardSource[], images: string[] = [], title?: string, silent = false): Laid {
   const clips: Clip[] = [];
   const spans: Laid["spans"] = [];
@@ -65,9 +82,10 @@ export function layOut(placed: Placed[], style: string, frame: { width: number; 
   const words: NonNullable<Project["narration"]>["words"] = [];
   const holds: NonNullable<NonNullable<Project["narration"]>["holds"]> = [];
   let from = 0;
-  for (const p of placed) {
+  for (const [i, p] of placed.entries()) {
     offsets.push(from / FPS);
-    clips.push({ shotId: p.id, type: "engine", from, frames: p.scene.frames, scene: p.scene, theme: p.theme });
+    const transition = clipTransition(p, placed[i - 1]);
+    clips.push({ ...(transition ? { transition } : {}), shotId: p.id, type: "engine", from, frames: p.scene.frames, scene: p.scene, theme: p.theme });
     spans.push({ id: p.id, startMs: Math.round((from / FPS) * 1000), endMs: Math.round(((from + p.scene.frames) / FPS) * 1000) });
     // A pause in the voice is a hold on the video's clock: no caption page runs across it.
     for (const h of p.spoken.holds ?? []) holds.push({ id: `${p.id}.${h.id}`, afterWord: words.length + h.afterWord, start: from / FPS + h.start, seconds: h.seconds });

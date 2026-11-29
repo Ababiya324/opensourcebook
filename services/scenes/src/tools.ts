@@ -23,17 +23,22 @@ import { readFileSync } from "node:fs";
 import { spokenAs, speakBeats, type Timed } from "./beats.ts";
 export { segmentsOf } from "./beats.ts";
 import { renderStills } from "../pipeline/stages/scene.ts";
-import type { Scene } from "../engine/core/types.ts";
+import type { Scene, Theme } from "../engine/core/types.ts";
 import { checkScene, FIXED, withPauses, type Script } from "./script.ts";
 import { buildScene, forStills, jpegBase64, lookAt, stillsFolder, stripOf, type SceneContext, type SceneTiming } from "./scene.ts";
 import type { VideoRequest } from "./request.ts";
 import type { Style } from "./styles.ts";
 import { estimate, voiceDownOf, type Segment, type Voice, type VoiceDown, type VoiceTrouble } from "./voice.ts";
-import { EFFECT_GAP, EFFECT_LEVELS, KIT, kitText, MUSIC_LEVELS, type SoundPlan } from "./sound.ts";
+import { EFFECT_GAP, EFFECT_LEVELS, KIT, kitText, MUSIC_LEVELS, worldSoundNote, type SoundPlan } from "./sound.ts";
+import { worldOf, worldText } from "../engine/style/world.ts";
 import type { Toolbox as PictureToolbox } from "./toolbox/index.ts";
 import type { Pictures } from "./toolbox/assets.ts";
+import { parseKeywords } from "../engine/language/keywords.ts";
+import type { Handoff } from "../engine/language/continuity.ts";
+import { detectBannedDefaults, formatBannedFindings } from "./banned.ts";
+import { featureEnabled, MOTION_FEATURE_NAMES } from "./features.ts";
 import { boxTools, BOX_TOOLS } from "./toolbox/tools.ts";
-import { SHELF_TOOLS, nearestPieceLines, sheetImage, shelfForIdea } from "./shelf-tools.ts";
+import { SHELF_TOOLS, nearestPieceLines, sheetImage, shelfForIdea, shelfToolFraming } from "./shelf-tools.ts";
 import { shelf } from "./shelf.ts";
 import { FACTS_HEAD, emptyMaking, noteCall, piecesIn, reviewSummary, seenByCut, withDefaults, type Making, type MakingLog, type Seen } from "./making.ts";
 import type { ReviewRecord } from "./review.ts";
@@ -50,11 +55,15 @@ export interface SceneDraft {
   looks: number;
   /** What the last build said is worth fixing. */
   open?: string[];
+  /** Element positions and properties carried forward when the next beat starts with `carry`. */
+  handoff?: Handoff;
 }
 
 export interface Draft {
   script?: Script;
   style?: string;
+  /** Optional visual design plan recorded via about_video (never required or gating). */
+  designPlan?: string;
   scenes: Record<string, SceneDraft>;
   /** Word times per scene, from the voice when it is quick, else estimated; keyed by the narration they time. */
   timings: Record<string, Timed>;
@@ -182,10 +191,13 @@ export function styleOf(ctx: ToolContext): string {
 
 export function sceneContext(ctx: ToolContext, id: string): SceneContext | undefined {
   const script = ctx.draft.script;
-  const scene = script?.scenes.find((s) => s.id === id);
+  const idx = script?.scenes.findIndex((s) => s.id === id) ?? -1;
+  const scene = idx >= 0 ? script!.scenes[idx] : undefined;
   const timed = ctx.draft.timings[id];
   if (!script || !scene || !timed) return undefined;
-  return { title: script.title, idea: script.idea, brief: ctx.request.brief, style: styleOf(ctx), frame: ctx.request.frame, scene, timing: timed.timing, toolbox: (ctx.draft.toolbox ??= emptyToolbox()), assets: assetsOf(ctx) };
+  const prevId = idx > 0 ? script.scenes[idx - 1]!.id : undefined;
+  const previous = prevId && featureEnabled("continuity") ? ctx.draft.scenes[prevId]?.handoff : undefined;
+  return { title: script.title, idea: script.idea, brief: ctx.request.brief, style: styleOf(ctx), frame: ctx.request.frame, scene, timing: timed.timing, toolbox: (ctx.draft.toolbox ??= emptyToolbox()), assets: assetsOf(ctx), ...(previous ? { previous } : {}) };
 }
 
 /** The kept pictures a scene can show, by name, as files in the job's folder. */
@@ -246,7 +258,7 @@ const readSkillTool: Tool = {
 const aboutVideo: Tool = {
   name: "about_video",
   description:
-    "Say what the video is, whenever you know or change your mind: its title, its idea (what the viewer understands by the end), its style when the style is yours to pick, and short when it is shorter than asked because the passages say too little. Each field you leave out stays as it was.",
+    "Say what the video is, whenever you know or change your mind: its title, its idea (what the viewer understands by the end), its style when the style is yours to pick, an optional designPlan (concise visual concept, composition, motion and focal beats), and short when it is shorter than asked because the passages say too little. Each field you leave out stays as it was.",
   inputSchema: {
     type: "object",
     properties: {
@@ -254,6 +266,7 @@ const aboutVideo: Tool = {
       idea: { type: "string", description: "One or two sentences: what the viewer understands by the end." },
       style: { type: "string", description: "A style id from the list, when the style is yours to pick." },
       styleWhy: { type: "string", description: "Why that style suits this subject and these viewers, if you want it on record." },
+      designPlan: { type: "string", description: "Optional visual plan before drawing: metaphor or carrying object, per-beat composition, continuity/motion arc, and defaults intentionally avoided. Empty clears it; leaving it out never blocks writing." },
       short: { type: "string", description: "Why the video is shorter than asked, when the passages do not say enough for more. The person is told. Empty clears it." },
     },
   },
@@ -267,6 +280,8 @@ const aboutVideo: Tool = {
     if (title !== undefined) title && title.length <= FIXED.titleChars ? (script.title = title) : problems.push(`title: 1 to ${FIXED.titleChars} characters.`);
     if (idea !== undefined) idea.length <= FIXED.ideaChars ? (script.idea = idea) : problems.push(`idea: at most ${FIXED.ideaChars} characters.`);
     if (text(input.styleWhy)) script.styleWhy = text(input.styleWhy)!;
+    const designPlan = text(input.designPlan);
+    if (designPlan !== undefined) designPlan ? (ctx.draft.designPlan = designPlan) : delete ctx.draft.designPlan;
     const short = text(input.short);
     if (short !== undefined) short ? (ctx.draft.short = short.slice(0, 300)) : delete ctx.draft.short;
     let restyled = false;
@@ -281,17 +296,29 @@ const aboutVideo: Tool = {
     }
     delete ctx.draft.finished;
     const now = styleOf(ctx);
-    const shelfView = !problems.length && idea && script.scenes.length === 0 && !ctx.draft.shelfShown ? await shelfForIdea(ctx.folder) : undefined;
+    const theme = themeFrom(now);
+    const ideaDesign = featureEnabled("ideaDesign");
+    const preBeat = !problems.length && script.scenes.length === 0;
+    const shelfView = !ideaDesign && preBeat && idea && !ctx.draft.shelfShown ? await shelfForIdea(ctx.folder) : undefined;
     if (shelfView) ctx.draft.shelfShown = "about_video";
+    const worldLine = !problems.length ? worldText(theme) : "";
+    const craftPointer =
+      ideaDesign && preBeat
+        ? "Design each beat from the idea first (optional designPlan keeps your visual plan on record). On-demand references via read_skill (make-a-video): references/visual-composition.md, references/style-worlds.md and references/banned-defaults.json (craft advice to weigh). Build custom scenes with primitives and kits; find_piece is an optional toolbox when a mechanism helps."
+        : "";
     ctx.save();
     return {
       ...(problems.length ? { isError: true } : {}),
       ...(shelfView?.images.length ? { images: shelfView.images } : {}),
       text: [
         ...(problems.length ? ["Not taken:", ...problems.map((p) => `- ${p}`)] : []),
-        `The video: "${script.title}"${script.idea ? `, ${script.idea}` : ", no idea said yet"}. Style: ${now}${ctx.request.style === "auto" ? (script.style ? " (your pick)" : " (none picked yet, so the first style)") : " (set by the request)"}.${leansText(themeFrom(now))}`,
+        `The video: "${script.title}"${script.idea ? `, ${script.idea}` : ", no idea said yet"}. Style: ${now}${ctx.request.style === "auto" ? (script.style ? " (your pick)" : " (none picked yet, so the first style)") : " (set by the request)"}.${leansText(theme)}`,
+        ...(worldLine ? [`Configured ${worldLine}`] : []),
+        ...(ideaDesign && preBeat ? [`Enabled capabilities: ${MOTION_FEATURE_NAMES.filter((name) => featureEnabled(name)).join(", ") || "none"}. World settings describe the style; only enabled capabilities apply.`] : []),
         ...(restyled ? ["The style changed, so every beat with a picture is built again the next time you write it (write_beat with its beat id rebuilds it as it is)."] : []),
+        ...(ctx.draft.designPlan ? [`Design plan: ${ctx.draft.designPlan}`] : []),
         ...(ctx.draft.short ? [`Shorter because: ${ctx.draft.short}`] : []),
+        ...(craftPointer ? [craftPointer] : []),
         ...(shelfView ? [shelfView.text] : []),
       ].join("\n"),
     };
@@ -375,8 +402,16 @@ const writeBeat: Tool = {
     }
     // The beat as it will be: what was sent over what it was.
     const fields = ["narration", "cites", "visual", "onScreenText", "emphasis"] as const;
-    const given = Object.fromEntries(fields.filter((f) => input[f] !== undefined).map((f) => [f, input[f]]));
+    const given = Object.fromEntries(fields.filter((f) => input[f] !== undefined).map((f) => [f, input[f]])) as Partial<Record<typeof fields[number], unknown>>;
     const base = was ? { narration: withPauses(was), cites: was.cites, visual: was.visual, onScreenText: was.onScreenText, emphasis: was.emphasis ?? [] } : {};
+    if (typeof given.narration === "string") {
+      const marked = parseKeywords(given.narration);
+      given.narration = marked.text;
+      if (marked.keywords.length) {
+        const prior = Array.isArray(given.emphasis) ? (given.emphasis as string[]) : (was?.emphasis ?? []);
+        given.emphasis = [...new Set([...prior, ...marked.keywords.map((k) => k.text)])];
+      }
+    }
     if (!was && given.narration === undefined) return fail("A new beat needs its narration (and its cites and visual).");
     const beatId = was?.id ?? `s${Math.max(0, ...script.scenes.map((s) => Number(s.id.slice(1)) || 0)) + 1}`;
     const problems: string[] = [];
@@ -437,6 +472,24 @@ const writeBeat: Tool = {
       d.built = built.ok;
       d.open = built.ok ? built.warnings : [];
       d.serious = built.serious;
+      const prevHandoff = JSON.stringify(d.handoff ?? null);
+      if (built.ok) d.handoff = built.handoff;
+      else delete d.handoff;
+      const handoffNotes: string[] = [];
+      if (featureEnabled("continuity") && JSON.stringify(d.handoff ?? null) !== prevHandoff) {
+        const pos = script.scenes.findIndex((s) => s.id === beatId);
+        if (pos >= 0) {
+          const affected: string[] = [];
+          for (const later of script.scenes.slice(pos + 1)) {
+            const ld = ctx.draft.scenes[later.id];
+            if (ld?.source && /\bcarry\b/i.test(ld.source)) {
+              ld.built = false;
+              affected.push(later.id);
+            }
+          }
+          if (affected.length) handoffNotes.push(`Downstream beat${affected.length === 1 ? "" : "s"} using carry (${affected.join(", ")}) should be rebuilt with write_beat to pick up the updated handoff.`);
+        }
+      }
       ctx.save();
       const took = depicted.taken.length ? `Kept the depictions of ${depicted.taken.join(", ")}.` : "";
       const wrong = depicted.problems.length ? [`These depictions were not kept; fix them and send them again:`, ...depicted.problems.map((p) => `- ${p}`)] : [];
@@ -447,6 +500,7 @@ const writeBeat: Tool = {
       // What it drew, over the whole beat, as the person who draws sees it: frames with the words said over them.
       const strip = built.scene ? await stripOf(sceneContext(ctx, beatId)!, { ...built, scene: built.scene }, 0, built.scene.frames / built.scene.fps, join(stillsFolder(ctx.folder, beatId), `w${d.writes}-strip`)).catch(() => undefined) : undefined;
       const beside = built.warnings.some(onlyPlain) ? await shelfBeside(ctx, beatId, Boolean(strip), beat.visual) : undefined;
+      const bannedHits = detectBannedDefaults([{ id: beatId, source }]);
       if (beside?.image) ctx.save();
       const images = [...(strip ? [{ mimeType: "image/jpeg", dataBase64: jpegBase64(strip.file) }] : []), ...(beside?.image ? [beside.image] : [])];
       return {
@@ -458,9 +512,11 @@ const writeBeat: Tool = {
           `Its picture builds: ${built.seconds.toFixed(1)} s.`,
           ...(built.serious.length ? ["Measured, and a viewer would notice:", ...built.serious.map((w) => `- ${w}`)] : []),
           ...(strip ? [`What it draws over its ${built.seconds.toFixed(1)} s is in the ${strip.lines.length} small frames below, left to right and down; look with from and to gives each frame's words.`, ...(strip.still.length ? ["Where the picture stands still:", ...strip.still.map((x) => `- ${x}`)] : [])] : []),
-          ...(built.scene ? namedFirst(beatId, built.scene, timed.timing) : []),
+          ...(built.scene ? namedFirst(beatId, built.scene, timed.timing, built.theme) : []),
           ...(built.warnings.length > built.serious.length ? ["Also measured:", ...built.warnings.filter((w) => !built.serious.includes(w)).map((w) => `- ${w}`)] : []),
           ...built.notes,
+          ...handoffNotes,
+          ...(bannedHits.length ? ["Cheap defaults spotted (to weigh against the idea):", formatBannedFindings(bannedHits)] : []),
           ...(beside ? [beside.text] : []),
           `look shows it as the viewer will. ${videoSoFar(ctx)}`,
         ].filter(Boolean).join("\n"),
@@ -482,7 +538,7 @@ const onlyPlain = (w: string) => /^(Only words and plain shapes|Blocks):/.test(w
 export async function shelfBeside(ctx: ToolContext, beatId: string, afterStrip: boolean, visual = ""): Promise<{ text: string; image?: { mimeType: string; dataBase64: string } } | undefined> {
   const pieces = shelf();
   if (!pieces.length) return undefined;
-  const what = `The shelf has ${pieces.length} pieces that draw themselves in this video's style and follow the voice`;
+  const what = shelfToolFraming(pieces.length);
   const nearest = visual ? nearestPieceLines(visual, 3) : [];
   const nearText = nearest.length ? `\nPieces on the shelf whose names or tags share words with this beat's visual (find_piece with a name gives one's settings and program):\n${nearest.join("\n")}` : "";
   if (ctx.draft.shelfShown) return { text: `${what}; the picture of all of them came with ${ctx.draft.shelfShown}'s answer, and find_piece with no want shows it again.${nearText}` };
@@ -496,8 +552,8 @@ export async function shelfBeside(ctx: ToolContext, beatId: string, afterStrip: 
  * The things a built beat draws well after its voice names them, read as the viewer report reads a render, so a beat is
  * seen this way before any render. Empty when every thing named is there by its word.
  */
-function namedFirst(id: string, scene: Scene, timing: SceneTiming): string[] {
-  const facts = sampleScenes([{ id, scene, offset: 0 }]);
+function namedFirst(id: string, scene: Scene, timing: SceneTiming, theme?: Theme): string[] {
+  const facts = sampleScenes([{ id, scene, offset: 0 }], undefined, theme);
   const heard = { durationMs: (scene.frames / scene.fps) * 1000, spans: [{ id, startMs: 0, endMs: (scene.frames / scene.fps) * 1000 }], words: timing.words.map((w) => ({ ...w, beat: id })), holds: [], voice: { real: true } };
   return observe(facts, heard).observations.filter((o) => o.kind === "named-first").map((o) => o.text);
 }
@@ -684,20 +740,29 @@ async function cutInspection(ctx: ToolContext, cut: Cut, tag: string) {
     .then((sheets) => sheets.map((f) => ({ mimeType: "image/jpeg", dataBase64: jpegBase64(f) })))
     .catch(() => []);
   const findings = report?.observations ?? [];
+  const craftIssues = report?.craft?.issues ?? [];
   const findingsLines = !report
     ? []
-    : findings.length
-      ? [
-          `A viewer of this render would notice ${findings.length === 1 ? "one thing" : `${findings.length} things`}; the most noticeable:`,
-          ...findings.slice(0, 6).map((o) => `- ${o.text}`),
-          findings.length > 6 ? `…and ${findings.length - 6} more (viewer_report gives all of them).` : "viewer_report gives the numbers and what reads fine.",
-        ]
-      : ["viewer_report finds nothing in this render that a viewer would notice."];
+    : [
+        ...(findings.length
+          ? [
+              `A viewer of this render would notice ${findings.length === 1 ? "one thing" : `${findings.length} things`}; the most noticeable:`,
+              ...findings.slice(0, 6).map((o) => `- ${o.text}`),
+              findings.length > 6 ? `…and ${findings.length - 6} more (viewer_report gives all of them).` : "viewer_report gives the numbers and what reads fine.",
+            ]
+          : ["viewer_report finds nothing in this render that a viewer would notice."]),
+        ...(craftIssues.length
+          ? [
+              ...(report.blocking ? ["Craft measurements flag render-blocking issues:"] : ["Craft measurements:"]),
+              ...craftIssues.slice(0, 6).map((issue) => `- [${issue.severity}] ${clock(issue.at)} (${issue.beat}): ${issue.text}`),
+            ]
+          : []),
+      ];
   return { report, findingsLines, frameLines, images };
 }
 
 /** Viewer-report observations the agent can address by editing scenes (excludes environment facts such as no-voice). */
-const actionableFindings = (r: Report) => r.observations.filter((o) => o.kind !== "no-voice").length;
+const actionableFindings = (r: Report) => r.observations.filter((o) => o.kind !== "no-voice").length + (r.craft?.issues.length ?? 0);
 
 /** The answer once a render ended: the cut, its phone frames and top findings, the beats that broke on the real times, or what failed. */
 async function renderAnswer(ctx: ToolContext, heads = false): Promise<ToolAnswer> {
@@ -881,10 +946,14 @@ const sound: Tool = {
     ctx.draft.sound = plan;
     ctx.save();
     const said = (c: SoundPlan["music"][number]) => `${c.name} at ${c.scene} @${c.at}, ${c.level} dB`;
+    // The style's own world says what suits it, and a spare world keeps its effects twice as far apart when mixed.
+    const world = worldOf(themeFrom(styleOf(ctx)));
+    const note = worldSoundNote(world);
     return {
       text: [
         `Sound taken: ${plan.music.length ? `music ${plan.music.map(said).join("; ")}` : "no music"}; ${plan.effects.length ? `effects ${plan.effects.map(said).join("; ")}` : "no effects"}.`,
-        "Levels are kept in range, and an effect closer than " + EFFECT_GAP + " s to the one before is left out. It is mixed under the voice when the video renders.",
+        "Levels are kept in range, and an effect closer than " + (world?.sound.sparse ? EFFECT_GAP * 2 : EFFECT_GAP) + " s to the one before is left out. It is mixed under the voice when the video renders.",
+        ...(note ? [note] : []),
       ].join("\n"),
     };
   },

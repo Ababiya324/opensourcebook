@@ -9,6 +9,10 @@ What the explainers people love have in common is not a look. It is care for the
 
 The field behind it has several names. Teachers call it explanation or instruction; researchers study it as multimedia learning and cognitive load (Mayer, Sweller), as how people understand animations (Tversky, Hegarty, Lowe and Boucheix), as attention and event perception in film (Smith, Zacks), and as curiosity and narrative (Loewenstein, Green and Brock). Practitioners call it direction, or simply storytelling. Underneath all of it: a viewer has a small working memory that empties as the video moves on, an eye pulled by whatever changes, and no way to look back. A video is a schedule of what you give that person and when.
 
+## Design from the idea, not a slide skeleton
+
+Before placing anything on screen, ask: **"What is this idea like, and what should the viewer see or feel?"** Let that answer choose the spatial structure, metaphor, motion arc, and pacing — never a default title-diagram-caption slide skeleton.
+
 ## You read everything at once; they hear it once
 
 You see the whole script and every word number at the same time. The viewer gets one word after another, once, while the picture moves. Something said once while something else happens is often not understood at all. So before writing a scene, walk through it as the viewer, moment by moment, and ask at each moment:
@@ -58,7 +62,7 @@ Ways to give the viewer time in Open Sourcebook:
 
 A step lands when the viewer already knows what is about to be acted on and why. A useful order for any step that matters, whatever the subject:
 
-1. Bring the thing up: light it, ring it, move the camera to it, on the word that names it.
+1. Bring the thing up: focus on it, dim the rest, scale or move the camera to it, on the word that names it — rather than slapping a ring around it to point.
 2. Show the relation that makes the step work: the multiple that matches, the two parts that touch, the force that pushes.
 3. Do the step, on the words that say it, where it can be watched.
 4. Leave the result in place, and point at what changed.

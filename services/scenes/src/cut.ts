@@ -80,7 +80,7 @@ export async function makeCut(ctx: ToolContext, onProgress: (p: number) => void 
   try {
     const shelfNames = shelf().map((p) => p.name);
     const pieces = Object.fromEntries(placed.map((p) => [p.id, piecesIn([ctx.draft.scenes[p.id]?.source ?? ""], shelfNames)]));
-    writeFileSync(join(ctx.folder, "report-facts.json"), JSON.stringify({ ...sampleScenes(placed.map((p, i) => ({ id: p.id, scene: p.scene, offset: out.laid.offsets[i]! }))), pieces }));
+    writeFileSync(join(ctx.folder, "report-facts.json"), JSON.stringify({ ...sampleScenes(placed.map((p, i) => ({ id: p.id, scene: p.scene, offset: out.laid.offsets[i]! })), undefined, placed[0]?.theme), pieces }));
     facts = "report-facts.json";
   } catch {
     facts = undefined;

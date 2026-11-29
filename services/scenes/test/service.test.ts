@@ -231,7 +231,7 @@ test("each turn gives the agent the skills' pages whole, and its log says how la
     assert.equal(Number(firstChars), start.prompt.length);
     assert.equal(Number(first), Math.round(start.prompt.length / 4));
     if (knowledge) {
-      assert.match(start.systemPrompt, /<page file="skills\/teaching\/references\/attention\.md">/);
+      assert.match(start.systemPrompt, /<page file="skills\/make-a-video\/SKILL\.md">/);
       assert.match(start.systemPrompt, /written for this video's style, ink/);
       assert.match(said!, /the skills' pages given whole/);
     } else {

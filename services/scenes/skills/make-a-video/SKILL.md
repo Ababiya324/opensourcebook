@@ -12,14 +12,15 @@ Open Sourcebook is a study app. The person has added their own sources (notes, p
 This is the usual order for making an Open Sourcebook video, and why each step is there — reorder or revisit steps whenever the video needs it.
 
 1. **Read the passages.** Everything said must stand on them, and what they hold decides what the video can be.
-2. **Decide what the video is:** its title and the one idea the viewer should leave with (about_video). Pick a style only when it is left to you. Every beat then serves that idea, and a beat that does not can go.
-3. **Write each scene, words and picture together** (write_beat). The words decide when the picture changes, and the picture decides what the words need to say; written apart, they drift into two people talking.
-4. **Look at scenes as you go**, above all the one that carries the idea. A build's measures say what the engine can count; only stills and strips show whether the thing is on screen when it is named.
-5. **Place the sound** (sound), once the scenes build, since it sits on their words and mixes into the render.
-6. **Render the whole video** (render). It is the first time the video exists as the viewer meets it: the real voice and its pace, the sound, every cut, the captions over it.
-7. **Watch it and read the viewer report** (watch, with phone: true for a phone's size; viewer_report). What only the whole video shows is there and nowhere else.
-8. **Change what needs it** (including sound if word numbers moved) **and render again**, to see what moved.
-9. **Finish** (finish).
+2. **Decide what the video is:** its title, the one idea the viewer should leave with, and optionally a brief visual plan (`designPlan`: metaphor/carrying object, per-beat composition, continuity/motion arc, defaults intentionally avoided) in `about_video`, which answers with the style's world capabilities. Pick a style only when it is left to you.
+3. **Design each beat from the idea** (`references/design-from-idea.md`; `references/visual-composition.md` and `references/banned-defaults.json` on demand): match composition and motion to the idea and world physics — build custom scenes from the scene language and kits, calling `find_piece` only when an authentic building-block mechanism fits.
+4. **Write each scene, words and picture together** (write_beat). The words decide when the picture changes, and the picture decides what the words need to say; written apart, they drift into two people talking.
+5. **Look at scenes as you go**, above all the one that carries the idea. A build's measures say what the engine can count; only stills and strips show whether the thing is on screen when it is named.
+6. **Place the sound** (sound), once the scenes build, since it sits on their words and mixes into the render.
+7. **Render the whole video** (render). It is the first time the video exists as the viewer meets it: the real voice and its pace, the sound, every cut, the captions over it.
+8. **Watch it and read the viewer report** (watch, with phone: true for a phone's size; viewer_report). What only the whole video shows is there and nowhere else.
+9. **Change what needs it** (including sound if word numbers moved) **and render again**, to see what moved.
+10. **Finish** (finish).
 
 ## What Open Sourcebook needs from a video
 
@@ -41,7 +42,7 @@ A video is a list of **beats**. A beat is one scene: its words (narration) and i
 - **`watch`** shows the latest render: frames over the whole video, or over the seconds you name, each with what the voice says at that moment and which beat it is. When nothing is rendered yet, or the video changed since, it says so, and shows each beat's opening and end from the builds instead.
 - **`viewer_report`** reads the latest render the way a person watching it on a phone would meet it, and says in plain words what they would notice, each with its time, its beat and the numbers measured, the most noticeable first: words gone before they can be read or before the voice names them, writing too small for a phone or cut by the frame, a picture standing still while the voice goes on, a beat that opens empty, gaps in the voice, its pace. It ends with what reads fine and what it cannot measure. It is measured from the mp4 and the scenes. The render's own answer shows frames of the cut at phone size along with how many things the report found and the most noticeable of them. It reads only a render: the builds alone never show the voice's real pace, how long writing really stays up, or where the whole picture stands still. Ask again after a new render to see what moved. `watch` with `phone: true` shows the frames at the size a phone shows them.
 - **`sound`** places the music beds and the few effects under the voice, from the kit it lists. None chosen means voice only.
-- **`about_video`** records the title, the idea (what the viewer understands by the end), the style when it is yours to pick, and why the video is shorter than asked when the passages say too little.
+- **`about_video`** records the title, the idea (what the viewer understands by the end), an optional `designPlan`, the style when it is yours to pick, and why the video is shorter than asked; before beat 1 it answers with the style's world capabilities.
 - **`finish`** ends the work. When the latest render is of the video as it stands, that render is what the person gets. Otherwise Open Sourcebook voices and renders it once more after you stop. Once a video, when Open Sourcebook's own record shows a step was skipped (the video never rendered, a render never watched nor its report read, a viewer report (manual or shown with render) that listed things with no scene changed since), finish answers with those facts instead of ending.
 
 Every tool answers in plain words; a refusal says why. A stop from the person ends the work at any time.
@@ -58,7 +59,7 @@ Inside it, let the style do the styling. Name what a thing is (`role=title`, `ke
 
 Now and then the style is left to you. Then read each one's description for what it suits, and pick by what the subject is and how it is best told: worked steps and maths suit a board that is written on, a process or a system suits clean shapes or a technical drawing, a story about people, ideas or history suits a page.
 
-Some things are true in every style. The frame is tall: a square subject leaves the bottom third empty above the captions, so give a subject its height (a taller `h=` on a piece, a stack with the subject in the middle and the words above and below it) or put what the voice says next there. Labels sit beside lines and rings, not on them; the style draws a rim of the page round letters so a line passing behind words does not touch them, but a label placed on a line still reads as crowded. And a generic stand-in (a blank document for a law, a box with a word in it) held while the voice gives the specifics reads to a viewer as a placeholder: draw what the specifics are (the wage pinned under a line while the pressure pushes up, the number before and after).
+Some things are true in every style: vary composition with the idea rather than repeating a title-diagram-caption stack, use the tall frame cleanly, keep labels beside bold strokes, and rebuild figures instead of pasting flat screenshots on cards.
 
 ## The scene language
 
@@ -68,16 +69,11 @@ When a scene draws a thing as itself (`depict ID "words"`), you are the depicter
 
 ## The shelf of pieces
 
-Besides the kits, the scene language has **pieces**: ready-made things that draw themselves in the video's style and follow the voice, such as a line over time, a timeline, a cycle, a balance tipping, a sentence taken apart, a calendar, a probability tree, particles moving, tanks that fill and drain. Each is a program you run by name (`run NAME id key=value w= h=`); its settings take the video's own words and numbers, lists split by `|`, and most bring each part in when its words are said, or at the moments you give in `when=`. The guide lists them all with a line each.
-
-`find_piece` searches the shelf by what you want to show, in plain words about the picture rather than the topic ("an amount that changes over time", "two sides weighed", "steps in order", "parts of a whole"), and answers with the pieces that fit, how to write each, its settings and a picture of each. Looking at the pictures is the quickest way to choose. With a name it shows the piece's whole program. With neither, it lists every piece and shows the whole shelf as one picture, each piece as its own small scene ends with its name under it. The first time in a video that a beat's picture is only words and plain shapes, write_beat's answer carries that same picture, so what is on the shelf can be seen beside the beat.
-
-A piece is a starting point, not a frame to fit the idea into. Set it up with its settings, put your own words, marks, tags and camera around it, and when it is close but not right, copy its program into a program of your own and change it.
-
-When nothing on the shelf shows what the words need, draw it yourself with a program, as always; the search keeps a note of what was looked for, so the gaps get filled. If what you made came out well and is general (what changes from one use to the next comes in as settings, and it draws inside whatever box it is given), `save_piece` keeps it on this person's shelf, and the next video's search finds it beside the shipped ones.
+Besides kits, **pieces** are inspectable building blocks (`run NAME id key=value w= h=`; lists split by `|`; `when=`). Design from the idea first (`references/design-from-idea.md`), and call `find_piece` only when an authentic mechanism fits; adapt or take blocks apart rather than using them as scene templates. `save_piece` keeps new reusable blocks for future videos.
 
 ## More in this skill
 
+- `references/design-from-idea.md`, `references/visual-composition.md`, `references/banned-defaults.json`: designing from the idea, composition and choreography, and structural defaults to avoid.
 - `references/examples.md`: the cookbook. Whole scenes on topics unrelated to any video, each timed to its own narration, in `references/examples/`. They show the form and the mechanism, never the content.
 - `references/a-session.md`: one worked session, the back and forth between the words, the picture and what was seen, over a whole video.
 - `references/simulation.md`: programs that run real rules, so what is seen comes out of them, with measures that prove it.

@@ -9,7 +9,10 @@
  * project config, no sharing, no session title call, no update check, nothing read from Claude Code's folders, and
  * the session kept out of its lists (`--archived`). All of it goes in through `OPENCODE_CONFIG_CONTENT`; nothing is
  * written to the person's OpenCode settings. Open Sourcebook's system prompt is that agent's own, or is added to OpenCode's as an
- * instructions file when the caller keeps the agent's own.
+ * instructions file when the caller keeps the agent's own. Either way it travels as a file in a folder of the turn's
+ * own (the agent's own prompt as a `{file:...}` reference OpenCode reads itself), never inside the environment
+ * variable, whose size a system prompt could push past what a process's environment holds (Windows holds 32,767
+ * characters for a variable and 32,767 for the block).
  *
  * A turn that asks for a workspace gets its file tools only there (read, write, edit, search), on what OpenCode
  * signs in with: its rules allow those tools and refuse every path outside the folder (`external_directory`), and
@@ -71,14 +74,22 @@ export function openCodeAdapter(options: OpenCodeOptions = {}): AgentAdapter {
       const bin = where();
       const out = spec.workspace?.access === "files" ? linksOut(spec.cwd) : [];
       if (out.length) return { done: Promise.resolve({ ok: false, problem: "error", detail: `the folder holds links that lead out of it: ${out.slice(0, 3).join(", ")}` }), kill: () => undefined };
-      // Open Sourcebook's prompt added to OpenCode's own goes in as an instructions file, in a folder of the turn's own.
-      const extra = spec.keepAgentPrompt ? mkdtempSync(join(tmpdir(), "opensourcebook-opencode-")) : undefined;
-      if (extra) writeFileSync(join(extra, "opensourcebook.md"), spec.systemPrompt, { mode: 0o600 });
+      // Open Sourcebook's prompt goes in as a file, in a folder of the turn's own: added to OpenCode's own as an
+      // instructions file, or as the agent's own prompt by a reference to the file. Never in the environment.
+      const extra = mkdtempSync(join(tmpdir(), "opensourcebook-opencode-"));
+      const promptFile = join(extra, "opensourcebook.md");
+      let spawned: ReturnType<typeof run>;
       const seen: OpenCodeFacts = {};
-      const spawned = run(bin, openCodeArgs(spec), { cwd: spec.cwd, stdin: spec.prompt, env: openCodeEnv(spec, process.env, extra && join(extra, "opensourcebook.md")), onLine: (line) => readOpenCodeLine(line, seen) });
+      try {
+        writeFileSync(promptFile, spec.systemPrompt, { mode: 0o600 });
+        spawned = run(bin, openCodeArgs(spec), { cwd: spec.cwd, stdin: spec.prompt, env: openCodeEnv(spec, process.env, promptFile), onLine: (line) => readOpenCodeLine(line, seen) });
+      } catch (error) {
+        rmSync(extra, { recursive: true, force: true });
+        throw error;
+      }
       let killed = false;
       const done = spawned.exited.then(({ code, stderr, missing }): TurnEnd => {
-        if (extra) rmSync(extra, { recursive: true, force: true });
+        rmSync(extra, { recursive: true, force: true });
         if (missing) return { ok: false, problem: "agentMissing", detail: `${bin} was not found` };
         const facts = {
           ...(spec.model ? { model: modelName(spec.model) } : {}),
@@ -113,14 +124,23 @@ export function openCodeArgs(spec: TurnSpec): string[] {
   return ["run", "--standalone", "--format", "json", "--agent", AGENT, "--archived", ...(spec.model ? ["-m", modelName(spec.model)] : [])];
 }
 
-/** OpenCode's settings for one turn, as `OPENCODE_CONFIG_CONTENT` takes them. */
-export function openCodeConfig(spec: TurnSpec, instructionsFile?: string): Record<string, unknown> {
+/**
+ * OpenCode reads a `{file:PATH}` in its settings as that file's text, as it is. A path with forward slashes does for
+ * Windows too, and the file's own text is never read for another reference.
+ */
+export const fileReference = (path: string) => `{file:${path.replace(/\\/g, "/")}}`;
+
+/**
+ * OpenCode's settings for one turn, as `OPENCODE_CONFIG_CONTENT` takes them. Open Sourcebook's prompt is in `promptFile`:
+ * added to OpenCode's own as an instructions file when the caller keeps the agent's own, else the agent's own prompt.
+ */
+export function openCodeConfig(spec: TurnSpec, promptFile: string): Record<string, unknown> {
   const server = spec.mcp.name;
   return {
     share: "disabled",
     snapshots: false,
     websearch: false,
-    ...(instructionsFile ? { instructions: [instructionsFile] } : {}),
+    ...(spec.keepAgentPrompt ? { instructions: [promptFile] } : {}),
     mcp: {
       servers: {
         // Its tools straight on the model's list (`codemode: false`); Open Sourcebook's tools can take minutes (a render).
@@ -132,7 +152,7 @@ export function openCodeConfig(spec: TurnSpec, instructionsFile?: string): Recor
       title: { disabled: true },
       [AGENT]: {
         mode: "primary",
-        ...(spec.keepAgentPrompt ? {} : { system: spec.systemPrompt }),
+        ...(spec.keepAgentPrompt ? {} : { system: fileReference(promptFile) }),
         permissions: [
           { action: "*", resource: "*", effect: "deny" },
           { action: `${server}_*`, resource: "*", effect: "allow" },
@@ -152,9 +172,9 @@ export function openCodeConfig(spec: TurnSpec, instructionsFile?: string): Recor
 }
 
 /** The environment of a turn: the connector's own less Open Sourcebook's settings, and OpenCode's settings for the turn. */
-export function openCodeEnv(spec: TurnSpec, env: NodeJS.ProcessEnv = process.env, instructionsFile?: string): NodeJS.ProcessEnv {
+export function openCodeEnv(spec: TurnSpec, env: NodeJS.ProcessEnv, promptFile: string): NodeJS.ProcessEnv {
   return agentEnv(env, {
-    OPENCODE_CONFIG_CONTENT: JSON.stringify(openCodeConfig(spec, instructionsFile)),
+    OPENCODE_CONFIG_CONTENT: JSON.stringify(openCodeConfig(spec, promptFile)),
     OPENCODE_DISABLE_PROJECT_CONFIG: "1",
     OPENCODE_DISABLE_AUTOUPDATE: "1",
     OPENCODE_DISABLE_CLAUDE_CODE: "1",

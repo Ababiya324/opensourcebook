@@ -7,6 +7,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { ffmpeg } from "./ffmpeg.ts";
+import type { StyleWorld } from "../engine/style/world.ts";
 
 const ROOT = join(import.meta.dirname, "..", "audio");
 
@@ -39,9 +40,11 @@ const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, M
 /**
  * The plan in seconds of the video, given where each scene starts and its words' times. A cue on a scene, word or sound
  * that does not exist is dropped: one bad cue never costs the video its sound. Music always starts at 0 (in silence
- * until the first cue, when that is later).
+ * until the first cue, when that is later). `sparse` (a style whose world keeps its sound spare) doubles the least gap between effects.
  */
-export function placements(plan: SoundPlan, scenes: { id: string; offset: number; words: { start: number }[] }[], seconds: number): { hits: Hit[]; music: Cue[] } {
+export function placements(plan: SoundPlan, scenes: { id: string; offset: number; words: { start: number }[] }[], seconds: number, opts?: { sparse?: boolean }): { hits: Hit[]; music: Cue[] } {
+  // A sparse world keeps its effects twice as far apart.
+  const gap = opts?.sparse === true ? EFFECT_GAP * 2 : EFFECT_GAP;
   const time = (scene: string, at: number) => {
     const s = scenes.find((x) => x.id === scene);
     if (!s || !Number.isInteger(at) || at < 0 || at >= Math.max(1, s.words.length)) return NaN;
@@ -50,7 +53,7 @@ export function placements(plan: SoundPlan, scenes: { id: string; offset: number
   const hits: Hit[] = [];
   for (const e of plan.effects.map((e) => ({ ...e, t: time(e.scene, e.at) })).filter((e) => Number.isFinite(e.t) && KIT.sfx[e.name] && Number.isFinite(e.level)).sort((a, b) => a.t - b.t)) {
     const last = hits.at(-1);
-    if (e.t < 0 || e.t >= seconds || (last && e.t < last.at + Math.max(EFFECT_GAP, KIT.sfx[last.name]!.seconds))) continue;
+    if (e.t < 0 || e.t >= seconds || (last && e.t < last.at + Math.max(gap, KIT.sfx[last.name]!.seconds))) continue;
     hits.push({ name: e.name, at: +e.t.toFixed(3), level: clamp(e.level, EFFECT_LEVELS), why: e.why });
   }
   const music: Cue[] = plan.music
@@ -61,6 +64,33 @@ export function placements(plan: SoundPlan, scenes: { id: string; offset: number
     .map(({ ok: _ok, ...m }) => ({ ...m, at: +m.at.toFixed(3) }));
   if (music.length && music[0]!.at !== 0) music.unshift({ name: music[0]!.name, at: 0, level: -80, why: "silence until the first cue" });
   return { hits, music };
+}
+
+/** Where a style's own bed sits when the agent has chosen nothing: under the voice, quieter still in a world that keeps its sound spare. */
+export const WORLD_BED_LEVEL = -4;
+export const SPARSE_BED_LEVEL = -7;
+
+/**
+ * The sound a style's world asks for when the agent placed none: its first bed that the kit has, from the first scene's
+ * first word. Effects are left to the agent, who knows what lands where. Nothing without a world, a bed the kit has, or a scene.
+ */
+export function defaultWorldSound(world: StyleWorld | undefined, firstSceneId: string | undefined): SoundPlan | undefined {
+  const bed = world?.sound.beds?.find((name) => KIT.music[name]);
+  if (!world || !bed || !firstSceneId) return undefined;
+  return { music: [{ scene: firstSceneId, at: 0, name: bed, level: world.sound.sparse ? SPARSE_BED_LEVEL : WORLD_BED_LEVEL, why: "the style's own bed" }], effects: [] };
+}
+
+/** What a style's world leans toward in sound, for the agent that places it: the beds and cues the kit has, and how often effects may land. Empty without a world. */
+export function worldSoundNote(world?: StyleWorld): string {
+  if (!world) return "";
+  const beds = (world.sound.beds ?? []).filter((n) => KIT.music[n]);
+  const cues = (world.sound.cues ?? []).filter((n) => KIT.sfx[n]);
+  const parts = [
+    ...(beds.length ? [`beds that suit it: ${beds.join(", ")}`] : []),
+    ...(cues.length ? [`effects that suit it: ${cues.join(", ")}`] : []),
+    ...(world.sound.sparse ? [`it keeps its sound spare, with effects at least ${EFFECT_GAP * 2} s apart`] : []),
+  ];
+  return parts.length ? `This style's sound: ${parts.join("; ")}.` : "";
 }
 
 /**

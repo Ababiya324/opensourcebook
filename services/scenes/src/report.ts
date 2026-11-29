@@ -1,7 +1,6 @@
 /**
  * The viewer report: what a person watching the finished video on a phone would notice, in plain words, for the agent
- * that made it. It is information, never a gate: nothing here blocks, scores or orders anything, and what to do with it
- * is the agent's call.
+ * that made it. Craft measurements include severity and blocking metadata for render callers.
  *
  * It reads two things. The scenes' own data, sampled over the whole video when a cut is rendered (`sampleScenes`):
  * where every piece of writing and every drawn thing is, how big, for how long. And the rendered mp4 itself: how much of
@@ -10,7 +9,9 @@
  */
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import type { Scene } from "../engine/core/types.ts";
+import { measureCraftVideo, type CraftReport } from "./craft-rules.ts";
+import type { FeatureFlags } from "../engine/core/features.ts";
+import type { Scene, Theme } from "../engine/core/types.ts";
 import { inventory, type Rect, type Thing } from "../pipeline/lib/look.ts";
 
 const run = promisify(execFile);
@@ -106,6 +107,7 @@ export interface Sample {
 }
 
 export interface Facts {
+  craft?: CraftReport;
   width: number;
   height: number;
   step: number;
@@ -178,15 +180,19 @@ export function sampleOf(scene: Scene, frame: number, t: number, beat: string): 
   };
 }
 
-/** The scenes of a cut, each at its offset in the video (seconds), sampled `VIEWER.sampleFps` times a second. */
-export function sampleScenes(scenes: { id: string; scene: Scene; offset: number }[]): Facts {
+/**
+ * The scenes of a cut, each at its offset in the video (seconds), sampled `VIEWER.sampleFps` times a second. Given the
+ * video's theme, the craft measurements include the balance its style's world asks for.
+ */
+export function sampleScenes(scenes: { id: string; scene: Scene; offset: number }[], features?: Partial<FeatureFlags>, theme?: Theme): Facts {
   const first = scenes[0]?.scene;
   const samples: Sample[] = [];
   for (const { id, scene, offset } of scenes) {
     const every = Math.max(1, Math.round(scene.fps / VIEWER.sampleFps));
     for (let f = 0; f < scene.frames; f += every) samples.push(sampleOf(scene, f, offset + f / scene.fps, id));
   }
-  return { width: first?.width ?? 1080, height: first?.height ?? 1920, step: 1 / VIEWER.sampleFps, samples };
+  const craft = measureCraftVideo(scenes, features, theme);
+  return { width: first?.width ?? 1080, height: first?.height ?? 1920, step: 1 / VIEWER.sampleFps, samples, ...(craft ? { craft } : {}) };
 }
 
 /** How much the picture changes, read from the mp4: for each moment, the share of pixels that changed since the one before. */
@@ -257,6 +263,8 @@ export interface Observation {
 }
 
 export interface Report {
+  craft?: CraftReport;
+  blocking?: boolean;
   observations: Observation[];
   fine: string[];
   unmeasured: string[];
@@ -581,6 +589,7 @@ export function observe(facts: Facts, heard: Heard, motion?: Motion, silences: [
   if (heard.sound) fine.push(`loudness ${heard.sound.lufs} LUFS, peak ${heard.sound.truePeak} dBTP${heard.sound.music.length ? "" : ", voice only (no music)"}`);
   out.sort((a, b) => b.weight - a.weight || a.at - b.at);
   return {
+    ...(facts.craft ? { craft: facts.craft, blocking: facts.craft.blocking } : {}),
     observations: out,
     fine,
     unmeasured: ["whether a drawn thing arrives when the voice names it, where its id does not hold the word the voice says", "colours and contrast", "whether the picture explains the idea"],
@@ -594,9 +603,11 @@ export function reportText(report: Report, about: string, most = 14): string {
   const more = report.observations.length - lines.length;
   return [
     about,
+    ...(report.blocking ? ["Craft measurements flag render-blocking conditions; see the craft issues for severity and values."] : []),
     lines.length ? `What a viewer would notice, the most noticeable first (${plural(report.observations.length, "thing")}):` : "Nothing measured here stands out to a viewer.",
     ...lines.map((o, i) => `${i + 1}. ${o.text}`),
     ...(more > 0 ? [`And ${more} more of the same kinds, less noticeable.`] : []),
+    ...(report.craft?.issues.length ? ["Craft measurements:", ...report.craft.issues.slice(0, most).map((issue) => `${clock(issue.at)} (${issue.beat}): ${issue.text}`)] : []),
     ...(report.time ? [report.time] : []),
     ...(report.fine.length ? [`Reads fine: ${report.fine.join("; ")}.`] : []),
     `Not measured here: ${report.unmeasured.join("; ")}.`,

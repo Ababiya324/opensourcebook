@@ -8,13 +8,14 @@ import { apart, blend, contrast } from "./color.ts";
 import { extend, hatchPath, outline, pathOf, type Pt, scribblePath, shift, slice, toPolyline, wobble, type Width } from "./geometry.ts";
 import { hash, noise, random } from "./noise.ts";
 
-export type Layer = { d: string; fill?: string; stroke?: string; width?: number; opacity: number; dry?: boolean };
+export type Layer = { d: string; fill?: string; stroke?: string; width?: number; opacity: number; dry?: boolean; rim?: boolean; blur?: number };
 
 const num = (v: unknown, d = 0) => (typeof v === "number" ? v : d);
 const GLOW = [[9, 0.018], [7.6, 0.022], [6.4, 0.028], [5.3, 0.035], [4.3, 0.045], [3.4, 0.06], [2.6, 0.085], [2, 0.12], [1.5, 0.16]] as const;
 
 function widthOf(w: number, style: StyleSpec, seed: number): Width {
-  const { pressure, nib, grain } = style.line;
+  const { nib, grain } = style.line;
+  const pressure = Math.max(style.line.pressure, style.line.pen === "marker" ? 0.3 : 0);
   return (s, total, angle) => {
     let v = w * (1 + pressure * 0.5 * noise(seed + 3, s / 80));
     if (pressure) {
@@ -32,6 +33,22 @@ function glowLayers(d: string, color: string, width: number, amount: number): La
   return GLOW.map(([times, opacity]) => ({ d, stroke: color, width: width * times, opacity: opacity * amount }));
 }
 
+// Split only at deliberate corners, never at the tiny bends of a sampled curve.
+function cornerRuns(points: Pt[]): Pt[][] {
+  const runs: Pt[][] = [];
+  let run: Pt[] = [];
+  points.forEach((p, i) => {
+    run.push(p);
+    const a = points[i - 1], b = points[i + 1];
+    if (!a || !b) return;
+    const u = [p[0] - a[0], p[1] - a[1]], v = [b[0] - p[0], b[1] - p[1]];
+    const cosine = (u[0]! * v[0]! + u[1]! * v[1]!) / (Math.hypot(...u) * Math.hypot(...v) || 1);
+    if (cosine < 0.65) { runs.push(run); run = [p]; }
+  });
+  if (run.length > 1) runs.push(run);
+  return runs;
+}
+
 function paintLine(base: Pt[], hand: Pt[], closed: boolean, color: string, width: number, style: StyleSpec, seed: number, drawn: number, strength: number): Layer[] {
   const { line } = style;
   const w = width * line.weight;
@@ -44,6 +61,18 @@ function paintLine(base: Pt[], hand: Pt[], closed: boolean, color: string, width
     const ww = pass ? w * 0.72 : w;
     const opacity = (pass ? 0.6 : 1) * strength;
     if (line.glow) layers.push(...glowLayers(pathOf(cut, whole), color, ww, line.glow * strength));
+    if (line.pen === "marker") {
+      // Separate translucent pen runs leave a little more pigment where corners overlap.
+      const runs = cornerRuns(cut);
+      const ring = whole && runs.length === 1;
+      for (const run of runs) {
+        const carried = ring ? run : extend(run, Math.min(ww * 0.18, 1.4));
+        layers.push({ d: outline(carried, ring, widthOf(ww, style, seed + pass)), fill: color, opacity: opacity * 0.88, dry: line.grain > 0 });
+        layers.push({ d: outline(run, ring, widthOf(ww * 0.5, style, seed + pass)), fill: color, opacity: opacity * 0.12, dry: line.grain > 0 });
+      }
+      if (line.glow) layers.push({ d: pathOf(cut, whole), stroke: blend(color, "#ffffff", 0.75), width: ww * 0.42, opacity: strength });
+      continue;
+    }
     const varied = line.pressure || line.nib || line.grain;
     layers.push(varied
       ? { d: outline(cut, whole, widthOf(ww, style, seed + pass)), fill: color, opacity, dry: line.grain > 0 }
@@ -57,16 +86,34 @@ function paintLine(base: Pt[], hand: Pt[], closed: boolean, color: string, width
   return layers;
 }
 
-function paintFill(hand: Pt[], color: string, material: number, drawn: number, style: StyleSpec, surface: string, seed: number): Layer[] {
+function paintFill(hand: Pt[], color: string, material: number, drawn: number, style: StyleSpec, surface: string, seed: number, elevation: number): Layer[] {
   const { fill } = style;
   const layers: Layer[] = [];
   const shape = pathOf(hand, true);
-  if (fill.shadow) layers.push({ d: pathOf(shift(hand, fill.shadow, fill.shadow), true), fill: blend(surface, "#000000", 0.5), opacity: 0.55 * material * drawn });
+  if (elevation > 0 && material > 0.01) {
+    const depth = Math.min(40, elevation);
+    const shade = blend(surface, "#000000", 0.65);
+    layers.push({ d: pathOf(shift(hand, 0, depth * 0.7), true), fill: shade, opacity: 0.09 * material * drawn, blur: depth * 0.9 });
+    layers.push({ d: pathOf(shift(hand, 0, depth * 0.22), true), fill: shade, opacity: 0.13 * material * drawn, blur: depth * 0.25 });
+  } else if (fill.shadow) layers.push({ d: pathOf(shift(hand, fill.shadow, fill.shadow), true), fill: blend(surface, "#000000", 0.5), opacity: 0.55 * material * drawn });
   if (fill.glow) layers.push(...glowLayers(shape, color, 14, fill.glow * material * drawn));
   const turn = random(seed, 40) * Math.PI * 2;
   const held = fill.offset ? shift(hand, Math.cos(turn) * fill.offset * material, Math.sin(turn) * fill.offset * material) : hand;
   const body = pathOf(held, true);
   layers.push({ d: body, fill: blend(color, surface, 1 - fill.base), opacity: drawn });
+  if (elevation > 0 && material > 0.01) {
+    // The upper edge catches light; the lower edge keeps its original ink.
+    // Use separate edges so concave outlines never gain a diagonal across their interior.
+    const winding = Math.sign(held.reduce((area, p, i) => {
+      const q = held[(i + 1) % held.length]!;
+      return area + p[0] * q[1] - q[0] * p[1];
+    }, 0)) || 1;
+    const rim = held.map((p, i) => {
+      const q = held[(i + 1) % held.length]!;
+      return (q[0] - p[0]) * winding > 0 ? pathOf([p, q]) : "";
+    }).join("");
+    if (rim) layers.push({ d: rim, stroke: "#ffffff", width: 0.9, rim: true, opacity: 0.35 * material * drawn });
+  }
   const strength = material * drawn;
   if (strength <= 0.01) return layers; // the surface's own color: an opaque gap with no material
   if (fill.kind === "hatch") {
@@ -97,9 +144,13 @@ export function paintPath(a: Props, id: string, given: StyleSpec, surface: strin
   const layers: Layer[] = [];
   const color = typeof a.fill === "string" && a.fill !== "none" ? a.fill : undefined;
   const material = color ? apart(color, surface) : 0;
-  if (color) layers.push(...paintFill(hand, color, material, drawn, style, surface, seed));
+  if (color) layers.push(...paintFill(hand, color, material, drawn, style, surface, seed, Math.max(0, num(a.elevation, line.pen === "vector" ? (fill.shadow || 4) : 0))));
+  const rims = layers.filter((l) => l.rim);
+  const body = layers.filter((l) => !l.rim);
+  layers.splice(0, layers.length, ...body);
   const width = num(a.strokeWidth, 6);
   if (typeof a.stroke === "string" && a.stroke !== "none") layers.push(...paintLine(base, hand, closed, a.stroke, width, style, seed, drawn, 1 - (1 - fill.outline) * material));
+  layers.push(...rims);
   const pulse = num(a.pulse, -1);
   if (pulse >= 0 && pulse <= 1) {
     const plain: StyleSpec = { ...style, line: { ...line, pressure: 0, nib: 0, grain: 0, passes: 1, overshoot: 0 } };
@@ -140,20 +191,32 @@ export function paintText(a: Props, id: string, theme: Theme, given: StyleSpec, 
 export type SurfacePaint = {
   color: string;
   light?: { color: string; opacity: number };
-  grain?: { color: string; opacity: number };
+  grain?: { color: string; opacity: number; seed: number; x: number; y: number };
+  sheen?: { color: string; opacity: number };
   smudge?: { color: string; opacity: number };
-  grid?: { color: string; spacing: number; major: number; opacity: number };
+  grid?: { color: string; spacing: number; major: number; opacity: number; width: number; majorWidth: number; majorOpacity: number; ticks: string; tickSize: number };
 };
 
-// Everything the backdrop needs. It is painted once, below all objects, and never over them.
-export function paintSurface(style: StyleSpec, color: string, theme: Theme): SurfacePaint {
+// Everything the backdrop needs, below all objects and never over them.
+export function paintSurface(style: StyleSpec, color: string, theme: Theme, time = 0): SurfacePaint {
   const { surface } = style;
   const ink = theme.colors.ink ?? "#000000";
   const dark = contrast(color, "#ffffff") > contrast(color, "#000000");
   const out: SurfacePaint = { color };
   if (surface.light) out.light = { color: surface.kind === "night" ? blend(color, theme.colors.accent ?? ink, 0.35) : blend(color, "#ffffff", dark ? 0.3 : 0.8), opacity: surface.light };
-  if (surface.grain) out.grain = { color: dark ? ink : blend(ink, color, 0.3), opacity: surface.grain * (dark ? 0.3 : 0.16) };
+  if (surface.kind === "board" || surface.kind === "paper") out.sheen = { color: "#ffffff", opacity: 0.06 + surface.light * 0.12 };
+  if (surface.grain) {
+    // Translate a fixed noise field by a fraction of a pixel. Adjacent frames remain correlated.
+    const frame = Math.floor(Math.max(0, Number.isFinite(time) ? time : 0) * 24);
+    out.grain = { color: dark ? ink : blend(ink, color, 0.3), opacity: surface.grain * (dark ? 0.3 : 0.16), seed: 3, x: noise(37, frame / 12) * 3, y: noise(71, frame / 12) * 3 };
+  }
   if (surface.smudge) out.smudge = { color: dark ? ink : blend(ink, color, 0.55), opacity: surface.smudge * (dark ? 0.06 : 0.05) }; // barely there: a stronger one reads as an oily film
-  if (surface.grid) out.grid = { color: ink, spacing: surface.grid, major: surface.major, opacity: 0.11 }; // quiet enough that words crossing a line still read
+  if (surface.grid) {
+    const tickSize = Math.min(4, surface.grid * 0.07);
+    const major = surface.major > 1 ? Math.max(2, Math.round(surface.major)) : 0;
+    const span = surface.grid * (major || 1), center = span / 2;
+    out.grid = { color: ink, spacing: surface.grid, major, opacity: 0.065, width: 0.75, majorWidth: 1.25, majorOpacity: 0.15,
+      ticks: `M${center - tickSize} ${center}h${tickSize * 2}M${center} ${center - tickSize}v${tickSize * 2}`, tickSize };
+  } // quiet enough that words crossing a line still read
   return out;
 }

@@ -687,7 +687,7 @@ export class Jobs {
     // The pages that bear on every video, whole, with the instructions; the index alone with SCENES_AGENT_KNOWLEDGE=index.
     // The rest of the job folder (its note, sources and what was read from them), to read beside the work, where the connector can open it so.
     const beside = work && status.reads ? BESIDE_WORK.map((part) => join(this.folder(job.id), part)) : undefined;
-    const system = systemPrompt(work ? (status.access ?? "full") : undefined, job.request.skills ?? [], this.o.knowledge !== false ? { video, style, open: job.request.style === "auto" && !draft.style } : undefined, !!beside);
+    const system = systemPrompt(work ? (status.access ?? "full") : undefined, job.request.skills ?? [], this.o.knowledge !== false ? { video, style, open: job.request.style === "auto" && !draft.style, bannedFolder: this.folder(job.id) } : undefined, !!beside);
     // A remake's ask goes with every writing turn of it (a carry-on too), never with a polish, a repair or a revise.
     const remake = job.remake && !polish && !repair && !revise ? { beat: job.remake.beat, ...(job.remake.note ? { note: job.remake.note } : {}), draft } : undefined;
     const prompt = turnPrompt(job.request, styles, problems, carry !== undefined ? { ...(carry ? { why: carry } : {}), draft } : undefined, polish, remake, !!beside);
@@ -909,7 +909,7 @@ export class Jobs {
     record.state = "polishing";
     delete draft.finished;
     this.saveDraft(job.id, draft);
-    const written = await this.writeTurn(job, abort, undefined, undefined, undefined, polishText(seen.review, draft, cut));
+    const written = await this.writeTurn(job, abort, undefined, undefined, undefined, polishText(seen.review, draft, cut, { folder: this.folder(job.id) }));
     // Stopped by the person while it polished: stopped it stays (the state changes while the turn runs).
     if (abort.signal.aborted || (job.state as State) === "stopped") return;
     const after = this.draft(job);
@@ -965,6 +965,7 @@ export class Jobs {
       cut,
       video: join(folder, kept),
       folder: join(folder, "review", `cut-${cut.number}`),
+      bannedFolder: folder,
       ...(report ? { report: reportText(report, `Measured in cut ${cut.number} (${clock(cut.durationMs / 1000)}).`) } : {}),
       watched: 0,
       framesShown: 0,

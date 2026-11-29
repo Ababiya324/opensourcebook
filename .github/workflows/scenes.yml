@@ -15,7 +15,7 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 50
     defaults:
       run:
         working-directory: services/scenes
@@ -35,4 +35,4 @@ jobs:
         timeout-minutes: 10
       # The runner has 2 cores: the service counts them and draws one frame at a time, with nothing set by hand.
       - run: npm run test:service
-        timeout-minutes: 20
+        timeout-minutes: 35

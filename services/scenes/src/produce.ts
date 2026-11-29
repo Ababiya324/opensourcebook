@@ -1,3 +1,4 @@
+import type { Handoff } from "../engine/language/continuity.ts";
 /**
  * After the writing: the voice speaks every scene (unless it already did while the agent wrote), every scene is built
  * again on those word times, and the video is laid out, its voice mixed with the music and effects the agent chose,
@@ -5,7 +6,8 @@
  */
 import { existsSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { mix, placements } from "./sound.ts";
+import { defaultWorldSound, mix, placements } from "./sound.ts";
+import { worldOf } from "../engine/style/world.ts";
 import { render, WAIT_WORDS } from "../pipeline/stages/render.ts";
 import { buildScene } from "./scene.ts";
 import { sceneContext, styleOf, type ToolContext } from "./tools.ts";
@@ -42,8 +44,10 @@ export async function voiceAll(ctx: ToolContext): Promise<Spoken[]> {
 export async function finalBuild(ctx: ToolContext, spoken: Spoken[]): Promise<{ placed: Placed[]; broken: Record<string, string[]> }> {
   const placed: Placed[] = [];
   const broken: Record<string, string[]> = {};
+  let previous: Handoff | undefined;
   for (const [i, s] of ctx.draft.script!.scenes.entries()) {
     const c = sceneContext(ctx, s.id)!;
+    c.previous = previous;
     const built = await buildScene(c, ctx.draft.scenes[s.id]!.source!, join(ctx.folder, "build"));
     if (!built.ok || !built.scene) {
       broken[s.id] = built.problems;
@@ -51,7 +55,8 @@ export async function finalBuild(ctx: ToolContext, spoken: Spoken[]): Promise<{ 
       ctx.draft.scenes[s.id]!.looked = false;
       continue;
     }
-    placed.push({ id: s.id, scene: built.scene, theme: built.theme, spoken: spoken[i]!, ...(s.emphasis?.length ? { emphasis: s.emphasis } : {}) });
+    previous = built.handoff;
+    placed.push({ transition: built.transition, id: s.id, scene: built.scene, theme: built.theme, spoken: spoken[i]!, ...(s.emphasis?.length ? { emphasis: s.emphasis } : {}) });
   }
   if (Object.keys(broken).length) {
     delete ctx.draft.finished;
@@ -88,7 +93,10 @@ export async function renderVideo(ctx: ToolContext, placed: Placed[], spoken: Sp
     // The sound goes under a real voice; a silent voice (no audio) stays silent.
     const seconds = laid.timeline.frames / laid.timeline.fps;
     const scenes = placed.map((p, i) => ({ id: p.id, offset: laid.offsets[i]!, words: p.spoken.words }));
-    const { hits, music } = placements(ctx.draft.sound ?? { music: [], effects: [] }, scenes, seconds);
+    // What the agent chose is kept as it is, even when it chose silence; the style's own bed fills in only when nothing was chosen.
+    const world = worldOf(placed[0]?.theme);
+    const plan = ctx.draft.sound ?? defaultWorldSound(world, placed[0]?.id) ?? { music: [], effects: [] };
+    const { hits, music } = placements(plan, scenes, seconds, { sparse: world?.sound.sparse });
     const mixed = await mix({ voice: join(ctx.folder, voice), hits, music, seconds, folder: ctx.folder, kitDir: join(dirname(ctx.folder), ".kit"), ...(ctx.signal ? { signal: ctx.signal } : {}) });
     sound = { music: music.filter((c) => c.level > -80).map((c) => c.name), effects: hits.map((h) => h.name), lufs: mixed.lufs, truePeak: mixed.truePeak };
     laid.timeline.audio = "mix.wav";
