@@ -1,4 +1,4 @@
-// Each of the twelve switches, alone and switched off, with nothing else moving with it.
+// Each of the motion switches, alone and switched off, with nothing else moving with it.
 //
 // A switch is read from the environment when no explicit flag is given. These tests set the environment the way a
 // person would (`SCENES_ONLY`, `SCENES_DISABLE`) and then ask each feature's own code whether it is active, not just
@@ -6,11 +6,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { bannedDefaultsPromptSection, readBannedDefaults } from "../../src/banned.ts";
+import { describeBeatFrames } from "../../src/beat-frames.ts";
 import { measureCraftVideo } from "../../src/craft-rules.ts";
-import { givenPages, shelfIntro } from "../../src/knowledge.ts";
+import { knowledgeText, shelfIntro } from "../../src/knowledge.ts";
 import { toolkit } from "../../src/toolkit/cli.ts";
 import { figureKitWithAssets } from "../kits/figure.ts";
 import { parseKeywords } from "../language/keywords.ts";
+import { build } from "../language/build.ts";
 import { carry, handoff } from "../language/continuity.ts";
 import { POINTING } from "../language/pointing.ts";
 import { planAutoCamera } from "../motion/auto-camera.ts";
@@ -29,7 +31,7 @@ const scene = (x: number): Scene => compile({ steps: [{ at: 0, enter: "none", ad
 // What each feature's own code does, read as a yes or no. None of these is given a flag.
 const probes: Record<MotionFeature, () => boolean | Promise<boolean>> = {
   toolkit: async () => { try { await toolkit(["--help"]); return true; } catch (e) { return !/disabled/.test(String((e as Error).message)); } },
-  ideaDesign: () => givenPages().some((page) => /design/i.test(page) && !givenPages({ ideaDesign: false }).includes(page)),
+  ideaDesign: () => knowledgeText({ language: "" }, { style: "ink", open: false }).includes("## Designing from the idea"),
   bannedDefaults: () => readBannedDefaults().length > 0 && bannedDefaultsPromptSection() !== "",
   buildingBlocks: () => /building block/.test(shelfIntro()),
   transforms: () => { try { TRANSFORMS[TRANSFORM_NAMES.find((n) => n !== "split" && n !== "merge")!]!({ ctx: context(), tools: {} } as never); return true; } catch (e) { return !/needs the transforms feature/.test(String((e as Error).message)); } },
@@ -40,12 +42,14 @@ const probes: Record<MotionFeature, () => boolean | Promise<boolean>> = {
   },
   styleWorlds: () => worldOf({ design: { world: { space: "canvas" } } } as never) !== undefined,
   movingType: () => parseKeywords("a *b* c").keywords.length === 1,
+  autoTransitions: async () => (await build('@0\ntext new "New"', { ctx: { ...context(), words: [{ start: 0 }] }, previous: handoff(scene(100)) })).transition !== undefined,
   autoCamera: () => {
     const doc: SceneDoc = { steps: [{ at: 0, enter: "none", add: [image("left", 200)] }, { at: 100, enter: "none", add: [image("right", 800)] }] };
     return planAutoCamera(doc, { ...context(), width: 1000 }).steps.some((s) => s.set?.camera);
   },
   rebuiltFigures: () => { try { figureKitWithAssets().kinds!.figure!({ id: "f", kind: "figure", data: { spec: {} } }, context()); return true; } catch (e) { return !/rebuiltFigures feature is disabled/.test(String((e as Error).message)); } },
   craftRules: () => measureCraftVideo([]) !== undefined,
+  beatFrames: () => { const tool = { description: "Write one beat.", inputSchema: {} }; describeBeatFrames(tool); return tool.description !== "Write one beat."; },
 };
 assert.deepEqual(Object.keys(probes).sort(), [...MOTION_FEATURE_NAMES].sort(), "every switch has a probe");
 

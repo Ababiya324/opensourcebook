@@ -36,6 +36,10 @@ const agents = createDefaultAgents(agentBins(process.env), {
   ...(process.env.OPENSOURCEBOOK_ANTHROPIC_API_KEY?.trim() ? { anthropic: process.env.OPENSOURCEBOOK_ANTHROPIC_API_KEY.trim() } : {}),
   ...(process.env.OPENSOURCEBOOK_OPENAI_API_KEY?.trim() ? { openai: process.env.OPENSOURCEBOOK_OPENAI_API_KEY.trim() } : {}),
   ...(process.env.OPENSOURCEBOOK_GEMINI_API_KEY?.trim() ? { google: process.env.OPENSOURCEBOOK_GEMINI_API_KEY.trim() } : {}),
+}, {
+  // OPENSOURCEBOOK_KEEP_AGENT_SESSIONS=1 keeps each Claude Code turn's own session and its folder, for asking the agent
+  // about work it finished afterwards. For testing and diagnosis only: off, a turn saves no session.
+  keepSessions: process.env.OPENSOURCEBOOK_KEEP_AGENT_SESSIONS?.trim() === "1",
 });
 // The connector's own agent only when the person names one: none by default, so no provider is preferred and the
 // engine names the agent of each turn (the person's pick, or the only one they connected).

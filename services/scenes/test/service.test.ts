@@ -26,7 +26,7 @@ import { DEFAULT_LIMITS } from "../src/script.ts";
 import { callTool, emptyDraft, type ToolAnswer, type ToolContext } from "../src/tools.ts";
 import { BAD_KEY_400, elevenAnswers, fakeTts } from "./fixtures/voice.ts";
 import { NO_KEY_NOTE } from "../src/voice-choice.ts";
-import { passages, script, sources } from "./fixtures/scenes.ts";
+import { passages, script, seen, sources } from "./fixtures/scenes.ts";
 
 useChrome();
 const TOKEN = "scenes-token-0123456789";
@@ -78,7 +78,8 @@ async function fakeConnector(play: Play, o: { running?: (turnId: string) => bool
     live.add(start.turnId);
     response.writeHead(202, { "content-type": "application/json" }).end(JSON.stringify({ ok: true, agent: "fake" }));
     const headers = { authorization: `Bearer ${start.callback.token}`, "content-type": "application/json" };
-    const call: Call = async (name, args) => (await fetch(`${start.callback.url}/tools`, { method: "POST", headers, body: JSON.stringify({ name, arguments: args }) })).json();
+    // The agent says what it saw in the last beat's frames with each write_beat (src/beat-frames.ts).
+    const call: Call = async (name, args) => (await fetch(`${start.callback.url}/tools`, { method: "POST", headers, body: JSON.stringify({ name, arguments: name === "write_beat" ? { seen, ...(args as object) } : args }) })).json();
     let outcome = { outcome: "done", text: "made it", model: "small-1" } as Record<string, unknown>;
     try {
       outcome = (await play(call, start)) ?? outcome;
@@ -122,6 +123,7 @@ const body = (id: string, extra = {}) => JSON.stringify({ id, title: "Levers", b
 const agent: (call: Call) => Promise<void> = async (call) => {
   await call("read_passages", { ids: ["p1"] });
   await call("about_video", { title: script.title, idea: script.idea, style: "flat", styleWhy: "plain steps" });
+  await call("read_skill", { skill: "make-a-video", file: "references/design-from-idea.md" });
   for (const [i, id] of (["s1", "s2"] as const).entries()) {
     const built = await call("write_beat", { ...script.scenes[i], source: sources[id] });
     if (built.isError) throw new Error(built.text);
@@ -188,7 +190,7 @@ test("a video is written by the agent through the tools, voiced and rendered; th
   assert.ok(r.scenes.every((x: any) => x.durationMs > 1500 && x.visual.length >= 20));
   assert.deepEqual(r.by, { maker: "scenes", agent: "fake", model: "small-1", style: "flat" });
   // How it was made, from Open Sourcebook's record of the calls: this agent never rendered, so its one finish was answered with that.
-  assert.deepEqual(r.making, { passagesRead: ["p1"], skillsRead: [], beatsWritten: 2, beatsRefused: 0, looks: 2, renders: 0, watched: 0, watchedBuilds: 0, reportsRead: 0, changedAfterReport: [], changedAfterRender: [], piecesSearched: [], piecesSearchedBeforeFirstBeat: false, picturesSearched: [], picturesKept: [], soundPlaced: 1, finishCalls: 1, finishAnswer: NEVER_RENDERED, calls: { read_passages: 1, about_video: 1, write_beat: 2, look: 2, sound: 1, finish: 1 }, seen: [], beats: 2, piecesUsed: [], watchedRender: false, readReport: false, finishAnswered: true, handedOver: "after" });
+  assert.deepEqual(r.making, { passagesRead: ["p1"], skillsRead: ["make-a-video/references/design-from-idea.md"], designPage: "read_skill", beatsWritten: 2, beatsRefused: 0, looks: 2, renders: 0, watched: 0, watchedBuilds: 0, reportsRead: 0, changedAfterReport: [], changedAfterRender: [], piecesSearched: [], piecesSearchedBeforeFirstBeat: false, picturesSearched: [], picturesKept: [], soundPlaced: 1, finishCalls: 1, finishAnswer: NEVER_RENDERED, calls: { read_passages: 1, about_video: 1, read_skill: 1, write_beat: 2, look: 2, sound: 1, finish: 1 }, seen: [], beats: 2, piecesUsed: [], watchedRender: false, readReport: false, finishAnswered: true, handedOver: "after" });
   assert.deepEqual(s.jobs.get("v1")!.making, r.making);
   // finish's answer is in the log whole, and in the record's line, so it can be read afterwards.
   assert.ok(lines.some((l) => l.includes(" finish ok in ") && l.endsWith(NEVER_RENDERED.split("\n").join(" | "))), lines.join("\n"));
@@ -223,7 +225,7 @@ test("each turn gives the agent the skills' pages whole, and its log says how la
     assert.equal((await s.api("/videos", { method: "POST", body: body("k1", { style: "ink" }) })).status, 202);
     await s.until("k1", ["failed", "done"]);
     const start = s.connector.starts[0];
-    const said = lines.find((l) => / gives the agent a system prompt of about /.test(l));
+    const said = lines.find((l) => / assembles a system prompt of about /.test(l));
     assert.ok(said, lines.join("\n"));
     const [, sys, sysChars, first, firstChars] = /system prompt of about (\d+) tokens \((\d+) characters.*first message of about (\d+) tokens \((\d+) characters\)/.exec(said!)!;
     assert.equal(Number(sysChars), start.systemPrompt.length);
@@ -284,6 +286,7 @@ test("an agent that renders and watches its video before finishing hands the per
   const s = await service(async (call) => {
     await call("read_passages", { ids: ["p1"] });
     await call("about_video", { title: script.title, idea: script.idea, style: "flat" });
+    await call("read_skill", { skill: "make-a-video", file: "references/design-from-idea.md" });
     for (const [i, id] of (["s1", "s2"] as const).entries()) {
       const built = await call("write_beat", { ...script.scenes[i], source: sources[id] });
       if (built.isError) throw new Error(built.text);
@@ -464,7 +467,7 @@ async function leftOnDisk(dir: string, id: string, state: string, voice: Voice, 
   const draft = emptyDraft();
   const ctx: ToolContext = { request: request(id), draft, folder, styles: listStyles(), voice, step: () => undefined, save: () => writeFileSync(join(folder, "draft.json"), JSON.stringify(draft)) };
   await play(async (name, args) => {
-    const answer = await callTool(name, args, ctx);
+    const answer = await callTool(name, name === "write_beat" ? { seen, ...(args as object) } : args, ctx);
     if (answer.isError) throw new Error(answer.text);
     return answer;
   });
@@ -474,6 +477,7 @@ async function leftOnDisk(dir: string, id: string, state: string, voice: Voice, 
 
 const firstBeat = async (call: (name: string, args: unknown) => Promise<ToolAnswer>) => {
   await call("about_video", { title: script.title, idea: script.idea, style: "flat" });
+  await call("read_skill", { skill: "make-a-video", file: "references/design-from-idea.md" });
   await call("write_beat", { ...script.scenes[0], source: sources.s1 });
   await call("look", { scene: "s1" });
 };
@@ -559,6 +563,7 @@ test("a turn the connector dropped (it says the turn no longer runs, and no end 
       if (start.turnId === "dropped-1") {
         await call("read_passages", { ids: ["p1"] });
         await call("about_video", { title: script.title, idea: script.idea, style: "flat" });
+        await call("read_skill", { skill: "make-a-video", file: "references/design-from-idea.md" });
         await new Promise<void>((resolve) => (release = resolve));
         throw new Error("stopped");
       }
@@ -585,6 +590,7 @@ test("an agent that calls none of Open Sourcebook's tools for the idle time is s
       if (start.turnId === "hung-1") {
         await call("read_passages", { ids: ["p1"] });
         await call("about_video", { title: script.title, idea: script.idea, style: "flat" });
+        await call("read_skill", { skill: "make-a-video", file: "references/design-from-idea.md" });
         await call("write_beat", { ...script.scenes[0], source: sources.s1 });
         await new Promise<void>((resolve) => (release = resolve));
         throw new Error("stopped");
@@ -651,6 +657,7 @@ test("a usage limit keeps when the agent said it resets; resume carries the vide
     if (start.turnId === "limited-1") {
       await call("read_passages", { ids: ["p1"] });
       await call("about_video", { title: script.title, idea: script.idea, style: "flat" });
+      await call("read_skill", { skill: "make-a-video", file: "references/design-from-idea.md" });
       // Its words, not yet its picture: the video is not done when the limit comes.
       await call("write_beat", { ...script.scenes[0] });
       return { outcome: "failed", problem: "agentLimit", limit, text: "limit reached" };
@@ -688,6 +695,7 @@ test("a turn cut off by a usage limit with every scene built is not delivered un
   const s = await service(async (call, start) => {
     if (start.turnId === "unseen-1") {
       await call("about_video", { title: script.title, idea: script.idea, style: "flat" });
+      await call("read_skill", { skill: "make-a-video", file: "references/design-from-idea.md" });
       await call("write_beat", { ...script.scenes[0], source: sources.s1 });
       await call("write_beat", { ...script.scenes[1], source: sources.s2 });
       // Every scene builds, but the agent has not looked, rendered or finished when its plan's limit comes.
@@ -761,6 +769,7 @@ async function outMidway(id: string, v: { state: { out: boolean; calls: number }
   const said: Record<string, any> = {};
   const s = await service(async (call) => {
     await call("about_video", { title: script.title, idea: script.idea, style: "flat" });
+    await call("read_skill", { skill: "make-a-video", file: "references/design-from-idea.md" });
     said.one = await call("write_beat", { ...script.scenes[0], source: sources.s1 });
     v.state.out = true;
     said.two = await call("write_beat", { ...script.scenes[1], source: sources.s2 });

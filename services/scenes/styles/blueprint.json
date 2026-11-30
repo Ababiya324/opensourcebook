@@ -2,7 +2,7 @@
   "name": "blueprint",
   "label": "Blueprint",
   "offered": true,
-  "description": "A technical drawing in motion: razor-sharp white and cyan linework on a Prussian blue grid, cobalt depth, amber dimensions and enlarged detail views. Parts lift apart on witness lines, seat with quiet clicks, and turn under a measured camera before a final architectural overview. Condensed headings and monospaced labels keep the sheet precise. Suits machines, structures, physics, circuits, computing and how systems fit together.",
+  "description": "A technical drawing in motion: razor-sharp white and cyan linework on a Prussian blue grid, cobalt depth, amber dimensions and enlarged detail views. Parts lift apart on witness lines, seat with quiet clicks, and turn under a measured camera before a final architectural overview. Condensed headings and monospaced technical annotations keep the sheet precise. Suits machines, structures, physics, circuits, computing and how systems fit together.",
   "palette": {
     "paper": "#0b2d50",
     "ink": "#eef8ff",
@@ -303,6 +303,28 @@
       "rotate": 0
     },
     "world": {
+      "toolkit": [
+        {
+          "does": "Draw the subject as a 2.5D assembly whose layers are its parts (m.cap, m.body, m.base), then explode it along its axis and seat it back.",
+          "write": "@0\niso m w=400 d=300 layers=[{\"name\":\"cap\",\"h\":40},{\"name\":\"body\",\"h\":150},{\"name\":\"base\",\"h\":40}]\n@3 keep\ndo explode m axis=z spread=110 trace=1\n@9 keep\ndo reassemble m"
+        },
+        {
+          "does": "Measure a part with a drafter's dimension, only with a size the sources give.",
+          "write": "do dimension m.body side=right label=\"150 mm\""
+        },
+        {
+          "does": "Move one part by an amount from where it is (dx, dy, dr degrees), or lift it off the stack.",
+          "write": "set m.cap dy=-60\ndo isoLift m.base to=80"
+        },
+        {
+          "does": "Magnify a part beside the drawing; turn the board in 2.5D to show its depth.",
+          "write": "do point m.body mode=pullout grow=1.6\ncamera m yaw=20 orbit=25 frames=40"
+        },
+        {
+          "does": "Show the inside: a hatched section cut through a wall and its core, swept through as the words go in.",
+          "write": "@0\ncutaway c w=420 h=260 d=320 p=0.2\n@4 keep\ndo sweep c to=0.75 frames=40"
+        }
+      ],
       "space": "drafting",
       "transition": {
         "mode": "carry",
@@ -331,7 +353,7 @@
         "maxZoom": 2.6,
         "moveFrames": 24,
         "pitch": 16,
-        "tilt": 0,
+        "tilt": 0.6,
         "orbit": 12
       },
       "pacing": {
@@ -371,6 +393,30 @@
         "pacingMinHoldFrames": 20,
         "titleLabelRatio": 3.1,
         "maxAccentShare": 0.15
+      },
+      "kindDefaults": {
+        "iso": {
+          "fill": "#245b86",
+          "stroke": "ink",
+          "strokeWidth": 3,
+          "hidden": true,
+          "fasteners": true,
+          "labelOn": "screen"
+        },
+        "cutaway": {
+          "fill": "#245b86",
+          "coreFill": "#6baac5",
+          "sectionFill": "#183f60",
+          "hatchColor": "highlight",
+          "stroke": "ink",
+          "strokeWidth": 3,
+          "hatchSpacing": 11
+        },
+        "leader": {
+          "size": 40,
+          "stroke": "highlight",
+          "font": "mono"
+        }
       }
     }
   }

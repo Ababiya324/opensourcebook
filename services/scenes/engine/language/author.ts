@@ -1,5 +1,7 @@
 import { featureEnabled } from "../core/features.ts";
 import { TRANSFORMS } from "../motion/transforms.ts";
+import { composeGuide, worldOf } from "../style/world.ts";
+import { isOneBoard } from "./one-board.ts";
 // The scene language's guide for a writer, filled in with what this engine can really do, and the notes code can give
 // a writer about a scene that builds. This file once also had a hosted model write a scene in rounds (`author`); that
 // loop is left out: in Open Sourcebook the person's own agent writes, through the tools in src/tools.ts.
@@ -89,6 +91,7 @@ export function languagePrompt(opts: BuildOptions, say: Record<string, string> =
   }
   // Several kits share a behavior (every truth kit plays `steps`): its line is taught once.
   const behaviors = [...new Set([...Object.keys(BEHAVIORS).filter((name) => !/[-_]/.test(name) && (!TRANSFORMS[name] || name === "split" || name === "merge" || featureEnabled("transforms", flags)) && (name !== "point" || featureEnabled("pointing", flags)) && ((name !== "slide" && name !== "scale") || featureEnabled("movingType", flags))).map((name) => docs[name] ?? `\`do ${name} id\``), ...kits.flatMap((k) => Object.keys(k.behaviors ?? {}).map((name) => k.docs?.[name] ?? `\`do ${name} id\``))])];
+  behaviors.push(`\`set ID dx=20 dy=-40 dr=15 dscale=0.2\` (also settle/anticipate): relative to current local pose; scales add. Programs: action(name,[{target,behavior,args,delay}],nextState); state({name:0}); trigger repeatedly with \`do act ID verb=name\`.${featureEnabled("continuity", flags) ? " `@0 carry` restores program parts and state." : ""}${featureEnabled("transforms", flags) ? " `do follow DOT path=LINE drawn=yes frames=90` follows draw-on exactly." : ""} Program helpers pathAt(points,share), pathFraction(points,index) use polyline arc length.`);
   const assets = Object.keys(opts.assets ?? {});
   const fill: Record<string, string> = {
     fps: String(ctx.fps),
@@ -105,11 +108,14 @@ export function languagePrompt(opts: BuildOptions, say: Record<string, string> =
     roles: roleDocs().map((r) => `- \`${r.name}\`${r.doc ? `: ${r.doc}` : ""}`).join("\n"),
     truthKinds: truthKinds(kits).map((k) => `\`${k}\``).join(", ") || "none in this engine",
     leans: leansText(ctx.theme),
+    world: worldGuide(ctx.theme, flags, kinds.map((k) => k.name)),
   };
   const roles = rolesSupported(kinds.map((k) => k.name));
   // The design brain's toolbox (engine/language/toolbox.ts) is taught only to a writer whose engine has it.
   const toolbox = kits.some((k) => k.name === "toolbox");
   const pictures = kits.some((k) => k.name === "toolbox" && (k as { pictures?: boolean }).pictures === true);
+  // A style whose world is one board for the whole video teaches how to work on it.
+  const oneBoard = featureEnabled("continuity", flags) && isOneBoard(worldOf(ctx.theme, flags));
   if (!toolbox) fill.leans = "";
   Object.assign(fill, say);
   const extra = readFileSync(join(PROMPTS, "..", "skills", "make-a-video", "prompts", "engine-language.md"), "utf8")
@@ -117,15 +123,22 @@ export function languagePrompt(opts: BuildOptions, say: Record<string, string> =
   return withLooks((read("engine-language.md") + "\n" + extra).replace(toolbox ? /^$/ : /\{\{leans\}\}\n/, ""), roles)
     .replace(/\[\[toolbox\]\]\n?([\s\S]*?)\[\[\/toolbox\]\]\n?/g, (_, body: string) => (toolbox ? body : ""))
     .replace(/\[\[pictures\]\]\n?([\s\S]*?)\[\[\/pictures\]\]\n?/g, (_, body: string) => (pictures ? body : ""))
+    .replace(/\[\[oneBoard\]\]\n?([\s\S]*?)\[\[\/oneBoard\]\]\n?/g, (_, body: string) => (oneBoard ? body : ""))
     .replace(/\{\{(\w+)\}\}/g, (_, k: string) => fill[k] ?? "");
 }
 
-// The style's motion leanings, as suggestions the writer weighs against what the words need (engine/style/design.ts).
+// How the style's world composes a frame, as its own section of the guide, when the world says so.
+export function worldGuide(theme: CompileContext["theme"], features: CompileContext["features"], kinds: string[]): string {
+  const guide = composeGuide(theme, features, kinds);
+  return guide ? `\n# How this style composes a frame\n\nThe style of this video is a world of its own. These are its tendencies, to weigh against what the words need:\n\n${guide}\n` : "";
+}
+
+// The style's motion leanings, how it draws, used wherever they serve the words (engine/style/design.ts).
 export function leansText(theme: CompileContext["theme"]): string {
   const leans = theme.design?.moves?.leans ?? [];
   if (!leans.length) return "";
   const word: Record<string, string> = { travel: "a thing keeps its id and glides (move= and ease= on a state)", cut: "`@N cut`", fade: "enter=fade", spring: "ease=spring, or `do spring`", drop: "enter=slam, or `do fall`", morph: "`do morph`", arc: "`do arc`", hop: "`do hop`", follow: "`do follow`", orbit: "`do orbit`", squash: "`do squash`", jiggle: "`do jiggle`", wiggle: "`do wiggle`" };
-  return `\nThis style leans toward these moves. They are suggestions, not rules: use one where it serves the words, and anything else where it does not.\n${leans.map((l) => `- ${l.move}${word[l.move] ? ` (${word[l.move]})` : ""}: ${l.why}`).join("\n")}\n`;
+  return `\nThis style leans toward these moves, and they are how it draws: use one wherever it serves the words, and another move where none does.\n${leans.map((l) => `- ${l.move}${word[l.move] ? ` (${word[l.move]})` : ""}: ${l.why}`).join("\n")}\n`;
 }
 
 // Kinds whose kit plays computed steps: the things that work a process out for real.

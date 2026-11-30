@@ -5,7 +5,7 @@
  *
  * Boxed in: an empty directory (`-C`), its own tools off (the shell, files, images, web search, sub-agents, apps,
  * plugins and hooks, each a feature turned off for this run), no prompts (`approval_policy="never"`), only Open Sourcebook's MCP
- * server, no user config, rules or saved session (`--ephemeral`), and Open Sourcebook's instructions as its developer instructions.
+ * server, no user config, rules or saved session (`--ephemeral`), and fixed developer instructions identifying Open Sourcebook's instructions on stdin.
  *
  * With an API key the person gave the connector (`apiKey`), two more things work. A turn runs on that key
  * (`CODEX_API_KEY`) when Codex is not signed in. And a turn that asks for a workspace can get its own tools there,
@@ -22,7 +22,6 @@ import { mkdirSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { plainEnv, programReads, tempEnv, toolReads } from "../box.ts";
-import { PRODUCT } from "../names.ts";
 import { heardLimit } from "./limit.ts";
 import { marks } from "./marks.ts";
 import { toolkitReads, toolkitEnv, agentEnv, allLines, firstLine, Remembered, run, saidOf, stop } from "./process.ts";
@@ -111,7 +110,7 @@ export function codexAdapter(options: CodexOptions = {}): AgentAdapter {
           command = { bin, args: codexArgs(spec), env: agentEnv(process.env, onKey ? { CODEX_API_KEY: options.apiKey } : {}) };
         }
         if (killed) return { ok: false, problem: "stopped" };
-        const spawned = run(command.bin, command.args, { cwd: spec.cwd, stdin: spec.prompt, env: command.env, onLine: (line) => readCodexLine(line, seen, spec.onOwnTool) });
+        const spawned = run(command.bin, command.args, { cwd: spec.cwd, stdin: codexInput(spec), env: command.env, onLine: (line) => readCodexLine(line, seen, spec.onOwnTool) });
         child = spawned.child;
         const { code, stderr, missing } = await spawned.exited;
         if (missing) return { ok: false, problem: "agentMissing", detail: `${bin} was not found` };
@@ -143,6 +142,14 @@ export function codexAdapter(options: CodexOptions = {}): AgentAdapter {
 
 /** A TOML string for `-c key=value`: JSON's escapes are TOML's. */
 const toml = (value: string) => JSON.stringify(value);
+
+/** Fixed developer instructions: request text never grows the command line. */
+export const CODEX_INSTRUCTIONS = "The first message is a JSON object from Open Sourcebook with systemPrompt and prompt fields. Follow systemPrompt as Open Sourcebook's instructions for this turn, and prompt as the person's request. Open Sourcebook's tools are the MCP tools supplied for this run.";
+
+/** JSON keeps the instructions and request separate without delimiters either field could close. No text is cut. */
+export function codexInput(spec: Pick<TurnSpec, "systemPrompt" | "prompt">): string {
+  return JSON.stringify({ systemPrompt: spec.systemPrompt, prompt: spec.prompt });
+}
 
 /** The command line for one turn. The prompt goes on stdin. */
 export function codexArgs(spec: TurnSpec): string[] {
@@ -178,12 +185,10 @@ export function codexArgs(spec: TurnSpec): string[] {
     // Open Sourcebook's tools run without asking: nobody is there to approve them.
     "-c",
     `mcp_servers.${spec.mcp.name}.default_tools_approval_mode="approve"`,
-    // Open Sourcebook's instructions, added to Codex's own base instructions. They travel as this argument's own text:
-    // Codex has no file for developer instructions (`model_instructions_file` replaces its base instructions instead,
-    // and is not used). So the whole line is bound by Windows's 32,767 characters, and the prompt is kept to fit
-    // (PROMPT_BYTES in the scenes service's knowledge.ts; the Codex test measures what the rest of the line takes).
+    // Keep growing instructions off argv on every OS. The developer message identifies the instruction
+    // block delivered on stdin; Codex's own base instructions remain in place.
     "-c",
-    `developer_instructions=${toml(`${spec.systemPrompt}\n\n${PRODUCT}'s tools are the ${spec.mcp.name} tools (mcp__${spec.mcp.name}).`)}`,
+    `developer_instructions=${toml(CODEX_INSTRUCTIONS)}`,
     // In the box its model calls go to this connector, which adds the key; Codex itself holds only the turn's secret.
     ...(spec.workspace?.model
       ? ["-c", 'model_provider="opensourcebookbox"', "-c", `model_providers.opensourcebookbox={name="OpenAI through Open Sourcebook",base_url=${toml(`${spec.workspace.model.baseUrl}/v1`)},wire_api="responses",env_key="CODEX_API_KEY",supports_websockets=false}`]

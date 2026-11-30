@@ -5,17 +5,24 @@
  * answered by name with its count, and whether finish answered once with facts.
  * It is kept in the draft as the calls come, and given with the job, in its log and with its result.
  *
- * What it cannot see: files the agent read with its own tools in its folder (the skills there among them), and the
- * pages given whole with its instructions, which it did not have to open.
+ * Of the files the agent reads with its own tools in its folder it sees only what the connector passes on, where the
+ * agent's CLI reports it: from those, only whether the page on designing from the idea was opened (`noteOwnTool`). It
+ * does not see the pages given whole with its instructions, which it did not have to open.
  */
 import type { ToolAnswer } from "./tools.ts";
 import type { Review, ReviewRecord } from "./review.ts";
+import { DESIGN_FROM_IDEA_PAGE, skillPath } from "./skills.ts";
 
 /** What the calls came to so far, kept in the draft. */
 export interface MakingLog {
   passagesRead: string[];
   /** Skill files read with read_skill, as skill/file. */
   skillsRead: string[];
+  /**
+   * How the page on designing from the idea was first opened: by read_skill, or by the agent's own tools in its folder
+   * (a file read or a command naming it, as the connector passed it on). Kept for the whole video, restarts and polish too.
+   */
+  designPage?: "read_skill" | "own tools";
   /** write_beat calls taken, and refused. */
   beatsWritten: number;
   beatsRefused: number;
@@ -70,6 +77,21 @@ const add = (list: string[], value: string) => {
   if (value && !list.includes(value)) list.push(value);
 };
 
+/** The design page's file name, as an own tool's line names it. */
+const DESIGN_PAGE_FILE = DESIGN_FROM_IDEA_PAGE.slice(DESIGN_FROM_IDEA_PAGE.lastIndexOf("/") + 1);
+
+/**
+ * Notes one call the agent made to its own tools in its folder, as the connector passed it on (`Read /…/x.md`,
+ * `Bash cat x.md`, Codex's `command …`): a read of the design page, or a command that names it, marks the page opened.
+ * A write, an edit or a search does not. True when this line is the first to open it.
+ */
+export function noteOwnTool(log: MakingLog, what: string): boolean {
+  if (log.designPage || !what.includes(DESIGN_PAGE_FILE)) return false;
+  if (!/^(Read|Bash|command)\b/i.test(what.trim())) return false;
+  log.designPage = "own tools";
+  return true;
+}
+
 /** Notes one answered tool call in the log. `beat` is the beat a write_beat was about once taken. */
 export function noteCall(log: MakingLog, name: string, input: Record<string, unknown>, answer: ToolAnswer, beat?: string): void {
   const ok = !answer.isError;
@@ -79,9 +101,12 @@ export function noteCall(log: MakingLog, name: string, input: Record<string, unk
     case "read_passages":
       if (ok && Array.isArray(input.ids)) for (const id of input.ids) add(log.passagesRead, String(id));
       return;
-    case "read_skill":
-      if (ok) add(log.skillsRead, `${String(input.skill ?? "")}/${typeof input.file === "string" && input.file.trim() ? input.file.trim() : "SKILL.md"}`);
+    case "read_skill": {
+      const file = typeof input.file === "string" && input.file.trim() ? input.file.trim() : undefined;
+      if (ok) add(log.skillsRead, `${String(input.skill ?? "")}/${file ?? "SKILL.md"}`);
+      if (ok && skillPath(String(input.skill ?? ""), file) === DESIGN_FROM_IDEA_PAGE) log.designPage ??= "read_skill";
       return;
+    }
     case "write_beat":
       // Only a beat's id reads it back and changes nothing.
       if (!Object.keys(input).some((k) => k !== "beat" && input[k] !== undefined)) return;
@@ -255,7 +280,7 @@ export function reviewWords(r: NonNullable<Making["review"]>): string {
     failed: `; it could not finish (${r.why ?? "no answer"}), so the cut is kept`,
     skipped: ` (${r.why ?? "no cut to watch"})`,
     polishing: "; the maker is going over its notes",
-    polished: r.polishedCut !== undefined ? ` and rendered cut ${r.polishedCut}` : "",
+    polished: r.polishedCut !== undefined ? `${r.changed ? " and" : ";"} rendered cut ${r.polishedCut}` : r.changed ? "" : "; polished",
     keptFirst: `; the polish turn was cut off (${r.why ?? ""}), so the first cut is kept`,
   };
   return `${watched}${changed}${outcome[r.state] ?? ""}`;
@@ -267,6 +292,7 @@ export function makingText(m: Making): string {
   return [
     `passages read: ${m.passagesRead.join(", ") || "none"}`,
     `skill files read with read_skill: ${m.skillsRead.join(", ") || "none"}`,
+    m.designPage ? `the design page opened by ${m.designPage}` : "",
     `${n(m.beatsWritten, "beat written", "beats written")}${m.beatsRefused ? ` (${m.beatsRefused} refused)` : ""}, ${m.beats} in the video`,
     n(m.looks, "look"),
     n(m.renders, "render"),

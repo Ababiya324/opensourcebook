@@ -9,7 +9,7 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { boxedCodex, classifyCodex, codexAdapter, codexArgs, codexBoxHome, CODEX_ON_KEY, NO_CODEX_KEY, OWN_TOOL_FEATURES, readCodexLine, readCodexModels } from "../src/agents/codex.ts";
+import { boxedCodex, classifyCodex, codexAdapter, codexArgs, codexInput, CODEX_INSTRUCTIONS, codexBoxHome, CODEX_ON_KEY, NO_CODEX_KEY, OWN_TOOL_FEATURES, readCodexLine, readCodexModels } from "../src/agents/codex.ts";
 import { boxForPlatform, SANDBOX_EXEC } from "../src/box.ts";
 import { fakeCli } from "./fake-cli.ts";
 
@@ -58,8 +58,7 @@ test("its command line with Open Sourcebook's tools only: JSON events, every too
   assert.equal(value("-c", "mcp_servers.opensourcebook.http_headers"), 'mcp_servers.opensourcebook.http_headers={"Authorization"="Bearer s3cret"}');
   assert.equal(value("-c", "mcp_servers.opensourcebook.default_tools_approval_mode"), 'mcp_servers.opensourcebook.default_tools_approval_mode="approve"');
   assert.equal(value("-c", "model_reasoning_effort"), 'model_reasoning_effort="high"');
-  // TOML strings: quotes and new lines escaped, as JSON escapes them.
-  assert.ok(value("-c", "developer_instructions")!.startsWith('developer_instructions="Make \\"the video\\".\\nThen stop.'));
+  assert.equal(value("-c", "developer_instructions"), `developer_instructions=${JSON.stringify(CODEX_INSTRUCTIONS)}`);
   assert.ok(!values("-c").some((v) => v.startsWith("model_provider")), "its own provider and login");
   assert.equal(args.at(-1), "-", "the prompt comes on stdin");
 });
@@ -150,7 +149,7 @@ test("a turn: signed in, it runs on its own login with the prompt on stdin and O
   try {
     const end = await codexAdapter({ bin: cli.bin, apiKey: "sk-fake" }).run({ ...base, cwd: tmpdir(), model: "gpt-6-luna" }).done;
     assert.deepEqual(end, { ok: true, text: "Done.", model: "gpt-6-luna", tokensIn: 200, inputTokens: 200, tokensOut: 20, cacheReadTokens: 0, cacheWriteTokens: 0 });
-    assert.deepEqual(cli.stdins(), ["p"]);
+    assert.deepEqual(cli.stdins().map((s) => JSON.parse(s)), [{ systemPrompt: base.systemPrompt, prompt: base.prompt }]);
     const env = cli.env();
     assert.ok(!env.some((line) => line.startsWith("OPENSOURCEBOOK_") || line.startsWith("CODEX_API_KEY=")), "signed in: no key, and none of Open Sourcebook's settings");
   } finally {
@@ -216,23 +215,22 @@ test("its JSON events: the last message, token counts, a failed turn; its warnin
 /** A command line as Windows holds it: each argument quoted as `CreateProcess` programs read them back, joined by spaces. */
 const windowsLine = (args: string[]) => args.map((a) => (/[\s"]/.test(a) || a === "" ? `"${a.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, "$1$1")}"` : a)).join(" ");
 
-test("the instructions are one argument of its command line, so the system prompt's size is bound by Windows's 32,767 characters for the whole line", () => {
-  // Codex 0.172 has no file for developer instructions: `developer_instructions` is a setting's own text, and
-  // `model_instructions_file` would replace Codex's own base instructions instead of adding to them. So the prompt
-  // goes on the command line, and the shortest limit on that is Windows's: 32,767 characters for the whole line
-  // (Linux holds 131,072 bytes in one argument, macOS 1 MiB in all). The scenes service keeps its system prompt to
-  // 28,000 bytes (services/scenes/test/knowledge.test.ts); the rest of the line is held to what is left below.
-  const prompt = 'Say "hi" in `code`, then stop.\n'.repeat(900);
-  const args = codexArgs({ ...base, systemPrompt: prompt });
-  const setting = args.find((a) => a.startsWith("developer_instructions="))!;
-  assert.ok(setting.length > prompt.length, "the whole prompt is in the one argument");
-  // The line without the prompt, on a long Windows folder, a model and an effort, with its own tools in the folder.
-  const spec = { ...base, systemPrompt: "", cwd: "C:\\Users\\annabelle\\AppData\\Local\\Temp\\opensourcebook\\jobs\\j1\\work", mcp: { ...base.mcp, headers: { Authorization: `Bearer ${"0123456789abcdef".repeat(4)}` } }, model: "gpt-6.1-terra", effort: "xhigh" };
-  for (const workspace of [undefined, { access: "full" as const, own: true, connectorPort: 1 }]) {
-    const rest = windowsLine(["codex", ...codexArgs({ ...spec, ...(workspace ? { workspace } : {}) })]).length;
-    assert.ok(rest < 2_000, `the line besides the prompt is ${rest} characters`);
-    assert.ok(rest + 29_500 < 32_767, "the prompt as the scenes service keeps it, written as a setting, leaves the line under Windows's limit");
+test("the spawned CLI receives instructions and request larger than a pipe buffer", async () => {
+  const cli = fakeCli([{ args: "login status", out: "Logged in using ChatGPT\n" }, { args: "exec --json", out: `${TURN.join("\n")}\n` }]);
+  const spec = { ...base, cwd: tmpdir(), systemPrompt: 'guidance "🧪"\n'.repeat(100_000), prompt: "request\n".repeat(100_000) };
+  try {
+    assert.equal((await codexAdapter({ bin: cli.bin }).run(spec).done).ok, true);
+    assert.deepEqual(cli.stdins().map(s => JSON.parse(s)), [{ systemPrompt: spec.systemPrompt, prompt: spec.prompt }]);
+  } finally {
+    cli.remove();
   }
+});
+
+test("growing instructions and request travel losslessly on stdin and never grow argv", () => {
+  const spec = { ...base, systemPrompt: '\"\\\n🧪'.repeat(100_000), prompt: 'request\n'.repeat(100_000) };
+  assert.deepEqual(codexArgs(spec), codexArgs({ ...spec, systemPrompt: "", prompt: "" }));
+  assert.deepEqual(JSON.parse(codexInput(spec)), { systemPrompt: spec.systemPrompt, prompt: spec.prompt });
+  assert.ok(windowsLine(["codex", ...codexArgs(spec)]).length < 8_191);
 });
 
 test("a folder held by its own lock: its own tools on, its sandbox writing only in the folder, the network on, its own login", () => {

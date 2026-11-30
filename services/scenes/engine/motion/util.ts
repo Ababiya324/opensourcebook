@@ -1,7 +1,7 @@
 // Small helpers shared by the behaviors.
 import { EASES } from "../core/ease.ts";
 import type { Ease, Key, MotionTools, Value } from "../core/types.ts";
-import { polyline, type Pt, toPts } from "./geometry.ts";
+import { svgPathPoints, polyline, type Pt, toPts } from "./geometry.ts";
 import { apply, type Mat } from "./matrix.ts";
 
 export const num = (v: Value | undefined, d: number) => (typeof v === "number" ? v : d);
@@ -44,7 +44,10 @@ export function lineOf(tools: MotionTools, id: string, frame: number): Pt[] {
 // estimate, as text is not measured here.
 export function outlineOf(tools: MotionTools, id: string, frame: number): Pt[] {
   const kind = tools.kind(id);
-  if (kind === "path") return lineOf(tools, id, frame);
+  if (kind === "path") {
+    const d = tools.value(id, "d", frame);
+    return typeof d === "string" ? svgPathPoints(d) : lineOf(tools, id, frame);
+  }
   if (kind === "group") return [[0, 0]];
   const [w, h] = kind === "image"
     ? [num(tools.value(id, "w", frame), 100), num(tools.value(id, "h", frame), 100)]

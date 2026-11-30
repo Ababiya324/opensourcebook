@@ -25,6 +25,7 @@ import { shelfToolFraming } from "../src/shelf-tools.ts";
 import { readSkill, skillFiles, writeSkills } from "../src/skills.ts";
 import { listStyles } from "../src/styles.ts";
 import { callTool, emptyDraft, type Draft, type ToolContext } from "../src/tools.ts";
+import { openedDraft } from "./fixtures/opened.ts";
 import { silentVoice } from "../src/voice.ts";
 import { passages, script, sources } from "./fixtures/scenes.ts";
 
@@ -49,7 +50,7 @@ function makeContext(style = "auto"): ToolContext {
       passages,
       limits: DEFAULT_LIMITS,
     },
-    draft: emptyDraft(),
+    draft: openedDraft(),
     folder,
     styles: listStyles(),
     voice: silentVoice(),
@@ -91,6 +92,7 @@ test("about_video with ideaDesign ON does not dump shelfForIdea before Beat 1 an
   assert.equal(answer.images, undefined, "no shelf contact sheet pre-attached before Beat 1");
   assert.equal(ctx.draft.shelfShown, undefined, "shelfShown stays unset");
   assert.ok(answer.text.includes(worldText(themeFrom("flat"))), answer.text);
+  assert.match(answer.text, /Plan what this video will show before the first beat\. Open read_skill make-a-video references\/design-from-idea\.md/);
   assert.match(answer.text, /references\/visual-composition\.md/);
   assert.match(answer.text, /references\/banned-defaults\.json/);
   assert.match(answer.text, /find_piece/);
@@ -147,7 +149,7 @@ test("about_video accepts and persists optional designPlan, echoes it, and never
   // After Beat 1 is written, about_video does not repeat the pre-beat design pointer.
   const afterBeat1 = await callTool("about_video", { title: "Levers revised" }, noPlan);
   assert.equal(afterBeat1.isError, undefined, afterBeat1.text);
-  assert.doesNotMatch(afterBeat1.text, /Design each beat from the idea first/);
+  assert.doesNotMatch(afterBeat1.text, /Plan what this video will show before the first beat/);
 });
 
 test("legacy ideaDesign disabled fallback still attaches shelfForIdea once before Beat 1", async () => {
@@ -162,7 +164,7 @@ test("legacy ideaDesign disabled fallback still attaches shelfForIdea once befor
     assert.equal(first.images?.length, 1, "legacy mode attaches whole-shelf contact sheet once");
     assert.equal(ctx.draft.shelfShown, "about_video");
     assert.ok(first.text.includes(shelfToolFraming(shelfPieces().length)), first.text);
-    assert.doesNotMatch(first.text, /Design each beat from the idea first/);
+    assert.doesNotMatch(first.text, /Plan what this video will show before the first beat/);
 
     // Calling about_video again does not re-attach the sheet.
     const second = await callTool("about_video", { idea: "Updated idea." }, ctx);
@@ -243,7 +245,9 @@ test("banned-defaults.json is valid structured on-demand craft knowledge and sta
     const setting = `developer_instructions=${JSON.stringify(prompt)}`;
     const quoted = `"${setting.replace(/(\\*)"/g, '$1$1\\"')}"`.length;
     assert.ok(quoted + 2_000 <= 32_767, `escaped prompt plus command overhead is ${quoted + 2_000} characters`);
-    if (!beside) assert.ok(bytes <= 24_500, `systemPrompt (${bytes} B) should stay <= 24,500 B to preserve headroom`);
+    // Headroom under the hard budget above. Every offered style is now a world with a toolkit, which has its own size
+    // check (style-toolkit.test.ts), so the headroom is measured on the real prompt of an offered style.
+    if (!beside) assert.ok(bytes <= 26_000, `systemPrompt (${bytes} B) should stay <= 26,000 B to preserve headroom`);
     assert.ok(!prompt.includes("generic-bullet-cards"), "banned-defaults.json body is not inlined");
     assert.ok(!prompt.includes(`<page file="skills/${rel}">`), "banned-defaults.json is not a given page");
     assert.ok(prompt.includes(`- ${rel}\n`), "banned-defaults.json is discoverable as an on-demand file");

@@ -69,6 +69,12 @@ To make or change a piece, `npm run piece -- NAME --styles flat,ink,neon` builds
 | `voices/kokoro/` | Where the voice that runs on this computer is installed (`npm run voice:kokoro`). |
 | `scripts/`, `examples/`, `test/` | Scripts to try the service by hand, sample requests for them, and the service's tests. |
 
+## Automatic transitions
+
+Scene boundaries are edited automatically from visible subjects, shared ids, shape and position, narration cues and the silence between the spoken words. Continuing subjects carry; a subject drawn again under a new id (the same program by name or text, the same parts inside, or the same body in the same place) is matched across the cut and never closed over by a dip or iris; changed outlines can morph; visual rhymes match; related jumps pan; list advances wipe; topic and time changes dip or iris. A world's transition biases close choices, a drawn join the world itself names comes back whole, frames and all, and a continuous canvas stays one board. Explicit first-state `cut` or `carry`, or a supplied transition, takes precedence.
+
+Recent choices reduce repetition. A world's signature drawn transition is used at most three times per video; shared-subject carry and a continuous canvas keep working as long as the explanation needs them. Automatic durations grow with the narration pause, capped by the world's duration and the incoming scene. Narration cues currently recognize English phrases; geometry and shared ids work independently of language. Set `SCENES_DISABLE=autoTransitions` (or `SCENES_STEP_AUTO_TRANSITIONS=0`) to restore the world's single default.
+
 ## Reference
 
 [`REFERENCE.md`](REFERENCE.md) has the rest: every tool with what it takes and answers, the voice and what happens when it goes away, the fresh viewer, the shelf, the styles, the toolbox and its limits, the workspace, the HTTP contract for videos and audio, the settings and the notes on Chrome, fonts and Remotion's licence.

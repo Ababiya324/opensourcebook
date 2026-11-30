@@ -165,3 +165,20 @@ test("pullout shrinks its growth rather than overflow a frame the part nearly fi
   const e = reach(scene);
   assert.ok(e.x0 >= MARGIN - 1e-6 && e.x1 <= 800 - MARGIN + 1e-6 && e.y0 >= MARGIN - 1e-6 && e.y1 <= 600 - MARGIN + 1e-6);
 });
+
+test("pullout measures SVG sections and preserves hidden and translucent surfaces", () => {
+  const source: SceneDoc = { steps: [
+    { at: 0, enter: "none", add: [
+      { id: "section", kind: "group", props: { x: 200, y: 200 } },
+      { id: "wall", parent: "section", kind: "path", props: { d: "M-50 -40 L50 -40 L50 40 L-50 40 Z", opacity: 0.4, fill: "ink" } },
+      { id: "cap", parent: "section", kind: "path", props: { d: "M-50 -40 L50 -40 L50 40 Z", opacity: 0 } },
+    ] },
+    { at: 15, play: [{ target: "section", behavior: "point", args: { mode: "pullout", x: 600, y: 200 } }] },
+  ] };
+  const scene = compile(source, ctx());
+  const copies = flat(evaluate(scene, 40)).filter(n => n.id.startsWith("section.point"));
+  assert.equal(copies.length, 2);
+  assert.deepEqual(copies.map(n => n.props.opacity), [0.4, 0]);
+  assert.deepEqual(copies.map(n => n.props.scaleX), [1.6, 1.6]);
+  assert.equal(copies[0]!.props.d, source.steps[0]!.add![1]!.props!.d);
+});

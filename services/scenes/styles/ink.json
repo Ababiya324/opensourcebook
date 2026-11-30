@@ -1,7 +1,7 @@
 {
   "name": "ink",
   "label": "Editorial ink",
-  "offered": true,
+  "offered": false,
   "description": "An editorial page: fine pen lines that swell and taper on warm paper, shapes washed in with watercolour, serif display titles over clean sans words, one vermilion for what matters, unhurried glides and a soft turn of the page between scenes. Suits history, ideas, biology, economics and stories about people and places.",
   "palette": {
     "paper": "#f3ecdc",

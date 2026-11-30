@@ -1,4 +1,5 @@
 // How one thing travels and carries weight: morphs, paths, arcs, physics, squash and stretch.
+import { relativeProps } from "./relative.ts";
 import { EASES } from "../core/ease.ts";
 import type { Behavior, Track, Value } from "../core/types.ts";
 import { bounds, closeRing, isLoop, polyline, toFlat, toPts, walker, type Pt } from "./geometry.ts";
@@ -161,7 +162,7 @@ export const MOVES: Record<string, Behavior> = {
 
   // Travels along a line, by distance. The line can be a path that is itself moving.
   // args: path (id) or points, smooth, frames, ease, from, to (fractions of the line), orient (face along it), turn
-  // (degrees added to that), relative (start from where it is, instead of on the line)
+  // (degrees added to that), relative (start from where it is), drawn=yes (track the path draw-on exactly)
   follow: ({ target, start, args, ctx, now, tools }) => {
     const frames = num(args.frames, ctx.theme.moveFrames * 3);
     const path = args.path;
@@ -188,7 +189,10 @@ export const MOVES: Record<string, Behavior> = {
       start,
       end: start + frames,
       solve: (f, read, own) => {
-        const w = walk(lerp(a, b, curve(clamp((f - start) / frames))));
+        const progress = args.drawn && owner ? num(read.value(owner, "drawn", f), 1) : lerp(a, b, curve(clamp((f - start) / frames)));
+        const current = owner ? polyline(needPath({ ...tools, value: (id, prop) => read.value(id, prop, f) }, owner, "follow"), !!read.value(owner, "smooth", f)) : line;
+        if (owner && read.value(owner, "closed", f) && !isLoop(current)) current.push(current[0]!);
+        const w = (owner ? walker(current) : walk)(progress);
         const toLocal = owner ? mul(parent ? invert(read.matrix(parent, f) as Mat) : [1, 0, 0, 1, 0, 0], read.matrix(owner, f) as Mat) : ([1, 0, 0, 1, 0, 0] as Mat);
         const p = apply(toLocal, [w.x, w.y]);
         const out: Record<string, Value> = { x: p[0] + shift[0] + num(own("x"), x0) - x0, y: p[1] + shift[1] + num(own("y"), y0) - y0 };
@@ -302,6 +306,7 @@ export const MOVES: Record<string, Behavior> = {
   // and it is at rest when the time is up. Keeps the speed the property already has. args: any numeric props to reach,
   // frames, bounce (0 to 0.6; 0 arrives as fast as it can without passing)
   settle: ({ target, start, args, ctx, tools }) => {
+    args = relativeProps(args, (prop) => tools.value(target, prop, start));
     const reserved = new Set(["frames", "bounce"]);
     const props = Object.keys(args).filter((k) => !reserved.has(k));
     if (!props.length) throw new Error("settle needs at least one value to reach, such as x");
@@ -321,6 +326,7 @@ export const MOVES: Record<string, Behavior> = {
   // settles exactly on time. A move in x or y can also stretch along the way it travels. args: any numeric props to
   // reach, frames, back (share of the move it winds up by), lead (share of the time it winds up for), bounce, squash
   anticipate: ({ target, start, args, ctx, tools }) => {
+    args = relativeProps(args, (prop) => tools.value(target, prop, start));
     const reserved = new Set(["frames", "back", "lead", "bounce", "squash"]);
     const props = Object.keys(args).filter((k) => !reserved.has(k));
     if (!props.length) throw new Error("anticipate needs at least one value to reach, such as x");

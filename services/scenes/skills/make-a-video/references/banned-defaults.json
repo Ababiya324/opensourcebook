@@ -10,9 +10,9 @@
     },
     {
       "id": "unmotivated-decorative-icons",
-      "pattern": "Adding generic icons or badges that carry no visual mechanism",
-      "why": "Decorative marks compete with the focal subject on a small phone screen without helping the viewer see how the idea works.",
-      "instead": "Draw the real subject, quantity, or mechanism the voice names and let open space frame it."
+      "pattern": "Using ready-made icons, badges or symbols that stand for a thing instead of showing how it works",
+      "why": "An icon only names the thing; it has no parts that move, so it cannot show what happens, and on a small phone screen it competes with the focal subject.",
+      "instead": "Draw the real subject, quantity or mechanism the voice names for this idea, with parts that can move and react (references/design-from-idea.md), and let open space frame it."
     },
     {
       "id": "cramped-margins",

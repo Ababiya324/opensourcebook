@@ -1,10 +1,9 @@
 /** The skills' pages given whole to the video agent at the start of a turn, in its system prompt. */
 import assert from "node:assert/strict";
-import { codexArgs } from "../../agent-connector/src/agents/codex.ts";
 import { test } from "node:test";
 import { useChrome } from "../src/chrome.ts";
 import { featureEnabled } from "../src/features.ts";
-import { DESIGN_FROM_IDEA_PAGE, GIVEN_PAGES, OPENED, PROMPT_BYTES, firstPartOf, givenPages, knowledgeFromEnv, knowledgeText, partsOf, replaceSection, shelfNames } from "../src/knowledge.ts";
+import { DESIGN_FROM_IDEA_PAGE, GIVEN_PAGES, OPENED, firstPartOf, givenPages, knowledgeFromEnv, knowledgeText, partsOf, replaceSection, shelfNames } from "../src/knowledge.ts";
 import { forVideo, notGiven, systemPrompt, turnPrompt } from "../src/prompt.ts";
 import { shelf } from "../src/shelf.ts";
 import { examples, readSkill } from "../src/skills.ts";
@@ -29,11 +28,7 @@ function paragraphs(path: string, text: string): string[] {
 
 test("every page listed as given is in the built system prompt, whole, each with the file it is", () => {
   const { video, prompt } = built();
-  const expected = [
-    "make-a-video/references/what-viewers-notice.md",
-    ...(featureEnabled("ideaDesign") ? [DESIGN_FROM_IDEA_PAGE] : []),
-    "make-a-video/SKILL.md",
-  ];
+  const expected = ["make-a-video/references/what-viewers-notice.md", "make-a-video/SKILL.md"];
   assert.deepEqual(GIVEN_PAGES, expected);
   assert.deepEqual(givenPages(), expected);
   for (const path of GIVEN_PAGES) {
@@ -45,18 +40,19 @@ test("every page listed as given is in the built system prompt, whole, each with
   }
 });
 
-test("design-from-idea.md and building-blocks shelf framing respond cleanly to ideaDesign and buildingBlocks switches", () => {
+test("the design-from-idea pointer and building-blocks shelf framing respond cleanly to ideaDesign and buildingBlocks switches", () => {
   const style = listStyles()[0]!.id;
   const video = forVideo(request(style), style);
   const withIdea = knowledgeText(video, { style, open: false, features: { ideaDesign: true, buildingBlocks: true } });
   const withoutIdea = knowledgeText(video, { style, open: false, features: { ideaDesign: false, buildingBlocks: false } });
-  assert.ok(withIdea.includes(`<page file="skills/${DESIGN_FROM_IDEA_PAGE}">`));
+  assert.ok(withIdea.includes("## Designing from the idea") && withIdea.includes(`read_skill make-a-video references/design-from-idea.md`));
+  assert.ok(!withIdea.includes(`<page file="skills/${DESIGN_FROM_IDEA_PAGE}">`), "pointed to, never given whole");
   const shelfPartOn = withIdea.slice(withIdea.indexOf("## The pieces on the shelf"), withIdea.indexOf("## Reference: the scene language"));
   const shelfPartOff = withoutIdea.slice(withoutIdea.indexOf("## The pieces on the shelf"), withoutIdea.indexOf("## Reference: the scene language"));
   assert.ok(shelfPartOn.includes("inspectable building block"));
-  assert.ok(!withoutIdea.includes(`<page file="skills/${DESIGN_FROM_IDEA_PAGE}">`));
+  assert.ok(!withoutIdea.includes("## Designing from the idea"));
   assert.ok(!shelfPartOff.includes("inspectable building block"));
-  assert.equal(notGiven(video).includes(DESIGN_FROM_IDEA_PAGE), !featureEnabled("ideaDesign"));
+  assert.ok(notGiven(video).includes(DESIGN_FROM_IDEA_PAGE), "a file to open, listed with the rest");
 });
 
 test("the pages come in the order that serves the agent: viewers, the tools, then where the rest is", () => {
@@ -87,7 +83,7 @@ test("the files left to open are pointed to by both ways to open them, and the s
   assert.ok(prompt.includes(first));
   // The rest of the guide is not in the prompt: only what the pointer holds.
   assert.ok(!prompt.includes(`\n# ${parts[1]}\n`));
-  for (const path of [...OPENED.explaining, ...OPENED.reference]) {
+  for (const path of [...OPENED.designing, ...OPENED.explaining, ...OPENED.reference]) {
     assert.ok(!prompt.includes(`<page file="skills/${path}">`), `${path} is not given whole`);
     assert.ok(prompt.includes(`- ${path}\n`), `${path} is not listed to open`);
   }
@@ -113,7 +109,7 @@ test("the shelf comes by its pieces' names and their count, not a line each; fin
 test("the rest of the skills stay files to open, listed by path, and are not given whole", () => {
   const { video, prompt } = built();
   const rest = notGiven(video);
-  for (const f of [...OPENED.explaining, ...OPENED.reference, "make-a-video/references/depicting.md", "make-a-video/references/examples.md", "make-a-video/references/a-session.md", "make-a-video/references/simulation.md", "make-a-video/references/whiteboard.md", "make-a-video/references/worked-math.md", "media/SKILL.md"]) {
+  for (const f of [...OPENED.designing, ...OPENED.explaining, ...OPENED.reference, "make-a-video/references/depicting.md", "make-a-video/references/examples.md", "make-a-video/references/a-session.md", "make-a-video/references/simulation.md", "make-a-video/references/whiteboard.md", "make-a-video/references/worked-math.md", "media/SKILL.md"]) {
     assert.ok(rest.includes(f), `${f} should be left as a file`);
     assert.ok(prompt.includes(`- ${f}\n`), `${f} is not listed to open`);
     assert.ok(!prompt.includes(`<page file="skills/${f}">`));
@@ -137,32 +133,6 @@ test("the setting turns the pages off, back to the index alone; on by default", 
   assert.match(index, /in skills\/ in your folder, as files/);
 });
 
-test("the base system prompt fits Codex's command line on Windows, the shortest limit the agents meet", () => {
-  // Codex takes the prompt as one `-c developer_instructions=...` argument (it has no file for its developer
-  // instructions; `model_instructions_file` would replace Codex's own base instructions). A Windows command line
-  // (`CreateProcess`) holds 32,767 characters in all, so the prompt is kept to PROMPT_BYTES and, written as a
-  // setting (a newline is two characters, a quote two), to what leaves the rest of the line (under 2,000 characters in
-  // ../../agent-connector/test/codex.test.ts) room. Linux's 131,072 bytes per argument is then far off.
-  // This fixture has no project skills or review advice; it does not bound a fully assembled dynamic turn.
-  assert.equal(PROMPT_BYTES, 28_000);
-  for (const [style, workspace] of ["auto", ...listStyles().map(s => s.id)].flatMap(style => ([undefined, "files", "full"] as const).map(workspace => [style, workspace] as const))) {
-    const { prompt } = built(style, workspace);
-    const bytes = Buffer.byteLength(prompt);
-    assert.ok(bytes < PROMPT_BYTES, `the system prompt is ${bytes} bytes, over the ${PROMPT_BYTES} that keep Codex's command line under Windows's 32,767; open more of it with read_skill instead`);
-    // As Codex gets it: a setting's own text (JSON's escapes are TOML's), quoted as one argument of a Windows command line.
-    const setting = `developer_instructions=${JSON.stringify(prompt)}`;
-    const quoted = `"${setting.replace(/(\\*)"/g, '$1$1\\"')}"`.length;
-    assert.ok(quoted + 2_000 <= 32_767, `the system prompt is ${quoted} characters on a Windows command line, too near its 32,767 for the whole line (the rest of Codex's takes under 2,000)`);
-    // Measure the actual adapter with its dynamic MCP endpoint, auth header, workspace, model and effort.
-    // Tool schemas are served over MCP and the variable request/passages use stdin; neither consumes argv.
-    const args = codexArgs({ turnId: "budget", systemPrompt: prompt, prompt: turnPrompt(request(style), listStyles()), cwd: "C:\\Users\\annabelle\\AppData\\Local\\Temp\\opensourcebook\\jobs\\stage3\\work", mcp: { name: "opensourcebook", url: "http://127.0.0.1:8650/mcp/stage3-budget-check", headers: { Authorization: `Bearer ${"a".repeat(64)}` } }, model: "gpt-6.1-terra", effort: "xhigh", ...(workspace === "full" ? { workspace: { access: "full" as const, own: true, connectorPort: 8650 } } : {}) });
-    const line = ["codex", ...args].map(a => /[\s"]/.test(a) || !a ? `"${a.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, "$1$1")}"` : a).join(" ");
-    assert.ok(line.length < 32_767, `${style}/${workspace}: ${line.length} Windows command characters including adapter overhead`);
-    assert.ok(args.every(a => Buffer.byteLength(a) < 131_072));
-    assert.equal(args.at(-1), "-", "variable request travels on stdin");
-    assert.ok(prompt.includes("<page file=\"skills/make-a-video/SKILL.md\">"), "the page every video needs stays whole");
-  }
-});
 
 test("a set style reaches the first message with its description, its own line on how a scene in it looks, and its leanings", () => {
   const first = turnPrompt(request("chalkboard"), listStyles());

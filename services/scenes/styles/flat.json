@@ -2,7 +2,7 @@
   "name": "flat",
   "label": "Flat illustrated",
   "offered": true,
-  "description": "A crisp vector stage: bold flat shapes and geometric type on warm studio ivory, deep navy ink and one sculpted vermilion accent, kinetic titles that slam or wipe in with spring snap, whip-pan transitions and captions on a navy strip. Suits processes, systems, comparisons and how everyday things work.",
+  "description": "A crisp vector stage: bold flat shapes and geometric type on warm ivory, deep navy ink and a vermilion accent. Idea-led drawn subjects and mechanisms animate directly on the stage, with words integrated into the picture. Suits processes, systems and how everyday things work.",
   "palette": {
     "paper": "#f8f6f0",
     "ink": "#102138",
@@ -57,36 +57,12 @@
       "cutFrames": 6
     },
     "caption": {
-      "kind": "strip",
+      "kind": "plain",
       "size": 58,
       "words": 5
     }
   },
   "design": {
-    "moves": {
-      "leans": [
-        {
-          "move": "spring",
-          "why": "crisp flat shapes snap onto the stage with lively spring overshoot and a clean settle"
-        },
-        {
-          "move": "slam",
-          "why": "bold geometric headlines drop in with weight, squash on impact, and lock into place"
-        },
-        {
-          "move": "reveal",
-          "why": "clean masked wipes slide key phrases into view without crowding the stage"
-        },
-        {
-          "move": "squash",
-          "why": "simple flat forms carry tactile weight through brief squash and stretch"
-        },
-        {
-          "move": "morph",
-          "why": "one vector form reshapes directly into the next instead of fading out and back in"
-        }
-      ]
-    },
     "colors": {
       "block": "#eae5d9",
       "orangeDeep": "#a8310c",
@@ -306,19 +282,55 @@
       "rotate": 0
     },
     "world": {
+      "toolkit": [
+        {
+          "does": "Draw a mechanism as a program whose parts move, give it named actions, and play one on the word that causes it, as often as it happens. Start the next beat with `@0 carry` and the same run line to keep where it stood.",
+          "write": "program valve doc=\"A flap that opens on its hinge.\"\n  state({open:0});\n  group(\"flap\", {x:W/2, y:H/2});\n  path(\"leaf\", {parent:\"flap\", points:rect(0,-12,W*0.4,24), fill:\"accent\"});\n  action(\"open\", [{target:\"flap\", behavior:\"settle\", args:{dr:-60, frames:18, bounce:0.3}}], {open:1});\nend\n@0\nrun valve v w=900 h=900\n@4 keep\ndo act v verb=open"
+        },
+        {
+          "does": "Nudge a part by an amount from where it is now (dx, dy, dr, dscale), with a bounce.",
+          "write": "do settle v.flap dx=40 dr=10 frames=16 bounce=0.3"
+        },
+        {
+          "does": "Grow new things out of the thing they come from.",
+          "write": "@0\ncircle cell \"cell\" w=500 h=500\n@4 keep\ncircle half \"half\" w=400 h=400\ndo growFrom half from=cell"
+        },
+        {
+          "does": "Turn one shape into another; it stays the same thing to the eye.",
+          "write": "do morph cell.shape to=half.shape frames=30"
+        },
+        {
+          "does": "Assemble parts in order, then change a number in place and let the part react.",
+          "write": "@0\nrow parts gap=40\n  box p1 \"rent\" w=300 h=300\n  box p2 \"300\" w=300 h=300\n@3 keep\ndo buildUp parts order=x\n@8 keep\ndo replaceInPlace p2.label text=\"450\"\ndo point p2 mode=react"
+        }
+      ],
       "space": "stage",
+      "compose": {
+        "bleed": true,
+        "backdrops": [
+          "depth"
+        ],
+        "notes": [
+          "Draw and animate the idea's own parts in a `program`; the style supplies the visual craft, not a fixed layout or a sequence of effects.",
+          "A `program` draws and animates it with `key` and `anim`: positions, outlines, rotation, scale and state can follow equations or authored timing. Named moves are optional conveniences, not a vocabulary limit.",
+          "Give an action a visible cause and consequence. Let parts engage, transfer, deform or change state as the idea requires; an entrance effect alone does not explain a mechanism.",
+          "Pace the explanation: make a new relationship legible, hold the consequence, and compress repetition once it is understood. Choose acceleration, pauses and follow-through for each action; there is no single rhythm for every video.",
+          "Words belong to the picture, beside what they name or participating in the action. Keep labels readable, routes clear, lines bold and the subject large enough to understand on a phone.",
+          "Keep an object recognisable while it changes. Across connected beats, preserve spatial relationships and visual meanings so the viewer can follow what moves, what remains and what has changed.",
+          "Flat color and bold edges carry the drawing. Overlap and cast shadows can give depth; a plain background and a still camera are often right. Move the view when it helps reveal a relationship."
+        ]
+      },
       "transition": {
-        "mode": "whip-pan",
-        "frames": 12,
-        "direction": "left",
-        "neverCut": false
+        "mode": "cut"
       },
       "transforms": [
         "morph",
+        "growFrom",
         "split",
         "merge",
-        "growFrom",
-        "buildUp"
+        "buildUp",
+        "liftOut",
+        "replaceInPlace"
       ],
       "pointing": {
         "mode": "react",
@@ -333,12 +345,12 @@
         "zoomGapFrames": 42,
         "endPullback": false,
         "maxZoom": 2.1,
-        "moveFrames": 10
+        "moveFrames": 10,
+        "drift": 0
       },
       "pacing": {
         "holdFrames": 14,
-        "maxConcurrent": 3,
-        "cadence": "snappy"
+        "maxConcurrent": 3
       },
       "text": {
         "maxWordsPerFrame": 10,
@@ -369,8 +381,8 @@
           "boldThinRatio": 3.0
         },
         "fullness": {
-          "maxItems": 5,
-          "minEmptyShare": 0.4
+          "maxItems": 7,
+          "minEmptyShare": 0.3
         },
         "pacingMinHoldFrames": 12,
         "titleLabelRatio": 3.2,

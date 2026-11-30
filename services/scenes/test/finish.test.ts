@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { listStyles } from "../src/styles.ts";
-import { callTool, emptyDraft, renders, scenesKey, skippedSteps, type Draft, type ToolContext } from "../src/tools.ts";
+import { actionableFindings, callTool, emptyDraft, renders, scenesKey, skippedSteps, type Draft, type ToolContext } from "../src/tools.ts";
 import { cutKey } from "../src/cut.ts";
 import { emptyMaking } from "../src/making.ts";
 import { voiceFromEnv } from "../src/voice.ts";
@@ -121,4 +121,21 @@ test("a finish refused because a beat does not build is the old refusal, and doe
   assert.equal(refused.isError, true);
   assert.match(refused.text, /^Not yet:/);
   assert.equal(ctx.draft.finishAnswered, undefined);
+});
+
+test("craft warnings shown with a render are no things a viewer would notice; only blocking craft issues are said, as themselves", () => {
+  const issues = Array.from({ length: 169 }, (_, i) => ({ rule: "stroke" as const, beat: "s1", at: i, ids: [], value: 1.49, limit: 1.5, severity: "warning" as const, blocking: false, text: "A thin line." }));
+  const report = { observations: [], fine: [], unmeasured: [], craft: { metrics: [], signatureUses: 0, issues, blocking: false }, blocking: false };
+  assert.deepEqual(actionableFindings(report), { things: 0, blocking: 0 });
+  const blocked = { ...report, craft: { ...report.craft, issues: [...issues, { ...issues[0]!, severity: "error" as const, blocking: true }], blocking: true } };
+  assert.deepEqual(actionableFindings(blocked), { things: 0, blocking: 1 });
+
+  const ctx = ctxWith({ cut: cut(1), seenCut: 1, made: { ...emptyMaking(), renders: 1, seen: [{ cut: 1, how: "render", afterAnswer: false }] } });
+  ctx.draft.cut!.key = cutKey(ctx);
+  ctx.draft.renderReport = { cut: 1, ...actionableFindings(report), scenes: scenesKey(ctx.draft) };
+  assert.deepEqual(skippedSteps(ctx), []);
+  ctx.draft.renderReport = { cut: 1, things: 0, blocking: 2, scenes: scenesKey(ctx.draft) };
+  assert.deepEqual(skippedSteps(ctx), ["The viewer report shown with cut 1 flagged 2 render-blocking craft issues, and no scene has changed since it rendered."]);
+  ctx.draft.renderReport = { cut: 1, things: 3, blocking: 1, scenes: scenesKey(ctx.draft) };
+  assert.deepEqual(skippedSteps(ctx), ["The viewer report shown with cut 1 listed 3 things a viewer would notice and flagged one render-blocking craft issue, and no scene has changed since it rendered."]);
 });

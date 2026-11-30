@@ -18,6 +18,7 @@ import { readSkill } from "../src/skills.ts";
 import { DEFAULT_LIMITS } from "../src/script.ts";
 import { listStyles } from "../src/styles.ts";
 import { callTool, emptyDraft, listing, type ToolContext } from "../src/tools.ts";
+import { openedDraft } from "./fixtures/opened.ts";
 import { assetsIn, creditLine } from "../src/toolbox/assets.ts";
 import { iaLicense, smithsonianHits } from "../src/toolbox/archives.ts";
 import { cutWith } from "../src/toolbox/cutout.ts";
@@ -32,7 +33,7 @@ import { pageHtml, printPdf, takeScreenshot } from "../src/toolbox/headless.ts";
 import { searchesFor } from "../src/toolbox/search.ts";
 import { frameAt } from "../src/toolbox/video.ts";
 import { silentVoice } from "../src/voice.ts";
-import { passages, script } from "./fixtures/scenes.ts";
+import { passages, script, seen } from "./fixtures/scenes.ts";
 
 const chrome = useChrome();
 const folder = mkdtempSync(join(tmpdir(), "opensourcebook-scenes-toolbox-"));
@@ -69,7 +70,7 @@ const box: Toolbox = { fetch: fakeFetch, web: { resolve, connect: fakeFetch }, e
 
 const ctx: ToolContext = {
   request: { id: "t1", title: "Levers", brief: "how a lever lifts a load", assumes: [], frame: { width: 1080, height: 1920 }, targetSeconds: 12, style: "chalkboard", passages, limits: DEFAULT_LIMITS },
-  draft: emptyDraft(),
+  draft: openedDraft(),
   folder,
   styles: listStyles(),
   voice: silentVoice(),
@@ -195,7 +196,7 @@ test("a scene shows a kept picture: it builds, its stills show it, and the rende
   const source = `@0\nimage photo asset=lever_photo w=1000 h=625\ntext t "The lever" role=title\n@4 keep\ntag photo "fulcrum" side=right\n`;
   const built = await callTool("write_beat", { ...script.scenes[0]!, source }, ctx);
   assert.equal(built.isError, undefined, built.text);
-  const unknown = await callTool("write_beat", { ...script.scenes[1]!, source: "@0\nimage p asset=nothing w=600 h=600\n" }, ctx);
+  const unknown = await callTool("write_beat", { ...script.scenes[1]!, seen, source: "@0\nimage p asset=nothing w=600 h=600\n" }, ctx);
   assert.match(unknown.text, /needs asset=NAME with a name from the assets list\. Available: lever_photo, disc, chart, chart2, park/);
   const look = await callTool("look", { scene: "s1", at: [1] }, ctx);
   assert.equal(look.isError, undefined, look.text);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { AMBIENT_MAX_OPACITY, AMBIENT_PRESETS, ambientField } from './shaders.ts';
+import { AMBIENT_MAX_OPACITY, AMBIENT_PRESETS, ambientField, parseBackdrop } from './shaders.ts';
 
 const request = { frame: 0, width: 1080, height: 1920, palette: ['#4288cc', '#162538'] };
 const numbers = (d: string) => [...d.matchAll(/-?\d+(?:\.\d+)?(?:e[-+]?\d+)?/g)].map(m => Number(m[0]));
@@ -69,4 +69,18 @@ test('compiled group properties provide an opt-in', () => {
   const scene: Scene = { fps: 30, width: 800, height: 600, frames: 100, background: '#eeeeee', nodes: [{ id: 'field', kind: 'group', props: { backdrop: 'grid-flow', intensity: 0.5 } }], tracks: [], events: [] };
   const theme: Theme = { colors: { paper: '#eeeeee', ink: '#222222', accent: '#3377bb' }, fonts: { title: 'Arial', body: 'Arial' }, ease: 'smooth', moveFrames: 10 };
   assert.equal(withAmbientBackdrop(scene, theme, 0).nodes[0].props.opacity, AMBIENT_MAX_OPACITY / 2);
+});
+
+test('the depth field slides its far layers less than its near ones as the camera pans and pushes', () => {
+  const at = (view?: { panX: number; panY: number; zoom: number }) => ambientField({ ...request, preset: 'depth', frame: 30, seed: 4, view }).paths.map(p => numbers(p.d));
+  const rest = at(), panned = at({ panX: 740, panY: 960, zoom: 1 });
+  // Plane 1 is far, plane 2 (the ring) is in the middle; a near mark comes later. Each moves left by its share of the pan.
+  const shift = (i: number) => Math.abs((panned[i]![0]! - rest[i]![0]!));
+  assert.ok(shift(1) > 0 && shift(1) < shift(2), `far ${shift(1)} < middle ${shift(2)}`);
+  assert.ok(shift(2) < shift(6), `middle ${shift(2)} < near ${shift(6)}`);
+  assert.ok(shift(6) < 200, 'nothing moves as far as the board itself');
+  assert.notDeepEqual(at({ panX: 540, panY: 960, zoom: 1.4 }), rest, 'a push grows the field');
+  assert.notDeepEqual(ambientField({ ...request, preset: 'depth', frame: 30, seed: 5 }).paths, ambientField({ ...request, preset: 'depth', frame: 30, seed: 4 }).paths, 'a seed rearranges it');
+  assert.deepEqual(parseBackdrop({ preset: 'depth', seed: 3 }), { preset: 'depth', seed: 3 });
+  for (const seed of [-1, 1.5, 10000, '2']) assert.throws(() => parseBackdrop({ preset: 'depth', seed }));
 });

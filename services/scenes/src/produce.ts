@@ -15,7 +15,7 @@ import { speakBeats, spokenAs } from "./beats.ts";
 import { howLong, LEAST_FRAMES, speedBook } from "./speed.ts";
 import { joinVoice, layOut, type Laid, type Placed } from "./timeline.ts";
 import type { Spoken } from "./voice.ts";
-import { assetsIn, type Asset } from "./toolbox/assets.ts";
+import { assetsIn, normalizePictures, type Asset } from "./toolbox/assets.ts";
 
 /**
  * Speaks every scene whose timing is only estimated, out of date, or has no audio from a real voice (or its file is
@@ -45,9 +45,11 @@ export async function finalBuild(ctx: ToolContext, spoken: Spoken[]): Promise<{ 
   const placed: Placed[] = [];
   const broken: Record<string, string[]> = {};
   let previous: Handoff | undefined;
-  for (const [i, s] of ctx.draft.script!.scenes.entries()) {
+  const scenes = ctx.draft.script!.scenes;
+  for (const [i, s] of scenes.entries()) {
     const c = sceneContext(ctx, s.id)!;
     c.previous = previous;
+    c.final = i === scenes.length - 1;
     const built = await buildScene(c, ctx.draft.scenes[s.id]!.source!, join(ctx.folder, "build"));
     if (!built.ok || !built.scene) {
       broken[s.id] = built.problems;
@@ -67,7 +69,7 @@ export async function finalBuild(ctx: ToolContext, spoken: Spoken[]): Promise<{ 
 
 /** The kept pictures the finished scenes show, in the order they first appear. */
 export function shownAssets(ctx: ToolContext): Asset[] {
-  const kept = ctx.draft.pictures?.assets ?? {};
+  const kept = normalizePictures(ctx.draft.pictures)?.assets ?? {};
   const names = ctx.draft.script!.scenes.flatMap((s) => assetsIn(ctx.draft.scenes[s.id]?.source ?? ""));
   return [...new Set(names)].flatMap((n) => (kept[n] ? [kept[n]!] : []));
 }

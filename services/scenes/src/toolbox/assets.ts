@@ -13,6 +13,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { plainHtml } from "./text.ts";
 
 const run = promisify(execFile);
 
@@ -65,9 +66,44 @@ export interface Pictures {
   next: number;
   /** Paid calls made for this video, by kind ("generate", "cutout", "search"). */
   spent: Record<string, number>;
+  /** Set once stored metadata has been decoded to plain text, so older drafts decode once without double-decoding new ones. */
+  plain?: true;
 }
 
-export const emptyPictures = (): Pictures => ({ assets: {}, candidates: {}, next: 1, spent: {} });
+export const emptyPictures = (): Pictures => ({ assets: {}, candidates: {}, next: 1, spent: {}, plain: true });
+
+/** Decodes HTML tags and entities in a picture's metadata fields once, leaving URLs untouched. */
+export function cleanOrigin(o: Origin): Origin {
+  const title = o.title ? plainHtml(o.title) : undefined;
+  const license = o.license ? plainHtml(o.license) : undefined;
+  const author = o.author ? plainHtml(o.author) : undefined;
+  return {
+    source: plainHtml(o.source) || o.source,
+    ...(title ? { title } : {}),
+    ...(o.page ? { page: o.page } : {}),
+    ...(license ? { license } : {}),
+    ...(author ? { author } : {}),
+  };
+}
+
+/**
+ * Normalizes picture metadata loaded from an older draft that stored HTML-encoded entities (such as `&amp;` from
+ * Wikimedia Commons), marking it `plain: true` so it is decoded once and never double-decoded.
+ */
+export function normalizePictures(p: Pictures | undefined): Pictures | undefined {
+  if (!p || p.plain) return p;
+  for (const asset of Object.values(p.assets)) {
+    asset.about = plainHtml(asset.about) || asset.about;
+    asset.origin = cleanOrigin(asset.origin);
+    if (asset.credit) asset.credit = plainHtml(asset.credit);
+  }
+  for (const candidate of Object.values(p.candidates)) {
+    candidate.about = plainHtml(candidate.about) || candidate.about;
+    candidate.origin = cleanOrigin(candidate.origin);
+  }
+  p.plain = true;
+  return p;
+}
 
 export const NAME = /^[a-z][a-z0-9_-]{0,39}$/i;
 /** A picture smaller than this on its short side looks blurred when it fills a phone's frame. */

@@ -11,7 +11,7 @@ The field behind it has several names. Teachers call it explanation or instructi
 
 ## Design from the idea, not a slide skeleton
 
-Before placing anything on screen, ask: **"What is this idea like, and what should the viewer see or feel?"** Let that answer choose the spatial structure, metaphor, motion arc, and pacing — never a default title-diagram-caption slide skeleton.
+Before placing anything on screen, ask: **"What is this idea like, and what should the viewer see or feel?"** Let that answer choose the spatial structure, metaphor, motion arc, and pacing — never a default title-diagram-caption slide skeleton. How to plan the video's own drawings and their motion (mechanisms with moving parts, cited tables, graphs and equations built on screen) is in the make-a-video skill, `references/design-from-idea.md`.
 
 ## You read everything at once; they hear it once
 

@@ -2,21 +2,23 @@
 import { EASES } from "../core/ease.ts";
 import { evaluate, sample } from "../core/evaluate.ts";
 import { featureEnabled, type FeatureFlags } from "../core/features.ts";
-import type { Props, Resolved, Scene, SceneNode, Track } from "../core/types.ts";
+import type { Props, Resolved, Scene, SceneDoc, SceneNode, Track } from "../core/types.ts";
 import { decompose, IDENTITY, invert, local, mul, type Mat } from "../motion/matrix.ts";
 import { anchorShape, TRANSITION_FIELDS, type ClipTransition, type TransitionDirection, type TransitionMode as ClipMode } from "../motion/transitions.ts";
+import type { BoardSceneMeta, BoardState } from "./one-board.ts";
 
 export type TransitionMode = "cut" | "carry" | "continuous";
 export type { TransitionDirection };
-/** The ways the scene language itself joins a scene to the one before. Every one is also a `ClipTransition`. */
+/** The ways the scene language itself joins a scene to the one before. Every one produces a `ClipTransition`. */
 export type Transition = { mode: TransitionMode; frames?: number; direction?: TransitionDirection };
 /** The group that holds the previous scene's departing things while they leave. */
 export const CONTINUOUS_EXIT = "__continuous_exit";
 const EXIT_PREFIX = "__prev.";
 export type HandoffElement = { id: string; kind: Resolved["kind"]; parent?: string; props: Props; matrix: Mat; opacity: number };
-export type Handoff = { width: number; height: number; background: string; elements: HandoffElement[] };
-/** A built scene with how it comes in: a carry or a continuous canvas made here, or a change drawn across the cut. */
-export type ContinuousScene = Scene & { transition?: ClipTransition };
+export type Handoff = { transitionHistory?: ClipMode[]; narration?: import("../motion/transition-planner.ts").BoundaryNarration; width: number; height: number; background: string; elements: HandoffElement[]; board?: BoardState };
+/** A built scene with how it comes in (a carry or a continuous canvas made here, or a change drawn across the cut), and
+ * in a one-board world what it found on the board and leaves on it. */
+export type ContinuousScene = Scene & { transition?: ClipTransition; board?: BoardSceneMeta };
 export function handoff(scene: Scene, frame = scene.frames - 1): Handoff {
   const elements: HandoffElement[] = [];
   const visit = (nodes: Resolved[], parent: string | undefined, world: Mat, opacity = 1) => {
@@ -30,6 +32,8 @@ export function handoff(scene: Scene, frame = scene.frames - 1): Handoff {
     }
   };
   visit(evaluate(scene, frame), undefined, IDENTITY);
+  const board = (scene as ContinuousScene).board?.state;
+  if (board) return { width: scene.width, height: scene.height, background: scene.background, elements, board };
   return { width: scene.width, height: scene.height, background: scene.background, elements };
 }
 
@@ -41,7 +45,12 @@ export function handoff(scene: Scene, frame = scene.frames - 1): Handoff {
  */
 export function carry(scene: Scene, previous: Handoff | undefined, transition: Transition = { mode: "carry" }, features?: Partial<FeatureFlags>): ContinuousScene {
   if (transition.mode === "cut" || !featureEnabled("continuity", features)) return scene;
-  if (!previous) return { ...scene, transition };
+  const clip: ClipTransition = {
+    mode: transition.mode,
+    ...(transition.frames !== undefined ? { frames: transition.frames } : {}),
+    ...(transition.mode === "continuous" && transition.direction ? { direction: transition.direction } : {}),
+  };
+  if (!previous) return { ...scene, transition: clip };
   if (previous.width !== scene.width || previous.height !== scene.height) throw new Error("carry needs scenes with the same frame size");
   if (transition.frames !== undefined && (!Number.isFinite(transition.frames) || transition.frames <= 0)) throw new Error("carry frames must be a positive finite number");
   const end = Math.max(1, Math.min(scene.frames - 1, Math.round(transition.frames ?? scene.fps * 0.6)));
@@ -51,7 +60,9 @@ export function carry(scene: Scene, previous: Handoff | undefined, transition: T
   const goals = new Map(handoff(scene, end).elements.map((e) => [e.id, e]));
   const tracks: Track[] = [];
   const replaced = new Set<string>();
+  const mechanisms = initial.elements.filter(e => e.props.mechanism === 1 && old.get(e.id)?.props.mechanism === 1).map(e => e.id);
   for (const node of initial.elements) {
+    if (mechanisms.some(id => node.id.startsWith(`${id}.`))) continue;
     const before = old.get(node.id);
     if (!before || before.kind !== node.kind) continue;
     const parent = node.parent ? old.get(node.parent) ?? next.get(node.parent) : undefined;
@@ -59,6 +70,7 @@ export function carry(scene: Scene, previous: Handoff | undefined, transition: T
     const from = { ...before.props, ...pose, opacity: before.opacity / (parent?.opacity || 1) };
     const goal = goals.get(node.id)!.props;
     for (const [prop, value] of Object.entries(from)) {
+      if (mechanisms.includes(node.id) && prop.startsWith("state")) continue;
       if (goal[prop] === undefined) continue;
       const existing = scene.tracks.find((t) => t.target === node.id && t.prop === prop);
       replaced.add(node.id + "\0" + prop);
@@ -101,7 +113,7 @@ export function carry(scene: Scene, previous: Handoff | undefined, transition: T
       slide(CONTINUOUS_EXIT, "opacity", 1, 0);
     }
   }
-  return { ...scene, nodes, transition: { ...transition, frames: end }, tracks: [...scene.tracks.filter((t) => !replaced.has(t.target + "\0" + t.prop)), ...tracks] };
+  return { ...scene, nodes, transition: { ...clip, frames: end }, tracks: [...scene.tracks.filter((t) => !replaced.has(t.target + "\0" + t.prop)), ...tracks] };
 }
 
 /** A way between beats as a style's world declares it (engine/style/world.ts). */
@@ -132,4 +144,23 @@ export function worldJoin(world: WorldJoin, o: { previous: Handoff; scene: Scene
     drawn.anchor = anchor;
   }
   return { drawn };
+}
+
+/** Restore local mechanism poses before scene moves compile, so relative moves start where the last beat ended. */
+export function restorePrograms(doc: SceneDoc, previous: Handoff): Set<string> {
+  const old = new Map(previous.elements.map(e => [e.id, e]));
+  const roots = new Set(previous.elements.filter(e => e.props.mechanism === 1).map(e => e.id));
+  const restored = new Set<string>();
+  for (const step of doc.steps) for (const node of step.add ?? []) {
+    const before = old.get(node.id);
+    if (!before || ![...roots].some(id => node.id === id || node.id.startsWith(`${id}.`))) continue;
+    if (roots.has(node.id)) {
+      // Layout owns the program's box; the mechanism owns its state and every local part pose.
+      node.props = { ...node.props, ...Object.fromEntries(Object.entries(before.props).filter(([k]) => k.startsWith("state"))) };
+    } else {
+      node.props = { ...node.props, ...before.props };
+      restored.add(node.id);
+    }
+  }
+  return restored;
 }

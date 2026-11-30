@@ -1,0 +1,356 @@
+{
+ "title": "How a watch escapement keeps time",
+ "idea": "A watch's escapement is a gate between the spring and the gears: a swinging balance wheel flicks a pallet fork back and forth, so the spring-pushed escape wheel can only advance half a tooth per swing, and every swing takes the same time, so the ticks are evenly spaced.",
+ "style": "flat",
+ "frame": {
+  "width": 1080,
+  "height": 1920
+ },
+ "beats": [
+  {
+   "scene": {
+    "id": "s2",
+    "narration": "The escape wheel has slanted teeth, and the spring always pushes it. Two jewelled pallets on a fork block a tooth, so the wheel stays locked.",
+    "onScreenText": [],
+    "visual": "The escape wheel with a teal pallet fork whose vermilion pallet stone blocks one lit tooth, under a vermilion arc arrow showing the spring's push.",
+    "cites": []
+   },
+   "timing": {
+    "seconds": 9.99,
+    "words": [
+     {
+      "text": "The",
+      "start": 0.25,
+      "end": 0.33
+     },
+     {
+      "text": "escape",
+      "start": 0.41,
+      "end": 0.81
+     },
+     {
+      "text": "wheel",
+      "start": 0.89,
+      "end": 1.13
+     },
+     {
+      "text": "has",
+      "start": 1.21,
+      "end": 1.37
+     },
+     {
+      "text": "slanted",
+      "start": 1.45,
+      "end": 1.93
+     },
+     {
+      "text": "teeth,",
+      "start": 2.01,
+      "end": 2.33
+     },
+     {
+      "text": "and",
+      "start": 2.65,
+      "end": 2.73
+     },
+     {
+      "text": "the",
+      "start": 2.77,
+      "end": 2.81
+     },
+     {
+      "text": "spring",
+      "start": 2.89,
+      "end": 3.37
+     },
+     {
+      "text": "always",
+      "start": 3.45,
+      "end": 3.77
+     },
+     {
+      "text": "pushes",
+      "start": 3.85,
+      "end": 4.17
+     },
+     {
+      "text": "it.",
+      "start": 4.25,
+      "end": 4.41
+     },
+     {
+      "text": "Two",
+      "start": 5.09,
+      "end": 5.21
+     },
+     {
+      "text": "jewelled",
+      "start": 5.37,
+      "end": 5.69
+     },
+     {
+      "text": "pallets",
+      "start": 5.77,
+      "end": 6.21
+     },
+     {
+      "text": "on",
+      "start": 6.25,
+      "end": 6.33
+     },
+     {
+      "text": "a",
+      "start": 6.41,
+      "end": 6.49
+     },
+     {
+      "text": "fork",
+      "start": 6.57,
+      "end": 6.97
+     },
+     {
+      "text": "block",
+      "start": 7.05,
+      "end": 7.29
+     },
+     {
+      "text": "a",
+      "start": 7.37,
+      "end": 7.45
+     },
+     {
+      "text": "tooth,",
+      "start": 7.53,
+      "end": 8.01
+     },
+     {
+      "text": "so",
+      "start": 8.09,
+      "end": 8.25
+     },
+     {
+      "text": "the",
+      "start": 8.33,
+      "end": 8.41
+     },
+     {
+      "text": "wheel",
+      "start": 8.57,
+      "end": 8.73
+     },
+     {
+      "text": "stays",
+      "start": 8.81,
+      "end": 9.05
+     },
+     {
+      "text": "locked.",
+      "start": 9.13,
+      "end": 9.54
+     }
+    ]
+   },
+   "source": "program esc springOn=0 arrowAt=-1 forkAt=-1 lockAt=-1 pushAt=-1 P=48 sc=1 top=0.04 labels=\"\" when=\"\" lx=\"\" ly=\"\" doc=\"A pallet fork locks one tooth of the spring-driven escape wheel.\" proves=\"the fork holds still while the spring pushes the wheel\"\n  const DW=620, DH=930, S=Math.min(W/DW,H*0.78/DH)*args.sc, OX=(W-DW*S)/2, OY=H*args.top;\n  const X=v=>OX+(v-90)*S, Y=v=>OY+v*S, rd=Math.PI/180;\n  const pp=(r,a)=>[r*S*Math.sin(a*rd),-r*S*Math.cos(a*rd)];\n  const CX=400,CY670=670,R=200,RB=160,NT=15,FPX=400,FPY=335,TL=120,PHI0=6,CY=670;\n  group(\"ew\",{x:X(CX),y:Y(CY)});\n  path(\"plate\",{parent:\"ew\",points:circle(0,0,(RB-2)*S),closed:1,fill:\"ink\"});\n  for(let k=0;k<NT;k++){path(\"u\"+k,{parent:\"ew\",closed:1,fill:\"ink\",points:[...pp(R,24*k),...pp(RB-6,24*k+0.6),...pp(RB-3,24*k-23.5)]});}\n  for(let j=0;j<5;j++){const q=pp(98,72*j+36);path(\"h\"+j,{parent:\"ew\",points:circle(q[0],q[1],40*S),closed:1,fill:\"paper\"});}\n  path(\"hubc\",{parent:\"ew\",points:circle(0,0,24*S),closed:1,fill:\"paper\"});\n  path(\"hubdot\",{parent:\"ew\",points:circle(0,0,10*S),closed:1,fill:\"ink\"});\n  if(args.lockAt>=0){\n    for(let k=0;k<NT;k++){key(\"u\"+k,\"fill\",T0,\"ink\",\"step\");if(k===13)key(\"u\"+k,\"fill\",args.lockAt,\"accent\",\"step\");}\n  }\n  if(args.arrowAt!==-1){\n    const aa=args.arrowAt;\n    group(\"push\",{x:X(CX),y:Y(CY)});\n    const ar=[];for(let a=200;a<=272;a+=3)ar.push(...pp(R+40,a));\n    path(\"arc\",{parent:\"push\",points:ar,stroke:\"accent\",strokeWidth:18*S,closed:0,drawn:0});\n    const b=pp(R+40,272),tg=[Math.cos(272*rd),Math.sin(272*rd)],nm=[Math.sin(272*rd),-Math.cos(272*rd)];\n    path(\"tip\",{parent:\"push\",closed:1,fill:\"accent\",opacity:0,points:[b[0]+tg[0]*50*S,b[1]+tg[1]*50*S,b[0]+nm[0]*30*S,b[1]+nm[1]*30*S,b[0]-nm[0]*30*S,b[1]-nm[1]*30*S]});\n    key(\"arc\",\"drawn\",aa,0);key(\"arc\",\"drawn\",aa+14,1,\"smooth\");key(\"tip\",\"opacity\",aa+12,0);key(\"tip\",\"opacity\",aa+15,1);\n  }\n  if(args.forkAt!==-1){\n    const fa=args.forkAt, wp=(r,a)=>{const q=pp(r,a);return [X(CX)+q[0]-X(FPX),Y(CY)+q[1]-Y(FPY)];};\n    const rot=(p,d)=>[p[0]*Math.cos(d*rd)-p[1]*Math.sin(d*rd),p[0]*Math.sin(d*rd)+p[1]*Math.cos(d*rd)];\n    const sL=rot(wp(188,-26.7),PHI0), sR=rot(wp(188,33.3),-PHI0);\n    group(\"fork\",{x:X(FPX),y:Y(FPY),rotate:-PHI0});\n    path(\"armL\",{parent:\"fork\",points:[0,0,sL[0],sL[1]],stroke:\"teal\",strokeWidth:22*S});\n    path(\"armR\",{parent:\"fork\",points:[0,0,sR[0],sR[1]],stroke:\"teal\",strokeWidth:22*S});\n    path(\"tail\",{parent:\"fork\",points:[0,0,0,-(TL-12)*S],stroke:\"teal\",strokeWidth:18*S});\n    path(\"horns\",{parent:\"fork\",points:[-16*S,-(TL+20)*S,-16*S,-(TL-12)*S,16*S,-(TL-12)*S,16*S,-(TL+20)*S],stroke:\"teal\",strokeWidth:11*S});\n    path(\"hubf\",{parent:\"fork\",points:circle(0,0,26*S),closed:1,fill:\"teal\"});\n    path(\"pivot\",{parent:\"fork\",points:circle(0,0,9*S),closed:1,fill:\"paper\"});\n    path(\"palL\",{parent:\"fork\",x:sL[0],y:sL[1],rotate:-20.7,closed:1,fill:\"accent\",points:rect(-11*S,-16*S,22*S,32*S)});\n    path(\"palR\",{parent:\"fork\",x:sR[0],y:sR[1],rotate:27.3,closed:1,fill:\"accent\",points:rect(-11*S,-16*S,22*S,32*S)});\n    key(\"fork\",\"opacity\",T0,0);key(\"fork\",\"opacity\",fa,0);key(\"fork\",\"opacity\",fa+4,1);key(\"fork\",\"y\",fa,Y(FPY)-90*S);key(\"fork\",\"y\",fa+16,Y(FPY),\"overshoot\");\n  }\n  const pa=args.pushAt;\n  anim(\"ew\",\"rotate\",T0,T1,(t,f)=>{const d=f-pa;return 18+(pa>=0&&d>0?2.2*Math.exp(-d/14)*Math.abs(Math.sin(d*0.3)):0);},1);\n  if(args.labels){\n    const L=items(args.labels), wn=beats(L.length,args.when), lx=items(args.lx), ly=items(args.ly);\n    L.forEach((s,i)=>{const ls=String(s).split(\"/\");ls.forEach((ln,j)=>{const id=\"lb\"+i+\"_\"+j;\n      text(id,{x:lx[i],y:ly[i]+(j-(ls.length-1)/2)*78,text:ln,size:68,weight:800,color:\"ink\",anchor:\"middle\",opacity:0});\n      key(id,\"opacity\",wn[i]-2,0);key(id,\"opacity\",wn[i]+6,1,\"smooth\");\n      if(i<L.length-1){key(id,\"opacity\",wn[i+1]-3,1);key(id,\"opacity\",wn[i+1]+3,0,\"smooth\");}\n    });});\n  }\n  measure(\"rest\",T1,18);\nend\n@0\nbox field2 frame=fill fill=paper\nrun esc b2 arrowAt=@7 forkAt=@12 lockAt=@18 pushAt=@21 labels=\"escape wheel|slanted teeth|the spring's push|pallet fork|locked\" when=\"@1,@4,@7,@12,@18\" lx=\"540|540|540|540|540\" ly=\"150|150|150|150|150\" on=field2\ncamera zoom=1 frames=1\n@4 keep\ncamera zoom=1 frames=1\nlight b2.u3"
+  },
+  {
+   "scene": {
+    "id": "s3",
+    "narration": "A balance wheel swings at a fixed rate. Each swing knocks the fork across: one tooth slips free, the wheel jumps half a tooth, and the other pallet catches the next. That slide nudges the balance onward.",
+    "onScreenText": [],
+    "visual": "The balance wheel with its hairspring swings above the fork; each swing flips the fork, the wheel jumps half a tooth and the lit tooth passes to the other pallet.",
+    "cites": []
+   },
+   "timing": {
+    "seconds": 14.64,
+    "words": [
+     {
+      "text": "A",
+      "start": 0.25,
+      "end": 0.3
+     },
+     {
+      "text": "balance",
+      "start": 0.38,
+      "end": 0.7
+     },
+     {
+      "text": "wheel",
+      "start": 0.78,
+      "end": 1.1
+     },
+     {
+      "text": "swings",
+      "start": 1.18,
+      "end": 1.58
+     },
+     {
+      "text": "at",
+      "start": 1.66,
+      "end": 1.74
+     },
+     {
+      "text": "a",
+      "start": 1.78,
+      "end": 1.82
+     },
+     {
+      "text": "fixed",
+      "start": 1.9,
+      "end": 2.22
+     },
+     {
+      "text": "rate.",
+      "start": 2.3,
+      "end": 2.62
+     },
+     {
+      "text": "Each",
+      "start": 3.3,
+      "end": 3.42
+     },
+     {
+      "text": "swing",
+      "start": 3.5,
+      "end": 3.9
+     },
+     {
+      "text": "knocks",
+      "start": 3.94,
+      "end": 4.22
+     },
+     {
+      "text": "the",
+      "start": 4.3,
+      "end": 4.38
+     },
+     {
+      "text": "fork",
+      "start": 4.5,
+      "end": 4.62
+     },
+     {
+      "text": "across:",
+      "start": 4.7,
+      "end": 5.26
+     },
+     {
+      "text": "one",
+      "start": 5.9,
+      "end": 6.06
+     },
+     {
+      "text": "tooth",
+      "start": 6.1,
+      "end": 6.38
+     },
+     {
+      "text": "slips",
+      "start": 6.42,
+      "end": 6.7
+     },
+     {
+      "text": "free,",
+      "start": 6.78,
+      "end": 7.42
+     },
+     {
+      "text": "the",
+      "start": 7.527,
+      "end": 7.58
+     },
+     {
+      "text": "wheel",
+      "start": 7.74,
+      "end": 7.9
+     },
+     {
+      "text": "jumps",
+      "start": 7.98,
+      "end": 8.3
+     },
+     {
+      "text": "half",
+      "start": 8.38,
+      "end": 8.54
+     },
+     {
+      "text": "a",
+      "start": 8.58,
+      "end": 8.62
+     },
+     {
+      "text": "tooth,",
+      "start": 8.7,
+      "end": 9.26
+     },
+     {
+      "text": "and",
+      "start": 9.34,
+      "end": 9.42
+     },
+     {
+      "text": "the",
+      "start": 9.5,
+      "end": 9.58
+     },
+     {
+      "text": "other",
+      "start": 9.66,
+      "end": 9.82
+     },
+     {
+      "text": "pallet",
+      "start": 9.9,
+      "end": 10.22
+     },
+     {
+      "text": "catches",
+      "start": 10.3,
+      "end": 10.62
+     },
+     {
+      "text": "the",
+      "start": 10.7,
+      "end": 10.78
+     },
+     {
+      "text": "next.",
+      "start": 10.86,
+      "end": 11.74
+     },
+     {
+      "text": "That",
+      "start": 11.9,
+      "end": 12.14
+     },
+     {
+      "text": "slide",
+      "start": 12.22,
+      "end": 12.7
+     },
+     {
+      "text": "nudges",
+      "start": 12.78,
+      "end": 13.18
+     },
+     {
+      "text": "the",
+      "start": 13.22,
+      "end": 13.26
+     },
+     {
+      "text": "balance",
+      "start": 13.46,
+      "end": 13.66
+     },
+     {
+      "text": "onward.",
+      "start": 13.74,
+      "end": 14.19
+     }
+    ]
+   },
+   "source": "program esc springOn=0 arrowAt=-1 forkAt=-1 lockAt=-1 balAt=-1 swingAt=-99 spinFrom=-1 spinPeak=-1 spinEnd=-1 stepFrom=-1 stepGap=24 P=48 sc=1 top=0.04 labels=\"\" when=\"\" lx=\"\" ly=\"\" stripAt=-1 dialAt=-1 doc=\"A watch escapement: balance with hairspring, pallet fork, escape wheel, and the spring's push; the fork flips when the balance pin crosses centre and the wheel advances half a tooth only then.\" proves=\"wheel advances 12 degrees once per balance zero crossing and is still between\"\n  const DW=620, DH=930, S=Math.min(W/DW,H*0.78/DH)*args.sc, OX=(W-DW*S)/2, OY=H*args.top;\n  const X=v=>OX+(v-90)*S, Y=v=>OY+v*S, rd=Math.PI/180;\n  const pp=(r,a)=>[r*S*Math.sin(a*rd),-r*S*Math.cos(a*rd)];\n  const CX=400,CY=670,R=200,RB=160,NT=15,FPX=400,FPY=335,TL=120,BX=400,BY=125,RP=90,RR=115,AMP=40,PHI0=6;\n  const XS=TL*Math.sin(PHI0*rd), PP=args.P, fs=args.swingAt, swing=fs>-50;\n  const beta=f=>swing&&f>=fs?AMP*Math.cos(2*Math.PI*(f-fs)/PP):AMP;\n  const ticks=[]; if(swing){for(let t=fs+PP/4;t<=T1-14;t+=PP/2)ticks.push(Math.round(t));}\n  const sm=s=>s<=0?0:s>=1?1:1-Math.pow(1-s,3);\n  const tickAdv=f=>{let a=0;for(const t of ticks){if(t+2>f)break;a+=12*sm((f-t-2)/6);}return a;};\n  const wheelAng=f=>18+tickAdv(f);\n  const pinx=f=>-RP*Math.sin(beta(f)*rd);\n  const phi=f=>Math.asin(clamp(pinx(f),-XS,XS)/TL)/rd;\n  group(\"ew\",{x:X(CX),y:Y(CY)});\n  path(\"plate\",{parent:\"ew\",points:circle(0,0,(RB-2)*S),closed:1,fill:\"ink\"});\n  for(let k=0;k<NT;k++){path(\"u\"+k,{parent:\"ew\",closed:1,fill:\"ink\",points:[...pp(R,24*k),...pp(RB-6,24*k+0.6),...pp(RB-3,24*k-23.5)]});}\n  for(let j=0;j<5;j++){const q=pp(98,72*j+36);path(\"h\"+j,{parent:\"ew\",points:circle(q[0],q[1],40*S),closed:1,fill:\"paper\"});}\n  path(\"hubc\",{parent:\"ew\",points:circle(0,0,24*S),closed:1,fill:\"paper\"});\n  path(\"hubdot\",{parent:\"ew\",points:circle(0,0,10*S),closed:1,fill:\"ink\"});\n  anim(\"ew\",\"rotate\",T0,T1,(t,f)=>wheelAng(f),1);\n  const la=args.lockAt===-2?T0:args.lockAt;\n  if(la>=0){\n    const ev=[];const toothOf=n=>{const m=Math.floor(n/2);return (n%2===0)?(((-2-m)%NT)+NT)%NT:(((-m)%NT)+NT)%NT;};\n    ev.push({k:toothOf(0),f:la,c:\"accent\"});\n    ticks.forEach((t,i)=>{ev.push({k:toothOf(i),f:t,c:\"ink\"});ev.push({k:toothOf(i+1),f:t+8,c:\"accent\"});});\n    for(let k=0;k<NT;k++){key(\"u\"+k,\"fill\",T0,\"ink\",\"step\");ev.filter(e=>e.k===k).sort((a,b)=>a.f-b.f).forEach(e=>key(\"u\"+k,\"fill\",e.f,e.c,\"step\"));}\n  }\n  if(args.arrowAt!==-1){\n    group(\"push\",{x:X(CX),y:Y(CY)});\n    const ar=[];for(let a=200;a<=272;a+=3)ar.push(...pp(R+40,a));\n    path(\"arc\",{parent:\"push\",points:ar,stroke:\"accent\",strokeWidth:18*S,closed:0});\n    const b=pp(R+40,272),tg=[Math.cos(272*rd),Math.sin(272*rd)],nm=[Math.sin(272*rd),-Math.cos(272*rd)];\n    path(\"tip\",{parent:\"push\",closed:1,fill:\"accent\",points:[b[0]+tg[0]*50*S,b[1]+tg[1]*50*S,b[0]+nm[0]*30*S,b[1]+nm[1]*30*S,b[0]-nm[0]*30*S,b[1]-nm[1]*30*S]});\n  }\n  if(args.forkAt!==-1){\n    const wp=(r,a)=>{const q=pp(r,a);return [X(CX)+q[0]-X(FPX),Y(CY)+q[1]-Y(FPY)];};\n    const rot=(p,d)=>[p[0]*Math.cos(d*rd)-p[1]*Math.sin(d*rd),p[0]*Math.sin(d*rd)+p[1]*Math.cos(d*rd)];\n    const sL=rot(wp(188,-26.7),PHI0), sR=rot(wp(188,33.3),-PHI0);\n    group(\"fork\",{x:X(FPX),y:Y(FPY)});\n    path(\"armL\",{parent:\"fork\",points:[0,0,sL[0],sL[1]],stroke:\"teal\",strokeWidth:22*S});\n    path(\"armR\",{parent:\"fork\",points:[0,0,sR[0],sR[1]],stroke:\"teal\",strokeWidth:22*S});\n    path(\"tail\",{parent:\"fork\",points:[0,0,0,-(TL-12)*S],stroke:\"teal\",strokeWidth:18*S});\n    path(\"horns\",{parent:\"fork\",points:[-16*S,-(TL+20)*S,-16*S,-(TL-12)*S,16*S,-(TL-12)*S,16*S,-(TL+20)*S],stroke:\"teal\",strokeWidth:11*S});\n    path(\"hubf\",{parent:\"fork\",points:circle(0,0,26*S),closed:1,fill:\"teal\"});\n    path(\"pivot\",{parent:\"fork\",points:circle(0,0,9*S),closed:1,fill:\"paper\"});\n    path(\"palL\",{parent:\"fork\",x:sL[0],y:sL[1],rotate:-20.7,closed:1,fill:\"accent\",points:rect(-11*S,-16*S,22*S,32*S)});\n    path(\"palR\",{parent:\"fork\",x:sR[0],y:sR[1],rotate:27.3,closed:1,fill:\"accent\",points:rect(-11*S,-16*S,22*S,32*S)});\n    anim(\"fork\",\"rotate\",T0,T1,(t,f)=>phi(f),1);\n  }\n  if(args.balAt!==-1){\n    const ba=args.balAt,st=args.balAt===-2;\n    group(\"bal\",{x:X(BX),y:Y(BY)});\n    path(\"rim\",{parent:\"bal\",points:circle(0,0,RR*S),closed:1,fill:\"none\",stroke:\"ink\",strokeWidth:22*S});\n    path(\"sp1\",{parent:\"bal\",points:[0,-RR*S,0,RR*S],stroke:\"ink\",strokeWidth:14*S});\n    path(\"sp2\",{parent:\"bal\",points:[-RR*S,0,RR*S,0],stroke:\"ink\",strokeWidth:14*S});\n    for(let j=0;j<4;j++){const q=pp(RR,45+90*j);path(\"scr\"+j,{parent:\"bal\",points:circle(q[0],q[1],17*S),closed:1,fill:\"teal\"});}\n    path(\"roller\",{parent:\"bal\",points:[0,0,0,RP*S],stroke:\"ink\",strokeWidth:12*S});\n    path(\"pin\",{parent:\"bal\",x:0,y:RP*S,points:circle(0,0,10*S),closed:1,fill:\"accent\"});\n    path(\"hs\",{x:X(BX),y:Y(BY),points:[0,0,1,1],stroke:\"teal\",strokeWidth:5*S});\n    anim(\"bal\",\"rotate\",T0,T1,(t,f)=>beta(f),1);\n    anim(\"hs\",\"points\",T0,T1,(t,f)=>{const b=beta(f)*rd,o=[];for(let i=0;i<=70;i++){const u=i/70,a=u*2.4*2*Math.PI+b*(1-u),r=S*(14+80*u);o.push(r*Math.cos(a),r*Math.sin(a));}return o;},2);\n    if(!st){for(const id of [\"bal\",\"hs\"]){key(id,\"opacity\",T0,0);key(id,\"opacity\",ba,0);key(id,\"opacity\",ba+8,1,\"smooth\");}\n    key(\"bal\",\"scaleX\",ba,0.7);key(\"bal\",\"scaleX\",ba+14,1,\"overshoot\");key(\"bal\",\"scaleY\",ba,0.7);key(\"bal\",\"scaleY\",ba+14,1,\"overshoot\");}\n    ticks.forEach((t,i)=>{if(!st&&t<ba+10)return;const id=\"ring\"+i;path(id,{x:X(BX),y:Y(FPY-TL),points:circle(0,0,10*S),closed:1,fill:\"none\",stroke:\"accent\",strokeWidth:5*S,opacity:0});key(id,\"opacity\",t,0.9);key(id,\"scaleX\",t,1);key(id,\"scaleY\",t,1);key(id,\"opacity\",t+12,0,\"out\");key(id,\"scaleX\",t+12,3.4,\"out\");key(id,\"scaleY\",t+12,3.4,\"out\");});\n  }\n  if(args.labels){\n    const L=items(args.labels), wn=beats(L.length,args.when), lx=items(args.lx), ly=items(args.ly);\n    L.forEach((s,i)=>{const ls=String(s).split(\"/\");ls.forEach((ln,j)=>{const id=\"lb\"+i+\"_\"+j;\n      text(id,{x:lx[i],y:ly[i]+(j-(ls.length-1)/2)*78,text:ln,size:68,weight:800,color:\"ink\",anchor:\"middle\",opacity:0});\n      key(id,\"opacity\",wn[i]-2,0);key(id,\"opacity\",wn[i]+6,1,\"smooth\");\n      if(i<L.length-1){key(id,\"opacity\",wn[i+1]-3,1);key(id,\"opacity\",wn[i+1]+3,0,\"smooth\");}\n    });});\n  }\n  ticks.forEach((t,i)=>{measure(\"wheel\",t+12,wheelAng(t+12));measure(\"fork\",t+12,phi(t+12));});\nend\n@0\nbox field3 frame=fill fill=paper\nrun esc b3 arrowAt=-2 forkAt=-2 lockAt=-2 balAt=@1 swingAt=@3 labels=\"balance/wheel|pallet/fork|a small/push\" when=\"@1,@11,@31\" lx=\"160|160|920\" ly=\"278|616|423\" on=field3\ncamera zoom=1 frames=1"
+  }
+ ]
+}

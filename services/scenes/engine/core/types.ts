@@ -66,7 +66,8 @@ export type Step = {
 };
 
 export type SceneEvent = { name: string; at?: number; data?: Record<string, unknown> };
-export type SceneDoc = { background?: string; backdrop?: AmbientBackdrop; steps: Step[] };
+// `camera`: where the camera starts, when it does not start at rest (a scene that goes on from where another left it).
+export type SceneDoc = { background?: string; backdrop?: AmbientBackdrop; camera?: Props; steps: Step[] };
 
 // `held`: room the layout keeps free in a stretch of states for what a later state shows, on the frame, by the frames
 // it is kept in; checks of how full a frame is count it as used, since it is filled on purpose later.

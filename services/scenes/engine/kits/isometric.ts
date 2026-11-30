@@ -25,6 +25,7 @@ export type IsoLayerItem = {
   stroke?: string;
   strokeWidth?: number;
   hidden?: boolean | number;
+  fasteners?: boolean | number;
   label?: string;
   labelOn?: "top" | "front" | "side" | "screen";
   labelSize?: number;
@@ -45,6 +46,7 @@ export type IsoData = {
   stroke?: string;
   strokeWidth?: number;
   hidden?: boolean | number;
+  fasteners?: boolean | number;
   shadow?: boolean | number;
   profile?: number[] | Pt[];
   depth?: number;
@@ -105,6 +107,7 @@ export type LeaderData = {
   shelf?: number;
   label?: string;
   text?: string;
+  font?: string;
   sub?: string;
   end?: LeaderEnd;
   terminal?: LeaderEnd;
@@ -342,6 +345,7 @@ function buildSolidNodes(
     strokeHex: string;
     strokeWidth: number;
     showHidden: boolean;
+    fasteners?: boolean;
     label?: string;
     labelOn: "top" | "front" | "side" | "screen";
     labelSize?: number;
@@ -421,6 +425,23 @@ function buildSolidNodes(
           z: isSil ? 4 : 3,
         },
       });
+    }
+  }
+
+  // Recessed mounting panel and four slotted screw heads lie in the top plane.
+  // Profiles have their own topology, so only rectangular solids opt into this geometry.
+  if (opts.fasteners) {
+    const { w, d, h, angle, pitch } = opts;
+    const inset = Math.min(w, d) * 0.15;
+    const project = (x: number, y: number) => isoProject(x, y, h, angle, pitch);
+    const path = (id: string, points: Pt[], extra: Props = {}) => out.push({ id: `${prefix}.${id}`, kind: "path", parent,
+      props: { points: toFlat(points).map(round2), fill: "none", stroke: opts.strokeHex, strokeWidth: 1.5, z: 4.5, ...extra } });
+    path("recess", [[-w/2+inset,-d/2+inset],[w/2-inset,-d/2+inset],[w/2-inset,d/2-inset],[-w/2+inset,d/2-inset],[-w/2+inset,-d/2+inset]].map(([x,y]) => project(x!,y!)), { opacity: 0.65 });
+    const r = Math.min(w, d) * 0.026;
+    for (const [i, [x,y]] of [[-1,-1],[1,-1],[1,1],[-1,1]].entries()) {
+      const cx = x! * (w/2-inset*0.48), cy = y! * (d/2-inset*0.48);
+      path(`fastener.${i}.rim`, Array.from({length:25}, (_,j) => project(cx+r*Math.cos(j*Math.PI/12), cy+r*Math.sin(j*Math.PI/12))), { closed: 1 });
+      path(`fastener.${i}.slot`, [project(cx-r*0.65,cy), project(cx+r*0.65,cy)]);
     }
   }
 
@@ -506,8 +527,9 @@ function expandIso(node: NodeSpec, ctx: CompileContext): NodeSpec[] {
             strokeHex: lStroke,
             strokeWidth: lStrokeW,
             showHidden: lHidden,
+            fasteners: !profile && truthy(layer.fasteners ?? d.fasteners),
             label: layer.label,
-            labelOn: layer.labelOn ?? "top",
+            labelOn: layer.labelOn ?? d.labelOn ?? "top",
             labelSize: layer.labelSize,
             labelColor: layer.labelColor,
             w: lw,
@@ -551,6 +573,7 @@ function expandIso(node: NodeSpec, ctx: CompileContext): NodeSpec[] {
         strokeHex,
         strokeWidth,
         showHidden,
+        fasteners: !profile && truthy(d.fasteners),
         label: d.label,
         labelOn: d.labelOn ?? "top",
         labelSize: d.labelSize,
@@ -985,8 +1008,9 @@ function expandLeader(node: NodeSpec, ctx: CompileContext): NodeSpec[] {
   const strokeWidth = finite(d.strokeWidth, 2.4);
   const end = (d.end ?? d.terminal ?? "dot") as LeaderEnd;
   const padX = Math.max(10, Math.round(size * 0.35));
+  const font = d.font ? (ctx.theme.fonts[d.font as keyof typeof ctx.theme.fonts] ?? d.font) : ctx.theme.fonts.body;
   const textWidth = (text: string, fontSize: number, weight = 600) => {
-    const measured = ctx.measure?.({ clusters: [text], font: ctx.theme.fonts.body, weight });
+    const measured = ctx.measure?.({ clusters: [text], font, weight });
     return measured ? (measured.edges.at(-1) ?? 0) * fontSize : estimate(text, fontSize);
   };
   const labelW = Math.max(textWidth(label, size), sub ? textWidth(sub, subSize, 400) : 0);
@@ -1127,14 +1151,14 @@ function expandLeader(node: NodeSpec, ctx: CompileContext): NodeSpec[] {
     out.push({
       id: i === 0 ? isoPart.leaderLabel(node.id) : `${node.id}.label.${i}`,
       kind: "text", parent: node.id,
-      props: { text, x: labelX, y: round2(above ? labelY - (labelLines.length - 1 - i) * size * 1.2 : elbowY + size * (0.7 + i * 1.2)), size: round2(size), color: labelHex, anchor, weight: 600, z: 4 },
+      props: { text, font, calloutLine: isoPart.leaderLine(node.id), x: labelX, y: round2(above ? labelY - (labelLines.length - 1 - i) * size * 1.2 : elbowY + size * (0.7 + i * 1.2)), size: round2(size), color: labelHex, anchor, weight: 600, z: 4 },
     });
   });
   subLines.forEach((text, i) => {
     out.push({
       id: i === 0 ? `${node.id}.sub` : `${node.id}.sub.${i}`,
       kind: "text", parent: node.id,
-      props: { text, x: labelX, y: round2(elbowY + (above ? 0 : labelHeight) + subSize * (0.72 + i * 1.2) + strokeWidth), size: round2(subSize), color: labelHex, anchor, weight: 400, opacity: 0.78, z: 4 },
+      props: { text, font, calloutLine: isoPart.leaderLine(node.id), x: labelX, y: round2(elbowY + (above ? 0 : labelHeight) + subSize * (0.72 + i * 1.2) + strokeWidth), size: round2(subSize), color: labelHex, anchor, weight: 400, opacity: 0.78, z: 4 },
     });
   });
 
@@ -1595,9 +1619,9 @@ export const isometricKit: Kit = {
     signal: signalConduit,
   },
   docs: {
-    iso: "`iso id w=180 h=80 d=140 elevation=0 hidden=1` 2.5D isometric solid (or `profile=[...]` `depth=80`, or `layers=[...]` stack with `gap=0`); altitude ground shadows, works with `do explode`/`do reassemble`/`do dimension`.",
+    iso: "`iso id w=180 h=80 d=140 elevation=0 hidden=1 fasteners=1` 2.5D isometric solid (or `profile=[...]` `depth=80`, or `layers=[...]` stack with `gap=0`); altitude ground shadows, works with `do explode`/`do reassemble`/`do dimension`.",
     cutaway: "`cutaway id w=220 h=140 d=160 p=0.45 axis=x` 2.5D cross-section cutaway revealing interior cavity and core with diagonal hatch; sweep live with `do sweep id to=0.7`.",
-    leader: "`leader id \"Label\" side=tr rise=48 end=dot` 45° elbow CAD callout with terminal mark, horizontal shelf and viewport clearance.",
+    leader: "`leader id \"Label\" side=tr rise=48 end=dot` Elbow CAD callout with terminal mark, horizontal shelf and automatic clearance from visible outlines and other text.",
     conduit: "`conduit id points=[[0,0,0],[120,0,0],[120,0,80]] p=0.6` 2.5D isometric trace with glowing head and fading phosphor tail; animate with `do signal id`.",
     sweep: "`do sweep id to=0.7 frames=30` sweeps a `cutaway` cross-section plane smoothly to progress `to` (0 to 1).",
     signal: "`do signal id frames=40 repeat=1` sends a glowing signal pulse with fading phosphor tail along a `conduit`.",

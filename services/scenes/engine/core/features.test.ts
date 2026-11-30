@@ -8,10 +8,10 @@ import {
   featuresFromEnv,
 } from "./features.ts";
 
-test("all 12 motion features exist and default to enabled", () => {
-  assert.equal(MOTION_FEATURE_NAMES.length, 12);
+test("all 14 motion features exist and default to enabled", () => {
+  assert.equal(MOTION_FEATURE_NAMES.length, 14);
   const steps = MOTION_FEATURE_NAMES.map((k) => MOTION_FEATURES[k].step).sort((a, b) => a - b);
-  assert.deepEqual(steps, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+  assert.deepEqual(steps, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
 
   const defaults = defaultFeatureFlags();
   const fromEmptyEnv = featuresFromEnv({});

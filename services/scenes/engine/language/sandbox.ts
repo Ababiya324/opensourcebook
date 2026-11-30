@@ -34,7 +34,9 @@ export type RawTrack = { target: string; prop: string; keys: RawKey[] };
 export type RawEvent = { name: string; at: number; data?: Record<string, unknown> };
 // A number the program worked out at a frame, read back by code: how a program shows that its rules did what it claims.
 export type RawMeasure = { name: string; at: number; value: number };
-export type RawOutput = { nodes: RawNode[]; tracks: RawTrack[]; events: RawEvent[]; measures?: RawMeasure[] };
+export type ProgramAction = { steps: { target: string; behavior: string; args?: Record<string, Value>; delay?: number }[]; state?: Record<string, number> };
+import type { Value } from "../core/types.ts";
+export type RawOutput = { actions?: Record<string, ProgramAction>; state?: Record<string, number>; nodes: RawNode[]; tracks: RawTrack[]; events: RawEvent[]; measures?: RawMeasure[] };
 export type RunResult = { ok: true; output: RawOutput; ms: number } | { ok: false; error: string; line?: number; ms: number };
 export type Limits = { cpuMs: number; wallMs: number; heapMb: number; outputBytes: number; nodes: number; keys: number; measures: number };
 
@@ -44,7 +46,7 @@ export const LIMITS: Limits = { cpuMs: 1500, wallMs: 4000, heapMb: 48, outputByt
 const ALLOWED = ["Object", "Array", "Number", "Boolean", "String", "Symbol", "BigInt", "Math", "JSON", "Map", "Set", "WeakMap", "WeakSet", "Error", "TypeError", "RangeError", "SyntaxError", "EvalError", "ReferenceError", "URIError", "AggregateError", "RegExp", "Reflect", "Proxy", "Promise", "parseInt", "parseFloat", "isNaN", "isFinite", "NaN", "Infinity", "undefined", "globalThis"];
 
 // Everything a program can call. Each name is in scope as a plain variable.
-export const API_NAMES = ["W", "H", "T0", "T1", "fps", "frames", "seed", "args", "on", "words", "colors", "pieceData", "random", "TAU", "group", "path", "text", "key", "anim", "emit", "measure", "arc", "circle", "rect", "polygon", "curve", "lerp", "clamp", "smooth", "items", "textWidth", "fitSize", "wrapText", "said", "beats", "appear"];
+export const API_NAMES = ["W", "H", "T0", "T1", "fps", "frames", "seed", "args", "on", "words", "colors", "pieceData", "random", "TAU", "group", "path", "text", "key", "anim", "emit", "measure", "arc", "circle", "rect", "polygon", "curve", "lerp", "clamp", "smooth", "items", "textWidth", "fitSize", "wrapText", "said", "beats", "appear", "action", "state", "pathAt", "pathFraction"];
 
 // Runs inside the fresh context, before the program. This is the program's whole world.
 const prelude = (input: ProgramInput, limits: Limits) => `(function () {
@@ -65,7 +67,7 @@ const prelude = (input: ProgramInput, limits: Limits) => `(function () {
   Number.prototype.toLocaleString = Number.prototype.toString;
 
   const INPUT = JSON.parse(${JSON.stringify(JSON.stringify(input))});
-  const nodes = [], tracks = new Map(), events = [], measures = [];
+  const nodes = [], tracks = new Map(), events = [], measures = [], actions = Object.create(null), declaredState = Object.create(null);
   let keyCount = 0;
   const num = (v, what) => { if (typeof v !== "number" || !Number.isFinite(v)) throw new TypeError(what + " must be a finite number, got " + String(v)); return v; };
   const addNode = (kind, id, props) => {
@@ -163,16 +165,36 @@ const prelude = (input: ProgramInput, limits: Limits) => `(function () {
     return id;
   };
 
+  const lengths = (points) => {
+    if (!Array.isArray(points) || points.length < 4 || points.length % 2 || !points.every(Number.isFinite)) throw new TypeError("path points need finite x,y pairs");
+    const out = [0];
+    for (let i = 2; i < points.length; i += 2) out.push(out[out.length - 1] + Math.hypot(points[i] - points[i - 2], points[i + 1] - points[i - 1]));
+    return out;
+  };
+  const pathFraction = (points, index) => {
+    const cum = lengths(points);
+    if (!Number.isInteger(index) || index < 0 || index >= cum.length) throw new RangeError("pathFraction index is outside the path");
+    return cum[cum.length - 1] ? cum[index] / cum[cum.length - 1] : 0;
+  };
+  const pathAt = (points, share) => {
+    const cum = lengths(points), distance = clamp(num(share, "pathAt share"), 0, 1) * cum[cum.length - 1];
+    let i = 1;
+    while (i < cum.length - 1 && cum[i] < distance) i++;
+    const t = cum[i] === cum[i - 1] ? 0 : (distance - cum[i - 1]) / (cum[i] - cum[i - 1]);
+    return [lerp(points[2 * i - 2], points[2 * i], t), lerp(points[2 * i - 1], points[2 * i + 1], t)];
+  };
   const api = {
     W: INPUT.W, H: INPUT.H, T0: INPUT.T0, T1: INPUT.T1, fps: INPUT.fps, frames: INPUT.frames, seed: INPUT.seed,
     args: INPUT.args, on: INPUT.on, words: INPUT.words, colors: INPUT.colors, pieceData: INPUT.pieceData === undefined ? null : INPUT.pieceData, random, TAU,
     group: (id, p) => addNode("group", id, p), path: (id, p) => addNode("path", id, p), text: (id, p) => addNode("text", id, p),
+    action: (name, steps, nextState) => { if (Object.keys(actions).length >= 100) throw new RangeError("too many actions"); actions[name] = { steps, state: nextState }; },
+    state: (values) => Object.assign(declaredState, values),
     key, anim, emit: (name, at, data) => { events.push({ name: String(name), at: Math.round(num(at, "the frame given to emit()")), data }); },
     measure: (name, at, value) => {
       if (measures.length >= ${limits.measures}) throw new RangeError("too many measures: the limit is ${limits.measures}, so measure once a second or at the moments that matter");
       measures.push({ name: String(name), at: Math.round(num(at, "the frame given to measure()")), value: num(value, "the value given to measure(" + String(name) + ")") });
     },
-    arc, circle, rect, polygon, curve, lerp, clamp, smooth, items, textWidth, fitSize, wrapText, said, beats, appear,
+    pathAt, pathFraction, arc, circle, rect, polygon, curve, lerp, clamp, smooth, items, textWidth, fitSize, wrapText, said, beats, appear,
   };
   const stringify = JSON.stringify, list = Array.from, message = (e) => {
     try {
@@ -186,7 +208,7 @@ const prelude = (input: ProgramInput, limits: Limits) => `(function () {
     delete globalThis.__run;
     try {
       main(api);
-      return stringify({ nodes, tracks: list(tracks.values()), events, measures });
+      return stringify({ nodes, tracks: list(tracks.values()), events, measures, actions, state: declaredState });
     } catch (e) { return message(e); }
   };
 })();`;

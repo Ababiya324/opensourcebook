@@ -139,15 +139,24 @@ export function skillFiles(video: ForVideo): string[] {
   return [...new Set([...out, ...Object.keys(written(video))])].sort();
 }
 
+/** The page on designing from the idea, by its path in the skills folder. */
+export const DESIGN_FROM_IDEA_PAGE = "make-a-video/references/design-from-idea.md";
+
+/** A skill's file as its path in the skills folder (`make-a-video/references/x.md`), as read_skill names it; undefined outside the skill. */
+export function skillPath(skill: string, file: string | undefined): string | undefined {
+  const name = skill.trim().toLowerCase();
+  const inside = (file ?? "SKILL.md").trim().replace(/^\.?\/+/, "") || "SKILL.md";
+  const path = normalize(inside.startsWith(`${name}/`) ? inside : `${name}/${inside}`).split(sep).join("/");
+  return path.startsWith(`${name}/`) ? path : undefined;
+}
+
 /**
  * One file of a skill: its SKILL.md when no file is named, else the file by its path inside the skill
  * (`references/teaching.md`) or inside the skills folder (`teaching/references/craft.md`). Undefined when there is none.
  */
 export function readSkill(skill: string, file: string | undefined, video: ForVideo): string | undefined {
-  const name = skill.trim().toLowerCase();
-  const inside = (file ?? "SKILL.md").trim().replace(/^\.?\/+/, "") || "SKILL.md";
-  const path = normalize(inside.startsWith(`${name}/`) ? inside : `${name}/${inside}`).split(sep).join("/");
-  if (!path.startsWith(`${name}/`)) return undefined;
+  const path = skillPath(skill, file);
+  if (!path) return undefined;
   const made = written(video)[path];
   if (made !== undefined) return made;
   const full = join(SKILLS, path);

@@ -309,6 +309,44 @@
       "rotate": 1.5
     },
     "world": {
+      "toolkit": [
+        {
+          "does": "The video is one board and nothing is wiped: every scene writes on board b1 w=1 h=1, and each thing goes exactly where you put it, at=X,Y in percent of one screen (150,50 is the screen to the right; the board has no edges).",
+          "write": "@0\nboard b1 w=1 h=1\n  circle sun \"cause\" at=30,40\n@5 keep\ncircle fx \"effect\" into=b1 at=70,40\narrow sun -> fx"
+        },
+        {
+          "does": "Move to empty board and draw there (camera corners are in screens).",
+          "write": "@0 enter=draw\nboard b1 w=1 h=1\n  box next \"next idea\" at=150,40\ncamera b1 at=1,0,2,1 frames=30"
+        },
+        {
+          "does": "Go back into anything an earlier scene drew.",
+          "write": "camera sun zoom=0.7 frames=30"
+        },
+        {
+          "does": "Turn an earlier drawing into the next.",
+          "write": "do morph sun.shape to=fx.shape frames=40"
+        },
+        {
+          "does": "Grow a new drawing out of an old one (write the new one with enter=none).",
+          "write": "box idea \"result\" into=b1 at=150,80 enter=none\ndo growFrom idea from=sun frames=30"
+        },
+        {
+          "does": "Wipe a drawing and draw the next in its place.",
+          "write": "box fixed into=b1 at=30,40 enter=none\ndo eraseAndRedraw sun into=fixed frames=30"
+        },
+        {
+          "does": "Lift a part out, split a drawing apart, or merge two into one.",
+          "write": "do liftOut fx.label rise=80\ndo split sun.shape parts=3\ndo merge fx sun.shape into=sun frames=30"
+        },
+        {
+          "does": "Take a drawing off the board; the end of the video pulls back over everything left.",
+          "write": "drop sun"
+        },
+        {
+          "does": "Draw a figure by hand, stroke by stroke, with a pen.",
+          "write": "do inkDraw fx frames=30 pen=1"
+        }
+      ],
       "space": "canvas",
       "transition": {
         "mode": "continuous",

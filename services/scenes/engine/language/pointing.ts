@@ -61,7 +61,7 @@ export function point(a: Parameters<Behavior>[0], style: PointingStyle = {}): Tr
   const id = unique(tools, `${target}.point`);
   const reveal = (node: NodeSpec) => {
     tools.spawn(node);
-    tracks.push({ target: node.id, prop: "opacity", keys: [{ at: 0, value: 0 }, { at: start, value: 1, ease: "step" }] });
+    tracks.push({ target: node.id, prop: "opacity", keys: [{ at: 0, value: 0 }, { at: start, value: num(node.props?.opacity, 1), ease: "step" }] });
     move(node.id, "drawn", 0, 1);
   };
   // A pause on the part: whatever is added stays clear of the frame's edges.

@@ -1,7 +1,11 @@
-import { carry, handoff, worldJoin, type ContinuousScene, type Handoff, type Transition } from "./continuity.ts";
+import { restorePrograms, carry, handoff, worldJoin, type ContinuousScene, type Handoff, type Transition } from "./continuity.ts";
+import { boardBoxes, finishBoard, isOneBoard, onBoard } from "./one-board.ts";
+import { planTransition, type BoundaryNarration } from "../motion/transition-planner.ts";
 import type { ClipTransition } from "../motion/transitions.ts";
 // Turns scene language into a scene document, then a scene. Each state is laid out in full, and the difference from the
 // state before becomes the steps: new things enter, things with a known id travel, things no longer listed leave.
+import { RELATIVE } from "../motion/relative.ts";
+import type { Checked } from "./program.ts";
 import { BEHAVIORS } from "../core/behaviors.ts";
 import { compile, when } from "../core/compile.ts";
 import type { CompileContext, Ease, Kit, NodeSpec, Props, Scene, SceneDoc, Step, Track, Value } from "../core/types.ts";
@@ -36,7 +40,11 @@ const CAMERA_YAW = 60;
 export type BuildOptions = {
   ctx: CompileContext;
   previous?: Handoff;
-  transition?: Transition;
+  transition?: Transition | ClipTransition;
+  /** The spoken words either side of the boundary, so an automatic join can read how the explanation moves on. */
+  narration?: BoundaryNarration;
+  /** Whether this is the last scene of the video, so a one-board world ends on a view that fits everything on its board. */
+  final?: boolean;
   words?: string[]; // the spoken words, for programs that follow the voice
   assets?: Record<string, string>; // image names the scene may use; nothing else can become an image
   library?: LibraryEntry[];
@@ -257,6 +265,26 @@ export async function build(written: string, opts: BuildOptions): Promise<BuildR
   const source = held.source;
   const { doc, problems } = parse(source, kitNames);
   const featureFlags = { ...ctx.features, ...opts.features };
+  // A world that is one board: everything earlier scenes drew is on it, where they drew it, and the camera starts where
+  // the last scene left it. `earlier` is the board as the last scene left it, with where each thing on it is.
+  const oneBoard = featureEnabled("continuity", featureFlags) && isOneBoard(worldOf(ctx.theme, featureFlags));
+  const earlier = oneBoard ? opts.previous?.board : undefined;
+  const earlierBoxes = earlier ? boardBoxes(earlier) : new Map<string, { x0: number; y0: number; x1: number; y1: number }>();
+  const earlierIds = new Set(earlier?.things.map((t) => t.id));
+  const earlierBox = (id: string): Box | undefined => {
+    const b = earlierBoxes.get(id);
+    return b && { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2, w: b.x1 - b.x0, h: b.y1 - b.y0 };
+  };
+  const droppedEarlier = new Set<string>();
+  // Each drawn thing on the board, by the id it was written with (a part is named after its thing), for telling when
+  // new writing lands on it.
+  const earlierLeaves = (earlier?.things ?? []).filter((t) => t.kind !== "group").flatMap((t) => {
+    const b = earlierBox(t.id);
+    return b ? [{ top: t.id.split(".")[0]!, box: b }] : [];
+  });
+  const overlapTold = new Set<string>();
+  // Earlier drawings this scene acts on (moves, morphs, erases, drops): writing over one of those is the writer's plan.
+  const actedOn = new Set(doc.states.flatMap((st) => st.commands.flatMap((c) => (c.do === "play" ? [...c.targets, ...Object.values(c.attrs)] : c.do === "drop" ? c.targets : [])).map((id) => id.split(".")[0]!)));
   const carryState = doc.states.find((s) => s.carry);
   if (carryState && !featureEnabled("continuity", featureFlags)) problems.push({ line: carryState.line, message: "carry needs the continuity feature" });
   for (const s of doc.states) if (s.carry && s.cut) problems.push({ line: s.line, message: "Choose carry or cut for a state" });
@@ -265,7 +293,7 @@ export async function build(written: string, opts: BuildOptions): Promise<BuildR
   const notes: string[] = [];
   if (problems.length) return { problems, stats };
 
-  const behaviors = new Set([...Object.keys(BEHAVIORS), ...allKits.flatMap((k) => Object.keys(k.behaviors ?? {}))]);
+  const behaviors = new Set(["act", ...Object.keys(BEHAVIORS), ...allKits.flatMap((k) => Object.keys(k.behaviors ?? {}))]);
   let quiet = false; // while sizes are worked out ahead, problems wait for the real pass
   const report = (line: number, message: string) => !quiet && problems.length < 40 && problems.push({ line, message });
   const colors = new Set(Object.keys(ctx.theme.colors));
@@ -359,6 +387,7 @@ export async function build(written: string, opts: BuildOptions): Promise<BuildR
     theme: ctx.theme,
     measure: opts.measure ?? estimate,
     minText,
+    ...(oneBoard ? { endless: true } : {}),
     natural: (item) => {
       if (item.kind === "run") return { w: number(item.attrs.w ?? "") ?? safe.w, h: number(item.attrs.h ?? "") ?? safe.w };
       const b = expandKit(item).box;
@@ -394,14 +423,15 @@ export async function build(written: string, opts: BuildOptions): Promise<BuildR
   let attached: Command[] = [];
   const live = new Map<string, Live>();
   const overrides = new Map<string, Props>();
-  const mounted = new Map<string, { parts: Part[]; first: Box; scale: number; ends: Map<string, number> }>();
+  const mounted = new Map<string, { parts: Part[]; first: Box; scale: number; ends: Map<string, number>; program: string; source: string }>();
   const programTracks: Track[] = [];
+  const programActions = new Map<string, Pick<Checked, "actions" | "state">>();
   const motion = new Map<string, Track["keys"]>(); // program motion by target and property, for finding moving parts
   const steps: Step[] = [];
   // The camera: where it lands after each change. At rest it shows the frame as laid out.
   type View = { panX: number; panY: number; zoom: number };
   const REST: View = { panX: ctx.width / 2, panY: ctx.height / 2, zoom: 1 };
-  let view: View = REST;
+  let view: View = earlier ? { panX: earlier.view.panX, panY: earlier.view.panY, zoom: earlier.view.zoom } : REST;
   // `angles`: the 2.5D turn a camera line asks for (yaw, orbit; engine/motion/camera.ts). A shot without it keeps the
   // turn in force; a camera line without one, or the return to rest, sets the board flat again.
   const shots: { at: number; frames: number; ease: Ease; view: View; drift: number; line: number; zoomBy: number; angles?: { yaw: number; orbit: number } }[] = [];
@@ -540,6 +570,12 @@ export async function build(written: string, opts: BuildOptions): Promise<BuildR
     }
   };
 
+  // A short fingerprint of a program's text, whitespace aside: the same text under another name is the same program.
+  const fingerprint = (source: string) => {
+    let h = 2166136261;
+    for (const c of source.replace(/\s+/g, " ").trim()) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
+    return h.toString(36);
+  };
   // Runs a program the first time it appears. Its parts then stay addressable, and it is never run again.
   const mount = async (slotItem: Item, box: Box, s: number, at: number, laid: Laid) => {
     const def = programs.get(slotItem.program!);
@@ -596,6 +632,7 @@ export async function build(written: string, opts: BuildOptions): Promise<BuildR
       failed.add(slotItem.id);
       return;
     }
+    programActions.set(slotItem.id, checked);
     const parts: Part[] = checked.parts.map((p) => ({ ...p, line: slotItem.line }));
     // Words a program writes on one of its own filled shapes take the style's ink for that fill when their color would
     // not read there, as a label on a shape does: the program names colors, the style decides which of them reads.
@@ -625,7 +662,7 @@ export async function build(written: string, opts: BuildOptions): Promise<BuildR
         t.props = { ...t.props, tw: Math.round((opts.measure ?? estimate)(t.props.text, t.props.size, font) * 10) / 10 };
       }
     });
-    mounted.set(slotItem.id, { parts, first: area, scale: s, ends: new Map(checked.tracks.map((t) => [`${t.target}\u0000${t.prop}`, t.keys.at(-1)!.at])) });
+    mounted.set(slotItem.id, { parts, first: area, scale: s, ends: new Map(checked.tracks.map((t) => [`${t.target}\u0000${t.prop}`, t.keys.at(-1)!.at])), program: slotItem.program!, source: fingerprint(def.source) });
     programTracks.push(...checked.tracks);
     for (const t of checked.tracks) motion.set(`${t.target}\u0000${t.prop}`, t.keys);
     for (const e of checked.events) steps.push({ at: e.at, emit: [{ name: e.name, ...(e.data ? { data: e.data } : {}) }] });
@@ -713,6 +750,19 @@ export async function build(written: string, opts: BuildOptions): Promise<BuildR
 
     const laid = layout(board, env, stretchScale[index], stretchOf[index], spareOf(index), center);
     problems.push(...laid.problems.slice(0, 6).map((p) => ({ ...p, line: p.line || s.line })));
+    // On one board, what this state writes lands where the scene puts it, even on an earlier scene's drawing: nothing
+    // moves to make room, so the writer hears where it does.
+    if (earlierLeaves.length) {
+      const written = [...laid.boxes].filter(([id]) => !laid.members.has(id) && board[0]?.id !== id);
+      for (const [id, b] of written) {
+        const under = earlierLeaves.find((e) => !droppedEarlier.has(e.top) && !live.has(e.top) && !actedOn.has(e.top) && e.top !== id && hits(b, e.box) > 0.2 * Math.min(b.w * b.h, e.box.w * e.box.h));
+        const key = `${id}\u0000${under?.top}`;
+        if (!under || overlapTold.has(key)) continue;
+        overlapTold.add(key);
+        const line = findItem(board, id)?.item.line ?? s.line;
+        notes.push(`${id} (line ${line}) is written on top of ${under.top}, which an earlier scene drew there. Nothing on the board moves to make room: give ${id} an at= on empty board (move the camera there first), or drop or erase ${under.top} if it is meant to go.`);
+      }
+    }
     for (const x of laid.notes ?? []) if (!notes.includes(x)) notes.push(x);
     // How the state reads once it settles: sentences crowding one frame, or a frame left mostly empty.
     const lasts = (index + 1 < doc.states.length ? when(doc.states[index + 1]!.at, ctx) : ctx.frames) - momentOf(s.at, s.line);
@@ -748,7 +798,9 @@ export async function build(written: string, opts: BuildOptions): Promise<BuildR
         if (!m) continue;
         const k = scale / m.scale;
         const area = box.w === 0 ? m.first : box;
-        parts.set(item.id, { id: item.id, kind: "group", line: item.line, props: { x: round(area.x - area.w / 2), y: round(area.y - area.h / 2), scaleX: k, scaleY: k } });
+        // The program it runs and that program's text go with it, so the next beat's editor knows the same subject
+        // continues when a beat declares the program again under a new id.
+        parts.set(item.id, { id: item.id, kind: "group", line: item.line, props: { x: round(area.x - area.w / 2), y: round(area.y - area.h / 2), scaleX: k, scaleY: k, program: m.program, programSource: m.source } });
         for (const p of m.parts) parts.set(p.id, readable(p, k));
         continue;
       }
@@ -764,7 +816,7 @@ export async function build(written: string, opts: BuildOptions): Promise<BuildR
       const m = laid.members.get(id);
       const list = m?.map((x) => laid.boxes.get(x)).filter((b): b is Box => !!b);
       return list?.length ? union(list) : undefined;
-    })() ?? slotPartBox(id);
+    })() ?? slotPartBox(id) ?? (droppedEarlier.has(id) ? undefined : earlierBox(id));
     // A part of a kit or program: where it really is at this moment, following its parents and any program motion.
     const valueAt = (id: string, prop: string) => {
       const keys = motion.get(`${id}\u0000${prop}`);
@@ -808,10 +860,11 @@ export async function build(written: string, opts: BuildOptions): Promise<BuildR
       const [l, r, t, d] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
       return { x: (l + r) / 2, y: (t + d) / 2, w: r - l, h: d - t };
     };
-    const atList = (raw: string | undefined, line: number, need?: number): number[] | null | undefined => {
+    // `free`: a place on one board may be anywhere on it, beyond the thing named as well as inside it.
+    const atList = (raw: string | undefined, line: number, need?: number, free = false): number[] | null | undefined => {
       if (raw === undefined) return undefined;
       const list = numbers(raw);
-      if (!list || list.length < 2 || list.length % 2 || (need && list.length !== need) || list.some((v) => v < -0.5 || v > 1.5)) {
+      if (!list || list.length < 2 || list.length % 2 || (need && list.length !== need) || (!free && list.some((v) => v < -0.5 || v > 1.5))) {
         report(line, `at= is ${need === 4 ? "two corners" : "a list of x,y points"} inside the thing, each a share of it from its top left (0,0) to its bottom right (1,1), as in at=0.2,0.3,0.6,0.5. It reads ${raw}.`);
         return null;
       }
@@ -863,7 +916,7 @@ export async function build(written: string, opts: BuildOptions): Promise<BuildR
       if (!cam.target) next = clampView({ ...REST, zoom: zoomBy ?? 1 });
       else {
         const b = needBox(cam.target, cam.line);
-        const corners = atList(cam.attrs.at, cam.line, 4);
+        const corners = atList(cam.attrs.at, cam.line, 4, oneBoard);
         if (b && corners !== null) {
           const r = corners ? spanOf(pointsIn(b, corners)) : b;
           region = r;
@@ -880,7 +933,8 @@ export async function build(written: string, opts: BuildOptions): Promise<BuildR
       }
     } else if (following) {
       region = union(newest);
-      next = followWriting(region, laid.boxes.get(sheet!.id)!, view, safe, ctx.width, ctx.height);
+      // One board has no edges: the camera may go wherever the writing is.
+      next = followWriting(region, oneBoard ? union([laid.boxes.get(sheet!.id)!, region]) : laid.boxes.get(sheet!.id)!, view, safe, ctx.width, ctx.height);
     } else if (!s.keep && view !== REST) next = REST;
     if (next) overview = !!sheet && cam?.target === sheet.id;
     else if (!sheet) overview = false;
@@ -983,9 +1037,16 @@ export async function build(written: string, opts: BuildOptions): Promise<BuildR
     // Where attached words may go now: inside the view the camera shows, clear of its edges and the captions.
     const roomNow = (): { l: number; r: number; t: number; d: number } => {
       const a = allowedIn(view);
-      // The style's side margins hold on screen however close the camera is, so words never run to the frame's edge.
+      // The style's side and top margins hold on screen wherever the camera pans or zooms, including across a
+      // full-bleed photo or wide board whose scene coordinates extend past [0, ctx.width] or [0, ctx.height].
       const margin = ((ctx.width - safe.w) / 2) * 0.8;
-      return { l: Math.max(a.x - a.w / 2, 0) + margin / view.zoom, r: Math.min(a.x + a.w / 2, ctx.width) - margin / view.zoom, t: Math.max(a.y - a.h / 2, safe.y - safe.h / 2), d: Math.min(a.y + a.h / 2, safe.y + safe.h / 2) };
+      const topMargin = Math.max(0, safe.y - safe.h / 2 - EDGE);
+      return {
+        l: a.x - a.w / 2 + margin / view.zoom,
+        r: a.x + a.w / 2 - margin / view.zoom,
+        t: a.y - a.h / 2 + topMargin / view.zoom,
+        d: a.y + a.h / 2,
+      };
     };
     // Words that would not fit across the view at their size come down to fit it, never below the readable size. What
     // still does not fit is reported with how many characters do.
@@ -995,6 +1056,13 @@ export async function build(written: string, opts: BuildOptions): Promise<BuildR
       const font = wordFont(attrs);
       const shown = (t: string) => shownText(t, attrs);
       const need = (t: string, k: number) => env.measure(shown(t), k, font) + k * pad;
+      const charsFor = (sample: string, floor: number, lines: number) => {
+        const len = [...sample].length;
+        const usable = Math.max(0, across - floor * pad);
+        const textW = Math.max(1, env.measure(shown(sample), floor, font));
+        const raw = Math.floor((len * usable * lines) / textW) - (lines > 1 ? 2 : 1);
+        return Math.max(1, Math.min(Math.max(1, len - 1), raw));
+      };
       const explicit = text.split(/\r?\n|\\[nN]/);
       if (explicit.length > 1) {
         const floor = minText / view.zoom;
@@ -1003,7 +1071,7 @@ export async function build(written: string, opts: BuildOptions): Promise<BuildR
         const fit = Math.max(floor, (size * across) / maxAt(size));
         if (maxAt(fit) > across + 1) {
           const longest = explicit.reduce((a, b) => (need(a, floor) >= need(b, floor) ? a : b));
-          const chars = Math.max(4, Math.floor(([...longest].length * across) / need(longest, floor)) - 2);
+          const chars = charsFor(longest, floor, 1);
           report(line, `"${text}" is too long to fit across the frame${view.zoom > 1.01 ? ` with the camera this close (zoom ${view.zoom.toFixed(2)})` : ""}, even at the smallest readable size. Shorten its longest line to ${chars} characters or fewer, or split it into two tags on two places.`);
         }
         return { size: round(fit), rows: explicit };
@@ -1011,8 +1079,8 @@ export async function build(written: string, opts: BuildOptions): Promise<BuildR
       if (need(text, size) <= across) return { size, rows: [text] };
       // Two lines, balanced, at the size asked for or as close to it as fits; then one line brought down to fit.
       const floor = minText / view.zoom;
+      const words = text.split(/\s+/).filter(Boolean);
       const halves = (k: number) => {
-        const words = text.split(/\s+/).filter(Boolean);
         let best: string[] | undefined;
         for (let i = 1; i < words.length; i++) {
           const pair = [words.slice(0, i).join(" "), words.slice(i).join(" ")];
@@ -1027,8 +1095,10 @@ export async function build(written: string, opts: BuildOptions): Promise<BuildR
       }
       const fit = Math.max(floor, (size * across) / need(text, size));
       if (need(text, fit) > across + 1) {
-        const chars = Math.max(4, Math.floor(([...text].length * across * 2) / need(text, floor)) - 2);
-        report(line, `"${text}" is too long to fit across the frame${view.zoom > 1.01 ? ` with the camera this close (zoom ${view.zoom.toFixed(2)})` : ""}, even on two lines at the smallest readable size. Shorten it to ${chars} characters or fewer, or split it into two tags on two places.`);
+        const canWrap = words.length > 1 && words.every((w) => need(w, floor) <= across);
+        const longestWord = words.reduce((a, b) => (need(a, floor) >= need(b, floor) ? a : b), text);
+        const chars = canWrap ? charsFor(text, floor, 2) : charsFor(longestWord, floor, 1);
+        report(line, `"${text}" is too long to fit across the frame${view.zoom > 1.01 ? ` with the camera this close (zoom ${view.zoom.toFixed(2)})` : ""}, even${canWrap ? " on two lines" : ""} at the smallest readable size. Shorten it to ${chars} characters or fewer, or split it into two tags on two places.`);
       }
       return { size: round(fit), rows: [text] };
     };
@@ -1501,6 +1571,12 @@ export async function build(written: string, opts: BuildOptions): Promise<BuildR
     cut = cutFrom(view, cut, newWords);
     for (const w of cut) {
       const f = frameIn(view);
+      // On one board, writing may go anywhere on it, in view or not: wholly out of view, it is written where it was put
+      // and seen when the camera gets there, which the writer hears.
+      if (oneBoard && (w.box.x + w.box.w / 2 < f.x - f.w / 2 || w.box.x - w.box.w / 2 > f.x + f.w / 2 || w.box.y + w.box.h / 2 < f.y - f.h / 2 || w.box.y - w.box.h / 2 > f.y + f.h / 2)) {
+        notes.push(`"${w.text}" (line ${w.line}) is written out of the camera's view, so it is on the board before the viewer sees it. To see it written, move the camera to it in the same state (camera ${w.item ?? w.id}).`);
+        continue;
+      }
       const a = allowedIn(view);
       const over = { left: a.x - a.w / 2 - (w.box.x - w.box.w / 2), right: w.box.x + w.box.w / 2 - (a.x + a.w / 2), top: a.y - a.h / 2 - (w.box.y - w.box.h / 2), bottom: w.box.y + w.box.h / 2 - (a.y + a.h / 2) };
       const [side, by] = Object.entries(over).sort((p, q) => q[1] - p[1])[0]!;
@@ -1513,7 +1589,8 @@ export async function build(written: string, opts: BuildOptions): Promise<BuildR
         for (; k >= 0.35; k -= 0.05) if (!cutBy(clampView({ ...view, zoom: Math.max(1, view.zoom * k) }), [w]).length) break;
         hint = k >= 0.35 && view.zoom * k >= 1 ? ` Give the camera on line ${moved.line} zoom=${(moved.zoomBy * k).toFixed(2)} so the view holds it, or` : ` Use camera zoom=1 at line ${moved.line} (the whole frame), or`;
       }
-      const chars = Math.max(4, Math.floor(([...(w.text ?? "")].length * a.w) / Math.max(1, w.box.w)) - 2);
+      const textLen = [...(w.text ?? "")].length;
+      const chars = Math.max(1, Math.min(Math.max(1, textLen - 1), Math.floor((textLen * a.w) / Math.max(1, w.box.w)) - 2));
       report(w.line, `With the camera where it is at this state${moved ? ` (zoom ${view.zoom.toFixed(2)}, from line ${moved.line})` : ""}, "${w.text}" runs ${where} by ${Math.round(by * view.zoom)} pixels.${hint || ""}${hint ? " shorten" : " Shorten"} it to ${w.box.w > a.w ? `${chars} characters or fewer` : "fewer words"}, or attach it elsewhere (another side=, or at= nearer the middle), or drop it.`);
     }
     // On a board, words are judged by their size on screen at the camera's zoom as they are written. A view of the
@@ -1545,7 +1622,7 @@ export async function build(written: string, opts: BuildOptions): Promise<BuildR
     };
     // Sends a property to the part that really holds it, so `set a fill=accent` works on a shape with a label.
     const route = (id: string, prop: string): string[] => {
-      if (GROUP_PROP.has(prop)) return [id];
+      if (GROUP_PROP.has(prop) || RELATIVE[prop]) return [id];
       const self = parts.get(id);
       if (self?.kind !== "group") return [id];
       const inner = [...parts.keys()].filter((k) => k.startsWith(`${id}.`));
@@ -1637,6 +1714,7 @@ export async function build(written: string, opts: BuildOptions): Promise<BuildR
         stepped.add(q);
       }
     };
+    const relativeSets: NonNullable<Step["set"]> = {};
     const play: NonNullable<Step["play"]> = [];
     const emit: NonNullable<Step["emit"]> = [];
     for (const c of s.commands) {
@@ -1672,6 +1750,11 @@ export async function build(written: string, opts: BuildOptions): Promise<BuildR
             const value = number(raw) ?? raw;
             const list = (parts.has(t) ? [t] : expandTarget(t, c.line)).flatMap((id) => route(id, prop));
             for (const id of list) {
+              if (RELATIVE[prop]) {
+                for (const absolute of RELATIVE[prop]!) if (c.attrs[absolute] !== undefined) report(c.line, `use either ${prop} or ${absolute}`);
+                (relativeSets[id] ??= {})[prop] = value;
+                continue;
+              }
               const end = [...mounted.values()].map((m) => m.ends.get(`${id}\u0000${prop}`)).find((x) => x !== undefined);
               if (end !== undefined && at <= end) report(c.line, `${id}.${prop} is being animated by a program until frame ${end}, so set cannot change it at frame ${at}.`);
               overrides.set(id, { ...overrides.get(id), [prop]: value });
@@ -1687,8 +1770,8 @@ export async function build(written: string, opts: BuildOptions): Promise<BuildR
         const args = Object.fromEntries(Object.entries(c.attrs).map(([k, v]) => [k, argValue(v, (t) => momentOf(t, c.line))]));
         if (typeof args.color === "string" && c.behavior !== "change" && c.behavior !== "act") colorOk(args.color, c.line);
         for (const t of c.targets) {
-          const list = parts.has(t) ? [t] : expandTarget(t, c.line).filter((id) => !parts.get(id)?.parent);
-          for (const id of list) play.push({ behavior: c.behavior, target: id, args });
+          const list = parts.has(t) ? [t] : earlierIds.has(t) && !droppedEarlier.has(t) && !laid.members.has(t) ? [t] : expandTarget(t, c.line).filter((id) => !parts.get(id)?.parent);
+          for (const id of list) play.push({ behavior: c.behavior === "act" && programActions.has(id) ? `action.${id}` : c.behavior, target: id, args });
         }
       }
       if (c.do === "emit") emit.push({ name: c.name, data: { ...c.attrs } });
@@ -1853,6 +1936,15 @@ export async function build(written: string, opts: BuildOptions): Promise<BuildR
       if (!(l.parent && !parts.has(l.parent))) remove.push(id);
       overrides.delete(id);
     }
+    // A thing an earlier scene drew leaves the board only when a scene drops it.
+    for (const c of s.commands) {
+      if (c.do !== "drop") continue;
+      for (const id of c.targets) {
+        if (!earlierIds.has(id) || parts.has(id) || live.has(id) || droppedEarlier.has(id)) continue;
+        droppedEarlier.add(id);
+        remove.push(id);
+      }
+    }
     // Leaving things that sit where entering things arrive go first, quickly, so old words never fade out under new ones;
     // the new ones start in before the old are quite gone, so the board is never empty between two states that both
     // have something on it. Leaving things under something that moves into their place also go quickly.
@@ -1891,9 +1983,9 @@ export async function build(written: string, opts: BuildOptions): Promise<BuildR
     const arriving = crossing ? { move: { frames: s.attrs.move ? Number(s.attrs.move) : Math.min(ctx.theme.moveFrames, Math.round(ctx.fps * 0.4)), ease: (s.attrs.ease as Ease) ?? "out" } } : moved;
     // Something that simply appears is still hidden until its moment: it fades in over the single frame before it.
     const appear = (add: NodeSpec[]) => steps.push({ at: enterAt - 1, move: { frames: 1 }, enter: "fade", add });
-    const mainEnter = s.attrs.enter ?? (s.cut ? "none" : undefined);
+    const mainEnter = s.attrs.enter ?? (s.cut || (s === doc.states[0] && opts.previous && !oneBoard && featureEnabled("autoTransitions", featureFlags)) ? "none" : undefined);
     if (addScaled.length) {
-      if (s.attrs.enter === "none" || s.cut) appear(addScaled);
+      if (mainEnter === "none") appear(addScaled);
       else steps.push({ at: enterAt, ...(crossing ? arriving : {}), enter: "fade", add: addScaled });
     }
     // A pop grows past its size before it settles (a spring, about a fifth too big at its widest). A thing already
@@ -1930,6 +2022,7 @@ export async function build(written: string, opts: BuildOptions): Promise<BuildR
     // A quick leave drops fast at first, so what is going is mostly gone by the time anything new is in.
     if (remove.length && leave) steps.push({ at, move: { frames: leave, ease: "out" }, remove });
     if (Object.keys(comeBack).length) steps.push({ at: s.cut ? at - 1 : enterAt, ...arriving, set: comeBack });
+    if (Object.keys(relativeSets).length) steps.push({ at: enterAt, ...moved, set: relativeSets });
     const acts: Step = { at: enterAt, ...moved };
     if (play.length || arrivals.length) acts.play = [...arrivals, ...play];
     if (emit.length) acts.emit = emit;
@@ -2149,6 +2242,21 @@ export async function build(written: string, opts: BuildOptions): Promise<BuildR
   }
   for (const [m, tracks] of byMount) kitsMade.behaviors![`program.${m}`] = () => tracks;
 
+  for (const [id, program] of programActions) kitsMade.behaviors![`action.${id}`] = ({ start, args, tools, ctx }) => {
+    const action = program.actions[String(args.verb ?? "")];
+    if (!action) throw new Error(`${id} has no action ${String(args.verb)}; verbs: ${Object.keys(program.actions).join(", ")}`);
+    let end = start;
+    for (const step of action.steps) {
+      const settings: Record<string, Value> = { ...step.args, ...(args.frames !== undefined ? { frames: args.frames } : {}) };
+      for (const key of ["path", "to"]) if (typeof settings[key] === "string" && tools.has(`${id}.${settings[key]}`)) settings[key] = `${id}.${settings[key]}`;
+      const at = start + (step.delay ?? 0);
+      tools.run(step.behavior, step.target, at, settings);
+      end = Math.max(end, at + Number(settings.frames ?? ctx.theme.moveFrames * 2));
+    }
+    for (const [key, value] of Object.entries(action.state ?? {})) tools.write({ target: id, prop: `state${key}`, keys: [{ at: end, value, ease: "step" }] });
+    return [];
+  };
+
   const world = worldOf(ctx.theme, featureFlags);
   const defaultPointMode = pointingOf(ctx.theme, featureFlags)?.mode;
   if (
@@ -2159,7 +2267,7 @@ export async function build(written: string, opts: BuildOptions): Promise<BuildR
     steps.unshift({ at: 0, set: { camera: {} } });
   }
 
-  const sceneDoc: SceneDoc = { background: doc.background ?? "paper", steps };
+  const sceneDoc: SceneDoc = { background: doc.background ?? "paper", ...(doc.backdrop ? { backdrop: doc.backdrop as SceneDoc["backdrop"] } : {}), steps };
   if (opts.keywords && featureEnabled("movingType", featureFlags) && world?.text.keywords?.show !== false) {
     const { words: kwWords, lettering, box } = opts.keywords;
     const limit = world?.text.keywords?.maxPerScene;
@@ -2167,20 +2275,61 @@ export async function build(written: string, opts: BuildOptions): Promise<BuildR
     sceneDoc.steps.push(...keywordSteps(chosen, kitCtx, lettering, box));
   }
   try {
-    // How the scene comes in: its own carry (or the one it was asked for), else its style world's way between beats.
-    // A carry or a continuous canvas is made here; a dip, wipe, whip-pan, iris, match-cut or morph is drawn by the video
-    // across the cut, so it comes back on the scene and the result as itself. A first state marked `cut` opts out of
-    // a carried join; a drawn one lies across the cut anyway, like the style's own cut.
+    // Explicit boundaries win. Otherwise edit from the resolved picture, narration and world; with the planner
+    // disabled, retain the world default. Seamless joins alter tracks; drawn joins are rendered across the cut.
     const continuity = featureEnabled("continuity", featureFlags);
     const first = doc.states[0];
-    const own: Transition | undefined = continuity ? opts.transition ?? (first?.carry ? { mode: "carry", frames: Number(first.attrs.move ?? ctx.theme.moveFrames * 2) } : undefined) : undefined;
-    const compiledDoc = featureEnabled("autoCamera", featureFlags) ? planAutoCamera(sceneDoc, kitCtx, cameraStyleOf(world)) : sceneDoc;
-    const settled = pin(settle(compile(compiledDoc, kitCtx)), pins, ctx);
-    const joined = !own && opts.previous && world?.transition && !first?.carry ? worldJoin(world.transition, { previous: opts.previous, scene: settled, carryFrames: ctx.theme.moveFrames * 2 }) : undefined;
-    const seamless = own ?? (joined?.seamless && continuity && !first?.cut ? joined.seamless : undefined);
-    const carried = carry(settled, opts.previous, seamless ?? { mode: "cut" }, featureFlags);
-    const scene: ContinuousScene = !seamless && joined?.drawn ? { ...carried, transition: joined.drawn } : carried;
-    const transition: ClipTransition | undefined = seamless ? scene.transition ?? seamless : joined?.drawn;
+    // A join the style world names and draws itself comes back whole, frames and all. Otherwise the planner reads
+    // subjects, narration and the world's tendency.
+    const worldDrawn = world?.transition ? !["cut", "carry", "continuous"].includes(world.transition.mode) : false;
+    const explicit: ClipTransition | undefined = continuity
+      ? opts.transition ?? (first?.carry ? { mode: "carry", frames: Number(first.attrs.move ?? ctx.theme.moveFrames * 2) } : first?.cut && !worldDrawn ? { mode: "cut" } : undefined)
+      : undefined;
+    // A program that draws a mechanism is carried as one body: its first state here says it is a mechanism, and the
+    // state its actions declare starts where the program says.
+    for (const step of sceneDoc.steps) for (const node of step.add ?? []) {
+      const program = programActions.get(node.id);
+      if (program) node.props = { ...node.props, mechanism: 1, ...Object.fromEntries(Object.entries(program.state).map(([k, v]) => [`state${k}`, v])) };
+    }
+    let scene: ContinuousScene;
+    let transition: ClipTransition | undefined;
+    if (oneBoard) {
+      // One board: everything earlier scenes drew is under this scene from its first frame, and the camera goes on from
+      // where the last scene left it. The scene only adds to the board; the engine places nothing.
+      const placed = onBoard(sceneDoc, earlier);
+      if (opts.previous) restorePrograms(placed.doc, opts.previous);
+      let settled = pin(settle(compile(placed.doc, kitCtx)), pins, ctx);
+      const frames = Math.max(1, Number(first?.attrs.move ?? world!.transition.frames ?? ctx.theme.moveFrames * 2));
+      if (opts.previous) {
+        // A thing written again under an id it had on the board is the same thing, and travels from where it was.
+        const fromBoard = new Set([...placed.kept, "camera"]);
+        settled = carry(settled, { ...opts.previous, elements: opts.previous.elements.filter((e) => !fromBoard.has(e.id)) }, { mode: "carry", frames }, featureFlags);
+      }
+      const finished = finishBoard(settled, { kept: placed.kept, final: !!opts.final && world!.camera.endPullback !== false, ...(world!.camera.moveFrames ? { moveFrames: world!.camera.moveFrames } : {}), ...(world!.camera.holdFrames ? { holdFrames: world!.camera.holdFrames } : {}) });
+      transition = opts.previous ? { mode: "continuous", frames } : undefined;
+      scene = transition ? { ...finished, transition } : finished;
+    } else {
+      let compiledDoc = featureEnabled("autoCamera", featureFlags) ? planAutoCamera(sceneDoc, kitCtx, cameraStyleOf(world)) : sceneDoc;
+      let settled = pin(settle(compile(compiledDoc, kitCtx)), pins, ctx);
+      const automatic = featureEnabled("autoTransitions", featureFlags) && opts.previous && !explicit && !worldDrawn
+        ? planTransition({ previous: opts.previous, scene: settled, world: world?.transition, narration: opts.narration, continuity })
+        : undefined;
+      const chosen = explicit ?? automatic;
+      const own = chosen && (["cut", "carry", "continuous"] as string[]).includes(chosen.mode) ? chosen as Transition : undefined;
+      const joined = !chosen && opts.previous && world?.transition && !first?.carry ? worldJoin(world.transition, { previous: opts.previous, scene: settled, carryFrames: ctx.theme.moveFrames * 2 }) : undefined;
+      const seamless = own ?? (joined?.seamless && continuity && !first?.cut ? joined.seamless : undefined);
+      // A carried mechanism keeps the pose its last beat ended with and the state its actions set, restored before the
+      // scene's moves compile so that a relative move starts where the last beat ended.
+      if (continuity && opts.previous && seamless && (seamless.mode === "carry" || seamless.mode === "continuous")) {
+        restorePrograms(sceneDoc, opts.previous);
+        compiledDoc = featureEnabled("autoCamera", featureFlags) ? planAutoCamera(sceneDoc, kitCtx, cameraStyleOf(world)) : sceneDoc;
+        settled = pin(settle(compile(compiledDoc, kitCtx)), pins, ctx);
+      }
+      const drawn = chosen && !own ? chosen : joined?.drawn;
+      const carried = carry(settled, opts.previous, seamless ?? { mode: "cut" }, featureFlags);
+      scene = !seamless && drawn ? { ...carried, transition: drawn } : carried;
+      transition = seamless ? scene.transition ?? seamless : drawn;
+    }
     if (heldAt.length) scene.held = heldAt;
     const fonts = keyOf(opts.measure);
     if (fonts) scene.measure = fonts;
@@ -2203,7 +2352,8 @@ export async function build(written: string, opts: BuildOptions): Promise<BuildR
     shots.forEach((shot, k) => {
       const target = aimed.get(shot.line);
       if (!target || shot.view.zoom <= 1.0001) return;
-      const until = Math.min(shots[k + 1]?.at ?? ctx.frames - 1, ctx.frames - 1);
+      // The last scene's view of the whole board is a view of its own.
+      const until = Math.min(shots[k + 1]?.at ?? ctx.frames - 1, ctx.frames - 1, scene.board?.overviewFrom ?? Infinity);
       for (let t = shot.at + shot.frames; t < until; t += Math.max(1, Math.round(ctx.fps / 3))) {
         const cut = subjectOff(scene, t, target, ctx);
         if (!cut) continue;
@@ -2250,7 +2400,7 @@ export async function build(written: string, opts: BuildOptions): Promise<BuildR
         return [];
       }
     });
-    return { problems: [], doc: sceneDoc, scene, handoff: handoff(scene), ...(transition ? { transition } : {}), ...(truth.length ? { truth } : {}), ...(measured.length ? { measures: measured } : {}), ...(notes.length ? { notes: [...new Set(notes)].slice(0, 6) } : {}), stats };
+    return { problems: [], doc: sceneDoc, scene, handoff: { ...handoff(scene), narration: opts.narration, transitionHistory: [...(opts.previous?.transitionHistory ?? []), ...(opts.previous ? [transition?.mode ?? "cut" as const] : [])] }, ...(transition ? { transition } : {}), ...(truth.length ? { truth } : {}), ...(measured.length ? { measures: measured } : {}), ...(notes.length ? { notes: [...new Set(notes)].slice(0, 6) } : {}), stats };
   } catch (e) {
     return { problems: [{ line: 0, message: `The scene could not be built: ${(e as Error).message}` }], doc: sceneDoc, stats };
   }

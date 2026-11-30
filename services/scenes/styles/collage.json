@@ -1,7 +1,7 @@
 {
   "name": "collage",
   "label": "Collage",
-  "offered": true,
+  "offered": false,
   "description": "A cut-and-paste page: pictures and shapes cut out and laid on warm paper with a soft drop shadow, an elegant serif for titles over clean sans words, muted archival colours, one brick red for what matters and yellow behind key words, things that pop in and land as if pasted down, quick cuts between scenes and captions on a dark strip. Suits history, people, places, events and stories pieced together from many sources.",
   "palette": {
     "paper": "#efe9dc",

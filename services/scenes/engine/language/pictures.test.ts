@@ -1,9 +1,11 @@
 // The abilities documentaries need, as general words of the language: pictures that fill the frame, the camera, marks
 // at places inside a thing, cuts and entrances.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { evaluate } from "../core/evaluate.ts";
 import type { CompileContext, Resolved, Scene } from "../core/types.ts";
+import { themeFrom } from "../render/theme.ts";
 import { build, formatProblems } from "./build.ts";
 import { KITS } from "../kits/index.ts";
 
@@ -96,4 +98,55 @@ test("a build lists the steps each truth thing computed", async () => {
   assert.deepEqual(r.problems, [], formatProblems(r.problems));
   assert.equal(r.truth?.[0]?.id, "s");
   assert.ok(r.truth![0]!.steps.length > 1);
+});
+
+test("a tag on a full-bleed photo stays accepted and on-target after a camera push-in past the rest frame", async () => {
+  const docTheme = themeFrom("documentary");
+  const docCtx: CompileContext = { ...ctx, theme: docTheme };
+  const mapDataUrl = `data:image/png;base64,${readFileSync(new URL("../../test/fixtures/documentary-map.png", import.meta.url)).toString("base64")}`;
+  const docPics = { assets: { photo: mapDataUrl } };
+
+  // Documentary repro: camera pushes into the right side of a full-bleed photo, then tags a detail inside the view.
+  const base = await build(
+    `@0\nimage photo asset=photo w=1200 h=1320 frame=fill\ncamera photo at=0.50,0.20,0.95,0.60 frames=60\n@3 keep\ntag photo "gate" at=0.71,0.46\n`,
+    { ctx: docCtx, ...docPics },
+  );
+  assert.deepEqual(base.problems, [], formatProblems(base.problems));
+
+  // Tight push-in near the right edge of the 1200x1320 photo (camera view lies mostly past x=1080 in scene coords).
+  const tight = await build(
+    `@0\nimage photo asset=photo w=1200 h=1320 frame=fill\ncamera photo at=0.80,0.40,0.98,0.55 frames=60\n@3 keep\ntag photo "gate" at=0.89,0.47\n`,
+    { ctx: docCtx, ...docPics },
+  );
+  assert.deepEqual(tight.problems, [], formatProblems(tight.problems));
+  const tightTag = at(tight.scene!, 90, "tag.photo.l5")!;
+  // Photo width is 1920 * 1200/1320 = 1745.5; at=0.89 is local x = (0.89 - 0.5) * 1745.5 = +680.7.
+  // Previously roomNow clamped r to ctx.width (1080), which collapsed across and shoved/refused the tag.
+  assert.ok(Math.abs(Number(tightTag.props.x) - 680.7) < 30, `tag stayed on target, got x=${tightTag.props.x}`);
+
+  // Wide full-bleed photo pushed in on either right or left half: short readable tags must be accepted.
+  for (const [camAt, tagAt] of [["0.55,0.20,0.95,0.60", "0.71,0.46"], ["0.05,0.20,0.45,0.60", "0.25,0.46"]] as const) {
+    const wide = await build(
+      `@0\nimage photo asset=photo w=2048 h=1152 frame=fill\ncamera photo at=${camAt} frames=60\n@3 keep\ntag photo "gate" at=${tagAt}\n`,
+      { ctx: docCtx, ...docPics },
+    );
+    assert.deepEqual(wide.problems, [], formatProblems(wide.problems));
+  }
+
+  // When a single unbreakable word genuinely cannot fit, the suggested character limit must be strictly shorter than it.
+  const hugeWord = "x".repeat(60);
+  const tooLong = await build(
+    `@0\nimage photo asset=photo w=1200 h=1320 frame=fill\ncamera photo at=0.50,0.20,0.95,0.60 frames=60\n@3 keep\ntag photo "${hugeWord}" at=0.71,0.46\n`,
+    { ctx: docCtx, ...docPics },
+  );
+  const msg = formatProblems(tooLong.problems);
+  const m = /Shorten it to (\d+) characters or fewer/.exec(msg);
+  assert.ok(m, msg);
+  assert.ok(Number(m[1]) < hugeWord.length, `suggested ${m[1]} should be less than ${hugeWord.length}`);
+  // A word shortened to the suggested limit must actually be accepted.
+  const shortened = await build(
+    `@0\nimage photo asset=photo w=1200 h=1320 frame=fill\ncamera photo at=0.50,0.20,0.95,0.60 frames=60\n@3 keep\ntag photo "${"x".repeat(Number(m[1]))}" at=0.71,0.46\n`,
+    { ctx: docCtx, ...docPics },
+  );
+  assert.deepEqual(shortened.problems, [], formatProblems(shortened.problems));
 });

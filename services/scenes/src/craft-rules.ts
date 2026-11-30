@@ -7,7 +7,7 @@ import { apply, local, mul, IDENTITY, type Mat } from "../engine/motion/matrix.t
 import { polyline } from "../engine/motion/geometry.ts";
 import { inventory, type Rect } from "../pipeline/lib/look.ts";
 
-export type CraftIssue = { rule: "stroke" | "label-crossing" | "subject" | "size-tiers" | "signature" | "world-line-weight" | "world-fullness" | "world-title-ratio" | "world-accent" | "world-words"; beat: string; at: number; ids: string[]; value: number; limit: number; severity: "warning" | "error"; blocking: boolean; text: string };
+export type CraftIssue = { rule: "stroke" | "label-crossing" | "subject" | "size-tiers" | "signature" | "world-line-weight" | "world-fullness" | "world-title-ratio" | "world-accent" | "world-words" | "world-anchor"; beat: string; at: number; ids: string[]; value: number; limit: number; severity: "warning" | "error"; blocking: boolean; text: string };
 /** What the style's world measures on one frame; present only when the video's style has a world and worlds are on. */
 export type WorldMetrics = { strokeRatio: number | null; items: number; emptyShare: number; textRatio: number | null; accentShare: number; words: number };
 export type CraftMetrics = { beat: string; at: number; minStrokePoints: number | null; labelCrossings: number; subjectCoverage: number; textTiers: number; elementTiers: number; world?: WorldMetrics };
@@ -162,6 +162,27 @@ function measureWorld(
   const claimed = accent ? paints.filter((x) => hexOf(x.color) === accent || x.color === "accent").reduce((sum, x) => sum + x.area, 0) : 0;
   const accentShare = total > frameArea * 0.005 ? claimed / total : 0;
   if (accentShare > world.rules.maxAccentShare) add("world-accent", [], accentShare, world.rules.maxAccentShare, false, `The accent colour covers ${(accentShare * 100).toFixed(0)}% of what is drawn; this style's world keeps it to ${(world.rules.maxAccentShare * 100).toFixed(0)}%.`);
+
+  // Where the focal subject sits, when the world says: off to one side, or against an edge. The subject is the largest
+  // thing drawn (not writing) short of the whole stage, as the frame shows it.
+  const anchor = world.compose?.anchor;
+  if (anchor && anchor !== "center") {
+    const owned = new Map<string, Rect>();
+    for (const t of things.filter((t) => t.kind !== "text")) {
+      const key = t.owner.split(".")[0]!;
+      const b = { x0: Math.max(0, t.box.x0), y0: Math.max(0, t.box.y0), x1: Math.min(scene.width, t.box.x1), y1: Math.min(scene.height, t.box.y1) };
+      const old = owned.get(key);
+      owned.set(key, old ? { x0: Math.min(old.x0, b.x0), y0: Math.min(old.y0, b.y0), x1: Math.max(old.x1, b.x1), y1: Math.max(old.y1, b.y1) } : b);
+    }
+    // A thing that covers half the frame or more is the whole stage (a scene drawn over the frame), not one subject.
+    const [id, box] = [...owned.entries()].filter(([, b]) => area(b) < frameArea * 0.45).sort((a, b) => area(b[1]) - area(a[1]))[0] ?? [];
+    if (id && box && area(box) > frameArea * 0.04) {
+      const off = Math.max(Math.abs((box.x0 + box.x1) / 2 - scene.width / 2) / scene.width, Math.abs((box.y0 + box.y1) / 2 - scene.height / 2) / scene.height);
+      const edge = Math.min(box.x0, box.y0, scene.width - box.x1, scene.height - box.y1) / Math.min(scene.width, scene.height);
+      if (anchor === "offset" && off < 0.06 && box.x1 - box.x0 < scene.width * 0.8) add("world-anchor", [id], off, 0.06, false, `${id}, the largest thing on screen, sits in the frame's centre; this style's world sets its subject off to one side and balances it with the rest.`);
+      if (anchor === "edge" && edge > 0.06) add("world-anchor", [id], edge, 0.06, false, `${id}, the largest thing on screen, stays clear of every edge; this style's world runs its subject large against an edge.`);
+    }
+  }
 
   // Words up at once.
   const words = labels.reduce((sum, t) => sum + (t.text ?? "").split(/\s+/u).filter((w) => WORD.test(w)).length, 0);

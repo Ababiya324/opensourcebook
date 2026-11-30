@@ -145,10 +145,14 @@ test("every whole-scene example in the toolbox parts of the guide builds, with i
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const guide = readFileSync(new URL("../../prompts/engine-language.md", import.meta.url), "utf8");
-  // The picture tiers need a sprite maker or a picture reader; they are taught only to a run that has one.
-  const parts = [...guide.replace(/\[\[\/?pictures\]\]\n/g, "").matchAll(/\[\[toolbox\]\]\n([\s\S]*?)\[\[\/toolbox\]\]/g)].map((m) => m[1]!);
-  const blocks = parts.flatMap((p) => p.split(/\n(?!    )/).join("\n").split(/\n\n+/)).map((b) => b.split("\n").filter((l) => l.startsWith("    ")).map((l) => l.slice(4)).join("\n")).filter((b) => /^@\d/m.test(b) && /^@0/.test(b));
+  // The picture tiers need a sprite maker or a picture reader; they are taught only to a run that has one. What the
+  // guide teaches a one-board world is a later scene of one video, so it is built that way, below.
+  const scenesIn = (parts: string[]) => parts.flatMap((p) => p.split(/\n(?!    )/).join("\n").split(/\n\n+/)).map((b) => b.split("\n").filter((l) => l.startsWith("    ")).map((l) => l.slice(4)).join("\n")).filter((b) => /^@\d/m.test(b) && /^@0/.test(b));
+  const taught = guide.replace(/\[\[\/?pictures\]\]\n/g, "");
+  const oneBoard = scenesIn([...taught.matchAll(/\[\[oneBoard\]\]\n([\s\S]*?)\[\[\/oneBoard\]\]/g)].map((m) => m[1]!));
+  const blocks = scenesIn([...taught.replace(/\[\[oneBoard\]\]\n[\s\S]*?\[\[\/oneBoard\]\]\n?/g, "").matchAll(/\[\[toolbox\]\]\n([\s\S]*?)\[\[\/toolbox\]\]/g)].map((m) => m[1]!));
   assert.ok(blocks.length >= 2, `found ${blocks.length} whole scenes`);
+  assert.ok(oneBoard.length >= 1, `found ${oneBoard.length} one-board scenes`);
   const fx = (n: string) => readFileSync(new URL(`../design/depict/fixtures/${n}`, import.meta.url));
   const spec = (desc: string): PropSpec => /kettle|jug|pot|cup|jar|glass/.test(desc)
     ? { kind: "container", label: desc.split(",")[0]!, size: { w: 22, h: 24, unit: "cm" }, params: { profile: [[0.4, 0], [0.5, 0.7], [0.3, 1]], spout: "right", contents: [{ name: "water", level: 0.5, color: "water" }], bubbles: 6 }, colors: { water: "#bfe3f2cc" }, colorSources: { water: "known" }, why: "test" }
@@ -165,6 +169,25 @@ test("every whole-scene example in the toolbox parts of the guide builds, with i
       assert.deepEqual(prep.problems, []);
       const r = await build(b, { ctx: ctxWith(box) });
       assert.deepEqual(r.problems, [], `${formatProblems(r.problems)}\nin:\n${b}`);
+    }
+    // A one-board example runs in a world that is one board, after an earlier scene on the same board that drew what the
+    // example names without writing it.
+    const boardWorld = themeFrom("whiteboard");
+    for (const b of oneBoard) {
+      const { doc } = parse(b, kinds);
+      const written = new Set<string>();
+      const walk = (i: { id: string; children: { id: string; children: unknown[] }[] }) => (written.add(i.id), i.children.forEach((c) => walk(c as never)));
+      doc.states.forEach((st) => st.items.forEach((i) => walk(i as never)));
+      const named = doc.states.flatMap((st) => st.commands.flatMap((c) => [..."targets" in c ? c.targets : [], ..."target" in c && c.target ? [c.target] : [], ...(c.do === "arrow" ? [c.from, c.to] : []), ...["to", "from", "into"].map((k) => c.attrs[k] ?? "")]));
+      const earlier = [...new Set(named.map((id) => id.split(".")[0]!))].filter((id) => /^[a-z][\w-]*$/i.test(id) && !written.has(id));
+      const sheet = /^board .*$/m.exec(b)![0];
+      const first = `@0\n${sheet}\n${earlier.map((id, i) => `  box ${id} "${id}" at=${25 + 25 * i},40`).join("\n")}`;
+      const ctx = { ...ctxWith(emptyToolbox()), theme: boardWorld };
+      const before = await build(first, { ctx });
+      assert.deepEqual(before.problems, [], `${formatProblems(before.problems)}\nin:\n${first}`);
+      const r = await build(b, { ctx, previous: before.handoff! });
+      assert.deepEqual(r.problems, [], `${formatProblems(r.problems)}\nin:\n${b}\nafter:\n${first}`);
+      for (const id of earlier) assert.ok(r.handoff!.board!.things.some((t) => t.id === id), `${id} from the earlier scene is on the board`);
     }
   } finally {
     rmSync(root, { recursive: true, force: true });

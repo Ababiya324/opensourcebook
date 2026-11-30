@@ -8,7 +8,8 @@
  * (`--tools ""`), only Open Sourcebook's MCP server (`--strict-mcp-config`), only Open Sourcebook's
  * tools allowed and everything else refused without a prompt
  * (`--permission-mode dontAsk`), no settings files, slash commands or saved
- * session. Open Sourcebook's system prompt replaces the coding one, or is added to it
+ * session (a turn keeps its session only with `OPENSOURCEBOOK_KEEP_AGENT_SESSIONS=1`, for testing). Open Sourcebook's
+ * system prompt replaces the coding one, or is added to it
  * when the caller asks to keep the agent's own (a video's turn does).
  *
  * A turn that asks for a workspace (a folder of its own, e.g. a video's)
@@ -36,9 +37,9 @@
  * The key also answers a turn when the CLI is not signed in.
  */
 import { programOf } from "./locate.ts";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { plainEnv, programReads, tempEnv, toolReads, within, type BoxSpec } from "../box.ts";
 import { epochToIso, heardLimit } from "./limit.ts";
 import { marks } from "./marks.ts";
@@ -53,6 +54,13 @@ export interface ClaudeOptions {
    * not signed in, and for boxed turns, where only the connector holds it and adds it to the calls it forwards.
    */
   apiKey?: string;
+  /**
+   * Keep each turn's own session in Claude Code: its project folder stays, and the turn's result carries the session
+   * id, so the agent can be asked about work it finished afterwards. For testing and diagnosis only
+   * (`OPENSOURCEBOOK_KEEP_AGENT_SESSIONS=1`); off, a turn saves no session and the folder Claude Code made for its
+   * directory is removed when the turn ends.
+   */
+  keepSessions?: boolean;
   /** Where Anthropic's API is; only changed by tests. */
   apiOrigin?: string;
   /** The system it runs on, for whether its own sandbox is there; only changed by tests. */
@@ -184,17 +192,21 @@ export function claudeAdapter(options: ClaudeOptions = {}): AgentAdapter {
     },
     run(spec: TurnSpec): RunningTurn {
       const bin = where();
+      const keepSession = options.keepSessions === true;
       const boxedTurn = spec.workspace?.access === "full" && !spec.workspace.own;
       if (boxedTurn && (!spec.workspace!.model || !spec.workspace!.box)) return { done: Promise.resolve({ ok: false, problem: "error", detail: NO_CLAUDE_KEY }), kill: () => undefined };
       // Passed via file so long prompts stay clear of OS argv limits; inside a boxed turn's own tmp when boxed.
       const promptDir = spec.workspace?.tmp ? undefined : mkdtempSync(join(tmpdir(), "opensourcebook-claude-prompt-"));
       const promptFile = spec.workspace?.tmp ? join(spec.workspace.tmp, "opensourcebook-system-prompt.txt") : join(promptDir!, "prompt.txt");
       writeFileSync(promptFile, spec.systemPrompt, { mode: 0o600 });
-      const args = claudeArgs(spec, promptFile);
+      const args = claudeArgs(spec, promptFile, keepSession);
       const seen: StreamFacts = {};
       const drafts = spec.onDraft ? new ToolInputs(spec.mcp.name, spec.onDraft) : undefined;
       let killed = false;
       let child: ReturnType<typeof run>["child"] | undefined;
+      // Claude Code's own folder for this run's directory, when it is the person's settings folder: made by the CLI even
+      // with no session saved, and this turn's to remove once nothing runs there.
+      let projectFolder: string | undefined;
       const done = (async (): Promise<TurnEnd> => {
         try {
           let command: { bin: string; args: string[]; env: NodeJS.ProcessEnv };
@@ -207,6 +219,8 @@ export function claudeAdapter(options: ClaudeOptions = {}): AgentAdapter {
             // A files-only workspace runs in the box too where there is one, reaching its own login as it always does.
             const box = spec.workspace?.box;
             command = box ? { ...box.wrap(bin, args, claudeFilesBoxSpec(bin, spec)), env: { ...env, ...claudeTempEnv(spec.workspace?.tmp) } } : { bin, args, env };
+            projectFolder = claudeProjectFolder(claudeConfigDir(command.env, spec.cwd), spec.cwd);
+            openProjectFolder(projectFolder);
           }
           if (killed) return { ok: false, problem: "stopped" };
           const spawned = run(command.bin, command.args, { cwd: spec.cwd, stdin: spec.prompt, onLine: (line) => readLine(line, seen, drafts, spec.onOwnTool), env: command.env });
@@ -215,6 +229,7 @@ export function claudeAdapter(options: ClaudeOptions = {}): AgentAdapter {
           if (missing) return { ok: false, problem: "agentMissing", detail: `${bin} was not found` };
           const facts = {
             ...(seen.model ? { model: seen.model } : {}),
+            ...(keepSession && seen.sessionId ? { sessionId: seen.sessionId } : {}),
             ...(seen.tokensIn !== undefined ? { tokensIn: seen.tokensIn } : {}),
             ...(seen.inputTokens !== undefined ? { inputTokens: seen.inputTokens } : {}),
             ...(seen.firstTokensIn !== undefined ? { firstTokensIn: seen.firstTokensIn } : {}),
@@ -230,6 +245,12 @@ export function claudeAdapter(options: ClaudeOptions = {}): AgentAdapter {
           return { ok: false, problem, ...facts, ...(limit ? { limit } : {}), ...saidOf(seen.errorText), detail: `exit ${code}; ${(seen.errorText ?? stderr).slice(0, 300)}` };
         } finally {
           if (promptDir) rmSync(promptDir, { recursive: true, force: true });
+          // The turn is over and nothing runs there any more: the folder Claude Code made for its directory goes,
+          // unless another turn in this connector still uses it, it was there before this one, or sessions are kept.
+          if (projectFolder) {
+            const made = closeProjectFolder(projectFolder);
+            if (made && !keepSession) rmSync(projectFolder, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+          }
         }
       })();
       return {
@@ -249,6 +270,57 @@ export function claudeAdapter(options: ClaudeOptions = {}): AgentAdapter {
  */
 export function claudeTempEnv(tmp: string | undefined): NodeJS.ProcessEnv {
   return tmp ? { ...tempEnv(tmp), CLAUDE_CODE_TMPDIR: tmp } : {};
+}
+
+/**
+ * The folder Claude Code keeps a working directory's own data in, under its settings folder: the directory's real path
+ * with every character that is not a letter or a digit written as `-`. It makes one for every run, even a run that
+ * saves no session (`--no-session-persistence`), so a turn of ours would otherwise leave one behind for every piece of
+ * work.
+ */
+export function claudeProjectFolder(configDir: string, cwd: string): string {
+  let real = cwd;
+  try {
+    real = realpathSync(cwd);
+  } catch {
+    // A folder that is not there (yet) is named as it was given.
+  }
+  return join(resolve(configDir), "projects", real.replace(/[^a-zA-Z0-9]/g, "-"));
+}
+
+/** The settings folder a turn's Claude Code uses: the one its environment names, else the person's own `~/.claude`. */
+export function claudeConfigDir(env: NodeJS.ProcessEnv, cwd: string, home: string = homedir()): string {
+  const named = env.CLAUDE_CONFIG_DIR?.trim();
+  if (!named) return join(home, ".claude");
+  return isAbsolute(named) ? named : resolve(cwd, named);
+}
+
+/**
+ * The Claude Code project folders turns in this connector have open, by path: how many turns use each, and whether it
+ * was already there before the first of them. A folder a turn did not make is never removed, so the person's own
+ * session in that directory, or one a turn can still be resumed from, keeps its own; the last turn out removes the
+ * folder the first one made.
+ */
+const projectFolders = new Map<string, { turns: number; existed: boolean }>();
+
+/** Notes a turn that will run in `folder`'s directory, before the CLI makes its project folder there. */
+function openProjectFolder(folder: string): void {
+  const open = projectFolders.get(folder);
+  if (open) {
+    open.turns += 1;
+    return;
+  }
+  projectFolders.set(folder, { turns: 1, existed: existsSync(folder) });
+}
+
+/** Notes a turn's end: true when it was the last one using `folder` and no turn made that folder. */
+function closeProjectFolder(folder: string): boolean {
+  const open = projectFolders.get(folder);
+  if (!open) return false;
+  open.turns -= 1;
+  if (open.turns > 0) return false;
+  projectFolders.delete(folder);
+  return !open.existed;
 }
 
 /** Claude Code's settings folder for boxed turns: its own, never the person's ~/.claude. */
@@ -302,7 +374,7 @@ export function boxed(bin: string, args: string[], spec: TurnSpec, env: NodeJS.P
 }
 
 /** The command line for one turn. The prompt goes on stdin; when `promptFile` is given, the system prompt passes by path. */
-export function claudeArgs(spec: TurnSpec, promptFile?: string): string[] {
+export function claudeArgs(spec: TurnSpec, promptFile?: string, keepSession = false): string[] {
   const mcp = { mcpServers: { [spec.mcp.name]: { type: "http", url: spec.mcp.url, headers: spec.mcp.headers } } };
   const access = spec.workspace?.access;
   const reach = spec.workspace?.reach;
@@ -325,7 +397,8 @@ export function claudeArgs(spec: TurnSpec, promptFile?: string): string[] {
     "dontAsk",
     "--setting-sources",
     "",
-    "--no-session-persistence",
+    // A turn saves no session of its own unless the person asked to keep them for later (a test or a diagnosis).
+    ...(keepSession ? [] : ["--no-session-persistence"]),
     "--disable-slash-commands",
     // Open Sourcebook's prompt replaces the coding one, or is added to it when the caller keeps the agent's own.
     promptFile
@@ -375,6 +448,8 @@ export class ToolInputs {
 
 interface StreamFacts {
   model?: string;
+  /** Its own id for the session, when it says one (kept only when sessions are kept). */
+  sessionId?: string;
   resultOk?: boolean;
   text?: string;
   errorText?: string;
@@ -415,6 +490,7 @@ export function readLine(line: string, seen: StreamFacts, drafts?: ToolInputs, o
   }
   if (event.type === "stream_event" && drafts && typeof event.event === "object" && event.event !== null) drafts.read(event.event as Record<string, unknown>);
   if (event.type === "system" && event.subtype === "init" && typeof event.model === "string") seen.model = event.model;
+  if (typeof event.session_id === "string") seen.sessionId = event.session_id;
   if (event.type === "assistant") {
     const msg = event.message as Record<string, unknown> | undefined;
     // Its own tools (not Open Sourcebook's, which come as mcp__…): each call, as it makes it.

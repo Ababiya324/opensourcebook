@@ -27,6 +27,7 @@
  *   GET  /audio/:id/file            the m4a
  *   POST /audio/:id/stop            stop it
  *   POST /turns/:turnId/tools       a tool call from the agent's turn (the connector forwards it)
+ *   POST /turns/:turnId/own-tool    a call the agent made to its own tools in its folder (the connector passes it on)
  *   POST /turns/:turnId/finish      the turn's end (from the connector)
  *
  * All but the turn routes take the service's token (`Authorization: Bearer`). The turn routes take the turn's own token, which
@@ -89,7 +90,7 @@ export function createScenesServer(o: ServerOptions): Server {
   async function handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
     const path = url.pathname;
-    const turn = /^\/turns\/([^/]+)\/(tools|finish)$/.exec(path);
+    const turn = /^\/turns\/([^/]+)\/(tools|own-tool|finish)$/.exec(path);
     if (turn) {
       if (request.method !== "POST") return send(response, 405, { error: "method_not_allowed" });
       const body = await readJson(request);
@@ -98,6 +99,7 @@ export function createScenesServer(o: ServerOptions): Server {
         const answer = await o.jobs.toolCall(id, header(request, "authorization"), body);
         return answer ? send(response, 200, answer) : send(response, 404, { error: "not_found" });
       }
+      if (turn[2] === "own-tool") return o.jobs.ownTool(id, header(request, "authorization"), body) ? send(response, 200, { ok: true }) : send(response, 404, { error: "not_found" });
       return o.jobs.turnEnded(id, header(request, "authorization"), body) ? send(response, 200, { ok: true }) : send(response, 404, { error: "not_found" });
     }
 

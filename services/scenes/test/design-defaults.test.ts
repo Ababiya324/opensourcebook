@@ -23,7 +23,8 @@ import {
 import { useChrome } from "../src/chrome.ts";
 import type { Cut } from "../src/cut.ts";
 import { featureEnabled } from "../src/features.ts";
-import { DESIGN_FROM_IDEA_PAGE, givenPages, knowledgeText, shelfIntro } from "../src/knowledge.ts";
+import { build, formatProblems } from "../engine/language/build.ts";
+import { DESIGN_FROM_IDEA_PAGE, givenPages, knowledgeText, sectionsOf, shelfIntro } from "../src/knowledge.ts";
 import { forVideo, notGiven } from "../src/prompt.ts";
 import { polishText, reviewBannedDefaults, reviewFromText, viewerCall, viewerPrompt, type Review, type ViewerSession } from "../src/review.ts";
 import { pieceAnatomy, shippedPieces } from "../src/shelf.ts";
@@ -87,45 +88,82 @@ const sampleReview: Review = {
 // ---------------------------------------------------------------------------------------------------------------------
 // Step 1: ideaDesign — Design from the idea, not from a shelf piece
 
-test("design-from-idea.md covers the core design question and concrete visual-translation illustrations", () => {
+test("design-from-idea.md teaches planning, mechanisms, animated sources, motion and worlds, with examples that say they are one of many", () => {
   const style = listStyles()[0]!.id;
   const video = forVideo(makeRequest(style), style);
   const doc = readSkill("make-a-video", "references/design-from-idea.md", video);
   assert.ok(doc, "design-from-idea.md should be readable via readSkill");
-  assert.match(doc, /What is this idea like, and what should the viewer see or feel\?/);
-  assert.match(doc, /Each word looks at every other word/i);
-  assert.match(doc, /ring/i);
-  assert.match(doc, /thickness/i);
-  assert.match(doc, /30% of the energy is lost/i);
-  assert.match(doc, /battery draining/i);
-  assert.match(doc, /kinetic poster/i);
-  assert.match(doc, /count-up/i);
-  assert.match(doc, /transforming step by step|transforms step by step/i);
+  assert.deepEqual(sectionsOf(doc), [
+    "Plan the video's inventions",
+    "From idea to motion: the thinking, on unrelated topics",
+    "Drawing a mechanism from shapes, with parts that move",
+    "What the sources cite, built and animated",
+    "Motion design",
+    "How a style's world colors these choices",
+    "Questions before a beat",
+  ]);
+  // Examples are framed as one of many, never as the spec.
+  assert.match(doc, /Every example on this page is one example\. The right design depends entirely on what this idea needs to show, and may look nothing like any of them\. None is enough on its own/);
+  // The thinking goes idea, mechanism, parts, motion, what to notice, over several unrelated topics.
+  const worked = [...doc.matchAll(/^### (.+)$/gm)];
+  assert.ok(worked.length >= 5, "several worked examples, so no one topic anchors the page");
+  for (const step of ["Idea:", "Mechanism:", "Parts:", "Motion:", "Notice:", "Further:"]) {
+    assert.equal(doc.split(`**${step}**`).length - 1, worked.length, `each worked example has ${step}`);
+  }
+  // Motion design and animated sources are covered, by what they do.
+  for (const word of ["Anticipation", "Overshoot", "Follow-through", "Stagger", "Cause, then effect", "Holding while the voice lands", "**Tables.**", "**Graphs.**", "**Equations and derivations.**", "**Figures.**"]) {
+    assert.ok(doc.includes(word), `the page covers ${word}`);
+  }
+  assert.match(doc, /ready-made icon/);
+  assert.match(doc, /moving background is optional/i);
 });
 
-test("knowledge.ts gates design-from-idea.md on featureEnabled('ideaDesign')", () => {
+test("design-from-idea.md's scenes and programs build as written", async () => {
   const style = listStyles()[0]!.id;
   const video = forVideo(makeRequest(style), style);
+  const doc = readSkill("make-a-video", "references/design-from-idea.md", video)!;
+  const blocks = [...doc.matchAll(/\n\n((?: {4}.*\n)+)/g)].map((m) => m[1]!.replace(/^ {4}/gm, "")).filter((b) => b.startsWith("program ") || b.startsWith("@0"));
+  assert.ok(blocks.length >= 3);
+  const words = Array.from({ length: 30 }, (_, i) => ({ start: i * 0.5 }));
+  const ctx = { fps: 30, width: 1080, height: 1920, frames: 600, words, theme: { colors: { ink: "#111111", accent: "#ff0000", paper: "#ffffff", highlight: "#ffff00" }, fonts: { title: "a", body: "b" }, moveFrames: 10, ease: "linear" as const } };
+  for (const block of blocks) {
+    const built = await build(block, { ctx });
+    assert.deepEqual(built.problems, [], formatProblems(built.problems));
+  }
+});
 
-  // Explicit ON
-  const pagesOn = givenPages({ ideaDesign: true });
-  assert.ok(pagesOn.includes(DESIGN_FROM_IDEA_PAGE));
+test("knowledge.ts points to design-from-idea.md, with its parts and when to open it, while ideaDesign is on; it is never given whole", () => {
+  const style = listStyles()[0]!.id;
+  const video = forVideo(makeRequest(style), style);
+  const doc = readSkill("make-a-video", "references/design-from-idea.md", video)!;
+
+  // Never a given page, whichever way the switch is.
+  for (const flags of [{ ideaDesign: true }, { ideaDesign: false }]) {
+    assert.ok(!givenPages(flags).includes(DESIGN_FROM_IDEA_PAGE));
+    assert.ok(!knowledgeText(video, { style, open: false, features: flags }).includes(`<page file="skills/${DESIGN_FROM_IDEA_PAGE}">`));
+    assert.ok(notGiven(video, { features: flags }).includes(DESIGN_FROM_IDEA_PAGE), "listed among the files to open");
+  }
+
+  // ON: its few essentials and a short pointer that says when to open it and what is in it.
   const textOn = knowledgeText(video, { style, open: false, features: { ideaDesign: true } });
-  assert.ok(textOn.includes(`<page file="skills/${DESIGN_FROM_IDEA_PAGE}">`));
-  assert.ok(textOn.includes("## Designing from the idea"));
+  const pointer = textOn.slice(textOn.indexOf("## Designing from the idea"), textOn.indexOf("## Making an Open Sourcebook video"));
+  assert.ok(pointer.startsWith("## Designing from the idea"));
+  assert.match(pointer, /read_skill make-a-video references\/design-from-idea\.md/);
+  assert.match(pointer, /Open its page before the first beat, and again for a beat that shows a mechanism or something the sources cite \(read_skill make-a-video references\/design-from-idea\.md.*\); write_beat takes no beat until it is opened once\./);
+  // The essentials an agent acts on without opening the page.
+  assert.match(pointer, /designPlan/);
+  assert.match(pointer, /parts really move/);
+  assert.match(pointer, /Rebuild what the sources cite/);
+  assert.match(pointer, /Cause, then effect/);
+  assert.ok(pointer.includes(`Its parts: ${sectionsOf(doc).join("; ")}.`));
+  assert.ok(Buffer.byteLength(pointer) < 1_600, `the essentials and the pointer stay short (${Buffer.byteLength(pointer)} bytes)`);
 
-  // Explicit OFF via flags and via env
-  const pagesOff = givenPages({ ideaDesign: false });
-  assert.ok(!pagesOff.includes(DESIGN_FROM_IDEA_PAGE));
-  const pagesEnvOff = givenPages(undefined, { SCENES_DISABLE: "ideaDesign" });
-  assert.ok(!pagesEnvOff.includes(DESIGN_FROM_IDEA_PAGE));
-  const textOff = knowledgeText(video, { style, open: false, features: { ideaDesign: false } });
-  assert.ok(!textOff.includes(`<page file="skills/${DESIGN_FROM_IDEA_PAGE}">`));
-  assert.ok(!textOff.includes("## Designing from the idea"));
+  // OFF: no pointer section, via flags and via env.
+  assert.ok(!knowledgeText(video, { style, open: false, features: { ideaDesign: false } }).includes("## Designing from the idea"));
+  assert.ok(!knowledgeText(video, { style, open: false, env: { SCENES_DISABLE: "ideaDesign" } }).includes("## Designing from the idea"));
 
   // Matches active process.env switch
-  const current = knowledgeText(video, { style, open: false });
-  assert.equal(current.includes(`<page file="skills/${DESIGN_FROM_IDEA_PAGE}">`), featureEnabled("ideaDesign"));
+  assert.equal(knowledgeText(video, { style, open: false }).includes("## Designing from the idea"), featureEnabled("ideaDesign"));
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -523,11 +561,12 @@ test("visual-composition.md is read on demand, not given with every video", () =
   assert.ok(notGiven(video, { features: { ideaDesign: true, buildingBlocks: true } }).some((f) => f.endsWith("visual-composition.md")));
 });
 
-test("design-from-idea.md stays small and points at the on-demand references", () => {
+test("design-from-idea.md is opened on demand and points at the other references", () => {
   const style = listStyles()[0]!.id;
   const video = forVideo(makeRequest(style), style);
   const doc = readSkill("make-a-video", "references/design-from-idea.md", video)!;
-  assert.ok(Buffer.byteLength(doc) <= 1_700);
-  assert.match(doc, /references\/visual-composition\.md/);
-  assert.match(doc, /references\/style-worlds\.md/);
+  assert.ok(Buffer.byteLength(doc) <= 32_000, "deep, but one page an agent reads whole");
+  for (const ref of ["visual-composition.md", "style-worlds.md", "worked-math.md", "simulation.md", "depicting.md", "scene-language.md"]) {
+    assert.ok(doc.includes(`references/${ref}`), `points at ${ref}`);
+  }
 });

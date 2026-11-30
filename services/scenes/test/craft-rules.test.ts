@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Scene, SceneNode } from "../engine/core/types.ts";
 import { crossesLabel, measureCraftFrame, measureCraftVideo, sizeTiers } from "../src/craft-rules.ts";
-import { observe, reportText, sampleScenes, type Heard } from "../src/report.ts";
+import { craftLines, observe, reportText, sampleScenes, type Heard } from "../src/report.ts";
+import type { CraftIssue, CraftReport } from "../src/craft-rules.ts";
 import { featureEnabled } from "../engine/core/features.ts";
 const scene = (nodes: SceneNode[], width = 800, height = 600): Scene => ({ nodes, width, height, fps: 30, frames: 60, tracks: [], events: [], background: "#ffffff" });
 const shape = (id = "subject", width = 600, height = 400): SceneNode => ({ id, kind: "path", props: { x: 400, y: 300, points: [-width / 2, -height / 2, width / 2, -height / 2, width / 2, height / 2, -width / 2, height / 2, -width / 2, -height / 2], stroke: "#111111", strokeWidth: 6, fill: "#5588aa" } });
@@ -247,4 +248,40 @@ test("the viewer report carries the world's measurements when it is given the th
   assert.match(reportText(r, "Test"), /8 separate things are on screen at once/);
   assert.ok(!sampleScenes(crowded, { craftRules: true, styleWorlds: true }).craft!.issues.some((i) => i.rule.startsWith("world-")));
   assert.ok(!sampleScenes(crowded, { craftRules: true }).craft!.issues.some((i) => i.rule.startsWith("world-")));
+});
+
+test("world composition reports centred subjects and accepts horizontal or vertical offsets and edge bleed", () => {
+  const offset: StyleWorld = { ...world(), compose: { anchor: "offset", bleed: true } };
+  const centre = scene([box("subject", 400, 300, 200)]);
+  const warning = of(world_(centre, offset), "world-anchor");
+  assert.equal(warning.length, 1);
+  assert.equal(warning[0]!.blocking, false);
+  for (const [x, y] of [[200, 300], [400, 150]]) {
+    assert.equal(of(world_(scene([box("subject", x!, y!, 200)]), offset), "world-anchor").length, 0);
+  }
+  const edge: StyleWorld = { ...world(), compose: { anchor: "edge" } };
+  assert.equal(of(world_(centre, edge), "world-anchor").length, 1);
+  assert.equal(of(world_(scene([box("subject", 20, 300, 200)]), edge), "world-anchor").length, 0);
+  assert.equal(of(world_(centre, offset, { styleWorlds: false }), "world-anchor").length, 0);
+});
+
+const issue = (at: number, blocking: boolean, text = blocking ? "A label crosses a line." : "A line is a little thin."): CraftIssue => ({ rule: blocking ? "label-crossing" : "stroke", beat: "s1", at, ids: [], value: 1, limit: 2, severity: blocking ? "error" : "warning", blocking, text });
+const craftOf = (issues: CraftIssue[]): CraftReport => ({ metrics: [], signatureUses: 0, issues, blocking: issues.some((i) => i.blocking) });
+test("craft warnings are called warnings; only blocking issues are called render-blocking, and come first", () => {
+  const warnings = craftLines(craftOf(Array.from({ length: 169 }, (_, i) => issue(i / 2, false))));
+  assert.equal(warnings[0], "Craft warnings (169), which do not block the render:");
+  assert.ok(!warnings.some((l) => /render-blocking/.test(l)));
+  assert.equal(warnings.filter((l) => /^- 0:\d\d\.\d \(s1\): A line is a little thin\.$/.test(l)).length, 6);
+  assert.equal(warnings.at(-1), "…and 163 more craft issues (viewer_report gives all of them).");
+  // Blocking issues lead under their own heading even when warnings come earlier in the video; warnings follow under theirs.
+  const mixed = craftLines(craftOf([issue(0.5, false), issue(1, false), issue(9, true)]));
+  assert.deepEqual(mixed.slice(0, 2), ["Craft measurements flag 1 render-blocking issue:", "- 0:09.0 (s1): A label crosses a line."]);
+  assert.equal(mixed[2], "Craft warnings (2), which do not block the render:");
+  assert.ok(mixed.slice(3).every((l) => /^- 0:\d\d\.\d \(s1\): A line is a little thin\.$/.test(l)));
+  assert.deepEqual(craftLines(undefined), []);
+  // The full report says the same.
+  const heard: Heard = { durationMs: 2000, spans: [{ id: "s1", startMs: 0, endMs: 2000 }], words: [], holds: [], voice: { real: true } };
+  const text = reportText({ ...observe({ width: 800, height: 600, step: 0.5, samples: [] }, heard), craft: craftOf([issue(0.5, false)]), blocking: false }, "Test");
+  assert.doesNotMatch(text, /render-blocking/);
+  assert.match(text, /Craft warnings \(1\), which do not block the render:/);
 });

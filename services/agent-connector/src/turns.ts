@@ -98,6 +98,10 @@ interface Turn {
   draft?: { tool: string; input: string; calls: number };
   draftTimer?: NodeJS.Timeout;
   drafting?: boolean;
+  /** The caller wants a line for each of the agent's own tool calls in its workspace (`StartBody.ownTools`). */
+  ownTools?: boolean;
+  /** The own tool lines on their way to the caller, in order; a call to the caller's tools waits for them. */
+  ownSent?: Promise<void>;
 }
 
 /** How often, at most, a turn's unfinished tool input is sent to the engine. */
@@ -272,6 +276,7 @@ export class Turns {
       startedAt: Date.now(),
       toolCalls: 0,
       drafts: new Set(read.drafts ?? []),
+      ...(read.ownTools ? { ownTools: true } : {}),
     };
     this.turns.set(turn.id, turn);
     turn.cwd = workspace ?? (await mkdtemp(join(tmpdir(), "opensourcebook-agent-")));
@@ -296,8 +301,8 @@ export class Turns {
       cwd: turn.cwd,
       mcp: { name: MCP_SERVER, url: `${this.options.baseUrl()}/mcp/${encodeURIComponent(turn.id)}`, headers: { Authorization: `Bearer ${turn.secret}` } },
       ...(turn.drafts.size ? { onDraft: (tool: string, input: string) => this.drafted(turn, tool, input) } : {}),
-      // What it does with its own tools in its folder, in the log: the only place that shows it.
-      ...(workspace ? { onOwnTool: (what: string) => this.log(`turn ${short(turn.id)}: own tool: ${what}`) } : {}),
+      // What it does with its own tools in its folder, in the log, and to the caller when it asked for it.
+      ...(workspace ? { onOwnTool: (what: string) => this.ownTool(turn, what) } : {}),
       ...(workspace
         ? {
             workspace: {
@@ -447,9 +452,34 @@ export class Turns {
     }
   }
 
+  /**
+   * One of the agent's own tool calls in its workspace: in the log, and posted to `<callback.url>/own-tool` as
+   * `{ what, calls }` when the caller asked (`ownTools`), in order, so the caller knows what the agent opened with its
+   * own hands before its next call to the caller's tools. Best effort: a line that is lost is only lost.
+   */
+  private ownTool(turn: Turn, what: string): void {
+    this.log(`turn ${short(turn.id)}: own tool: ${what}`);
+    const callback = turn.callback;
+    if (!turn.ownTools || !callback || turn.ending) return;
+    const body = JSON.stringify({ what, calls: turn.toolCalls });
+    turn.ownSent = (turn.ownSent ?? Promise.resolve()).then(() =>
+      this.fetch(`${callback.url}/own-tool`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${callback.token}`, "content-type": "application/json" },
+        body,
+        signal: AbortSignal.timeout(10_000),
+      }).then(
+        () => undefined,
+        () => undefined,
+      ),
+    );
+  }
+
   private async callTool(turn: Turn, name: string, args: unknown): Promise<ToolAnswer> {
     if (turn.ending) return { text: "This turn is over; stop now.", isError: true };
     if (!turn.callback) return { text: "There are no tools here; answer in words.", isError: true };
+    // What the agent did with its own tools before this call reaches the caller first.
+    if (turn.ownSent) await turn.ownSent;
     turn.toolCalls += 1;
     // The call itself supersedes what was drafted of it.
     if (turn.draft?.tool === name) {
@@ -538,6 +568,8 @@ export class Turns {
       durationMs,
     };
     this.log(`${turn.callback ? `turn ${short(turn.id)}` : `probe ${turn.agent}`}: ${problem ?? (turn.callback ? "done" : "ok")}${limit ? `, resets ${limit.resets ?? limit.resetsAt}` : ""} in ${(durationMs / 1000).toFixed(1)}s, ${turn.toolCalls} tool call${turn.toolCalls === 1 ? "" : "s"}${result.firstTokensIn !== undefined ? `, first call ${result.firstTokensIn} in` : ""}${result.detail && problem ? ` (${result.detail})` : ""}`);
+    // With sessions kept (OPENSOURCEBOOK_KEEP_AGENT_SESSIONS=1), where to find this one: the work folder and its id.
+    if (result.sessionId) this.log(`${turn.callback ? `turn ${short(turn.id)}` : `probe ${turn.agent}`}: session ${result.sessionId} in ${turn.cwd}`);
     this.turns.delete(turn.id);
     if (turn.cwd && !turn.workspace) await rm(turn.cwd, { recursive: true, force: true }).catch(() => undefined);
     if (turn.tmp) await rm(turn.tmp, { recursive: true, force: true }).catch(() => undefined);
@@ -596,6 +628,8 @@ interface StartBody {
   keepAgentPrompt?: boolean;
   instructions?: string;
   drafts?: string[];
+  /** Post a line for each of the agent's own tool calls in its workspace to `<callback.url>/own-tool`. */
+  ownTools?: boolean;
   /** The caller's folder for a turn with the agent's own tools on, boxed; checked in start. */
   workspace?: string;
   /** Paths beside the workspace, in the folder that holds it, the agent may read but not change (`reachOf`). */
@@ -646,6 +680,7 @@ function readStart(body: unknown): StartBody | { problem: string } {
     ...(typeof value.workspace === "object" && value.workspace !== null && Array.isArray((value.workspace as Record<string, unknown>).read) ? { read: ((value.workspace as Record<string, unknown>).read as unknown[]).slice(0, 50) } : {}),
     ...(target ? { target } : {}),
     // Only names of tools this turn has.
+    ...(value.ownTools === true ? { ownTools: true } : {}),
     ...(Array.isArray(value.drafts) ? { drafts: value.drafts.filter((name): name is string => typeof name === "string" && (tools as ToolListing[]).some((tool) => tool.name === name)) } : {}),
   };
 }

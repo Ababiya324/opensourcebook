@@ -236,15 +236,32 @@ export async function renderStills(scene: Scene, theme: Theme, frames: number[],
   mkdirSync(folder, { recursive: true });
   const inputProps = { scene, theme };
   return slot(async () => {
-    const composition = await selectComposition({ serveUrl: r.serveUrl, id: "Scene", inputProps, puppeteerInstance: r.browser, timeoutInMilliseconds: STILL_TIMEOUT_MS });
+    const composition = await localRetry(() => selectComposition({ serveUrl: r.serveUrl, id: "Scene", inputProps, puppeteerInstance: r.browser, timeoutInMilliseconds: STILL_TIMEOUT_MS }));
     const out: string[] = [];
     for (const frame of frames) {
       const file = join(folder, `${String(frame).padStart(5, "0")}.jpg`);
-      await renderStill({ serveUrl: r.serveUrl, composition, inputProps, frame, imageFormat: "jpeg", jpegQuality: 80, scale, output: file, puppeteerInstance: r.browser, timeoutInMilliseconds: STILL_TIMEOUT_MS });
+      await localRetry(() => renderStill({ serveUrl: r.serveUrl, composition, inputProps, frame, imageFormat: "jpeg", jpegQuality: 80, scale, output: file, puppeteerInstance: r.browser, timeoutInMilliseconds: STILL_TIMEOUT_MS }));
       out.push(file);
     }
     return out;
   });
+}
+
+// Remotion serves the bundle from a new local server for every selectComposition and renderStill, on the lowest free
+// port from 3000, and closes it with its connections when the call ends. The one browser kept for every still can then
+// reach the next call's server at the same address over a connection the last one dropped, and on Windows its page
+// load fails as net::ERR_CONNECTION_RESET (or a sibling) before anything is drawn. Such a failure of the local
+// connection is tried again on a fresh server; any other failure is the scene's own and is said at once.
+const LOCAL_DROP = /\bnet::ERR_(?:CONNECTION_RESET|CONNECTION_CLOSED|CONNECTION_REFUSED|CONNECTION_ABORTED|SOCKET_NOT_CONNECTED|EMPTY_RESPONSE)\b/;
+export async function localRetry<T>(fn: () => Promise<T>, tries = 3): Promise<T> {
+  for (let i = 1; ; i++) {
+    try {
+      return await fn();
+    } catch (e) {
+      if (i >= tries || !LOCAL_DROP.test(String((e as Error)?.message ?? e))) throw e;
+      await new Promise((r) => setTimeout(r, 100 * i));
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

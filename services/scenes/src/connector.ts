@@ -57,6 +57,8 @@ export interface StartTurn {
    * what beside it, in the folder that holds it, the agent may read without changing, where it can (`AgentStatus.reads`).
    */
   workspace?: { path: string; read?: string[] };
+  /** Hear each call the agent makes to its own tools in that folder, at the callback's `/own-tool`, before its next tool call. */
+  ownTools?: boolean;
   /** An agent, model, and effort for this turn alone, over the ones set for videos. */
   agent?: string;
   model?: string;

@@ -1,12 +1,12 @@
 /** The Claude Code adapter's command line and its reading of the stream, without running the CLI. */
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { CLAUDE_ON_KEY, claudeAdapter, claudeArgs, readLine, signedInFrom, ToolInputs } from "../src/agents/claude.ts";
+import { CLAUDE_ON_KEY, claudeAdapter, claudeArgs, claudeProjectFolder, readLine, signedInFrom, ToolInputs } from "../src/agents/claude.ts";
 import { agentBins, createDefaultAgents } from "../src/agents/registry.ts";
-import { claudeLimited, fakeCli } from "./fake-cli.ts";
+import { claudeLimited, fakeCli, nodeProgram } from "./fake-cli.ts";
 
 const spec = {
   turnId: "t1",
@@ -246,4 +246,94 @@ test("its own lock is offered where its sandbox runs, macOS and Linux, and not o
   assert.ok(claudeAdapter({ platform: "darwin" }).ownLock);
   assert.ok(claudeAdapter({ platform: "linux" }).ownLock);
   assert.equal(claudeAdapter({ platform: "win32" }).ownLock, undefined);
+});
+
+/** A Claude Code stand-in that makes the project folder the real one makes for the directory it runs in, then answers. */
+function projectMakingCli(dir: string, sessionId?: string): string {
+  return nodeProgram(
+    dir,
+    "claude",
+    `const fs = require("fs"), path = require("path");
+const config = process.env.CLAUDE_CONFIG_DIR || path.join(process.env.HOME || "", ".claude");
+const project = path.join(config, "projects", process.cwd().replace(/[^a-zA-Z0-9]/g, "-"));
+fs.mkdirSync(path.join(project, "memory"), { recursive: true });
+fs.writeFileSync(path.join(project, "memory", "note.md"), "what it worked on");
+process.stdout.write(JSON.stringify({ type: "system", subtype: "init", ${sessionId ? `session_id: ${JSON.stringify(sessionId)}, ` : ""}model: "claude-haiku-5-5" }) + "\\n");
+process.stdout.write(JSON.stringify({ type: "result", subtype: "success", is_error: false, result: "Done.", usage: { input_tokens: 4, output_tokens: 1 } }) + "\\n");
+`,
+  );
+}
+
+test("the folder Claude Code makes for a directory is named from its real path, every other character a dash", () => {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), "opensourcebook-claude-name-")));
+  try {
+    const work = join(base, "sub_dir.with space", "UPPER");
+    mkdirSync(work, { recursive: true });
+    const real = realpathSync(work);
+    const folder = claudeProjectFolder(join(base, "config"), work);
+    assert.equal(folder, join(base, "config", "projects", real.replace(/[^a-zA-Z0-9]/g, "-")));
+    assert.match(folder, /-sub-dir-with-space-UPPER$/);
+    if (process.platform !== "win32") {
+      assert.equal(claudeProjectFolder("/config", "/nowhere/a.b c_d/UPPER"), "/config/projects/-nowhere-a-b-c-d-UPPER");
+    }
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("a turn removes the project folder Claude Code made for its directory, and never one that was there before it", async () => {
+  const saved = process.env.CLAUDE_CONFIG_DIR;
+  const base = realpathSync(mkdtempSync(join(tmpdir(), "opensourcebook-claude-projects-")));
+  const config = join(base, "config");
+  const work = join(base, "jobs", "j1", "work");
+  const elsewhere = join(base, "config", "projects", "-a-different-project");
+  mkdirSync(work, { recursive: true });
+  mkdirSync(elsewhere, { recursive: true });
+  const bin = projectMakingCli(base);
+  const folder = claudeProjectFolder(config, work);
+  process.env.CLAUDE_CONFIG_DIR = config;
+  try {
+    assert.equal((await claudeAdapter({ bin }).run({ ...spec, cwd: work }).done).ok, true);
+    assert.equal(existsSync(folder), false, "the folder the turn made is gone with it");
+    assert.equal(existsSync(elsewhere), true, "another project's folder is untouched");
+
+    // A folder already there is the person's own, or one a turn can still be resumed from: it stays.
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "theirs.jsonl"), "{}\n");
+    assert.equal((await claudeAdapter({ bin }).run({ ...spec, cwd: work }).done).ok, true);
+    assert.equal(existsSync(join(folder, "theirs.jsonl")), true);
+  } finally {
+    if (saved === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = saved;
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("with sessions kept it saves the session, keeps its folder and says the id; off it saves none and removes the folder", async () => {
+  const saved = process.env.CLAUDE_CONFIG_DIR;
+  const base = realpathSync(mkdtempSync(join(tmpdir(), "opensourcebook-claude-kept-")));
+  const config = join(base, "config");
+  const work = join(base, "jobs", "j1", "work");
+  mkdirSync(work, { recursive: true });
+  const sessionId = "1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed";
+  const bin = projectMakingCli(base, sessionId);
+  const folder = claudeProjectFolder(config, work);
+  process.env.CLAUDE_CONFIG_DIR = config;
+  try {
+    const off = await claudeAdapter({ bin }).run({ ...spec, cwd: work }).done;
+    assert.equal(off.ok, true);
+    assert.equal(off.sessionId, undefined, "a session that is not kept is not reported");
+    assert.equal(existsSync(folder), false, "off, the folder goes with the turn");
+    assert.ok(claudeArgs(spec).includes("--no-session-persistence"));
+    assert.ok(!claudeArgs(spec, undefined, true).includes("--no-session-persistence"), "kept, it saves the session");
+
+    const kept = await claudeAdapter({ bin, keepSessions: true }).run({ ...spec, cwd: work }).done;
+    assert.equal(kept.ok, true);
+    assert.equal(kept.sessionId, sessionId);
+    assert.equal(existsSync(join(folder, "memory", "note.md")), true, "kept, the project folder stays");
+  } finally {
+    if (saved === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = saved;
+    rmSync(base, { recursive: true, force: true });
+  }
 });

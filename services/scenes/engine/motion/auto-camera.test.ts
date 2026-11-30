@@ -475,3 +475,18 @@ test("writing on screen stays wholly inside the frame at every frame, so a push-
     evaluate(scene, frame).forEach((r) => visit(r, IDENTITY));
   }
 });
+
+test("a world that bleeds keeps a subject running past the frame cropped, and never pulls back or slides at rest to show it", () => {
+  const ctx = context();
+  // A small subject first, then a large one laid out running off the left edge.
+  const doc: SceneDoc = { steps: [{ at: 0, enter: "none", add: [image("small", 700, 200, 160, 80)] }, { at: 90, enter: "none", add: [image("big", 80, 420, 600, 300)] }] };
+  const plain = planAutoCamera(doc, ctx, { feel: "snappy" });
+  const bleeding = planAutoCamera(doc, ctx, { feel: "snappy", bleed: true });
+  const zooms = (d: SceneDoc) => Array.from({ length: ctx.frames }, (_, f) => evaluate(compile(d, ctx), f).find((n) => n.id === "camera")?.props);
+  assert.ok(zooms(plain).some((p) => Number(p?.zoom ?? 1) < 0.99), "without bleed the camera pulls back to show the big subject whole");
+  for (const p of zooms(bleeding)) {
+    const zoom = Number(p?.zoom ?? 1);
+    assert.ok(zoom >= 1 - 1e-6, `with bleed it never pulls back (${zoom})`);
+    if (zoom <= 1 + 1e-6) assert.ok(Math.abs(Number(p?.panX ?? 500) - 500) < 1e-6 && Math.abs(Number(p?.panY ?? 300) - 300) < 1e-6, "at rest scale it stays at rest");
+  }
+});

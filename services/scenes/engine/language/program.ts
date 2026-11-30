@@ -3,7 +3,8 @@
 // or paint value could otherwise make the renderer fetch a URL.
 import type { Ease, Key, Props, Track, Value } from "../core/types.ts";
 import { EASES } from "../core/ease.ts";
-import type { RawOutput } from "./sandbox.ts";
+import { BEHAVIORS } from "../core/behaviors.ts";
+import type { ProgramAction, RawOutput } from "./sandbox.ts";
 
 const ID = /^[A-Za-z0-9][\w-]*(\.[\w-]+)*$/;
 const PROP = /^[a-z][A-Za-z0-9]*$/;
@@ -12,7 +13,7 @@ const WORDS: Record<string, RegExp> = { text: /^[\s\S]{0,400}$/, anchor: /^(star
 const REFUSED = new Set(["src", "href", "font", "style", "constructor", "prototype", "toString", "valueOf"]);
 const MAX_POINTS = 40_000;
 
-export type Checked = { parts: { id: string; kind: "group" | "path" | "text"; parent: string; props: Props }[]; tracks: Track[]; events: { name: string; at: number; data?: Record<string, unknown> }[]; measures: { name: string; at: number; value: number }[] };
+export type Checked = { actions: Record<string, ProgramAction>; state: Record<string, number>; parts: { id: string; kind: "group" | "path" | "text"; parent: string; props: Props }[]; tracks: Track[]; events: { name: string; at: number; data?: Record<string, unknown> }[]; measures: { name: string; at: number; value: number }[] };
 type Scope = { mount: string; on: string[]; offset: { x: number; y: number }; frames: number; colors: Set<string> };
 
 function checkValue(prop: string, v: unknown, colors: Set<string>): { value: Value } | { error: string } {
@@ -93,6 +94,35 @@ export function checkOutput(raw: RawOutput, scope: Scope): { errors: string[]; c
     const unique = keys.filter((k, i) => k.at !== keys[i + 1]?.at);
     if (unique.length) tracks.push({ target: onBoard ? t.target : name(t.target), prop: t.prop, keys: unique });
   }
+  const state: Record<string, number> = {};
+  const readState = (values: Record<string, number> = {}) => {
+    const out: Record<string, number> = {};
+    if (!values || typeof values !== "object" || Array.isArray(values)) { fail("state needs named finite numbers"); return out; }
+    for (const [k, v] of Object.entries(values)) {
+      if (!/^[a-zA-Z][a-zA-Z0-9]*$/.test(k) || typeof v !== "number" || !Number.isFinite(v)) fail("state needs named finite numbers");
+      else out[k] = v;
+    }
+    return out;
+  };
+  Object.assign(state, readState(raw.state));
+  const actions: Record<string, ProgramAction> = Object.create(null);
+  for (const [verb, action] of Object.entries(raw.actions ?? {})) {
+    if (!ID.test(verb) || !Array.isArray(action?.steps)) { fail("action needs a name and a list of behavior steps"); continue; }
+    const steps: ProgramAction["steps"] = [];
+    for (const step of action.steps) {
+      if (!made.has(step?.target) || !Object.hasOwn(BEHAVIORS, step.behavior)) { fail(`action ${verb} names an unknown part or behavior`); continue; }
+      if (step.delay !== undefined && (!Number.isInteger(step.delay) || step.delay < 0)) fail(`action ${verb} delay must be a nonnegative frame count`);
+      const args = step.args ?? {};
+      if (typeof args !== "object" || Array.isArray(args)) { fail(`action ${verb} needs an argument object`); continue; }
+      for (const [k, v] of Object.entries(args)) {
+        if (!PROP.test(k) || REFUSED.has(k) || !(typeof v === "string" || typeof v === "number" && Number.isFinite(v) || Array.isArray(v) && v.every(x => typeof x === "number" && Number.isFinite(x)))) fail(`action ${verb} has an invalid argument ${k}`);
+      }
+      steps.push({ ...step, target: name(step.target), args });
+    }
+    const next = readState(action.state);
+    for (const k of Object.keys(next)) if (!(k in state)) fail(`action ${verb} changes undeclared state ${k}`);
+    actions[verb] = { steps, state: next };
+  }
   const events: Checked["events"] = [];
   for (const e of raw.events) {
     if (!/^[\w.-]{1,60}$/.test(String(e?.name)) || !Number.isInteger(e?.at) || e.at < 0 || e.at > scope.frames) fail(`the event ${String(e?.name)} at frame ${String(e?.at)} is not valid`);
@@ -106,5 +136,5 @@ export function checkOutput(raw: RawOutput, scope: Scope): { errors: string[]; c
     else measures.push({ name: m.name, at: m.at, value: m.value });
   }
   measures.sort((a, b) => a.at - b.at);
-  return errors.length ? { errors } : { errors, checked: { parts, tracks, events, measures } };
+  return errors.length ? { errors } : { errors, checked: { parts, tracks, events, measures, actions, state } };
 }

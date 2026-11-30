@@ -1,4 +1,4 @@
-import { handoff, type Handoff, type Transition } from "../engine/language/continuity.ts";
+import { handoff, type ContinuousScene, type Handoff, type Transition } from "../engine/language/continuity.ts";
 import type { ClipTransition } from "../engine/motion/transitions.ts";
 /**
  * One scene of an Open Sourcebook video, built and read the way the scene stage builds and reads a section: each scene of
@@ -50,7 +50,9 @@ export interface Hold {
 
 export interface SceneContext {
   previous?: Handoff;
-  transition?: Transition;
+  transition?: Transition | ClipTransition;
+  /** Whether this is the last scene of the video, so a one-board world ends on a view that fits everything on its board. */
+  final?: boolean;
   title: string;
   idea: string;
   brief: string;
@@ -88,6 +90,8 @@ export function sceneJob(c: SceneContext, folder: string): Job {
   const opts = sceneBuildOptions(p, c.assets?.files ?? {}, c.toolbox ?? emptyToolbox(), c.features);
   opts.previous = c.previous;
   opts.transition = c.transition;
+  opts.narration = { text: c.scene.narration, leadingSilence: c.timing.words[0]?.start ?? 0, trailingSilence: Math.max(0, c.timing.seconds - (c.timing.words.at(-1)?.end ?? c.timing.seconds)) };
+  opts.final = c.final;
   return { p, range: { id: c.scene.id, firstWord: 0, lastWord: words.length - 1 }, carry: [], handoff: [], system: "", request: "", opts, folder, log: () => undefined };
 }
 
@@ -111,6 +115,8 @@ export interface Built {
   /** What code sees in a scene that builds, for the agent to weigh. */
   notes: string[];
   seconds: number;
+  /** Share of the usable frame its biggest thing covers on settled frames (the fill instrument's `largest`), once built. */
+  largest?: number;
   /** Depicted things the scene asks for that are not drawn yet: the agent answers for them as the depicter. */
   undepicted?: Wanted[];
 }
@@ -159,7 +165,7 @@ export function opening(source: string, defaultMode: "cut" | "carry" | "continuo
 /** Builds a scene's source on these timings with the stage's checker, and reads it. */
 export async function buildScene(c: SceneContext, written: string, folder: string): Promise<Built> {
   const joins = c.previous && featureEnabled("continuity", c.features) ? worldOf(themeFrom(c.style), c.features)?.transition : undefined;
-  const source = opening(written, joins?.mode === "continuous" ? "continuous" : joins?.mode === "carry" || joins?.neverCut ? "carry" : "cut");
+  const source = opening(written, c.previous && featureEnabled("autoTransitions", c.features) ? "carry" : joins?.mode === "continuous" ? "continuous" : joins?.mode === "carry" || joins?.neverCut ? "carry" : "cut");
   const job = sceneJob(c, folder);
   const theme = job.opts.ctx.theme;
   const seconds = job.opts.ctx.frames / job.opts.ctx.fps;
@@ -195,7 +201,7 @@ export async function buildScene(c: SceneContext, written: string, folder: strin
   const found = measured(job, scene, source);
   serious.push(...found.filter((x) => SERIOUS.has(x.kind)).map((x) => x.text));
   const rest = [...checked.warnings, ...found.filter((x) => !SERIOUS.has(x.kind)).map((x) => x.text), ...crafted.filter((w) => !serious.includes(w))];
-  return { ok: true, scene, handoff: handoff(scene), transition: result.transition, theme, problems: [], warnings: [...serious, ...rest], serious, notes, seconds };
+  return { ok: true, scene, handoff: result.handoff, transition: result.transition, theme, problems: [], warnings: [...serious, ...rest], serious, notes, seconds, ...(fill.largest !== undefined ? { largest: Number(fill.largest) } : {}) };
 }
 
 /** What the depicter is asked for a thing, as the agent answers it: the depicter's own request, unchanged. */
@@ -234,6 +240,15 @@ export function moments(job: Job, scene: Scene, source: string): { frame: number
   return lookFrames(starts, 0, scene.frames - 1, scene.fps, 12);
 }
 
+/**
+ * When a scene on one board is between its own moments: the camera travelling on from where the last scene left it (to
+ * `travelEnd`), and the last scene's view of the whole board (from `overview`), whose words are small on purpose.
+ */
+function boardTimes(scene: Scene): { travelEnd: number; overview: number } {
+  const cont = scene as ContinuousScene;
+  return { travelEnd: cont.transition?.mode === "continuous" ? (cont.transition.frames ?? 0) : -1, overview: cont.board?.overviewFrom ?? Infinity };
+}
+
 /** What the compiled scene shows at its settled moments that is measurably wrong: overlaps, cut words, small words, empty frames. */
 function measured(job: Job, scene: Scene, source: string): { kind: string; text: string }[] {
   const read = readOf(job.opts.ctx.theme);
@@ -241,10 +256,15 @@ function measured(job: Job, scene: Scene, source: string): { kind: string; text:
   const fps = scene.fps;
   const { doc } = parse(plainMoments(source, job.opts), kitKinds());
   const starts = doc.states.map((s) => Math.max(0, when(s.at, job.opts.ctx)));
+  const { travelEnd, overview } = boardTimes(scene);
   // Every half second; a frame within two thirds of a second of a state's start is caught while things arrive and leave.
   for (let f = Math.round(fps / 2); f < scene.frames; f += Math.round(fps / 2)) {
-    const changing = starts.some((s) => f >= s && f - s < Math.round(fps * 0.67));
-    const findings = measureLayout(inventory(scene, f), scene.width, scene.height, read, changing, keptAt(scene, f)).filter((x: Finding) => x.severity >= 3);
+    const inTravel = f <= travelEnd;
+    const inOverview = f >= overview;
+    const changing = inTravel || starts.some((s) => f >= s && f - s < Math.round(fps * 0.67));
+    const findings = measureLayout(inventory(scene, f), scene.width, scene.height, read, changing, keptAt(scene, f))
+      .filter((x: Finding) => x.severity >= 3)
+      .filter((x: Finding) => !(inTravel && x.kind === "off_frame") && !(inOverview && x.kind === "small_text"));
     for (const x of findings) out.set(x.kind, [...(out.get(x.kind) ?? []), `${sec(f, fps)}: ${x.note}`]);
   }
   return [...out].map(([kind, list]) => ({ kind, text: `${label[kind] ?? kind} at ${list.length} of the half-second checks, first at ${list[0]}${list.length > 1 ? `; last at ${list.at(-1)}` : ""}` }));
@@ -266,7 +286,9 @@ function craft(job: Job, source: string, scene: Scene, fill: { largest: number; 
   const picked = moments(job, scene, source).filter((m) => m.why === "settled");
   const crowded: string[] = [];
   const shown = new Map<string, { text: string; from: number; to: number }>();
+  const { travelEnd, overview } = boardTimes(scene);
   for (const m of picked) {
+    if (m.frame <= travelEnd || m.frame >= overview) continue;
     const things = inventory(scene, m.frame).filter((t) => t.opacity > 0.3);
     const words = wordsOnScreen(things);
     const count = words.join(" ").split(/\s+/).filter(Boolean).length;

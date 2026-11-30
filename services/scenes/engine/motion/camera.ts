@@ -12,7 +12,7 @@ import { apply, decompose, local, mul, type Mat } from "./matrix.ts";
 
 export const CAMERA = "camera";
 
-export const usesCamera = (doc: SceneDoc) => doc.steps.some((s) => s.set?.[CAMERA] || s.play?.some((p) => p.target === CAMERA));
+export const usesCamera = (doc: SceneDoc) => !!doc.camera || doc.steps.some((s) => s.set?.[CAMERA] || s.play?.some((p) => p.target === CAMERA));
 
 export const cameraProps = (ctx: CompileContext): Props => ({ panX: ctx.width / 2, panY: ctx.height / 2, zoom: 1, tilt: 0, pitch: 0, yaw: 0, orbit: 0 });
 

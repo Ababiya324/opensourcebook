@@ -10,17 +10,17 @@ import type { StyleWorld, WorldTransition } from "../style/world.ts";
 import { build } from "./build.ts";
 import { CONTINUOUS_EXIT, handoff, worldJoin } from "./continuity.ts";
 
-const world = (transition: WorldTransition): StyleWorld => ({
-  space: "canvas", transition, transforms: [], pointing: { mode: "dim" }, camera: { feel: "glide" },
+const world = (transition: WorldTransition, space: StyleWorld["space"] = "canvas"): StyleWorld => ({
+  space, transition, transforms: [], pointing: { mode: "dim" }, camera: { feel: "glide" },
   pacing: { holdFrames: 20, maxConcurrent: 2 }, text: { maxWordsPerFrame: 12, titleRatio: 2 }, sound: {},
   rules: { lineWeight: { min: 2, max: 8, boldThinRatio: 2.5 }, fullness: { maxItems: 6, minEmptyShare: 0.3 }, pacingMinHoldFrames: 12, titleLabelRatio: 2.5, maxAccentShare: 0.2 },
 });
-const ctxOf = (transition?: WorldTransition): CompileContext => {
+const ctxOf = (transition?: WorldTransition, space?: StyleWorld["space"]): CompileContext => {
   const theme = themeFrom("ink");
-  return { fps: 30, width: 800, height: 800, frames: 90, words: [{ start: 0 }, { start: 1 }], features: { continuity: true, autoCamera: false }, theme: transition ? { ...theme, design: { ...theme.design!, world: world(transition) } } : theme };
+  return { fps: 30, width: 800, height: 800, frames: 90, words: [{ start: 0 }, { start: 1 }], features: { continuity: true, autoCamera: false }, theme: transition ? { ...theme, design: { ...theme.design!, world: world(transition, space) } } : theme };
 };
-const pair = async (transition: WorldTransition, next = '@0 cut\ntext other "Next"') => {
-  const ctx = ctxOf(transition);
+const pair = async (transition: WorldTransition, next = '@0 cut\ntext other "Next"', space?: StyleWorld["space"]) => {
+  const ctx = ctxOf(transition, space);
   const first = await build('@0 cut\ntext thing "First"', { ctx });
   assert.deepEqual(first.problems, []);
   const second = await build(next, { ctx, previous: first.handoff });
@@ -42,7 +42,8 @@ test("a world's drawn transitions come back whole on the scene and the result, a
 });
 
 test("a continuous world travels the canvas its way instead of being carried, and a writer's carry still wins", async () => {
-  const r = await pair({ mode: "continuous", frames: 20, direction: "up" }, '@0\ntext other "Next"');
+  // A world whose space is not one canvas: a canvas that joins continuously is one board instead (one-board.test.ts).
+  const r = await pair({ mode: "continuous", frames: 20, direction: "up" }, '@0\ntext other "Next"', "stage");
   assert.equal(r.transition?.mode, "continuous");
   assert.equal(r.transition?.direction, "up");
   assert.ok(r.scene!.nodes.some((n) => n.id === CONTINUOUS_EXIT), "what the scene before had leaves as one group");

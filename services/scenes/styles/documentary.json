@@ -309,6 +309,24 @@
       "rotate": 0
     },
     "world": {
+      "toolkit": [
+        {
+          "does": "Let a real photograph fill the frame (asset= is a picture kept with save_image; w and h are its shape) and mark by hand the place the words name.",
+          "write": "@0\nimage photo asset=photo w=1200 h=1320 frame=fill\n@3 keep\nmark ring photo at=0.62,0.30,0.80,0.42\ntag photo \"gate\" at=0.71,0.46"
+        },
+        {
+          "does": "Push slowly in on that detail, and keep drifting closer while the voice holds on it.",
+          "write": "camera photo at=0.50,0.20,0.95,0.60 frames=60 drift=0.015"
+        },
+        {
+          "does": "Quote the source as a clipping and sweep a highlighter over the words that matter.",
+          "write": "@0\nclipping c text=\"The river rose ==two metres== in one night.\" source=\"Town record, 1953\"\n@4 keep\ndo highlight c frames=30"
+        },
+        {
+          "does": "Let a figure from the sources count up to its value, or change it in place.",
+          "write": "@0\ntext n \"12000\" size=huge\n@4 keep\ndo count n from=12000 to=48000 sep=1 frames=40\n@9 keep\ndo replaceInPlace n text=\"48 000 by 1960\""
+        }
+      ],
       "space": "editorial",
       "transition": {
         "mode": "dip",

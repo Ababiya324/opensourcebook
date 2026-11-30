@@ -3,57 +3,54 @@
  * path Open Sourcebook already uses for that (the connector's systemPrompt), so it reaches every agent the same way. Read when an
  * agent chose which pages to open, almost none opened more than the main video page and the scene language, and what
  * viewers marked videos down for was written in the pages left shut. So what viewers notice and how an Open Sourcebook
- * video is made with the tools come with the instructions, whole, never condensed, with the design-from-idea guide when
- * that is on. The rest of the skills stay files to open (read_skill, or the folder), each listed by its path: the
- * teaching skill with its references, the scene language for the video's style, depicting, the cookbook, media, the
- * worked session, simulation, whiteboard, worked maths. SCENES_AGENT_KNOWLEDGE=index gives the index alone, as before,
+ * video is made with the tools come with the instructions, whole, never condensed. The rest of the skills stay files to
+ * open (read_skill, or the folder), each listed by its path: designing from the idea (its few essentials said here, and
+ * its page pointed to with its parts and when to open it, while that is on), the teaching skill with its references, the scene language for the video's style,
+ * depicting, the cookbook, media, the worked session, simulation, whiteboard, worked maths. SCENES_AGENT_KNOWLEDGE=index gives the index alone, as before,
  * to compare.
  *
- * Why only these: the whole prompt travels as one command-line argument for Codex, and the shortest limit on that is
- * Windows's, 32,767 characters for the whole command line (`CreateProcess`). Codex has no file for its developer
- * instructions (its `model_instructions_file` replaces Codex's own base instructions instead of adding to them), so
- * the prompt is held to PROMPT_BYTES, which leaves room for the rest of the command line and for the escaping the
- * instructions get as a setting. What does not fit is opened with read_skill or in skills/, and the prompt says where.
+ * Last comes the toolkit of the video's style, whole and only that style's (`design.world.toolkit` in its file): what
+ * it is built to draw and move, each a line and a snippet that builds as written. Real videos used none of a style's
+ * kits while they were said only on pages to open, so what the agent should reach for is given where it acts.
+ *
+ * The given pages stay compact to leave attention for the work. Prompts travel on stdin or in files for every
+ * agent; command-line limits no longer set the amount of guidance a video can receive.
  *
  * What is edited while the pages are put together, and only that: each page's front matter goes, and a part that
  * says again what sits just above or below (what Open Sourcebook needs) becomes a line saying where it is. The pages'
  * own words are otherwise as in their files.
  */
 import type { LibraryEntry } from "../engine/language/library.ts";
+import { themeFrom } from "../engine/render/theme.ts";
+import { toolkitText } from "../engine/style/world.ts";
+import { withLookStep } from "./beat-frames.ts";
 import { featureEnabled, type FeatureEnv, type FeatureFlags } from "./features.ts";
 import { shelf } from "./shelf.ts";
-import { readSkill, type ForVideo } from "./skills.ts";
+import { DESIGN_FROM_IDEA_PAGE, readSkill, type ForVideo } from "./skills.ts";
+import { allStyles } from "./styles.ts";
 
-/** The design-from-idea guide loaded into the prompt when `ideaDesign` is enabled. */
-export const DESIGN_FROM_IDEA_PAGE = "make-a-video/references/design-from-idea.md";
+/** The page on designing from the idea: too deep to give whole, so pointed to, with its parts, when `ideaDesign` is on. */
+export { DESIGN_FROM_IDEA_PAGE };
 
 /** The pages given whole, by their path in the skills folder, in the order they are given. */
 export const GIVEN = {
   viewers: ["make-a-video/references/what-viewers-notice.md"],
-  designing: [DESIGN_FROM_IDEA_PAGE],
   making: ["make-a-video/SKILL.md"],
 } as const;
 
 /** The pages the instructions point to, by their path in the skills folder: files to open, never given here. */
 export const OPENED = {
+  designing: [DESIGN_FROM_IDEA_PAGE],
   explaining: ["teaching/SKILL.md", "teaching/references/attention.md", "teaching/references/craft.md", "teaching/references/demonstrate.md", "teaching/references/art-direction.md"],
   reference: ["make-a-video/references/scene-language.md"],
 } as const;
 
-/**
- * The most the system prompt may be, in bytes. Codex takes it as one argument of its command line, and the shortest
- * limit on that is Windows's 32,767 characters for the whole line; this leaves room for the rest of the line and for
- * the escaping of the instructions as a setting (a newline is two characters there).
- */
+/** A compactness target for the bundled guidance, not a transport limit. Variable guidance may exceed it. */
 export const PROMPT_BYTES = 28_000;
 
-/** The pages given whole for the active feature switches (gates `design-from-idea.md` on `ideaDesign`). */
-export function givenPages(flags?: Partial<FeatureFlags>, env?: FeatureEnv): string[] {
-  return [
-    ...GIVEN.viewers,
-    ...(featureEnabled("ideaDesign", flags, env) ? [...GIVEN.designing] : []),
-    ...GIVEN.making,
-  ];
+/** The pages given whole. The switches no longer change them: designing from the idea is pointed to, not given. */
+export function givenPages(_flags?: Partial<FeatureFlags>, _env?: FeatureEnv): string[] {
+  return [...GIVEN.viewers, ...GIVEN.making];
 }
 
 export const GIVEN_PAGES: readonly string[] = givenPages();
@@ -66,6 +63,9 @@ export const shelfNames = (pieces: LibraryEntry[] = shelf()) => (pieces.length ?
 
 /** The guide's own parts, by their `# ` headings in order (the title leaves out), so the agent knows what is in the file before it opens it. */
 export const partsOf = (guide: string): string[] => [...guide.matchAll(/^# (.+)$/gm)].map((m) => m[1]!.trim()).slice(1);
+
+/** A page's own sections, by their `## ` headings in order, with any leading number left off. */
+export const sectionsOf = (page: string): string[] => [...page.matchAll(/^## (.+)$/gm)].map((m) => m[1]!.replace(/^\d+\.\s*/, "").trim());
 
 /** The guide's first part after its title and introduction, whole: the ground the rest stands on. */
 export const firstPartOf = (guide: string): string => {
@@ -126,7 +126,7 @@ const opening = (path: string) => {
 /** The pages given whole, put together for the system prompt, in order, and the pointers to the files left to open. */
 export function knowledgeText(video: ForVideo, k: Knowledge, pieces: LibraryEntry[] = shelf()): string {
   const ideaDesign = featureEnabled("ideaDesign", k.features, k.env);
-  const making = replaceSection(page("make-a-video/SKILL.md", video), "What Open Sourcebook needs from a video", "## What Open Sourcebook needs from a video\n\nAs under What Open Sourcebook needs at the top of these instructions.");
+  const making = replaceSection(withLookStep(page("make-a-video/SKILL.md", video), k.features, k.env), "What Open Sourcebook needs from a video", "## What Open Sourcebook needs from a video\n\nAs under What Open Sourcebook needs at the top of these instructions.");
   const [teaching, ...taught] = OPENED.explaining;
   const [language] = OPENED.reference;
   const guide = page(language, video);
@@ -138,13 +138,15 @@ export function knowledgeText(video: ForVideo, k: Knowledge, pieces: LibraryEntr
     ...(on("pointing") ? ["`do point id` directs the eye"] : []),
     ...(on("transforms") ? ["`do explode id`, `do dimension id`, `do morph a to=b` take a thing apart, measure it, turn it into another"] : []),
   ];
+  // A style still to pick may come as "auto", which has no toolkit of its own.
+  const toolkit = allStyles().some((s) => s.id === k.style) ? toolkitText(themeFrom(k.style), k.features, k.env) : "";
   const written = k.open ? `the style ${k.style}, the first one, as none is picked yet; once you pick another, read_skill (make-a-video, references/scene-language.md) gives it for yours, though most of it is the same in every style` : `this video's style, ${k.style}`;
   const out = [
     "# The pages given whole",
     "",
-    ideaDesign
-      ? "What follows are pages of the skills, whole, as they are in their files: first what viewers noticed in finished videos, then how to design each scene from the idea, then how an Open Sourcebook video is made with the tools and the pieces on the shelf. After them, where the rest is."
-      : "What follows are pages of the skills, whole, as they are in their files: first what viewers noticed in finished videos, then how an Open Sourcebook video is made with the tools and the pieces on the shelf. After them, where the rest is.",
+    `${ideaDesign
+      ? "What follows are pages of the skills, whole, as they are in their files: first what viewers noticed in finished videos, then designing from the idea in short and where its page is, then how an Open Sourcebook video is made with the tools and the pieces on the shelf. After them, where the rest is."
+      : "What follows are pages of the skills, whole, as they are in their files: first what viewers noticed in finished videos, then how an Open Sourcebook video is made with the tools and the pieces on the shelf. After them, where the rest is."}${toolkit ? " Last, what this video's style is built to draw and move, ready to copy." : ""}`,
     "",
     "## What viewers notice",
     "",
@@ -154,7 +156,13 @@ export function knowledgeText(video: ForVideo, k: Knowledge, pieces: LibraryEntr
           "",
           "## Designing from the idea",
           "",
-          given(DESIGN_FROM_IDEA_PAGE, page(DESIGN_FROM_IDEA_PAGE, video)),
+          "How a video is made here: you invent its pictures for its idea, never a layout with new labels, plan them, and draw them with your style's tools.",
+          `- Open its page before the first beat, and again for a beat that shows a mechanism or something the sources cite (${opening(DESIGN_FROM_IDEA_PAGE)}); write_beat takes no beat until it is opened once. Its parts: ${sectionsOf(page(DESIGN_FROM_IDEA_PAGE, video)).join("; ")}.`,
+          "- Before the first beat, write in about_video's designPlan the one to three inventions that carry the video: their named parts, which move, what the viewer notices.",
+          "- Draw a mechanism whose parts really move (a `program` with `action`s played by `do act`, a kit, `depict`), never a named box, an icon or a relabelled shelf piece.",
+          "- Rebuild what the sources cite (a table, graph, equation, figure) from its own numbers, built on screen as it is said.",
+          `- Cause, then effect: what acts moves first, what reacts follows; one thing moves at a time, then hold while the voice lands. What comes back keeps its id and place${on("continuity") ? " (`@0 carry`)" : ""}.`,
+          ...(toolkit ? ["- Where a beat shows what a move of your style's toolkit (last here) draws, use that move."] : []),
         ]
       : []),
     "",
@@ -180,6 +188,16 @@ export function knowledgeText(video: ForVideo, k: Knowledge, pieces: LibraryEntr
     `Its first part, whole, as the ground the rest stands on:`,
     "",
     firstPartOf(guide),
+    ...(toolkit
+      ? [
+          "",
+          "## Your style's toolkit",
+          "",
+          `What ${k.open ? `the style ${k.style}, the first one as none is picked yet, is built to draw and move (about_video answers with the toolkit of the style you pick)` : `this video's style, ${k.style}, is built to draw and move`}, and how its videos are drawn: where a beat shows what a move draws, copy its snippet and bend it to the idea. Each builds as written; one with no \`@\` state of its own goes in a later keep state of the drawing above it.`,
+          "",
+          toolkit,
+        ]
+      : []),
   ];
   return out.join("\n");
 }

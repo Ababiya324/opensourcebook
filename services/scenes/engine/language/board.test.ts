@@ -151,7 +151,8 @@ text t1 "Ice melts at zero degrees" into=b1 at=50,10
 
 test("the guide's board example builds clean and ends on the whole board", async () => {
   const guide = readFileSync(new URL("../../prompts/engine-language.md", import.meta.url), "utf8");
-  const section = guide.slice(guide.indexOf("# A board"), guide.indexOf("# Readable"));
+  const start = guide.indexOf("# A board");
+  const section = guide.slice(start, guide.indexOf("\n# ", start));
   const block = section.slice(section.indexOf("    @0"));
   const src = block.split("\n").filter((l) => l.startsWith("    ")).map((l) => l.slice(4)).join("\n");
   const r = await build(src, { ctx });

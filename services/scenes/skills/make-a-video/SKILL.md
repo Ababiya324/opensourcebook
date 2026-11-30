@@ -7,15 +7,15 @@ description: Making an Open Sourcebook video from the person's passages - what O
 
 Open Sourcebook is a study app. The person has added their own sources (notes, papers, pages, books), and a video is one way Open Sourcebook helps them understand a part of those sources. It is short, it is watched on a phone held upright, and it is for someone trying to understand this: a picture that shows the idea and a voice that waits for it. Nobody watches you work; the person sees the finished video.
 
-## The usual order
+## How a video is made
 
-This is the usual order for making an Open Sourcebook video, and why each step is there — reorder or revisit steps whenever the video needs it.
+How an Open Sourcebook video is made, and why each step is there. Go back to any step when the video needs it.
 
 1. **Read the passages.** Everything said must stand on them, and what they hold decides what the video can be.
-2. **Decide what the video is:** its title, the one idea the viewer should leave with, and optionally a brief visual plan (`designPlan`: metaphor/carrying object, per-beat composition, continuity/motion arc, defaults intentionally avoided) in `about_video`, which answers with the style's world capabilities. Pick a style only when it is left to you.
-3. **Design each beat from the idea** (`references/design-from-idea.md`; `references/visual-composition.md` and `references/banned-defaults.json` on demand): match composition and motion to the idea and world physics — build custom scenes from the scene language and kits, calling `find_piece` only when an authentic building-block mechanism fits.
+2. **Decide what the video is and plan what it will show:** its title, the one idea the viewer should leave with, and the visual inventions that carry it (`references/design-from-idea.md`, opened before the first beat: mechanisms, cited tables, graphs and equations, things drawn for this idea, their moving parts), written as `designPlan` in `about_video`, which answers with the style's toolkit. Pick a style only when it is left to you.
+3. **Design each beat from the idea** (`references/design-from-idea.md` again; `references/visual-composition.md` and `references/banned-defaults.json` for composition): draw what the idea needs with the style's toolkit where a beat shows what a move draws, a program whose actions play on the words (`do act`, then `@0 carry`) for a mechanism, and the scene language and kits for the rest; `find_piece` when a building block fits.
 4. **Write each scene, words and picture together** (write_beat). The words decide when the picture changes, and the picture decides what the words need to say; written apart, they drift into two people talking.
-5. **Look at scenes as you go**, above all the one that carries the idea. A build's measures say what the engine can count; only stills and strips show whether the thing is on screen when it is named.
+5. **See each beat as you go.** A beat that builds comes back as frames at its own moments with what is said then; before the next, say in `seen` what each showed and what you'll change.
 6. **Place the sound** (sound), once the scenes build, since it sits on their words and mixes into the render.
 7. **Render the whole video** (render). It is the first time the video exists as the viewer meets it: the real voice and its pace, the sound, every cut, the captions over it.
 8. **Watch it and read the viewer report** (watch, with phone: true for a phone's size; viewer_report). What only the whole video shows is there and nowhere else.
@@ -42,7 +42,7 @@ A video is a list of **beats**. A beat is one scene: its words (narration) and i
 - **`watch`** shows the latest render: frames over the whole video, or over the seconds you name, each with what the voice says at that moment and which beat it is. When nothing is rendered yet, or the video changed since, it says so, and shows each beat's opening and end from the builds instead.
 - **`viewer_report`** reads the latest render the way a person watching it on a phone would meet it, and says in plain words what they would notice, each with its time, its beat and the numbers measured, the most noticeable first: words gone before they can be read or before the voice names them, writing too small for a phone or cut by the frame, a picture standing still while the voice goes on, a beat that opens empty, gaps in the voice, its pace. It ends with what reads fine and what it cannot measure. It is measured from the mp4 and the scenes. The render's own answer shows frames of the cut at phone size along with how many things the report found and the most noticeable of them. It reads only a render: the builds alone never show the voice's real pace, how long writing really stays up, or where the whole picture stands still. Ask again after a new render to see what moved. `watch` with `phone: true` shows the frames at the size a phone shows them.
 - **`sound`** places the music beds and the few effects under the voice, from the kit it lists. None chosen means voice only.
-- **`about_video`** records the title, the idea (what the viewer understands by the end), an optional `designPlan`, the style when it is yours to pick, and why the video is shorter than asked; before beat 1 it answers with the style's world capabilities.
+- **`about_video`** records the title, the idea (what the viewer understands by the end), the `designPlan` (before the first beat), the style when it is yours to pick, and why the video is shorter than asked; before beat 1 it answers with the style's toolkit and world.
 - **`finish`** ends the work. When the latest render is of the video as it stands, that render is what the person gets. Otherwise Open Sourcebook voices and renders it once more after you stop. Once a video, when Open Sourcebook's own record shows a step was skipped (the video never rendered, a render never watched nor its report read, a viewer report (manual or shown with render) that listed things with no scene changed since), finish answers with those facts instead of ending.
 
 Every tool answers in plain words; a refusal says why. A stop from the person ends the work at any time.
@@ -73,7 +73,7 @@ Besides kits, **pieces** are inspectable building blocks (`run NAME id key=value
 
 ## More in this skill
 
-- `references/design-from-idea.md`, `references/visual-composition.md`, `references/banned-defaults.json`: designing from the idea, composition and choreography, and structural defaults to avoid.
+- `references/design-from-idea.md`: planning a video's visual inventions, drawing mechanisms with moving parts, building cited tables, graphs and equations on screen, motion design, and how a style's world colors them. `references/visual-composition.md`, `references/banned-defaults.json`: composition and choreography, and structural defaults to avoid.
 - `references/examples.md`: the cookbook. Whole scenes on topics unrelated to any video, each timed to its own narration, in `references/examples/`. They show the form and the mechanism, never the content.
 - `references/a-session.md`: one worked session, the back and forth between the words, the picture and what was seen, over a whole video.
 - `references/simulation.md`: programs that run real rules, so what is seen comes out of them, with measures that prove it.

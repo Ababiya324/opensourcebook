@@ -4,6 +4,16 @@ The newest first. `opensourcebook update` prints the lines here that your copy d
 
 ## 2026-11-30
 
+- Four styles are offered for now: Whiteboard, Blueprint, Flat illustrated and Documentary, the ones rebuilt as whole worlds. The other styles stay in the app, hidden, until they reach the same bar.
+- While it writes a video, the agent now sees each scene as phone-size frames at its key moments, with the words spoken at each and what was measured, and says what it saw before it moves on, so a title over a picture or an empty lower half is caught as it works rather than only in the finished video.
+- Scenes now cut into each other the way the explanation moves: a subject that continues carries over, a shape that becomes another morphs, a visual rhyme matches, a jump of time dips, and a list advance wipes, with the same choice used less often in a row.
+- Whiteboard videos are one board: nothing is wiped between scenes, each scene draws where it chooses and can go back to, morph, grow from or erase anything drawn earlier, and the last shot pulls back to show the whole board.
+- Videos now design their own pictures from the idea, with a page the agent opens while planning on drawing mechanisms whose parts move and on rebuilding the tables, graphs and equations a source cites as they are said.
+- A program-drawn mechanism can now be animated as one body, with named actions you can trigger again and again and a pose that continues from one beat to the next.
+- Blueprint drawings now default to shaded parts, hidden edges, mounting details and monospaced callouts, with hatched section views that can be pulled out and enlarged.
+- Technical callouts now move clear of part outlines and other writing as the drawing and camera move.
+- Flat illustrated scenes now let each idea choose its own composition, custom drawn motion and rhythm instead of fixed layout or animation presets, with subjects that can run past an edge and an optional moving depth background.
+- A video whose plan, notes or sources grow very long no longer loses part of its instructions: the extra is kept whole and the agent opens it in pages when it needs it, and long instructions reach Codex without the command-line limit getting in the way.
 - Home now has one New project button beside the Projects heading. It opens on Open a folder: choose a folder, the name is taken from it, and Keep in sync (on at first) keeps the project in step with the folder; turn it off to read the files once. Pick sources is the other tab, with files, YouTube, Google Drive, a link or pasted text, as before.
 
 ## 2026-11-28

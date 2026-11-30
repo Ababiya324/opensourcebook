@@ -12,18 +12,21 @@ import { useChrome } from "../src/chrome.ts";
 import { closeRenderer } from "../pipeline/stages/scene.ts";
 import { DEFAULT_LIMITS } from "../src/script.ts";
 import { allStyles, listStyles } from "../src/styles.ts";
-import { callTool, emptyDraft, makingOf, scenesKey, stepNumber, unfinished, type ToolContext } from "../src/tools.ts";
+import { callTool as answer, emptyDraft, makingOf, scenesKey, stepNumber, unfinished, type ToolContext } from "../src/tools.ts";
+import { openedDraft } from "./fixtures/opened.ts";
 import { emptyMaking } from "../src/making.ts";
 import { finalBuild, renderVideo, voiceAll } from "../src/produce.ts";
 import { currentCut, cutKey } from "../src/cut.ts";
 import { silentVoice } from "../src/voice.ts";
 import { elevenVoice } from "../src/eleven.ts";
 import { fakeTts } from "./fixtures/voice.ts";
-import { passages, script, sources } from "./fixtures/scenes.ts";
+import { passages, script, seen, sources } from "./fixtures/scenes.ts";
 import { shelf as shelfPieces } from "../src/shelf.ts";
 import { shelfToolFraming } from "../src/shelf-tools.ts";
 
 useChrome();
+/** Calls a tool as an agent that says, with each write_beat, what it saw in the last beat's frames (src/beat-frames.ts). */
+const callTool: typeof answer = (name, input, ctx) => answer(name, name === "write_beat" ? { seen, ...(input as object) } : input, ctx);
 const folder = mkdtempSync(join(tmpdir(), "opensourcebook-scenes-tools-"));
 after(async () => {
   await closeRenderer();
@@ -33,7 +36,7 @@ after(async () => {
 const steps: string[] = [];
 const ctx: ToolContext = {
   request: { id: "t1", title: "Levers", brief: "how a lever lifts a load", assumes: [], frame: { width: 1080, height: 1920 }, targetSeconds: 12, style: "auto", passages, limits: DEFAULT_LIMITS },
-  draft: emptyDraft(),
+  draft: openedDraft(),
   folder,
   styles: listStyles(),
   voice: silentVoice(),
@@ -57,7 +60,7 @@ test("read_passages gives the text by id, and says when an id is unknown", async
 const beat = (i: number, extra: Record<string, unknown> = {}) => ({ ...script.scenes[i]!, ...extra });
 
 test("write_beat takes beats one at a time, and the video so far says how it sits against the length asked for", async () => {
-  const long = { ...ctx, request: { ...ctx.request, targetSeconds: 40 }, draft: emptyDraft() };
+  const long = { ...ctx, request: { ...ctx.request, targetSeconds: 40 }, draft: openedDraft() };
   await callTool("write_beat", beat(0), long);
   const taken = await callTool("write_beat", beat(1), long);
   assert.equal(taken.isError, undefined, taken.text);
@@ -69,13 +72,13 @@ test("write_beat takes beats one at a time, and the video so far says how it sit
 });
 
 test("write_beat answers a pointer at the passages while the agent writes, takes the subject's own words, and refuses a beat past the most scenes", async () => {
-  const own = { ...ctx, draft: emptyDraft() };
+  const own = { ...ctx, draft: openedDraft() };
   const leak = await callTool("write_beat", beat(0, { narration: "As passage p1 says, a lever is a stiff bar that turns on one fixed point." }), own);
   assert.equal(leak.isError, true);
   assert.match(leak.text, /^s1 was not taken\. Fix these and send it again:\n- s1: narration or on-screen text points at what only you were given: "p1", "passage p1"\./);
   const plain = await callTool("write_beat", beat(0, { narration: "A lever gives the push a passage to the load: one stiff bar on one fixed point." }), own);
   assert.equal(plain.isError, undefined, plain.text);
-  const few = { ...ctx, request: { ...ctx.request, limits: { ...DEFAULT_LIMITS, maxScenes: 1 } }, draft: emptyDraft() };
+  const few = { ...ctx, request: { ...ctx.request, limits: { ...DEFAULT_LIMITS, maxScenes: 1 } }, draft: openedDraft() };
   await callTool("write_beat", beat(0), few);
   const past = await callTool("write_beat", beat(1), few);
   assert.equal(past.isError, true);
@@ -122,8 +125,8 @@ test("write_beat answers a picture that does not build with its lines, and one t
   const good = await callTool("write_beat", { beat: "s1", source: sources.s1 }, ctx);
   assert.equal(good.isError, undefined, good.text);
   assert.match(good.text, /Its picture builds: \d+\.\d s/);
-  assert.equal(good.images?.length, 1, "a strip of what it draws");
-  assert.match(good.text, /What it draws over its \d+\.\d s is in the \d+ small frames below/);
+  assert.ok((good.images?.length ?? 0) >= 2, "frames of what it draws, at its own moments");
+  assert.match(good.text, /What s1 shows at its own moments, at phone size: \d frames below/);
   assert.match(good.text, /instruments' readings/);
   const plain = await callTool("write_beat", { beat: "s2", source: sources.s2 }, ctx);
   assert.match(plain.text, /Only words and plain shapes: this scene is made of/);
@@ -133,25 +136,26 @@ test("write_beat answers a picture that does not build with its lines, and one t
 });
 
 test("a beat whose picture is only words and plain shapes is answered with the shelf as a picture once, then a line", async () => {
-  const fresh = { ...ctx, draft: emptyDraft() };
+  const fresh = { ...ctx, draft: openedDraft() };
   const drawn = await callTool("write_beat", { ...beat(0), source: sources.s1 }, fresh);
   // The shelf is framed the way its feature switches say (shelfToolFraming), as building blocks by default.
   const framing = shelfToolFraming(shelfPieces().length);
   assert.ok(!drawn.text.includes(framing), "a beat that draws says nothing of the shelf");
   const first = await callTool("write_beat", { ...beat(1), source: sources.s2 }, fresh);
   assert.match(first.text, /Only words and plain shapes/);
-  assert.ok(first.text.includes(`${framing}: the second picture below shows each`), first.text);
-  assert.equal(first.images?.length, 2, "the strip, then the shelf");
+  assert.ok(first.text.includes(`${framing}: the last picture below shows each`), first.text);
+  const frames = (answer: { text: string }) => Number(/at phone size: (\d) frames below/.exec(answer.text)?.[1]);
+  assert.equal(first.images?.length, frames(first) + 1, "the beat's frames, then the shelf");
   assert.equal(fresh.draft.shelfShown, "s2");
   const shelf = first.text.slice(first.text.indexOf(framing)).split("\n")[0]!;
   assert.doesNotMatch(shelf, /\b(must|should|always|try)\b/i, "what is there, never which to use");
   const again = await callTool("write_beat", { beat: "s2", source: `${sources.s2}\n` }, fresh);
   assert.match(again.text, /the picture of all of them came with s2's answer, and find_piece with no want shows it again/);
-  assert.equal(again.images?.length, 1, "the strip alone");
+  assert.equal(again.images?.length, frames(again), "the beat's frames alone");
 
   // With ideaDesign on (default), about_video before beat 1 does not pre-prime the shelf contact sheet;
   // it shares the style's world capabilities and points to on-demand design references instead.
-  const preBeat = { ...ctx, draft: emptyDraft() };
+  const preBeat = { ...ctx, draft: openedDraft() };
   const withoutIdea = await callTool("about_video", { title: "How a bill becomes law" }, preBeat);
   assert.equal(withoutIdea.images, undefined);
   assert.equal(preBeat.draft.shelfShown, undefined);
@@ -167,7 +171,7 @@ test("a beat whose picture is only words and plain shapes is answered with the s
   const savedDisable = process.env.SCENES_DISABLE;
   try {
     process.env.SCENES_DISABLE = "ideaDesign";
-    const legacy = { ...ctx, draft: emptyDraft() };
+    const legacy = { ...ctx, draft: openedDraft() };
     const legacyIdea = await callTool("about_video", { title: "How a bill becomes law", idea: "How a bill moves through committee, both chambers, and the president's desk to become law.", style: "flat" }, legacy);
     assert.equal(legacyIdea.isError, undefined, legacyIdea.text);
     assert.ok(legacyIdea.text.includes(shelfToolFraming(shelfPieces().length)), legacyIdea.text);
@@ -179,7 +183,7 @@ test("a beat whose picture is only words and plain shapes is answered with the s
     assert.equal(secondAbout.images, undefined);
 
     // Calling about_video with an idea AFTER beat 1 is already written does not attach the shelf sheet.
-    const postBeat = { ...ctx, draft: emptyDraft() };
+    const postBeat = { ...ctx, draft: openedDraft() };
     await callTool("write_beat", { ...beat(0), source: sources.s1 }, postBeat);
     const lateAbout = await callTool("about_video", { idea: "Two tracks through House and Senate.", style: "flat" }, postBeat);
     assert.equal(lateAbout.images, undefined);
@@ -190,11 +194,11 @@ test("a beat whose picture is only words and plain shapes is answered with the s
   }
 
   // shelfBeside on a plain-shapes beat lists high-confidence structural matches, and stays silent on vague/non-matching visual words.
-  const structuralBeat = { ...ctx, draft: emptyDraft() };
+  const structuralBeat = { ...ctx, draft: openedDraft() };
   const structural = await callTool("write_beat", { ...beat(1), visual: "Two tracks running in parallel through House and Senate before merging.", source: sources.s2 }, structuralBeat);
   assert.match(structural.text, /Pieces on the shelf whose names or tags share words with this beat's visual/);
   assert.match(structural.text, /run two-tracks ID/);
-  const vagueBeat = { ...ctx, draft: emptyDraft() };
+  const vagueBeat = { ...ctx, draft: openedDraft() };
   const vague = await callTool("write_beat", { ...beat(1), visual: "A poem about grief and time shown slowly.", source: sources.s2 }, vagueBeat);
   assert.doesNotMatch(vague.text, /Pieces on the shelf whose names or tags share words/);
 });
@@ -430,7 +434,7 @@ test("render makes the real video while the agent works, watch shows its frames 
 });
 
 test("videoSoFar notes factually when most beats run the same shelf piece", async () => {
-  const sameCtx: ToolContext = { ...ctx, voice: silentVoice(), draft: emptyDraft() };
+  const sameCtx: ToolContext = { ...ctx, voice: silentVoice(), draft: openedDraft() };
   await callTool("write_beat", { ...beat(0), source: "@0\nrun bars b w=800 h=900" }, sameCtx);
   await callTool("write_beat", { ...beat(1), source: "@0\nrun bars b w=800 h=900" }, sameCtx);
   const third = await callTool("write_beat", { ...beat(0), source: "@0\nrun bars b w=800 h=900" }, sameCtx);
@@ -443,7 +447,7 @@ test("videoSoFar notes factually when most beats run the same shelf piece", asyn
 
 test("a scene's step says which scene while the beats are written, and \"of N\" only once the whole video's count is fixed", async () => {
   const said: string[] = [];
-  const fresh: ToolContext = { ...ctx, draft: emptyDraft(), step: (label) => said.push(label) };
+  const fresh: ToolContext = { ...ctx, draft: openedDraft(), step: (label) => said.push(label) };
   await callTool("write_beat", beat(0), fresh);
   await callTool("write_beat", beat(1), fresh);
   assert.deepEqual(said, ["Drawing scene 1", "Drawing scene 2"]);

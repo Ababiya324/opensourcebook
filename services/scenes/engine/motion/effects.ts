@@ -137,6 +137,56 @@ export const EFFECTS: Record<string, Behavior> = {
     return [];
   },
 
+  // Short strokes shoot out all round a part and are gone: the spark of an impact, an arrival or a result landing. A
+  // stroke that would cross words is left out, so a spark never cuts through a label.
+  // args: count, color, reach (how far out, as a share of the part's size), frames, width, radius, seed
+  burst: ({ target, start, args, tools }) => {
+    const count = Math.max(3, Math.min(24, Math.round(num(args.count, 10))));
+    const frames = Math.max(4, Math.round(num(args.frames, 16)));
+    // Where the part is and how big, in its parent's space, from everything it draws.
+    const leaves = [target, ...descendants(tools, target)].filter((id) => tools.kind(id) !== "group");
+    const parent = tools.parent(target);
+    const toParent = parent ? invert(tools.matrix(parent, start) as Mat) : ([1, 0, 0, 1, 0, 0] as Mat);
+    const pts = (leaves.length ? leaves : [target]).flatMap((id) => worldOutline(tools, id, start)).map((p) => apply(toParent, p));
+    const b = bounds(pts);
+    const radius = num(args.radius, Math.max(b.w, b.h) / 2);
+    const reach = num(args.reach, 0.45) * radius;
+    const width = num(args.width, Math.max(5, radius * 0.045));
+    const color = args.color ?? "accent";
+    let seed = Math.round(num(args.seed, 7)) || 7;
+    const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const turn = random() * 360;
+    // Words anywhere in the scene, as boxes on the frame, that a stroke must stay clear of.
+    const toWorld = parent ? (tools.matrix(parent, start) as Mat) : ([1, 0, 0, 1, 0, 0] as Mat);
+    // (Padded: the box of words is an estimate, and a stroke has width.)
+    const words = tools.select("**").filter((w) => tools.kind(w) === "text").map((w) => {
+      const b = bounds(worldOutline(tools, w, start)), pad = Math.max(width, b.w * 0.15);
+      return { x0: b.x0 - pad, x1: b.x1 + pad, y0: b.y0 - pad, y1: b.y1 + pad };
+    });
+    const clear = (a: Pt, b: Pt) => {
+      const [p, q] = [apply(toWorld, a), apply(toWorld, b)];
+      return words.every((w) => Array.from({ length: 9 }, (_, k) => k / 8).every((t) => {
+        const [x, y] = [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+        return x < w.x0 || x > w.x1 || y < w.y0 || y > w.y1;
+      }));
+    };
+    const id = unique(tools, `${target}.burst`);
+    tools.spawn({ id, kind: "group", parent, props: { x: b.cx, y: b.cy, opacity: 0 } });
+    tools.write({ target: id, prop: "opacity", keys: [{ at: start, value: 1, ease: "step" }, { at: start + frames, value: 1 }, { at: start + frames + 1, value: 0, ease: "step" }] });
+    for (let i = 0; i < count; i++) {
+      const a = ((turn + (i * 360) / count + (random() - 0.5) * 12) * Math.PI) / 180;
+      const [ux, uy] = [Math.cos(a), Math.sin(a)];
+      const r0 = radius * 1.08, len = reach * (0.7 + random() * 0.5);
+      if (!clear([b.cx + ux * r0, b.cy + uy * r0], [b.cx + ux * (r0 + len), b.cy + uy * (r0 + len)])) continue;
+      const ray = `${id}.${i}`;
+      tools.spawn({ id: ray, kind: "path", parent: id, props: { points: [ux * r0, uy * r0, ux * (r0 + len), uy * (r0 + len)], stroke: color, strokeWidth: i % 2 ? width * 0.7 : width, fill: "none", trimStart: 0, trimEnd: 0 } });
+      // The stroke shoots out by its far end, then its near end catches up and it is gone.
+      tools.write({ target: ray, prop: "trimEnd", keys: [{ at: start, value: 0 }, { at: start + Math.round(frames * 0.45), value: 1, ease: "out" }] });
+      tools.write({ target: ray, prop: "trimStart", keys: [{ at: start + Math.round(frames * 0.3), value: 0 }, { at: start + frames, value: 1, ease: "in" }] });
+    }
+    return [];
+  },
+
   // Rings spreading out from a part and fading, like a drop in water.
   // args: count, gap, frames, size (final radius), color, width
   ripple: ({ target, start, args, now, tools }) => {

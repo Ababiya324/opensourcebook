@@ -5,6 +5,7 @@
  */
 import { metaFromEnv, sparkSearch, type WebResult } from "./meta.ts";
 import { fetchChecked, getJson, Refused, type Web } from "./net.ts";
+import { plainHtml } from "./text.ts";
 
 export interface SearchContext {
   fetch: typeof fetch;
@@ -56,7 +57,7 @@ const wikipedia: WebSearch = {
     return (j.query?.search ?? []).map((r: any) => ({
       title: r.title,
       url: `https://en.wikipedia.org/wiki/${encodeURIComponent(String(r.title).replace(/ /g, "_"))}`,
-      snippet: String(r.snippet ?? "").replace(/<[^>]+>/g, "").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&#0?39;/g, "'"),
+      snippet: plainHtml(String(r.snippet ?? "")),
     }));
   },
 };

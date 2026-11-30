@@ -152,6 +152,46 @@ test("sends the newest unfinished input of a tool the engine asked to see, numbe
   }
 });
 
+test("posts the agent's own tool calls in its workspace, in order and before its next call, only when the caller asks", async () => {
+  const work = mkdtempSync(join(tmpdir(), "opensourcebook-own-"));
+  const box: Box = { kind: "seatbelt", wrap: (bin, args) => ({ bin, args }) };
+  const agent = { ...fakeAgent(async (mcp, spec) => {
+    assert.ok(spec.onOwnTool, "a workspace turn hears its own tools");
+    spec.onOwnTool!("Read /work/skills/make-a-video/references/design-from-idea.md");
+    spec.onOwnTool!("Bash cat skills/teaching/SKILL.md");
+    await mcp("tools/call", { name: "reply", arguments: {} });
+    spec.onOwnTool!("Grep pattern");
+    await mcp("tools/call", { name: "reply", arguments: {} });
+    return { ok: true };
+  }), boxing: { note: "boxed", unready: () => undefined } };
+  const t = await setup(agent, undefined, undefined, box);
+  try {
+    assert.equal((await t.post("/turns", { ...t.turn("o1"), workspace: { path: work }, ownTools: true })).status, 202);
+    await t.engine.finish;
+    const paths = t.engine.calls.map((call) => call.path.replace("/v1/agent-turns/o1", ""));
+    assert.deepEqual(paths, ["/own-tool", "/own-tool", "/tools", "/own-tool", "/tools", "/finish"]);
+    const own = t.engine.calls.filter((call) => call.path.endsWith("/own-tool"));
+    assert.deepEqual(own.map((call) => call.body), [
+      { what: "Read /work/skills/make-a-video/references/design-from-idea.md", calls: 0 },
+      { what: "Bash cat skills/teaching/SKILL.md", calls: 0 },
+      { what: "Grep pattern", calls: 1 },
+    ]);
+    assert.equal(own[0]!.auth, "Bearer turn-token");
+  } finally {
+    t.close();
+  }
+  // Not asked for: the lines stay in the connector's log.
+  const quiet = await setup(agent, undefined, undefined, box);
+  try {
+    assert.equal((await quiet.post("/turns", { ...quiet.turn("o2"), workspace: { path: work } })).status, 202);
+    await quiet.engine.finish;
+    assert.ok(!quiet.engine.calls.some((call) => call.path.endsWith("/own-tool")));
+  } finally {
+    quiet.close();
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
 test("a stopped turn and a turn out of time are reported as such", async () => {
   const agent = fakeAgent(() => new Promise<TurnEnd>(() => undefined));
   const t = await setup(agent, 1_000);

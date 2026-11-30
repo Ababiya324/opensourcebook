@@ -10,7 +10,7 @@
  * `watch_video`, the whole cut as frames about one a second at phone size, and `watch_frame`, a few frames at full
  * size. It answers with `submit_review`, or in plain words when its agent cannot call that (`reviewFromText`).
  */
-import { copyFileSync, existsSync, mkdirSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 // tools.ts and cut.ts import each other, and tools.ts reads cut.ts's values as it loads: tools.ts goes first.
 import "./tools.ts";
@@ -565,4 +565,26 @@ export function restoreCut(folder: string, cut: Cut, kept: string): void {
   copyFileSync(join(folder, kept), join(folder, cut.file));
   const facts = join(folder, "review", `cut-${cut.number}-facts.json`);
   if (cut.facts && existsSync(facts)) copyFileSync(facts, join(folder, cut.facts));
+}
+
+/** Keeps the pre-polish draft in `review/`, so a restart or resume can compare changes or put the first cut back. */
+export function keepBeforePolish(folder: string, cutNumber: number, draft: Draft): string {
+  mkdirSync(join(folder, "review"), { recursive: true });
+  const kept = join("review", `cut-${cutNumber}-draft.json`);
+  const file = join(folder, kept);
+  const tmp = `${file}.tmp`;
+  writeFileSync(tmp, JSON.stringify(draft, null, 1));
+  renameSync(tmp, file);
+  return kept;
+}
+
+/** Reads the pre-polish draft saved by `keepBeforePolish`, when present and readable. */
+export function readBeforePolish(folder: string, cutNumber: number): Draft | undefined {
+  const file = join(folder, "review", `cut-${cutNumber}-draft.json`);
+  if (!existsSync(file)) return undefined;
+  try {
+    return JSON.parse(readFileSync(file, "utf8")) as Draft;
+  } catch {
+    return undefined;
+  }
 }

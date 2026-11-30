@@ -35,6 +35,7 @@ The launcher sets them from one setting, `OPENSOURCEBOOK_APP_DATA`, the app data
 | `extracted/<source>/pictures.json` | The pictures the engine kept from the source (figures, slides, video frames, images), when it kept any (below). |
 | `extracted/<source>/pictures/<n>.<ext>` | Each picture, numbered from 1 in the engine's order. |
 | `work/` | The agent's own folder, as before: its `skills/` and whatever it writes. |
+| `prompt-pages.json` | Oversized writing-turn instructions and request, split into lossless pages opened with `read_skill` under `make-a-video/references/turn-system-N.md` and `turn-request-N.md`. Replaced for each writing turn; the launch prompt says which pages exist. |
 | `job.json`, `draft.json`, `video.mp4`, the builds, stills and voice | The service's own files, as before. |
 
 ## What the agent reaches

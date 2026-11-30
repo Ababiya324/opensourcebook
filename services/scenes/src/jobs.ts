@@ -14,6 +14,7 @@
  * few or recent, never while being made. When the fresh viewer is on, a finished video is watched once by a blind viewer
  * turn and its maker gets one more turn with the viewer's notes (src/review.ts), never more than once a video.
  */
+import { pagePrompts } from "./prompt-pages.ts";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
@@ -23,14 +24,15 @@ import { finalBuild, renderVideo, voiceAll } from "./produce.ts";
 import { forVideo, instructionsFor, systemPrompt, turnPrompt } from "./prompt.ts";
 import { writeSkills } from "./skills.ts";
 import { tokens } from "./knowledge.ts";
-import { makingText, type Making } from "./making.ts";
+import { emptyMaking, makingText, noteOwnTool, type Making } from "./making.ts";
 import { currentCut, makeCut, type Cut } from "./cut.ts";
-import { changedBeats, keepCut, polishText, restoreCut, reviewLines, VIEWER_INSTRUCTIONS, VIEWER_MINUTES, VIEWER_SYSTEM, viewerCall, viewerListing, viewerPrompt, reviewFromText, type Review, type ViewerSession } from "./review.ts";
+import { changedBeats, keepBeforePolish, keepCut, polishText, readBeforePolish, restoreCut, reviewLines, VIEWER_INSTRUCTIONS, VIEWER_MINUTES, VIEWER_SYSTEM, viewerCall, viewerListing, viewerPrompt, reviewFromText, type Review, type ViewerSession } from "./review.ts";
 import { clock, reportText } from "./report.ts";
 import { speedBook } from "./speed.ts";
 import type { VideoRequest } from "./request.ts";
 import type { Style } from "./styles.ts";
 import type { Toolbox } from "./toolbox/index.ts";
+import { normalizePictures } from "./toolbox/assets.ts";
 import { callTool, emptyDraft, listing, makingOf, renders, styleOf, unfinished, viewerReportOf, type Draft, type ToolAnswer, type ToolContext } from "./tools.ts";
 import { silentVoice, voiceDownOf, voiceNow, type Voice, type VoiceSource, type VoiceTrouble } from "./voice.ts";
 
@@ -330,13 +332,23 @@ export class Jobs {
       }
     }
     for (const job of carry) {
-      const wait = this.carryOn(job, `was ${job.state} when the service stopped`);
-      if (wait === undefined) continue;
       let draft: Draft;
       try {
         draft = this.draft(job);
       } catch {
         this.fail(job, { code: "error", message: WORDS.error, detail: "draft.json could not be read after a restart" });
+        continue;
+      }
+      const polishing = draft.review?.state === "polishing";
+      if (polishing && (job.resumes ?? 0) >= MAX_RESUMES) {
+        this.log(`job ${job.id}: polish was cut off ${MAX_RESUMES} times; keeping the finished video`);
+        void this.make(job, { polishAbandoned: `the polish turn was cut off ${MAX_RESUMES} times` });
+        continue;
+      }
+      const wait = this.carryOn(job, `was ${job.state} when the service stopped`);
+      if (wait === undefined) continue;
+      if (polishing) {
+        void this.make(job, { delayMs: wait, polish: "the service restarted" });
         continue;
       }
       // Writing goes on in a new turn unless the agent had finished; a voicing or render is made again.
@@ -419,6 +431,7 @@ export class Jobs {
     let draft: Draft;
     try {
       draft = JSON.parse(readFileSync(join(from, "draft.json"), "utf8")) as Draft;
+      normalizePictures(draft.pictures);
     } catch {
       return { job: old, refused: { code: "draft_gone", message: "This video's draft is no longer on this computer, so one scene of it cannot be made again. Make the whole video again instead." } };
     }
@@ -490,15 +503,16 @@ export class Jobs {
       delete draft.voiceDown;
       this.saveDraft(job.id, draft);
     }
-    const produce = !!draft.finished && !unfinished(draft).length;
+    const polishing = draft.review?.state === "polishing";
+    const produce = !polishing && !!draft.finished && !unfinished(draft).length;
     job.state = produce ? "voicing" : "writing";
     delete job.failure;
     delete job.result;
     job.resumes = 0;
     this.stepTo(job, "Carrying on");
     this.save(job);
-    this.log(`job ${id}: resumed${job.withoutSound ? " without sound" : ""}${produce ? ", to voice and render" : `, a new turn${why ? ` (${why})` : ""}`}`);
-    void this.make(job, produce ? { produce: true } : { carry: why ?? "" });
+    this.log(`job ${id}: resumed${job.withoutSound ? " without sound" : ""}${polishing ? `, resuming polish${why ? ` (${why})` : ""}` : produce ? ", to voice and render" : `, a new turn${why ? ` (${why})` : ""}`}`);
+    void this.make(job, polishing ? { polish: why ?? "" } : produce ? { produce: true } : { carry: why ?? "" });
     return { job };
   }
 
@@ -517,7 +531,8 @@ export class Jobs {
       this.log(`job ${job.id}: viewer ${String(b.name)} ${answer.isError ? "refused" : "ok"} in ${((Date.now() - t0) / 1000).toFixed(1)} s: ${answer.text.split("\n")[0]!.slice(0, 160)}`);
       return answer;
     }
-    const ctx = this.context(job, this.running.get(job.id)?.abort.signal);
+    const signal = this.running.get(job.id)?.abort.signal;
+    const ctx = this.context(job, signal);
     const t0 = Date.now();
     const seen = this.activity.get(job.id) ?? { at: this.now(), open: 0 };
     this.activity.set(job.id, seen);
@@ -530,6 +545,7 @@ export class Jobs {
       seen.open -= 1;
       seen.at = this.now();
     }
+    if (signal?.aborted || job.state !== "writing") return answer;
     job.timings.toolCalls += 1;
     const args = (b.arguments ?? {}) as Record<string, unknown>;
     const which = typeof args.scene === "string" ? args.scene : typeof args.beat === "string" ? args.beat : "";
@@ -544,6 +560,24 @@ export class Jobs {
     this.progressFromDraft(job, ctx.draft);
     this.save(job);
     return answer;
+  }
+
+  /**
+   * A call the agent made to its own tools in its folder, as the connector passed it on: kept in the record of how the
+   * video is made when it opened the page on designing from the idea (`noteOwnTool`). Nothing else is kept.
+   */
+  ownTool(turnId: string, authorization: string | undefined, body: unknown): boolean {
+    const turn = this.authorized(turnId, authorization);
+    if (!turn) return false;
+    const job = this.jobs.get(turn.jobId);
+    const what = typeof body === "object" && body !== null && typeof (body as { what?: unknown }).what === "string" ? (body as { what: string }).what : "";
+    if (!job || turn.view || job.state !== "writing" || !what) return true;
+    const draft = this.draft(job);
+    if (noteOwnTool((draft.made ??= emptyMaking()), what)) {
+      this.saveDraft(job.id, draft);
+      this.log(`job ${job.id}: opened the design page with its own tools: ${what.slice(0, 160)}`);
+    }
+    return true;
   }
 
   turnEnded(turnId: string, authorization: string | undefined, body: unknown): boolean {
@@ -567,9 +601,11 @@ export class Jobs {
 
   /**
    * Makes a video: the writing, then the voicing and render. `carry` (why the last turn was cut off, "" when not known)
-   * makes the first turn a carry-on told what exists; `produce` skips the writing; `delayMs` waits first.
+   * makes the first turn a carry-on told what exists; `polish` resumes an interrupted polish turn directly without
+   * re-running the viewer; `polishAbandoned` ends a polish that can no longer resume; `produce` skips the writing;
+   * `delayMs` waits first.
    */
-  private async make(job: JobRecord, o: { revise?: string[]; carry?: string; produce?: boolean; delayMs?: number; prepare?: boolean }): Promise<void> {
+  private async make(job: JobRecord, o: { revise?: string[]; carry?: string; produce?: boolean; polish?: string; polishAbandoned?: string; delayMs?: number; prepare?: boolean }): Promise<void> {
     const abort = new AbortController();
     this.running.set(job.id, { abort });
     // The voice of this run: a change of voice while it is made reaches the next video, not this one.
@@ -579,12 +615,17 @@ export class Jobs {
       if (o.prepare) await this.prepare(job);
       if (o.delayMs) await pause(o.delayMs, abort.signal);
       if (abort.signal.aborted) return;
-      if (!o.produce) {
+      if (o.polish !== undefined || o.polishAbandoned !== undefined) {
+        const ok = await this.polishRound(job, abort, o.polish, o.polishAbandoned);
+        if (!ok || abort.signal.aborted || job.state === "stopped") return;
+      } else if (!o.produce) {
         const written = await this.write(job, abort, o.revise, undefined, o.carry);
         if (!written || abort.signal.aborted) return;
         // A fresh viewer's one round, after the writing (not after a revise from Open Sourcebook's checker).
-        if (!o.revise) await this.reviewRound(job, abort);
-        if (abort.signal.aborted || job.state === "stopped") return;
+        if (!o.revise) {
+          const ok = await this.reviewRound(job, abort);
+          if (!ok || abort.signal.aborted || job.state === "stopped") return;
+        }
       }
       await this.produce(job, abort, false);
     } catch (e) {
@@ -691,12 +732,11 @@ export class Jobs {
     // A remake's ask goes with every writing turn of it (a carry-on too), never with a polish, a repair or a revise.
     const remake = job.remake && !polish && !repair && !revise ? { beat: job.remake.beat, ...(job.remake.note ? { note: job.remake.note } : {}), draft } : undefined;
     const prompt = turnPrompt(job.request, styles, problems, carry !== undefined ? { ...(carry ? { why: carry } : {}), draft } : undefined, polish, remake, !!beside);
-    this.log(`job ${job.id}: turn ${turnId} gives the agent a system prompt of about ${tokens(system)} tokens (${system.length} characters${this.o.knowledge !== false ? ", the skills' pages given whole" : ", the index of skills only"}) and a first message of about ${tokens(prompt)} tokens (${prompt.length} characters)`);
+    this.log(`job ${job.id}: turn ${turnId} assembles a system prompt of about ${tokens(system)} tokens (${system.length} characters${this.o.knowledge !== false ? ", the skills' pages given whole" : ", the index of skills only"}) and a first message of about ${tokens(prompt)} tokens (${prompt.length} characters)`);
     const keepAgentPrompt = this.o.keepAgentPrompt ?? !status.replacesWorkPrompt;
     const started = await this.o.connector.start({
       turnId,
-      systemPrompt: system,
-      prompt,
+      ...pagePrompts(this.folder(job.id), { systemPrompt: system, prompt }),
       // An agent that reads the job folder itself reads the sources with its own reader, not read_passages.
       tools: listing(this.o.toolbox, !!beside),
       callback: { url: `${this.o.callbackBase()}/turns/${encodeURIComponent(turnId)}`, token },
@@ -709,6 +749,8 @@ export class Jobs {
       ...(job.request.effort ? { effort: job.request.effort } : {}),
       target: { type: "video", id: job.id },
       ...(work ? { workspace: { path: work, ...(beside ? { read: beside } : {}) } } : {}),
+      // What it opens with its own tools there, so a page it read as a file counts as read.
+      ...(work ? { ownTools: true } : {}),
     });
     if (!started.ok) {
       this.turns.delete(turnId);
@@ -852,22 +894,23 @@ export class Jobs {
    * Whatever goes wrong (no cut, the viewer cut off or silent, the polish turn cut off), the finished first cut is kept
    * and the job carries on to hand it over: this round never costs the person their video.
    */
-  private async reviewRound(job: JobRecord, abort: AbortController): Promise<void> {
-    if (!this.reviewOn(job)) return;
+  private async reviewRound(job: JobRecord, abort: AbortController): Promise<boolean> {
+    if (!this.reviewOn(job)) return true;
     const draft = this.draft(job);
-    if (draft.review || draft.voiceDown || unfinished(draft).length) return;
+    if (draft.review || draft.voiceDown || unfinished(draft).length) return true;
     // The writing is done: taken as finished, so a restart from here hands over this video rather than writing more.
     draft.finished ??= {};
     draft.review = { round: 1, state: "watching", at: new Date().toISOString() };
     this.saveDraft(job.id, draft);
     const record = draft.review;
-    const end = (state: NonNullable<Draft["review"]>["state"], why?: string) => {
+    const end = (state: NonNullable<Draft["review"]>["state"], why?: string): true => {
       const d = this.draft(job);
       d.review = { ...(d.review ?? record), state, ...(why ? { why } : {}) };
       this.saveDraft(job.id, d);
       job.making = makingOf(d);
       this.save(job);
       this.log(`job ${job.id}: fresh viewer: ${state}${why ? ` (${why})` : ""}`);
+      return true;
     };
     const ctx = this.context(job, abort.signal);
     let cut = currentCut(ctx);
@@ -885,7 +928,7 @@ export class Jobs {
       } finally {
         job.timings.renderMs += Date.now() - t0;
       }
-      if (abort.signal.aborted) return;
+      if (abort.signal.aborted) return false;
       if ("broken" in made) return end("skipped", "a beat does not build on the real word times");
       cut = made.cut;
     }
@@ -896,47 +939,181 @@ export class Jobs {
     this.saveDraft(job.id, draft);
     this.setProgress(job, 0.7);
     const seen = await this.viewerTurn(job, abort, ctx, cut, kept);
-    if (abort.signal.aborted || job.state === "stopped") return;
+    if (abort.signal.aborted || job.state === "stopped") return false;
     if (!seen.review) return end("failed", seen.why);
     record.review = seen.review;
     if (seen.model) record.model = seen.model;
     this.log(`job ${job.id}: fresh viewer on cut ${cut.number}${seen.review.via === "text" ? " (read from its words)" : ""}: ${reviewLines(seen.review).join(" | ").slice(0, 1500)}`);
     if (!seen.review.faults.length) return end("noFaults");
 
-    // One polish turn: the maker hears the notes and changes what it agrees with. If that turn is cut off, the draft as
-    // it was and the first cut are put back, so the person gets the video that was finished.
+    // One polish turn: the maker hears the notes and changes what it agrees with. Keep the pre-polish draft on disk
+    // before switching to "polishing", so a restart or resume can resend the notes or restore the first cut.
     const before = structuredClone(draft);
+    keepBeforePolish(this.folder(job.id), cut.number, before);
     record.state = "polishing";
     delete draft.finished;
     this.saveDraft(job.id, draft);
-    const written = await this.writeTurn(job, abort, undefined, undefined, undefined, polishText(seen.review, draft, cut, { folder: this.folder(job.id) }));
-    // Stopped by the person while it polished: stopped it stays (the state changes while the turn runs).
-    if (abort.signal.aborted || (job.state as State) === "stopped") return;
+    return await this.polishRound(job, abort);
+  }
+
+  /**
+   * The maker's one polish turn on a fresh viewer's notes, or its carry-on after a restart, a stop/resume, a dropped
+   * turn or a cancelled polish turn. Always leaves `draft.review.state` in a truthful final state (`polished`,
+   * `keptFirst` or `failed`) unless stopped by the person. Returns true when `produce()` should hand over the video.
+   */
+  private async polishRound(job: JobRecord, abort: AbortController, carry?: string, abandoned?: string): Promise<boolean> {
+    const draft = this.draft(job);
+    const record = draft.review;
+    if (!record || record.state !== "polishing") return true;
+    const folder = this.folder(job.id);
+    const before = record.cut !== undefined ? readBeforePolish(folder, record.cut) : undefined;
+    const watchedCut: Cut | undefined =
+      before?.cut ??
+      (draft.cut
+        ? record.cut !== undefined && draft.cut.number !== record.cut
+          ? { ...draft.cut, number: record.cut }
+          : draft.cut
+        : undefined);
+    const kept = record.firstCut;
+    const review = record.review;
+
+    // A restart or resume after the polish turn already called finish: finalize as polished without starting another turn.
+    if ((carry !== undefined || abandoned !== undefined) && draft.finished && !unfinished(draft).length) {
+      const changed = before ? changedBeats(before, draft) : undefined;
+      const polished = currentCut(this.context(job));
+      draft.review = {
+        ...record,
+        state: "polished",
+        ...(changed ? { changed: changed.beats, soundChanged: changed.sound } : {}),
+        ...(polished && polished.number !== (watchedCut?.number ?? record.cut) ? { polishedCut: polished.number } : {}),
+      };
+      this.saveDraft(job.id, draft);
+      job.making = makingOf(draft);
+      this.save(job);
+      this.log(`job ${job.id}: fresh viewer: polished (finished before restart); beats changed: ${changed ? changed.beats.join(", ") || "none" : "unknown"}`);
+      return true;
+    }
+
+    if (abandoned) return this.finishWithoutPolish(job, record, before, watchedCut, kept, abandoned);
+    if (!review) return this.finishWithoutPolish(job, record, before, watchedCut, kept, "polish could not resume: the viewer's notes are missing");
+    if (!draft.script?.scenes.length) return this.finishWithoutPolish(job, record, before, watchedCut, kept, "polish could not resume: the script is missing");
+    if (!watchedCut) return this.finishWithoutPolish(job, record, before, watchedCut, kept, "polish could not resume: the watched cut is missing");
+
+    // Wait for any previous render from an interrupted polish turn before starting a resumed turn.
+    await renders.get(folder)?.done.catch(() => undefined);
+    if (abort.signal.aborted || (job.state as State) === "stopped") return false;
+
+    const baseline = before ?? structuredClone(draft);
+    let why = carry;
+    let written: Written;
+    for (;;) {
+      const current = this.draft(job);
+      const notes = polishText(review, current, watchedCut, { folder });
+      written = await this.writeTurn(job, abort, undefined, undefined, why, notes);
+      // Stopped by the person while it polished: stopped it stays (the state changes while the turn runs).
+      if (abort.signal.aborted || (job.state as State) === "stopped") return false;
+      if (written === "written") break;
+      // An external stop/cancel of the polish turn or tool call (not via stop()), or a dropped turn: carry on the polish turn.
+      const cancelled = written === "failed" && job.failure?.code === "stopped";
+      if (written === "failed" && !cancelled) break;
+      why = cancelled
+        ? "your polish turn was cancelled"
+        : typeof written === "object" && written.gone === "silent"
+          ? "the agent connector stopped answering"
+          : "your agent's turn ended";
+      if (cancelled) {
+        delete job.failure;
+        job.state = "writing";
+      }
+      const wait = this.carryOn(job, cancelled ? "its polish turn was cancelled" : `its polish turn was dropped: ${why}`);
+      if (wait === undefined) {
+        written = "failed";
+        break;
+      }
+      await pause(wait, abort.signal);
+      if (abort.signal.aborted || (job.state as State) === "stopped") return false;
+    }
+
     const after = this.draft(job);
     if (written === "written") {
-      const changed = changedBeats(before, after);
+      const changed = changedBeats(baseline, after);
       const polished = currentCut(this.context(job));
-      after.review = { ...record, state: "polished", changed: changed.beats, soundChanged: changed.sound, ...(polished && polished.number !== cut.number ? { polishedCut: polished.number } : {}) };
+      after.review = {
+        ...record,
+        state: "polished",
+        changed: changed.beats,
+        soundChanged: changed.sound,
+        ...(polished && polished.number !== watchedCut.number ? { polishedCut: polished.number } : {}),
+      };
       this.saveDraft(job.id, after);
       job.making = makingOf(after);
       this.save(job);
       this.log(`job ${job.id}: fresh viewer: polished; beats changed: ${changed.beats.join(", ") || "none"}${changed.sound ? ", the sound changed" : ""}${polished ? `; cut ${polished.number} is the video as it stands` : "; rendered after the turn"}`);
-      return;
+      return true;
     }
+
+    const reason = job.failure
+      ? `${job.failure.code}${job.failure.detail ? `: ${job.failure.detail.slice(0, 120)}` : ""}`
+      : "its turn did not end well";
+    return this.finishWithoutPolish(job, record, before, watchedCut, kept, reason);
+  }
+
+  /**
+   * Ends a polish round that could not run or finish without losing the finished video when the first cut can be kept.
+   * Always leaves `draft.review.state` in a truthful final state (`keptFirst` or `failed`) with a plain `why`.
+   */
+  private async finishWithoutPolish(
+    job: JobRecord,
+    record: NonNullable<Draft["review"]>,
+    before: Draft | undefined,
+    watchedCut: Cut | undefined,
+    kept: string | undefined,
+    why: string,
+  ): Promise<boolean> {
+    const folder = this.folder(job.id);
     // Cut off: the first cut is the video. A render still running for the polish is let finish before it is put back.
-    await renders.get(this.folder(job.id))?.done.catch(() => undefined);
-    const why = job.failure ? `${job.failure.code}${job.failure.detail ? `: ${job.failure.detail.slice(0, 120)}` : ""}` : typeof written === "object" ? `its turn was dropped (${written.gone})` : "its turn did not end well";
-    before.review = { ...record, state: "keptFirst", why, changed: changedBeats(before, after).beats };
-    this.drafts.set(job.id, before);
-    this.saveDraft(job.id, before);
-    restoreCut(this.folder(job.id), cut, kept);
-    renders.delete(this.folder(job.id));
-    delete job.failure;
-    job.state = "writing";
-    job.making = makingOf(before);
-    this.stepTo(job, "Keeping the finished video");
-    this.save(job);
-    this.log(`job ${job.id}: fresh viewer: the polish turn was cut off (${why}); the first cut is kept`);
+    await renders.get(folder)?.done.catch(() => undefined);
+    const after = this.draft(job);
+    const hasKeptFile = Boolean(kept && existsSync(join(folder, kept)));
+    if (before && before.cut && hasKeptFile) {
+      before.review = { ...record, state: "keptFirst", why, changed: changedBeats(before, after).beats };
+      this.drafts.set(job.id, before);
+      this.saveDraft(job.id, before);
+      restoreCut(folder, before.cut, kept!);
+      renders.delete(folder);
+      delete job.failure;
+      job.state = "writing";
+      job.making = makingOf(before);
+      this.stepTo(job, "Keeping the finished video");
+      this.save(job);
+      this.log(`job ${job.id}: fresh viewer: the polish turn was cut off (${why}); the first cut is kept`);
+      return true;
+    }
+    renders.delete(folder);
+    const sameAsFirst =
+      Boolean(watchedCut) &&
+      record.cut !== undefined &&
+      after.cut?.number === record.cut &&
+      currentCut(this.context(job))?.number === record.cut &&
+      existsSync(join(folder, after.cut.file));
+    if (!unfinished(after).length) {
+      const state = sameAsFirst ? "keptFirst" : "failed";
+      after.review = { ...record, state, why };
+      after.finished ??= {};
+      this.saveDraft(job.id, after);
+      delete job.failure;
+      job.state = "writing";
+      job.making = makingOf(after);
+      this.stepTo(job, "Keeping the finished video");
+      this.save(job);
+      this.log(`job ${job.id}: fresh viewer: ${state === "keptFirst" ? `the polish turn could not finish (${why}); the first cut is kept` : `polish could not finish (${why}); handing over the video as it stands`}`);
+      return true;
+    }
+    after.review = { ...record, state: "failed", why };
+    this.saveDraft(job.id, after);
+    job.making = makingOf(after);
+    this.fail(job, { code: "error", message: `The video's polish could not be resumed (${why}), and its beats do not all build.`, detail: why });
+    return false;
   }
 
   /**
@@ -1130,8 +1307,12 @@ export class Jobs {
       folder: this.folder(job.id),
       styles: this.o.styles(),
       voice: this.voiceOf(job),
-      step: (label) => this.stepTo(job, label),
-      save: () => this.saveDraft(job.id, draft),
+      step: (label) => {
+        if (!signal?.aborted) this.stepTo(job, label);
+      },
+      save: () => {
+        if (!signal?.aborted) this.saveDraft(job.id, draft);
+      },
       ...(signal ? { signal } : {}),
       ...(this.o.toolbox ? { toolbox: this.o.toolbox } : {}),
     };
@@ -1147,6 +1328,7 @@ export class Jobs {
     if (!draft) {
       const file = join(this.folder(job.id), "draft.json");
       draft = existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as Draft) : emptyDraft();
+      normalizePictures(draft.pictures);
       this.drafts.set(job.id, draft);
     }
     return draft;

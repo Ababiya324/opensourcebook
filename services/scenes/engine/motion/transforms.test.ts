@@ -378,3 +378,23 @@ test("the guide teaches the new motion with its settings", () => {
   assert.doesNotMatch(off, /do explode|do reassemble/);
   assert.match(off, /do inkDraw/);
 });
+
+test("burst surrounds a custom group in its parent space and trims away after the impact", () => {
+  const burst = () => compile({ steps: [{ at: 0, add: nodes().filter((n) => n.kind !== "text"), enter: "none" }, { at: 10, play: [{ behavior: "burst", target: "g", args: { count: 8, seed: 3, frames: 20 } }] }] }, ctx);
+  const s = burst();
+  const group = s.nodes.find((n) => n.id === "g.burst")!;
+  assert.ok(group, "no kit is needed to burst a hand-drawn group");
+  assert.equal(group.parent, undefined);
+  assert.equal(group.props.x, 100, "its centre includes the group's translation");
+  const rays = s.nodes.filter((n) => n.parent === "g.burst");
+  assert.ok(rays.length >= 3 && rays.length <= 8);
+  assert.equal(prop(s, "g.burst", 9, "opacity"), 0);
+  assert.equal(prop(s, "g.burst", 15, "opacity"), 1);
+  for (const ray of rays) {
+    assert.equal(prop(s, ray.id, 10, "trimEnd"), 0);
+    assert.equal(prop(s, ray.id, 30, "trimStart"), 1);
+    assert.equal(prop(s, ray.id, 30, "trimEnd"), 1);
+  }
+  assert.equal(prop(s, "g.burst", 31, "opacity"), 0);
+  assert.deepEqual(burst().tracks, s.tracks, "seeking is deterministic");
+});

@@ -201,7 +201,11 @@ design.world:    optional. Makes the style a whole world beyond paint: space (ca
                  0 to 35 (degrees the board tips, the camera leans and swings) }, pacing { holdFrames, maxConcurrent, cadence? }, text
                  { maxWordsPerFrame, titleRatio, keywords? { show?, maxPerScene? } }, sound { beds?, cues?, sparse? },
                  and rules { lineWeight { min, max, boldThinRatio }, fullness { maxItems, minEmptyShare },
-                 pacingMinHoldFrames, titleLabelRatio, maxAccentShare }.
+                 pacingMinHoldFrames, titleLabelRatio, maxAccentShare }. Optional: backdrop { preset (geo-drift |
+                 wave-mesh | dot-pulse | grid-flow | depth), intensity? 0 to 1, seed? } a living field behind every
+                 scene; compose { anchor? (center | offset | edge), bleed?, build? (accrete | replace), kinds? (the
+                 kinds of thing it draws with first), backdrops? (presets offered as choices), notes? (up to 10 tendencies in plain words) } how its frames
+                 are put together, taught to the writer in the scene language's guide.
 
 Example render block, "pencil on grey paper, unhurried":
 { "line": { "pen": "ink", "pressure": 0.3, "grain": 0.4, "passes": 2 }, "fill": { "kind": "hatch" }, "surface": { "kind": "paper" }, "motion": { "feel": "calm" } }`;

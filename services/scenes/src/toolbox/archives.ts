@@ -4,8 +4,9 @@
  * Met, Smithsonian Open Access (CC0 media only), the Internet Archive and Openverse. Each source is one
  * entry in ARCHIVES, so adding one never touches the tool. A source that fails is skipped, and the rest still answer.
  */
-import type { Origin } from "./assets.ts";
+import { cleanOrigin, type Origin } from "./assets.ts";
 import { getJson, type Web } from "./net.ts";
+import { plainHtml } from "./text.ts";
 
 export interface Hit {
   title: string;
@@ -32,7 +33,7 @@ export interface Archive {
 }
 
 const SAFE = /public domain|^pd|cc0|^cc[ -]by(-sa)?( |$|-\d|\d)/i;
-const strip = (html = "") => html.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+const cleanHit = (h: Hit): Hit => ({ ...h, title: plainHtml(h.title) || "untitled", origin: cleanOrigin(h.origin) });
 const get = (url: string, x: ArchiveContext) => getJson(url, x.web, x.signal ? { signal: x.signal } : {});
 
 const commons: Archive = {
@@ -44,15 +45,15 @@ const commons: Archive = {
     return (Object.values(j.query?.pages ?? {}) as any[])
       .sort((a, b) => a.index - b.index)
       .map((p) => ({ p, ii: p.imageinfo?.[0] }))
-      .filter(({ ii }) => ii && /image\/(jpeg|png|webp|svg\+xml|tiff)/.test(ii.mime) && SAFE.test(ii.extmetadata?.LicenseShortName?.value ?? ""))
+      .filter(({ ii }) => ii && /image\/(jpeg|png|webp|svg\+xml|tiff)/.test(ii.mime) && SAFE.test(plainHtml(ii.extmetadata?.LicenseShortName?.value ?? "")))
       .slice(0, n)
-      .map(({ p, ii }) => ({
-        title: p.title.replace(/^File:/, "").replace(/\.\w+$/, ""),
+      .map(({ p, ii }) => cleanHit({
+        title: String(p.title ?? "").replace(/^File:/, "").replace(/\.\w+$/, ""),
         // Commons serves only standard thumbnail widths; 500px works where 400px is refused.
         thumb: ii.thumburl.replace(/\/\d+px-/, "/500px-"),
         full: ii.thumburl,
         size: `${ii.width}x${ii.height}`,
-        origin: { source: "Wikimedia Commons", title: p.title, page: ii.descriptionurl, license: ii.extmetadata?.LicenseShortName?.value, author: strip(ii.extmetadata?.Artist?.value) || undefined },
+        origin: { source: "Wikimedia Commons", title: p.title, page: ii.descriptionurl, license: ii.extmetadata?.LicenseShortName?.value, author: ii.extmetadata?.Artist?.value || undefined },
       }));
   },
 };
@@ -65,12 +66,12 @@ const nasa: Archive = {
     const j = await get(`https://images-api.nasa.gov/search?q=${encodeURIComponent(q)}&media_type=image`, x);
     return (j.collection?.items ?? []).slice(0, n).map((it: any) => {
       const id = it.data?.[0]?.nasa_id;
-      return {
+      return cleanHit({
         title: it.data?.[0]?.title ?? id,
         thumb: it.links?.[0]?.href,
         full: `https://images-assets.nasa.gov/image/${encodeURIComponent(id)}/${encodeURIComponent(id)}~large.jpg`,
         origin: { source: "NASA", title: it.data?.[0]?.title, page: `https://images.nasa.gov/details/${id}`, license: "public domain in the US" },
-      };
+      });
     });
   },
 };
@@ -84,7 +85,7 @@ const met: Archive = {
     const out: Hit[] = [];
     for (const id of (j.objectIDs ?? []).slice(0, n * 2)) {
       const o = await get(`https://collectionapi.metmuseum.org/public/collection/v1/objects/${id}`, x).catch(() => null);
-      if (o?.isPublicDomain && o.primaryImageSmall) out.push({ title: o.title, thumb: o.primaryImageSmall, full: o.primaryImage || o.primaryImageSmall, origin: { source: "The Met", title: o.title, page: o.objectURL, license: "CC0", author: o.artistDisplayName || undefined } });
+      if (o?.isPublicDomain && o.primaryImageSmall) out.push(cleanHit({ title: o.title, thumb: o.primaryImageSmall, full: o.primaryImage || o.primaryImageSmall, origin: { source: "The Met", title: o.title, page: o.objectURL, license: "CC0", author: o.artistDisplayName || undefined } }));
       if (out.length >= n) break;
     }
     return out;
@@ -112,7 +113,7 @@ export function smithsonianHits(j: any): Hit[] {
     if (!m) continue;
     const big = (m.resources ?? []).find((r: any) => r.width && r.height);
     const ids = `https://ids.si.edu/ids/deliveryService?id=${encodeURIComponent(m.idsId)}`;
-    out.push({ title: String(row.title ?? "untitled"), thumb: `${ids}&max=500`, full: `${ids}&max=2048`, ...(big ? { size: `${big.width}x${big.height}` } : {}), origin: { source: "Smithsonian", title: String(row.title ?? ""), page: d.record_link ?? ids, license: "CC0", author: d.data_source } });
+    out.push(cleanHit({ title: String(row.title ?? "untitled"), thumb: `${ids}&max=500`, full: `${ids}&max=2048`, ...(big ? { size: `${big.width}x${big.height}` } : {}), origin: { source: "Smithsonian", title: String(row.title ?? ""), page: d.record_link ?? ids, license: "CC0", author: d.data_source } }));
   }
   return out;
 }
@@ -136,12 +137,12 @@ export function internetArchiveHit(doc: any, meta: any): Hit | null {
   const files = (meta?.files ?? []).filter((f: any) => /^(JPEG|PNG)$/i.test(f.format ?? "") && !/thumb/i.test(f.name ?? ""));
   const f = [...files].sort((a: any, b: any) => Number(b.size ?? 0) - Number(a.size ?? 0))[0];
   if (!f || Number(f.size ?? 0) < 150_000) return null;
-  return {
+  return cleanHit({
     title: String(doc.title ?? doc.identifier),
     thumb: `https://archive.org/services/img/${encodeURIComponent(doc.identifier)}`,
     full: `https://archive.org/download/${encodeURIComponent(doc.identifier)}/${encodeURIComponent(f.name)}`,
     origin: { source: "Internet Archive", title: String(doc.title ?? ""), page: `https://archive.org/details/${doc.identifier}`, license, author: [doc.creator].flat().filter(Boolean).join(", ") || undefined },
-  };
+  });
 }
 
 export function iaLicense(url = ""): string | null {
@@ -159,7 +160,7 @@ const openverse: Archive = {
   holds: "openly licensed photos from Flickr, museums and many smaller collections",
   async search(q, n, x) {
     const j = await get(`https://api.openverse.org/v1/images/?q=${encodeURIComponent(q)}&license_type=commercial,modification&page_size=${Math.min(20, n * 2)}`, x);
-    return (j.results ?? []).slice(0, n).map((r: any) => ({
+    return (j.results ?? []).slice(0, n).map((r: any) => cleanHit({
       title: String(r.title ?? "untitled"),
       thumb: r.thumbnail ?? r.url,
       full: r.url,

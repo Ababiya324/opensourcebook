@@ -169,3 +169,24 @@ test("leaders use the compile context's font measurement for shelf width and wra
   assert.ok(Math.abs(points[4]-points[2])>300);
   assert.ok(requests.length>0&&requests.every(font=>font===ctx.theme.fonts.body));
 });
+
+test("mounting details project four slotted fasteners onto each rectangular layer and remain opt-in", () => {
+  const plain = run([{ id: "plain", kind: "iso" }]);
+  assert.ok(!plain.nodes.some(n => n.id.includes("fastener")));
+  const scene = run([{ id: "assembly", kind: "iso", data: { fasteners: 1, layers: [{ name: "base" }, { name: "cover", fasteners: 0 }] } }]);
+  assert.equal(scene.nodes.filter(n => n.id.includes("fastener")).length, 8);
+  assert.ok(scene.nodes.some(n => n.id === "assembly.base.recess"));
+  assert.ok(!scene.nodes.some(n => n.id.startsWith("assembly.cover.fastener")));
+  const profile = run([{ id: "profile", kind: "iso", data: { fasteners: 1, profile: [0,0,80,0,80,60,0,60] } }]);
+  assert.ok(!profile.nodes.some(n => n.id.includes("fastener")));
+});
+
+test("technical callouts measure and render their chosen font", () => {
+  const fonts: string[] = [];
+  const scene = compile({steps:[{at:0,add:[{id:"note",kind:"leader",data:{text:"Housing",font:"mono"}}]}]}, {
+    ...ctx, theme:{...ctx.theme,fonts:{...ctx.theme.fonts,mono:"PT Mono"}},
+    measure: ({font,clusters}) => { fonts.push(font!); return {edges:[0,clusters.join("").length * 0.6],ascent:0.8,descent:0.2}; },
+  });
+  assert.equal(scene.nodes.find(n => n.id === "note.label")!.props.font,"PT Mono");
+  assert.ok(fonts.length > 0 && fonts.every(font => font === "PT Mono"));
+});

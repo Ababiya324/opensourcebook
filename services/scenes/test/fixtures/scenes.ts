@@ -29,6 +29,12 @@ export const script = {
   ],
 };
 
+/**
+ * What a test agent says it saw in the last beat's frames before it writes another (src/beat-frames.ts): a line for
+ * each frame a beat can have.
+ */
+export const seen = Array.from({ length: 6 }, (_, i) => `frame ${i + 1}: shows what is said at that moment; it fits`);
+
 export const sources = {
   s1: `@0
 text title "The lever" role=title

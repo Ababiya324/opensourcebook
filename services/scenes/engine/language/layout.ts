@@ -23,6 +23,9 @@ export type Env = {
   // of its height from the middle of its box (a kit's box also holds room for what its later steps show).
   natural: (item: Item) => { w: number; h: number; rest?: number };
   minText: number; // the smallest readable text, in pixels
+  // The whole video is one board with no edges: a board's w and h say only what its at= percentages measure, and
+  // writing past them is on the board all the same.
+  endless?: boolean;
   // What a thing in a stage is beyond its box: its real size in centimetres, and its named points as fractions of its
   // box (x from the left, y from the top). A depicted thing has both; anything else has its box's points.
   thing?: (item: Item) => { realCm?: { w: number; h: number }; point?: (name: string) => [number, number] | undefined } | undefined;
@@ -612,7 +615,7 @@ export function layout(items: Item[], env: Env, cap = MAX_SCALE, stretch?: Item[
       place(c, x, at, s, back);
       y += b.h + gap;
     }
-    if (spills.length) out.problems.push({ line: item.line, message: `On the board ${item.id}, ${spills.slice(0, 3).join(", ")} ${spills.length > 1 ? "run" : "runs"} past its edge. A board keeps everything at the size it has on a frame and never reshuffles: make it larger (w= and h= are in screens), put the writing at another at=, or put less on it.` });
+    if (spills.length && !env.endless) out.problems.push({ line: item.line, message: `On the board ${item.id}, ${spills.slice(0, 3).join(", ")} ${spills.length > 1 ? "run" : "runs"} past its edge. A board keeps everything at the size it has on a frame and never reshuffles: make it larger (w= and h= are in screens), put the writing at another at=, or put less on it.` });
   };
   const place = (item: Item, cx: number, cy: number, s: number, behind?: string) => {
     // What this state does not show only holds its room. What it shows is drawn at its own size in the room it holds.

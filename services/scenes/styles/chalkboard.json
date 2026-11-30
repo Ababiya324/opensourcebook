@@ -1,7 +1,7 @@
 {
   "name": "chalkboard",
   "label": "Chalkboard",
-  "offered": true,
+  "offered": false,
   "description": "A teacher's slate: chalk on a dark green board that keeps the ghost of old lessons, lines gone over twice, shapes coloured in with chalk scribble, words written on as they are said, yellow chalk for what matters and the board wiped between scenes. Suits maths, worked steps, science basics and any lesson taught one step at a time.",
   "palette": {
     "paper": "#26332e",

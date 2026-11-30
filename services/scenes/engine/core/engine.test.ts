@@ -71,3 +71,12 @@ test("words that change during a move dip out, change unseen and come back, so o
   const count = compile({ steps: [{ at: 0, enter: "none", add: [{ id: "n", kind: "text", props: { text: "12" } }] }, { at: 30, move: { frames: 12 }, set: { n: { text: "13" } } }] }, ctx);
   assert.equal(Number(find(evaluate(count, 36), "n")!.props.opacity ?? 1), 1);
 });
+
+test("a scene can start its camera where another scene left it, and moves from there", () => {
+  const s = compile({ camera: { panX: 2000, panY: 300, zoom: 0.5 }, steps: [{ at: 0, enter: "none", add: [{ id: "a", kind: "text", props: { text: "a" } }] }, { at: 10, move: { frames: 10 }, set: { camera: { panX: 540, panY: 960, zoom: 1 } } }] }, ctx);
+  const cam = (f: number) => evaluate(s, f).find((n) => n.id === "camera")!.props;
+  assert.deepEqual([cam(0).panX, cam(0).panY, cam(0).zoom], [2000, 300, 0.5]);
+  assert.equal(cam(10).panX, 2000);
+  assert.deepEqual([cam(20).panX, cam(20).panY, cam(20).zoom], [540, 960, 1]);
+  assert.equal(evaluate(s, 0)[0]!.children[0]!.id, "a", "everything hangs from the camera");
+});

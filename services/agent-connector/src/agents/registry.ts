@@ -39,9 +39,19 @@ export interface AgentKeys {
 /** Where each agent's program is, by its id, when not on the PATH under its usual name. */
 export type AgentBins = Partial<Record<string, string>>;
 
+/** Settings that change how an agent runs here, read from the connector's environment. */
+export interface AgentSettings {
+  /**
+   * Keep each Claude Code turn's own session: its project folder stays and the turn's result carries the session id,
+   * so the agent can be asked about work it finished afterwards. Testing and diagnosis only
+   * (`OPENSOURCEBOOK_KEEP_AGENT_SESSIONS=1`).
+   */
+  keepSessions?: boolean;
+}
+
 /** Each agent this connector can run, made with where its program is and the API keys the person gave. */
-const DEFAULT_AGENTS: Array<(bin: { bin?: string }, keys: AgentKeys) => AgentAdapter> = [
-  (bin, keys) => claudeAdapter({ ...bin, ...(keys.anthropic ? { apiKey: keys.anthropic } : {}) }),
+const DEFAULT_AGENTS: Array<(bin: { bin?: string }, keys: AgentKeys, settings: AgentSettings) => AgentAdapter> = [
+  (bin, keys, settings) => claudeAdapter({ ...bin, ...(keys.anthropic ? { apiKey: keys.anthropic } : {}), ...(settings.keepSessions ? { keepSessions: true } : {}) }),
   (bin, keys) => codexAdapter({ ...bin, ...(keys.openai ? { apiKey: keys.openai } : {}) }),
   (bin) => openCodeAdapter(bin),
   (bin, keys) => antigravityAdapter({ ...bin, ...(keys.google ? { apiKey: keys.google } : {}) }),
@@ -49,11 +59,11 @@ const DEFAULT_AGENTS: Array<(bin: { bin?: string }, keys: AgentKeys) => AgentAda
   (bin) => copilotAdapter(bin),
 ];
 
-export function createDefaultAgents(bins: AgentBins = {}, keys: AgentKeys = {}): AgentRegistry {
+export function createDefaultAgents(bins: AgentBins = {}, keys: AgentKeys = {}, settings: AgentSettings = {}): AgentRegistry {
   const registry = new AgentRegistry();
   for (const make of DEFAULT_AGENTS) {
-    const id = make({}, {}).id;
-    registry.register(make(bins[id] ? { bin: bins[id] } : {}, keys));
+    const id = make({}, {}, {}).id;
+    registry.register(make(bins[id] ? { bin: bins[id] } : {}, keys, settings));
   }
   return registry;
 }

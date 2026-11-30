@@ -31,6 +31,9 @@ export type AutoCameraStyle = {
   orbit?: number;
   // A slow, steady push during a long settled hold, as a share of zoom per second (0 to 0.15).
   drift?: number;
+  // Subjects laid out running past the frame's edge mean to be cropped by it: the camera frames only the part of them
+  // inside the frame, and never pulls back to show them whole.
+  bleed?: boolean;
 };
 export type CameraBeat = { at: number; ids: string[] };
 
@@ -196,6 +199,13 @@ export function planAutoCamera(doc: SceneDoc, ctx: CompileContext, style: AutoCa
   for (let f = 0; f <= last; f++) {
     const sample = subjects(evaluate(scene, f), ctx, births, f, words);
     if (!sample) return doc;
+    if (style.bleed) {
+      for (const [id, b] of sample) {
+        const inside = { x0: Math.max(0, b.x0), y0: Math.max(0, b.y0), x1: Math.min(W, b.x1), y1: Math.min(H, b.y1) };
+        if (inside.x1 - inside.x0 < 1 || inside.y1 - inside.y0 < 1) sample.delete(id);
+        else sample.set(id, inside);
+      }
+    }
     for (const id of sample.keys()) if (!previous.has(id)) arrivals.push({ at: f, id });
     previous = new Set(sample.keys());
     samples.push(sample);
@@ -302,7 +312,13 @@ export function planAutoCamera(doc: SceneDoc, ctx: CompileContext, style: AutoCa
 
   // The paused-frame rule: every subject showing while the view holds is whole, and all the writing showing is in the
   // frame. A sliver is nudged out or in; failing that, what is sliced or left out joins the framing, until nothing is.
+  // In a world whose subjects run past the edge, the frame at rest is the composition: a view no closer than rest
+  // would only slide it off its layout, so it stays at rest.
   const compose = (v: View, focus: CameraBounds, from: number, to: number): View => {
+    const view = composeView(v, focus, from, to);
+    return style.bleed && view.zoom <= 1 + 1e-6 ? home() : view;
+  };
+  const composeView = (v: View, focus: CameraBounds, from: number, to: number): View => {
     const held = [...each(from, to)];
     const present = held.map(([, b]) => b);
     const lettered = held.filter(([id]) => words.has(id)).map(([, b]) => b);
@@ -370,7 +386,8 @@ export function planAutoCamera(doc: SceneDoc, ctx: CompileContext, style: AutoCa
   if (shots.length && pullback) {
     const box = envelope(undefined, returnAt, last);
     if (box) {
-      const overview = flat(fit(box, 1));
+      const whole = flat(fit(box, 1));
+      const overview = style.bleed && whole.zoom <= 1 + 1e-6 ? home() : whole;
       if (!same(overview, view)) shots.push({ at: returnAt, frames: move, view: overview });
     }
   }

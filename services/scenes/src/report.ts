@@ -9,7 +9,7 @@
  */
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { measureCraftVideo, type CraftReport } from "./craft-rules.ts";
+import { measureCraftVideo, type CraftIssue, type CraftReport } from "./craft-rules.ts";
 import type { FeatureFlags } from "../engine/core/features.ts";
 import type { Scene, Theme } from "../engine/core/types.ts";
 import { inventory, type Rect, type Thing } from "../pipeline/lib/look.ts";
@@ -597,17 +597,35 @@ export function observe(facts: Facts, heard: Heard, motion?: Motion, silences: [
   };
 }
 
+/**
+ * The craft measurements in plain words: issues that block the render first, under their own heading, then warnings,
+ * which do not, under theirs. At most `most` issue lines in all; the rest are counted.
+ */
+export function craftLines(craft: CraftReport | undefined, most = 6): string[] {
+  const issues = craft?.issues ?? [];
+  const blocking = issues.filter((i) => i.blocking);
+  const warnings = issues.filter((i) => !i.blocking);
+  const line = (i: CraftIssue) => `- ${clock(i.at)} (${i.beat}): ${i.text}`;
+  const shownBlocking = blocking.slice(0, most);
+  const shownWarnings = warnings.slice(0, Math.max(0, most - shownBlocking.length));
+  const more = issues.length - shownBlocking.length - shownWarnings.length;
+  return [
+    ...(blocking.length ? [`Craft measurements flag ${plural(blocking.length, "render-blocking issue")}:`, ...shownBlocking.map(line)] : []),
+    ...(warnings.length ? [`Craft warnings (${warnings.length}), which do not block the render:`, ...shownWarnings.map(line)] : []),
+    ...(more > 0 ? [`…and ${more} more craft ${more === 1 ? "issue" : "issues"} (viewer_report gives all of them).`] : []),
+  ];
+}
+
 /** The report in plain words, for the agent. */
 export function reportText(report: Report, about: string, most = 14): string {
   const lines = report.observations.slice(0, most);
   const more = report.observations.length - lines.length;
   return [
     about,
-    ...(report.blocking ? ["Craft measurements flag render-blocking conditions; see the craft issues for severity and values."] : []),
     lines.length ? `What a viewer would notice, the most noticeable first (${plural(report.observations.length, "thing")}):` : "Nothing measured here stands out to a viewer.",
     ...lines.map((o, i) => `${i + 1}. ${o.text}`),
     ...(more > 0 ? [`And ${more} more of the same kinds, less noticeable.`] : []),
-    ...(report.craft?.issues.length ? ["Craft measurements:", ...report.craft.issues.slice(0, most).map((issue) => `${clock(issue.at)} (${issue.beat}): ${issue.text}`)] : []),
+    ...craftLines(report.craft, most),
     ...(report.time ? [report.time] : []),
     ...(report.fine.length ? [`Reads fine: ${report.fine.join("; ")}.`] : []),
     `Not measured here: ${report.unmeasured.join("; ")}.`,

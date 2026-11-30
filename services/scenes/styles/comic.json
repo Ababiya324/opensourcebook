@@ -1,7 +1,7 @@
 {
   "name": "comic",
   "label": "Comic",
-  "offered": true,
+  "offered": false,
   "description": "A comic book page: bold, slightly brushy black outlines on cream newsprint, flat colour with a hard drop shadow, shouting display capitals over friendly lettering, red for what matters and yellow narration boxes, things that pop in with a bounce and a wipe from panel to panel. Suits stories, history, people and their choices, science told as an adventure and anything with a before and after.",
   "palette": {
     "paper": "#fff6df",

@@ -3,7 +3,7 @@
 // writing fits, how it sounds, and the measurable balance that keeps it true to itself.
 //
 // Engine code reads `design.world` generically and never names a style. Each style file declares its own world.
-import { parseBackdrop, type AmbientBackdrop } from "../render/shaders.ts";
+import { AMBIENT_PRESETS, parseBackdrop, type AmbientBackdrop, type AmbientPreset } from "../render/shaders.ts";
 import { featureEnabled, type FeatureEnv, type FeatureFlags } from "../core/features.ts";
 import type { Theme } from "../core/types.ts";
 import { POINTING_MODES, pointingMode, type PointingMode, type PointingStyle } from "../language/pointing.ts";
@@ -87,8 +87,36 @@ export type WorldRules = {
   maxAccentShare: number;
 };
 
+// How a frame in this world is put together, beyond what any one beat says: where its focal subject sits (in the middle,
+// off to one side, or running past an edge), whether subjects may run off the frame, whether a beat grows by adding to
+// what is already there or replaces it, the kinds of thing it draws with first, and its tendencies in plain words.
+export const WORLD_ANCHORS = ["center", "offset", "edge"] as const;
+export type WorldAnchor = (typeof WORLD_ANCHORS)[number];
+export const WORLD_BUILDS = ["accrete", "replace"] as const;
+export type WorldBuild = (typeof WORLD_BUILDS)[number];
+export type WorldCompose = {
+  anchor?: WorldAnchor;
+  bleed?: boolean;
+  build?: WorldBuild;
+  kinds?: string[];
+  // Living fields the style offers a scene (`backdrop PRESET`), never laid down by default.
+  backdrops?: AmbientPreset[];
+  notes?: string[];
+};
+
+// What a style is built to draw and move, as the agent will copy it: each entry is one line saying what the move does
+// and a snippet of the scene language that builds as written. A snippet that opens with no state of its own (`@N`, a
+// `program` or a `backdrop` line) builds on the last snippet that did, as a later keep state.
+export type WorldToolkitEntry = { does: string; write: string };
+// Kept small, because the whole of the current style's toolkit is given to the agent in every turn's instructions.
+export const WORLD_TOOLKIT_BYTES = 1_400;
+
 export type StyleWorld = {
   backdrop?: AmbientBackdrop;
+  toolkit?: WorldToolkitEntry[];
+  // Defaults for registered drawing kinds; authored node data always wins.
+  kindDefaults?: Record<string, Record<string, string | number | boolean>>;
+  compose?: WorldCompose;
   space: WorldSpace;
   transition: WorldTransition;
   transforms: string[];
@@ -177,9 +205,24 @@ export function resolveWorld(
   palette?: Record<string, string>,
 ): StyleWorld {
   const raw = record("design.world", rawInput);
-  only("design.world", raw, [...WORLD_KEYS, "backdrop"]);
+  only("design.world", raw, [...WORLD_KEYS, "backdrop", "kindDefaults", "compose", "toolkit"]);
   for (const key of WORLD_KEYS) {
     if (raw[key] === undefined) throw new Error(`style design.world.${key} is missing`);
+  }
+
+  const kindDefaults: NonNullable<StyleWorld["kindDefaults"]> = {};
+  if (raw.kindDefaults !== undefined) {
+    for (const [kind, input] of Object.entries(record("design.world.kindDefaults", raw.kindDefaults))) {
+      if (!IDENT.test(kind)) throw new Error(`style design.world.kindDefaults: invalid kind ${kind}`);
+      const values = record(`design.world.kindDefaults.${kind}`, input);
+      kindDefaults[kind] = {};
+      for (const [key, value] of Object.entries(values)) {
+        if (!IDENT.test(key) || !["string", "number", "boolean"].includes(typeof value) || (typeof value === "number" && !Number.isFinite(value))) {
+          throw new Error(`style design.world.kindDefaults.${kind}.${key}: use a finite number, string or boolean`);
+        }
+        kindDefaults[kind][key] = value as string | number | boolean;
+      }
+    }
   }
 
   const space = pick("design.world.space", raw.space, WORLD_SPACES);
@@ -338,7 +381,98 @@ export function resolveWorld(
     maxAccentShare,
   };
 
-  return { space, transition, transforms, pointing, camera, pacing, text, sound, rules, ...(raw.backdrop === undefined ? {} : { backdrop: parseBackdrop(raw.backdrop) }) };
+  return {
+    space, transition, transforms, pointing, camera, pacing, text, sound, rules,
+    ...(raw.backdrop === undefined ? {} : { backdrop: parseBackdrop(raw.backdrop) }),
+    ...(raw.kindDefaults === undefined ? {} : { kindDefaults }),
+    ...(raw.compose === undefined ? {} : { compose: resolveCompose(raw.compose) }),
+    ...(raw.toolkit === undefined ? {} : { toolkit: resolveToolkit(raw.toolkit) }),
+  };
+}
+
+function resolveToolkit(input: unknown): WorldToolkitEntry[] {
+  if (!Array.isArray(input) || input.length === 0) throw new Error("style design.world.toolkit must list at least one entry");
+  if (input.length > 10) throw new Error("style design.world.toolkit: at most 10 entries; keep the moves that matter most");
+  const out = input.map((item, i): WorldToolkitEntry => {
+    const where = `design.world.toolkit[${i}]`;
+    const raw = record(where, item);
+    only(where, raw, ["does", "write"]);
+    const text = (key: "does" | "write", max: number) => {
+      const v = raw[key];
+      if (typeof v !== "string" || !v.trim()) throw new Error(`style ${where}.${key} must be a non-empty string`);
+      if (v.length > max) throw new Error(`style ${where}.${key}: ${v.length} characters; keep it to ${max}`);
+      return v.trim();
+    };
+    const does = text("does", 240);
+    if (does.includes("\n")) throw new Error(`style ${where}.does must be one line`);
+    return { does, write: text("write", 600) };
+  });
+  const bytes = out.reduce((n, e) => n + Buffer.byteLength(e.does) + Buffer.byteLength(e.write), 0);
+  if (bytes > WORLD_TOOLKIT_BYTES) throw new Error(`style design.world.toolkit: ${bytes} bytes; keep the whole toolkit to ${WORLD_TOOLKIT_BYTES}`);
+  return out;
+}
+
+/** Whether a toolkit snippet stands on its own, or builds on the last one that did. */
+export const toolkitStandsAlone = (write: string): boolean => /^(@\d|program |backdrop )/.test(write);
+
+/**
+ * The style's toolkit as the agent reads it: each entry's line, then its snippet indented as code. "" when the style
+ * has none, or worlds are off.
+ */
+export function toolkitText(theme: Pick<Theme, "design"> | undefined, features?: Partial<FeatureFlags>, env?: FeatureEnv): string {
+  const entries = worldOf(theme, features, env)?.toolkit;
+  if (!entries?.length) return "";
+  return entries.map((e) => `${e.does}\n${e.write.split("\n").map((l) => `    ${l}`).join("\n")}`).join("\n\n");
+}
+
+function resolveCompose(input: unknown): WorldCompose {
+  const raw = record("design.world.compose", input);
+  only("design.world.compose", raw, ["anchor", "bleed", "build", "kinds", "backdrops", "notes"]);
+  const compose: WorldCompose = {};
+  if (raw.anchor !== undefined) compose.anchor = pick("design.world.compose.anchor", raw.anchor, WORLD_ANCHORS);
+  if (raw.bleed !== undefined) compose.bleed = bool("design.world.compose.bleed", raw.bleed);
+  if (raw.build !== undefined) compose.build = pick("design.world.compose.build", raw.build, WORLD_BUILDS);
+  if (raw.kinds !== undefined) compose.kinds = stringList("design.world.compose.kinds", raw.kinds, { ident: true });
+  if (raw.backdrops !== undefined) {
+    compose.backdrops = stringList("design.world.compose.backdrops", raw.backdrops).map((b, i) => pick(`design.world.compose.backdrops[${i}]`, b, AMBIENT_PRESETS));
+  }
+  if (raw.notes !== undefined) {
+    const notes = stringList("design.world.compose.notes", raw.notes);
+    if (notes.length > 10) throw new Error("style design.world.compose.notes: at most 10 notes; keep the ones that matter most");
+    for (const [i, note] of notes.entries()) {
+      if (note.length > 280) throw new Error(`style design.world.compose.notes[${i}]: ${note.length} characters; keep a note to 280`);
+    }
+    compose.notes = notes;
+  }
+  return compose;
+}
+
+/**
+ * How this style's world composes a frame, as a section of the scene language's guide, or "" when the world says
+ * nothing about it (or worlds are off). `kinds` are the kinds of thing the writer's engine can draw, so the guide never
+ * names one the writer cannot use.
+ */
+export function composeGuide(theme: Pick<Theme, "design"> | undefined, features?: Partial<FeatureFlags>, kinds?: Iterable<string>, env?: FeatureEnv): string {
+  const c = worldOf(theme, features, env)?.compose;
+  if (!c) return "";
+  const known = kinds ? new Set(kinds) : undefined;
+  const drawn = (c.kinds ?? []).filter((k) => !known || known.has(k));
+  const where = c.anchor ? {
+    center: "Its focal subject sits in the middle of the frame, and the rest arranges around it.",
+    offset: "Its focal subject sits off to one side (a third in from an edge, high or low), and the words and smaller things balance it on the other side: an asymmetric frame, never everything on the middle line.",
+    edge: "Its focal subject is large and runs against or past an edge of the frame, and the rest fills the open side.",
+  }[c.anchor] : "The idea decides where its subjects sit and how the composition changes.";
+  const lines = [
+    where,
+    c.bleed ? "Large things may run off the frame's edge (in `free`, an `at=` near 0 or 100 with a large `w=`): a subject cropped by the edge reads as big and close." : "",
+    c.build === "accrete"
+      ? "A beat builds: its first state sets a subject, and keep states add to it (a part grows out of it, a second thing arrives beside it, words land on it) until the frame is full of the idea. Carry the subject into the next beat (`@0 carry`) rather than starting from an empty frame."
+      : c.build === "replace" ? "Each beat is its own picture: a new idea replaces the last one whole." : "",
+    c.backdrops?.length ? `It offers ${c.backdrops.map((b) => `\`backdrop ${b}\``).join(", ")} (a line before the first state) as an optional living background field; use one when depth or motion behind the scene serves the idea, and leave the page plain when it does not.` : "",
+    drawn.length ? `It draws first with ${drawn.map((k) => `\`${k}\``).join(", ")}, before boxes and circles with words in them.` : "",
+    ...(c.notes ?? []),
+  ].filter(Boolean);
+  return lines.map((l) => `- ${l}`).join("\n");
 }
 
 /**
@@ -369,10 +503,11 @@ export function pointingOf(theme: Pick<Theme, "design"> | undefined, features?: 
  * The world's camera as the camera planner reads it. A world states its push-in as a ratio of zooms (1.25 is a
  * quarter closer); the planner reads the fraction over the current zoom.
  */
-export function cameraStyleOf(world: StyleWorld | undefined): (Omit<WorldCamera, "feel"> & { feel?: string }) | undefined {
+export function cameraStyleOf(world: StyleWorld | undefined): (Omit<WorldCamera, "feel"> & { feel?: string; bleed?: boolean }) | undefined {
   if (!world) return undefined;
   const { minZoomGain, ...rest } = world.camera;
-  return minZoomGain === undefined ? rest : { ...rest, minZoomGain: minZoomGain - 1 };
+  const bleed = world.compose?.bleed ? { bleed: true } : {};
+  return minZoomGain === undefined ? { ...rest, ...bleed } : { ...rest, ...bleed, minZoomGain: minZoomGain - 1 };
 }
 
 /**

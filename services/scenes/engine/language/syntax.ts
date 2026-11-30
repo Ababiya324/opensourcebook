@@ -1,3 +1,4 @@
+import { AMBIENT_PRESETS } from "../render/shaders.ts";
 import { transformName } from "../motion/transforms.ts";
 import { ROLES } from "../core/types.ts";
 
@@ -47,7 +48,7 @@ export type ProgramDef = { name: string; line: number; params: Attrs; doc?: stri
 // `withholds`: things that must not be on screen before a moment (the answer before its reveal); none names nothing,
 // a declaration that this scene shows nothing of what is withheld.
 export type Withhold = { line: number; targets: string[]; until: Time };
-export type Document = { background?: string; read?: Attrs; programs: ProgramDef[]; states: State[]; withholds: Withhold[] };
+export type Document = { background?: string; backdrop?: { preset: string; intensity?: number; seed?: number }; read?: Attrs; programs: ProgramDef[]; states: State[]; withholds: Withhold[] };
 
 export const SIZES = ["huge", "big", "normal", "small", "note"];
 export const SHAPES = ["box", "circle", "pill", "diamond", "dot", "tri"];
@@ -82,13 +83,14 @@ const ATTRS: Record<string, string[]> = {
   focus: ["color", "amount"],
   state: ["enter", "move", "ease"],
   read: ["text", "dim"],
+  backdrop: ["intensity", "seed"],
   withhold: ["until"],
 };
 const COMMANDS = ["arrow", "link", "mark", "tag", "light", "dim", "focus", "drop", "set", "do", "emit", "camera"];
 /** The language's own words, for anyone who must name what a writer can do (a reviewer naming the means of a fix). */
 export const vocabulary = () => ({ containers: [...CONTAINERS], sizes: [...SIZES], commands: [...COMMANDS], leaves: [...LEAVES], attrs: { ...ATTRS } });
 const LEAVES = ["text", "code", "image", "graph", "run", "space", ...SHAPES];
-const WORDS = [...CONTAINERS, ...SIZES, ...COMMANDS, ...LEAVES, "program", "bg", "read", "withhold"];
+const WORDS = [...CONTAINERS, ...SIZES, ...COMMANDS, ...LEAVES, "program", "bg", "backdrop", "read", "withhold"];
 // Every word that starts a line of the scene language (the intent language pins such lines inside a moment).
 export const SCENE_WORDS: readonly string[] = WORDS;
 export const ID = /^[A-Za-z0-9][\w-]*(\.[\w-]+)*$/;
@@ -288,6 +290,22 @@ export function parse(source: string, kitKinds: Iterable<string> = []): ParseRes
     if (head === "bg") {
       doc.background = toks[1];
       if (!toks[1]) fail(`bg needs a color name.`);
+      continue;
+    }
+
+    // `backdrop PRESET` lays a living field behind the whole scene (`backdrop none` silences the style's own).
+    if (head === "backdrop") {
+      const { plain, attrs } = split(toks.slice(1), ATTRS.backdrop!, "backdrop", fail);
+      const preset = plain[0];
+      if (!preset || plain.length > 1 || !(AMBIENT_PRESETS as readonly string[]).concat("none").includes(preset)) {
+        fail(`backdrop takes one of ${[...AMBIENT_PRESETS, "none"].join(", ")}, then intensity= (0 to 1) and seed= if wanted, as in backdrop depth intensity=0.8`);
+        continue;
+      }
+      const intensity = attrs.intensity === undefined ? undefined : Number(attrs.intensity);
+      const seed = attrs.seed === undefined ? undefined : Number(attrs.seed);
+      if (intensity !== undefined && !(intensity >= 0 && intensity <= 1)) fail(`backdrop intensity is a share from 0 to 1, not ${attrs.intensity}.`);
+      if (seed !== undefined && !(Number.isInteger(seed) && seed >= 0 && seed <= 9999)) fail(`backdrop seed is a whole number from 0 to 9999, not ${attrs.seed}.`);
+      doc.backdrop = preset === "none" ? { preset: AMBIENT_PRESETS[0], intensity: 0 } : { preset, ...(intensity !== undefined ? { intensity } : {}), ...(seed !== undefined ? { seed } : {}) };
       continue;
     }
 

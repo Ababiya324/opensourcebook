@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { findBinary } from "../chrome.ts";
 import { pageHtml, takeScreenshot } from "./headless.ts";
 import type { Web } from "./net.ts";
+import { decodeHtmlEntities } from "./text.ts";
 
 export interface PageImage {
   src: string;
@@ -24,9 +25,7 @@ export interface ReadPage {
   images: PageImage[];
 }
 
-const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", mdash: "—", ndash: "–", hellip: "…", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“" };
-export const decode = (s: string) =>
-  s.replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (m, e: string) => (e[0] === "#" ? String.fromCodePoint(e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : Number(e.slice(1))) : ENTITIES[e.toLowerCase()] ?? m));
+export const decode = decodeHtmlEntities;
 
 const attr = (tag: string, name: string) => {
   const m = new RegExp(`\\s${name}\\s*=\\s*("([^"]*)"|'([^']*)'|([^\\s>]+))`, "i").exec(tag);

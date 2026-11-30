@@ -5,6 +5,7 @@
  * pictures, for look and watch). What they say back is measured, never a verdict: how the video is made is the
  * agent's call. The draft is the job's state; it is saved after every change, so a revise round starts from it.
  */
+import { readPromptPage } from "./prompt-pages.ts";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -15,10 +16,10 @@ import { answerDepiction, emptyToolbox, wantedIn, type Toolbox, type Wanted } fr
 import type { PropSpec } from "../engine/design/depict/spec.ts";
 import { themeFrom } from "../engine/render/theme.ts";
 import { kitKinds } from "../pipeline/stages/scene.ts";
-import { readSkill, skillFiles, skills } from "./skills.ts";
+import { DESIGN_FROM_IDEA_PAGE, readSkill, skillFiles, skills } from "./skills.ts";
 import { forVideo } from "./prompt.ts";
 import { currentCut, cutKey, makeCut, momentOf, phoneSheets, PHONE_TILE, sheetOf, timesOver, type Cut, type CutResult } from "./cut.ts";
-import { VIEWER, clock, motionOf, observe, reportText, sampleScenes, silencesOf, type Facts, type Report } from "./report.ts";
+import { VIEWER, clock, craftLines, motionOf, observe, reportText, sampleScenes, silencesOf, type Facts, type Report } from "./report.ts";
 import { readFileSync } from "node:fs";
 import { spokenAs, speakBeats, type Timed } from "./beats.ts";
 export { segmentsOf } from "./beats.ts";
@@ -30,7 +31,8 @@ import type { VideoRequest } from "./request.ts";
 import type { Style } from "./styles.ts";
 import { estimate, voiceDownOf, type Segment, type Voice, type VoiceDown, type VoiceTrouble } from "./voice.ts";
 import { EFFECT_GAP, EFFECT_LEVELS, KIT, kitText, MUSIC_LEVELS, worldSoundNote, type SoundPlan } from "./sound.ts";
-import { worldOf, worldText } from "../engine/style/world.ts";
+import { toolkitText, worldOf, worldText } from "../engine/style/world.ts";
+import { carriedMechanismText, toolkitNotes } from "./toolkit-notes.ts";
 import type { Toolbox as PictureToolbox } from "./toolbox/index.ts";
 import type { Pictures } from "./toolbox/assets.ts";
 import { parseKeywords } from "../engine/language/keywords.ts";
@@ -42,6 +44,7 @@ import { SHELF_TOOLS, nearestPieceLines, sheetImage, shelfForIdea, shelfToolFram
 import { shelf } from "./shelf.ts";
 import { FACTS_HEAD, emptyMaking, noteCall, piecesIn, reviewSummary, seenByCut, withDefaults, type Making, type MakingLog, type Seen } from "./making.ts";
 import type { ReviewRecord } from "./review.ts";
+import { beatFrames, beatFramesOn, describeBeatFrames, judgeBefore, keepShown, type FramesShown, type Judgment } from "./beat-frames.ts";
 
 export interface SceneDraft {
   source?: string;
@@ -62,7 +65,7 @@ export interface SceneDraft {
 export interface Draft {
   script?: Script;
   style?: string;
-  /** Optional visual design plan recorded via about_video (never required or gating). */
+  /** The visual design plan written with about_video before the first beat (kept on record; write_beat does not wait for it). */
   designPlan?: string;
   scenes: Record<string, SceneDraft>;
   /** Word times per scene, from the voice when it is quick, else estimated; keyed by the narration they time. */
@@ -79,9 +82,12 @@ export interface Draft {
   /** The number of the last cut the agent watched with watch (a render, not the builds). */
   watchedCut?: number;
   /** The last viewer report the agent read: of which cut, how many things it listed, and the scenes as they were then. */
-  report?: { cut: number; things: number; scenes: string };
-  /** The viewer report findings shown by render itself: of which cut, how many actionable things it listed, and the scenes as they were then. */
-  renderReport?: { cut: number; things: number; scenes: string };
+  report?: { cut: number; things: number; blocking?: number; scenes: string };
+  /**
+   * The viewer report shown by render itself: of which cut, how many things a viewer would notice it listed, how many
+   * render-blocking craft issues (craft warnings count in neither), and the scenes as they were then.
+   */
+  renderReport?: { cut: number; things: number; blocking?: number; scenes: string };
   /** finish answered once with the steps Open Sourcebook's record shows were skipped; the next finish goes through. */
   finishAnswered?: boolean;
   /** How the video is being made, call by call, as Open Sourcebook answered them (src/making.ts). */
@@ -108,6 +114,10 @@ export interface Draft {
    * beat makes it unknown again.
    */
   sceneCount?: number;
+  /** The last taken beat's frames, shown with write_beat and waiting for the agent's `seen` (src/beat-frames.ts). */
+  framesShown?: FramesShown;
+  /** What the agent said, in `seen`, each beat's frames showed, in the order it said it. */
+  judgments?: Judgment[];
 }
 
 export const emptyDraft = (): Draft => ({ scenes: {}, timings: {}, toolCalls: 0 });
@@ -197,7 +207,8 @@ export function sceneContext(ctx: ToolContext, id: string): SceneContext | undef
   if (!script || !scene || !timed) return undefined;
   const prevId = idx > 0 ? script.scenes[idx - 1]!.id : undefined;
   const previous = prevId && featureEnabled("continuity") ? ctx.draft.scenes[prevId]?.handoff : undefined;
-  return { title: script.title, idea: script.idea, brief: ctx.request.brief, style: styleOf(ctx), frame: ctx.request.frame, scene, timing: timed.timing, toolbox: (ctx.draft.toolbox ??= emptyToolbox()), assets: assetsOf(ctx), ...(previous ? { previous } : {}) };
+  const final = idx === script.scenes.length - 1 && (!ctx.draft.sceneCount || script.scenes.length >= ctx.draft.sceneCount);
+  return { title: script.title, idea: script.idea, brief: ctx.request.brief, style: styleOf(ctx), frame: ctx.request.frame, scene, timing: timed.timing, toolbox: (ctx.draft.toolbox ??= emptyToolbox()), assets: assetsOf(ctx), ...(previous ? { previous } : {}), ...(final ? { final } : {}) };
 }
 
 /** The kept pictures a scene can show, by name, as files in the job's folder. */
@@ -248,6 +259,8 @@ const readSkillTool: Tool = {
   async run(input, ctx) {
     const skill = String(input.skill ?? "");
     const file = typeof input.file === "string" && input.file.trim() ? input.file : undefined;
+    const overflow = readPromptPage(ctx.folder, skill, file);
+    if (overflow !== undefined) return { text: overflow };
     const video = forVideo(ctx.request, styleOf(ctx));
     const text = readSkill(skill, file, video);
     if (text === undefined) return fail(`There is no ${file ? `file "${file}" in the skill "${skill}"` : `skill "${skill}"`}. There are:\n${skillFiles(video).map((f) => `- ${f}`).join("\n")}`);
@@ -258,7 +271,7 @@ const readSkillTool: Tool = {
 const aboutVideo: Tool = {
   name: "about_video",
   description:
-    "Say what the video is, whenever you know or change your mind: its title, its idea (what the viewer understands by the end), its style when the style is yours to pick, an optional designPlan (concise visual concept, composition, motion and focal beats), and short when it is shorter than asked because the passages say too little. Each field you leave out stays as it was.",
+    "Say what the video is, whenever you know or change your mind: its title, its idea (what the viewer understands by the end), its style when the style is yours to pick, its designPlan (the visual inventions it shows, written before the first beat), and short when it is shorter than asked because the passages say too little. Each field you leave out stays as it was.",
   inputSchema: {
     type: "object",
     properties: {
@@ -266,7 +279,7 @@ const aboutVideo: Tool = {
       idea: { type: "string", description: "One or two sentences: what the viewer understands by the end." },
       style: { type: "string", description: "A style id from the list, when the style is yours to pick." },
       styleWhy: { type: "string", description: "Why that style suits this subject and these viewers, if you want it on record." },
-      designPlan: { type: "string", description: "Optional visual plan before drawing: metaphor or carrying object, per-beat composition, continuity/motion arc, and defaults intentionally avoided. Empty clears it; leaving it out never blocks writing." },
+      designPlan: { type: "string", description: "What the video will show, written before the first beat: the inventions that carry it (mechanisms, things drawn for this idea, cited tables, graphs or equations built on screen), their moving parts and what reacts to what, which moves of the style's toolkit draw them, per-beat composition, continuity and motion arc. Empty clears it." },
       short: { type: "string", description: "Why the video is shorter than asked, when the passages do not say enough for more. The person is told. Empty clears it." },
     },
   },
@@ -285,9 +298,11 @@ const aboutVideo: Tool = {
     const short = text(input.short);
     if (short !== undefined) short ? (ctx.draft.short = short.slice(0, 300)) : delete ctx.draft.short;
     let restyled = false;
+    let picked = false;
     if (style !== undefined && ctx.request.style === "auto") {
       if (!ctx.styles.some((x) => x.id === style)) problems.push(`style: "${style}" is not one of ${ctx.styles.map((x) => x.id).join(", ")}.`);
       else if (style !== styleOf(ctx)) {
+        picked = true;
         restyled = Object.keys(ctx.draft.scenes).length > 0;
         script.style = style;
         ctx.draft.style = style;
@@ -302,9 +317,14 @@ const aboutVideo: Tool = {
     const shelfView = !ideaDesign && preBeat && idea && !ctx.draft.shelfShown ? await shelfForIdea(ctx.folder) : undefined;
     if (shelfView) ctx.draft.shelfShown = "about_video";
     const worldLine = !problems.length ? worldText(theme) : "";
+    // What the style is built to draw and move, first, while the video is planned and whenever the style changes.
+    const toolkit = !problems.length && (preBeat || picked) ? toolkitText(theme) : "";
     const craftPointer =
       ideaDesign && preBeat
-        ? "Design each beat from the idea first (optional designPlan keeps your visual plan on record). On-demand references via read_skill (make-a-video): references/visual-composition.md, references/style-worlds.md and references/banned-defaults.json (craft advice to weigh). Build custom scenes with primitives and kits; find_piece is an optional toolbox when a mechanism helps."
+        ? [
+            `Plan what this video will show before the first beat. Open read_skill make-a-video references/design-from-idea.md${ctx.draft.made?.designPage ? "" : " now (write_beat takes no beat until it is opened once)"}: planning its visual inventions, drawing mechanisms whose parts move, building cited tables, graphs and equations on screen, and motion design. Write the plan in designPlan: the inventions, their moving parts${toolkit ? ", and the moves of the toolkit above that draw them" : ""}.`,
+            `Draw each beat with ${toolkit ? "the toolkit's moves wherever a beat shows what one of them draws, " : ""}a program whose actions play on the words for a mechanism, and programs, primitives and kits for the rest. references/visual-composition.md, references/style-worlds.md and references/banned-defaults.json go deeper on composition, the style's world and the defaults to avoid; find_piece holds building blocks for when one fits a mechanism.`,
+          ].join(" ")
         : "";
     ctx.save();
     return {
@@ -312,6 +332,7 @@ const aboutVideo: Tool = {
       ...(shelfView?.images.length ? { images: shelfView.images } : {}),
       text: [
         ...(problems.length ? ["Not taken:", ...problems.map((p) => `- ${p}`)] : []),
+        ...(toolkit ? [`The ${now} style's toolkit: what it is built to draw and move, each snippet building as written, to copy into a beat and bend to the idea (a snippet with no \`@\` state of its own goes in a later keep state of the drawing above it).\n\n${toolkit}\n`] : []),
         `The video: "${script.title}"${script.idea ? `, ${script.idea}` : ", no idea said yet"}. Style: ${now}${ctx.request.style === "auto" ? (script.style ? " (your pick)" : " (none picked yet, so the first style)") : " (set by the request)"}.${leansText(theme)}`,
         ...(worldLine ? [`Configured ${worldLine}`] : []),
         ...(ideaDesign && preBeat ? [`Enabled capabilities: ${MOTION_FEATURE_NAMES.filter((name) => featureEnabled(name)).join(", ") || "none"}. World settings describe the style; only enabled capabilities apply.`] : []),
@@ -319,6 +340,8 @@ const aboutVideo: Tool = {
         ...(ctx.draft.designPlan ? [`Design plan: ${ctx.draft.designPlan}`] : []),
         ...(ctx.draft.short ? [`Shorter because: ${ctx.draft.short}`] : []),
         ...(craftPointer ? [craftPointer] : []),
+        // How a program's actions and carry read when written, once, while the video is planned.
+        ...(craftPointer && featureEnabled("continuity") ? [carriedMechanismText()] : []),
         ...(shelfView ? [shelfView.text] : []),
       ].join("\n"),
     };
@@ -390,6 +413,13 @@ const writeBeat: Tool = {
     const id = typeof input.beat === "string" ? input.beat.trim() : "";
     const was = id ? script.scenes.find((s) => s.id === id) : undefined;
     if (id && !was) return fail(`There is no beat "${id}"${script.scenes.length ? ` (there are ${script.scenes.map((s) => s.id).join(", ")})` : ""}. Leave beat out to add a new one.`);
+    // The one refusal before the first beat (an exception decided by the owner): the page on designing from the idea is
+    // opened once per video, by read_skill or as a file with the agent's own tools, and never asked for again.
+    const unopened = designPageUnopened(ctx);
+    if (unopened) return fail(unopened);
+    // The last beat's frames are said to be seen before another beat is added or changed (src/beat-frames.ts).
+    const unjudged = judgeBefore(ctx.draft, input, was?.id, script.scenes.map((s) => s.id));
+    if (unjudged) return { ...fail(unjudged.refuse), ...(unjudged.images.length ? { images: unjudged.images } : {}) };
     if (input.remove === true) {
       if (!was) return fail("Name the beat to remove.");
       script.scenes = script.scenes.filter((s) => s !== was);
@@ -478,16 +508,17 @@ const writeBeat: Tool = {
       const handoffNotes: string[] = [];
       if (featureEnabled("continuity") && JSON.stringify(d.handoff ?? null) !== prevHandoff) {
         const pos = script.scenes.findIndex((s) => s.id === beatId);
+        const continuousBoard = Boolean(d.handoff?.board);
         if (pos >= 0) {
           const affected: string[] = [];
           for (const later of script.scenes.slice(pos + 1)) {
             const ld = ctx.draft.scenes[later.id];
-            if (ld?.source && /\bcarry\b/i.test(ld.source)) {
+            if (ld?.source && (continuousBoard || /\bcarry\b/i.test(ld.source))) {
               ld.built = false;
               affected.push(later.id);
             }
           }
-          if (affected.length) handoffNotes.push(`Downstream beat${affected.length === 1 ? "" : "s"} using carry (${affected.join(", ")}) should be rebuilt with write_beat to pick up the updated handoff.`);
+          if (affected.length) handoffNotes.push(`Downstream beat${affected.length === 1 ? "" : "s"} (${affected.join(", ")}) should be rebuilt with write_beat to pick up the updated handoff.`);
         }
       }
       ctx.save();
@@ -497,12 +528,26 @@ const writeBeat: Tool = {
         const why = built.undepicted?.length ? `Its picture draws things that are not depicted yet.` : `Its picture does not build${typeof input.source === "string" ? "" : " on these word times"}. ${built.problems.length} problem${built.problems.length === 1 ? "" : "s"} (line numbers count the source's lines, from 1):`;
         return fail([...head, took, ...wrong, why, ...built.problems.slice(0, 25).map((p) => `- ${p}`), ...(built.warnings.length ? ["Also:", ...built.warnings.map((w) => `- ${w}`)] : []), "Send the beat again with what it needs (only the fields that change)."].filter(Boolean).join("\n"));
       }
-      // What it drew, over the whole beat, as the person who draws sees it: frames with the words said over them.
-      const strip = built.scene ? await stripOf(sceneContext(ctx, beatId)!, { ...built, scene: built.scene }, 0, built.scene.frames / built.scene.fps, join(stillsFolder(ctx.folder, beatId), `w${d.writes}-strip`)).catch(() => undefined) : undefined;
-      const beside = built.warnings.some(onlyPlain) ? await shelfBeside(ctx, beatId, Boolean(strip), beat.visual) : undefined;
+      // What it drew at its own moments, at phone size, with the words said then (src/beat-frames.ts); else, over the whole beat, a strip.
+      const frames = built.scene && beatFramesOn() ? await beatFrames(sceneContext(ctx, beatId)!, source, { ...built, scene: built.scene }, join(stillsFolder(ctx.folder, beatId), `w${d.writes}-frames`), { writes: d.writes, previous: script.scenes[script.scenes.findIndex((s) => s.id === beatId) - 1]?.id, polish: ctx.draft.review?.state === "polishing" }) : undefined;
+      if (frames) keepShown(ctx.draft, beatId, frames.shown);
+      // Its stills came back with the answer: the beat as it stands has been seen.
+      if (frames?.images.length) d.looked = true;
+      const strip = built.scene && !frames ? await stripOf(sceneContext(ctx, beatId)!, { ...built, scene: built.scene }, 0, built.scene.frames / built.scene.fps, join(stillsFolder(ctx.folder, beatId), `w${d.writes}-strip`)).catch(() => undefined) : undefined;
+      const beside = built.warnings.some(onlyPlain) ? await shelfBeside(ctx, beatId, Boolean(strip || frames?.images.length), beat.visual) : undefined;
       const bannedHits = detectBannedDefaults([{ id: beatId, source }]);
-      if (beside?.image) ctx.save();
-      const images = [...(strip ? [{ mimeType: "image/jpeg", dataBase64: jpegBase64(strip.file) }] : []), ...(beside?.image ? [beside.image] : [])];
+      // The moves of the style's toolkit that fit what this beat shows and that it leaves unused, in a line or two.
+      const pos = script.scenes.findIndex((s) => s.id === beatId);
+      const before = pos > 0 ? ctx.draft.scenes[script.scenes[pos - 1]!.id]?.source : undefined;
+      const fitting = toolkitNotes(worldOf(built.theme)?.toolkit, {
+        source,
+        ...(before ? { previous: before } : {}),
+        carried: !featureEnabled("continuity") || built.transition?.mode === "carry" || built.transition?.mode === "continuous",
+        quotes: beat.cites.map((c) => c.quote),
+        ...(built.largest !== undefined ? { largest: built.largest } : {}),
+      });
+      if (beside?.image || frames) ctx.save();
+      const images = [...(strip ? [{ mimeType: "image/jpeg", dataBase64: jpegBase64(strip.file) }] : []), ...(frames?.images ?? []), ...(beside?.image ? [beside.image] : [])];
       return {
         ...(images.length ? { images } : {}),
         text: [
@@ -512,11 +557,13 @@ const writeBeat: Tool = {
           `Its picture builds: ${built.seconds.toFixed(1)} s.`,
           ...(built.serious.length ? ["Measured, and a viewer would notice:", ...built.serious.map((w) => `- ${w}`)] : []),
           ...(strip ? [`What it draws over its ${built.seconds.toFixed(1)} s is in the ${strip.lines.length} small frames below, left to right and down; look with from and to gives each frame's words.`, ...(strip.still.length ? ["Where the picture stands still:", ...strip.still.map((x) => `- ${x}`)] : [])] : []),
+          ...(frames?.lines ?? []),
           ...(built.scene ? namedFirst(beatId, built.scene, timed.timing, built.theme) : []),
           ...(built.warnings.length > built.serious.length ? ["Also measured:", ...built.warnings.filter((w) => !built.serious.includes(w)).map((w) => `- ${w}`)] : []),
           ...built.notes,
           ...handoffNotes,
           ...(bannedHits.length ? ["Cheap defaults spotted (to weigh against the idea):", formatBannedFindings(bannedHits)] : []),
+          ...fitting,
           ...(beside ? [beside.text] : []),
           `look shows it as the viewer will. ${videoSoFar(ctx)}`,
         ].filter(Boolean).join("\n"),
@@ -526,6 +573,22 @@ const writeBeat: Tool = {
     return { text: [...head, `Its picture is as it was and still builds. ${videoSoFar(ctx)}`].join("\n") };
   },
 };
+
+/**
+ * The one line write_beat answers with before the video's first beat while the page on designing from the idea was never
+ * opened (`MakingLog.designPage`): what to open and how, by read_skill or, in the agent's own folder, as a file. Empty
+ * once the page was opened, once the video has a beat, and with `ideaDesign` off.
+ */
+export function designPageUnopened(ctx: ToolContext): string {
+  if (!featureEnabled("ideaDesign") || ctx.draft.script?.scenes.length || ctx.draft.made?.designPage) return "";
+  const [skill, ...rest] = DESIGN_FROM_IDEA_PAGE.split("/");
+  const file = `skills/${DESIGN_FROM_IDEA_PAGE}`;
+  const inFolder = existsSync(join(ctx.folder, "work", file)) ? `, or read the file ${file} in your folder` : "";
+  return `Before the first beat, open the page on designing from the idea once: read_skill ${skill} ${rest.join("/")}${inFolder}; then send this beat again.`;
+}
+
+// What write_beat says of the frames it answers with and of seen, while that switch is on (src/beat-frames.ts).
+describeBeatFrames(writeBeat);
 
 /** A build's finding that the picture is only words and plain shapes, or programs that draw only rectangles and circles. */
 const onlyPlain = (w: string) => /^(Only words and plain shapes|Blocks):/.test(w);
@@ -545,7 +608,7 @@ export async function shelfBeside(ctx: ToolContext, beatId: string, afterStrip: 
   const image = await sheetImage(pieces, ctx.folder);
   if (!image) return { text: `${what}; find_piece with no want lists them.${nearText}` };
   ctx.draft.shelfShown = beatId;
-  return { text: `${what}: the ${afterStrip ? "second picture" : "picture"} below shows each as its own small scene ends, with its name under it (find_piece with a name gives one's settings and program).${nearText}`, image };
+  return { text: `${what}: the ${afterStrip ? "last picture" : "picture"} below shows each as its own small scene ends, with its name under it (find_piece with a name gives one's settings and program).${nearText}`, image };
 }
 
 /**
@@ -740,7 +803,6 @@ async function cutInspection(ctx: ToolContext, cut: Cut, tag: string) {
     .then((sheets) => sheets.map((f) => ({ mimeType: "image/jpeg", dataBase64: jpegBase64(f) })))
     .catch(() => []);
   const findings = report?.observations ?? [];
-  const craftIssues = report?.craft?.issues ?? [];
   const findingsLines = !report
     ? []
     : [
@@ -751,18 +813,20 @@ async function cutInspection(ctx: ToolContext, cut: Cut, tag: string) {
               findings.length > 6 ? `…and ${findings.length - 6} more (viewer_report gives all of them).` : "viewer_report gives the numbers and what reads fine.",
             ]
           : ["viewer_report finds nothing in this render that a viewer would notice."]),
-        ...(craftIssues.length
-          ? [
-              ...(report.blocking ? ["Craft measurements flag render-blocking issues:"] : ["Craft measurements:"]),
-              ...craftIssues.slice(0, 6).map((issue) => `- [${issue.severity}] ${clock(issue.at)} (${issue.beat}): ${issue.text}`),
-            ]
-          : []),
+        ...craftLines(report.craft),
       ];
   return { report, findingsLines, frameLines, images };
 }
 
-/** Viewer-report observations the agent can address by editing scenes (excludes environment facts such as no-voice). */
-const actionableFindings = (r: Report) => r.observations.filter((o) => o.kind !== "no-voice").length + (r.craft?.issues.length ?? 0);
+/**
+ * What a report shown with a render lists that the agent can address by editing scenes: the things a viewer would
+ * notice (environment facts such as no-voice aside) and, apart from them, the craft issues that block the render.
+ * Craft warnings are neither.
+ */
+export const actionableFindings = (r: Report) => ({
+  things: r.observations.filter((o) => o.kind !== "no-voice").length,
+  blocking: r.craft?.issues.filter((i) => i.blocking).length ?? 0,
+});
 
 /** The answer once a render ended: the cut, its phone frames and top findings, the beats that broke on the real times, or what failed. */
 async function renderAnswer(ctx: ToolContext, heads = false): Promise<ToolAnswer> {
@@ -781,7 +845,7 @@ async function renderAnswer(ctx: ToolContext, heads = false): Promise<ToolAnswer
   const insp = await cutInspection(ctx, cut, `render-${cut.number}`);
   if (insp.images.length > 0 || insp.report !== undefined) {
     ctx.draft.seenCut = cut.number;
-    if (insp.report) ctx.draft.renderReport = { cut: cut.number, things: actionableFindings(insp.report), scenes: scenesKey(ctx.draft) };
+    if (insp.report) ctx.draft.renderReport = { cut: cut.number, ...actionableFindings(insp.report), scenes: scenesKey(ctx.draft) };
     ctx.save();
   }
   return {
@@ -878,7 +942,7 @@ const viewerReport: Tool = {
     ctx.step("Your agent is reading what a viewer would notice");
     const report = await viewerReportOf(ctx, cut);
     ctx.draft.seenCut = cut.number;
-    ctx.draft.report = { cut: cut.number, things: report.observations.length, scenes: scenesKey(ctx.draft) };
+    ctx.draft.report = { cut: cut.number, things: report.observations.length, blocking: actionableFindings(report).blocking, scenes: scenesKey(ctx.draft) };
     ctx.save();
     const current = cut.key === cutKey(ctx);
     const about = `The viewer report for cut ${cut.number} (${clock(cut.durationMs / 1000)} with the end card${current ? ", the video as it stands" : "; the video has changed since, so render again for a report of the changes"}). Each line is measured, with when and the numbers; it is what a viewer meets, for you to weigh against what the video is for. watch with phone: true shows the video at the size a phone does.`;
@@ -962,7 +1026,7 @@ const sound: Tool = {
 const finish: Tool = {
   name: "finish",
   description:
-    "End the work, when the video is ready. Every beat must have a source that builds, since the engine draws only those. When your last render is the video as it stands, the person gets that file; otherwise Open Sourcebook voices and renders it once more after you stop. Once a video, when Open Sourcebook's record shows a step was skipped (never rendered; the render the person would get never watched nor its viewer report read, saying which earlier render was; a viewer report, manual or shown with render, that listed things with no scene changed since), it answers with those facts instead of ending. After it answers that the video is taken, stop.",
+    "End the work, when the video is ready. Every beat must have a source that builds, since the engine draws only those. When your last render is the video as it stands, the person gets that file; otherwise Open Sourcebook voices and renders it once more after you stop. Once a video, when Open Sourcebook's record shows a step was skipped (never rendered; the render the person would get never watched nor its viewer report read, saying which earlier render was; a viewer report, manual or shown with render, that listed things a viewer would notice or flagged render-blocking craft issues, with no scene changed since; craft warnings alone are not counted), it answers with those facts instead of ending. After it answers that the video is taken, stop.",
   inputSchema: { type: "object", properties: { note: { type: "string", description: "Anything the person should know, in one or two sentences." } } },
   async run(input, ctx) {
     // What Open Sourcebook would hold against the video at the end is said here, while the agent can still fix it.
@@ -1057,8 +1121,13 @@ export function skippedSteps(ctx: ToolContext): string[] {
     else if (!handed) facts.push(`The video has changed since cut ${d.cut.number}, the last render (seen: ${earlier()}): what the person would get is rendered after you stop, and nobody has seen it.`);
   }
   const key = scenesKey(d);
-  if (d.report && d.report.things > 0 && d.report.scenes === key) facts.push(`The viewer report for cut ${d.report.cut} listed ${d.report.things === 1 ? "one thing" : `${d.report.things} things`} a viewer would notice, and no scene has changed since it was read.`);
-  else if (d.renderReport && d.renderReport.things > 0 && d.renderReport.scenes === key) facts.push(`The viewer report shown with cut ${d.renderReport.cut} listed ${d.renderReport.things === 1 ? "one thing" : `${d.renderReport.things} things`} a viewer would notice, and no scene has changed since it rendered.`);
+  // Things a viewer would notice and render-blocking craft issues, each counted as itself; craft warnings are neither.
+  const listed = (r: { things: number; blocking?: number }) => [
+    ...(r.things > 0 ? [`listed ${r.things === 1 ? "one thing" : `${r.things} things`} a viewer would notice`] : []),
+    ...(r.blocking ? [`flagged ${r.blocking === 1 ? "one render-blocking craft issue" : `${r.blocking} render-blocking craft issues`}`] : []),
+  ].join(" and ");
+  if (d.report && listed(d.report) && d.report.scenes === key) facts.push(`The viewer report for cut ${d.report.cut} ${listed(d.report)}, and no scene has changed since it was read.`);
+  else if (d.renderReport && listed(d.renderReport) && d.renderReport.scenes === key) facts.push(`The viewer report shown with cut ${d.renderReport.cut} ${listed(d.renderReport)}, and no scene has changed since it rendered.`);
   return facts;
 }
 

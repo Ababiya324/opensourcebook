@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
 import type { Tool, ToolAnswer, ToolContext } from "../tools.ts";
-import { addCandidate, base64, creditLine, describeAsset, emptyPictures, keep, NAME, preview, SMALL_SIDE, type Asset, type AssetKind, type Candidate, type Origin, type Pictures } from "./assets.ts";
+import { addCandidate, base64, creditLine, describeAsset, emptyPictures, keep, NAME, normalizePictures, preview, SMALL_SIDE, type Asset, type AssetKind, type Candidate, type Origin, type Pictures } from "./assets.ts";
 import { ARCHIVES, searchArchives } from "./archives.ts";
 import { coverage, cutWith, onGrey, samCopy } from "./cutout.ts";
 import { generatorsFor, type Reference } from "./generators.ts";
@@ -29,7 +29,7 @@ const box = (ctx: ToolContext): Toolbox => {
   if (!ctx.toolbox) throw new Error("the toolbox is not set up in this service");
   return ctx.toolbox;
 };
-export const pictures = (ctx: ToolContext): Pictures => (ctx.draft.pictures ??= emptyPictures());
+export const pictures = (ctx: ToolContext): Pictures => normalizePictures(ctx.draft.pictures) ?? (ctx.draft.pictures = emptyPictures());
 const host = (url: string) => {
   try {
     return new URL(url).hostname.replace(/^www\./, "");

@@ -96,6 +96,11 @@ export interface TurnEnd {
   /** What the agent said last, as text. */
   text?: string;
   model?: string;
+  /**
+   * The agent's own id for the session it kept, when its adapter keeps sessions (`OPENSOURCEBOOK_KEEP_AGENT_SESSIONS=1`),
+   * so it can be asked about this turn's work afterwards.
+   */
+  sessionId?: string;
   tokensIn?: number;
   /** Uncached input tokens, kept separate from cache tokens, when the CLI reports it. */
   inputTokens?: number;

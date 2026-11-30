@@ -1,7 +1,7 @@
 {
   "name": "neon",
   "label": "Neon",
-  "offered": true,
+  "offered": false,
   "description": "A neon sign: glowing cyan tube lines on a dark wall, pink for what matters and a warm yellow for answers, clean round sans words that glow too, things that snap on with a spring and quick cuts between scenes, with captions on dark glass. Suits technology, energy, light, signals, music and anything that should feel electric.",
   "palette": {
     "paper": "#0d0b1e",

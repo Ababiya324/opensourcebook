@@ -348,10 +348,43 @@ Use a board when the words build one argument, derivation, plan or story piece b
     @24 keep
     camera b1
 
+[[oneBoard]]
+# One board for the whole video
+
+In this style the whole video is one board, and nothing on it is wiped between scenes. Everything a scene draws stays on the board under its id, where the scene put it, and the next scene starts with all of it there and the camera where the last scene left it. A scene only adds to the board. You decide where each thing goes and how the viewer gets from one idea to the next; nothing is placed, moved or dimmed for you.
+
+Write each scene on the same board: `board b1 w=1 h=1` alone at the top of its first state, with what it writes inside it at `at=X,Y`, in percent of one screen from the board's top left. The board has no edges: `at=150,50` is the middle of the screen to the right, `at=50,150` the one below, `at=-50,50` the one to the left. Keep the same `w` and `h` in every scene, so a place means the same spot all video. What a scene writes without a board fills the board's first screen, over whatever is there.
+
+Ways from one idea to the next, each a line of its own, on anything on the board, whichever scene drew it:
+
+    camera b1 at=1,0,2,1 frames=30        to empty board (corners in screens: here the screen to the right) and draw there
+    camera cloud                          back into something drawn earlier
+    do morph cloud.shape to=sea.shape     an earlier drawing becomes the next
+    do growFrom sea from=cloud            a new drawing grows out of an old one (write the new one with enter=none)
+    do eraseAndRedraw cloud into=sea      wipe one off and draw the next in its place
+    do liftOut cloud.label rise=80        lift a part out
+    do split cloud.shape parts=3          split a drawing apart; do merge a b into=c joins two into one
+    drop cloud                            take a drawing off the board
+
+Writing that lands on an earlier drawing stays exactly where you put it and is reported, and so is writing the camera cannot see as it is written: move to empty board first, or erase what is there. At the very end of the video the camera pulls back to show the whole board.
+
+    @0 enter=draw
+    board b1 w=1 h=1
+      box river "river" role=key at=150,40
+    camera b1 at=1,0,2,1 frames=30
+    @6 keep
+    arrow rain -> river
+    @12 keep
+    camera rain zoom=0.7
+    @18 keep
+    do morph rain.shape to=river.shape frames=40
+    camera b1 at=0,0,2,1
+
+[[/oneBoard]]
 [[/toolbox]]
 # Readable
 
-Nothing the engine places (tags, labels, the words of a graph or a program) is drawn smaller than the style's readable size; laid-out text that would come out smaller is reported, so put less on screen. `dim` and `focus` never fade the rest below a level that stays readable. A scene can change both for itself with a line before its first state: `read text=0.04 dim=0.5` (text is the smallest text as a share of the frame's width; dim is the lowest opacity). Every word is checked against what is behind it: a color that does not stand out from its panel, shape or the surface is reported (with no color, the engine picks one that reads), words straight on a photo need a card, words never sit on other words or on pictures, and a camera that would cut words at the frame's edge or put them under the captions is reported. A plain state and the keep states after it are laid out together: everything any of them shows has its room from the first, so what stays keeps its place and size while other things arrive and leave (a growing table never shrinks, a question added under a diagram does not push it up), and something that replaces a dropped thing takes its place, so write the later things of a stretch as keep states rather than a new plain state when the board should hold still. A kit, graph, program or picture in the main column is the subject: it grows into the height the words leave and sits at the middle, with a title above and what comes under it below; the words keep their role sizes. A kit whose process unfolds in levels picks a form for the frame it is in and for its data: on a tall frame a merge sort is drawn by level (its split tree going down, or across when that lets the values be clearly larger), and its steps are the same in every form, so leave the form to it unless the scene needs one; `form=` asks for one. When a computed demonstration's values come out small (many values on a phone), the camera follows its work on its own: it shows the whole when the steps begin, moves in on what the steps work on (step by step at pace=slow, a few steps at a time and wider when quicker), and pulls back to the whole when a `do steps` stretch ends; it never cuts a tag or words that just arrived, and it leaves the camera alone wherever the scene moves it. `follow=no` on the kit keeps it still. Words attached to things (tags, labels) get room the layout leaves free for them, never sit on writing or on a formula's symbols, and go to the smallest readable size or to a free place with a line back before they would cover any.
+Nothing the engine places (tags, labels, the words of a graph or a program) is drawn smaller than the style's readable size; laid-out text that would come out smaller is reported, so put less on screen. `dim` and `focus` never fade the rest below a level that stays readable. A scene can change both for itself with a line before its first state: `read text=0.04 dim=0.5` (text is the smallest text as a share of the frame's width; dim is the lowest opacity). Every word is checked against what is behind it: a color that does not stand out from its panel, shape or the surface is reported (with no color, the engine picks one that reads), words straight on a photo need a card, words never sit on other words or on pictures, and a camera that would cut words at the frame's edge or put them under the captions is reported. A plain state and the keep states after it are laid out together: everything any of them shows has its room from the first, so what stays keeps its place and size while other things arrive and leave (a growing table never shrinks, a question added under a diagram does not push it up), and something that replaces a dropped thing takes its place, so write the later things of a stretch as keep states rather than a new plain state when the board should hold still. In a top-level vertical stack, a kit, graph, program or picture grows into the height other lines leave while words keep their role sizes; use `free`, `row`, `stage`, `board` or a `program` whenever the idea wants another composition. A kit whose process unfolds in levels picks a form for the frame it is in and for its data: on a tall frame a merge sort is drawn by level (its split tree going down, or across when that lets the values be clearly larger), and its steps are the same in every form, so leave the form to it unless the scene needs one; `form=` asks for one. When a computed demonstration's values come out small (many values on a phone), the camera follows its work on its own: it shows the whole when the steps begin, moves in on what the steps work on (step by step at pace=slow, a few steps at a time and wider when quicker), and pulls back to the whole when a `do steps` stretch ends; it never cuts a tag or words that just arrived, and it leaves the camera alone wherever the scene moves it. `follow=no` on the kit keeps it still. Words attached to things (tags, labels) get room the layout leaves free for them, never sit on writing or on a formula's symbols, and go to the smallest readable size or to a free place with a line back before they would cover any.
 
 # Programs
 
@@ -385,7 +418,7 @@ Inside a program, these names exist and nothing else from the outside world:
 - `pieceData`: the data a shelf piece carries beside its program (the map's outlines, say); null in a program of your own.
 - `group(id, props)`, `path(id, props)`, `text(id, props)`: make a part and return its id. `props.parent` puts it in a group made earlier. A path needs `points`, a flat list `[x, y, x, y]`. Path props: x, y, points, closed (0 or 1), smooth (0 or 1), fill, stroke, strokeWidth, opacity, drawn, rotate, scaleX, scaleY. Text props: x, y, text, size, color, weight, anchor (start, middle, end), opacity. Text is centered on its x, y by default. A path's x, y moves it, and it turns and scales around that point, so draw around 0, 0 what you want to turn in place.
 - `key(id, prop, frame, value, ease)`: one keyframe. Eases: {{eases}}.
-- `anim(id, prop, from, to, fn, step)`: keyframes from `fn(t, frame)`, with t from 0 to 1, every `step` frames (default 2).
+- `anim(id, prop, from, to, fn, step)`: keyframes from `fn(t, frame)` (numbers, colors or `points` arrays), with t from 0 to 1, every `step` frames (default 2).
 - `emit(name, frame, data)`: an event at a frame.
 - `measure(name, frame, value)`: a number the program worked out at a frame, read back by code and shown to you and to the reviewers after the build. Measure the one to three numbers that would look different if the rules were wrong (a total that must stay, a count that must fall, a position that must meet another), about once a second or at the moments that matter.
 - `arc(cx, cy, r, a0, a1, n)`, `circle(cx, cy, r)`, `rect(x, y, w, h)`, `polygon(cx, cy, r, sides, turn)`, `curve(x0, x1, fn)`, each returning points.
@@ -399,6 +432,7 @@ A program can compute real results and show them: a `text` part's `text` can cha
 Pieces are programs already written, each a thing that draws itself in this style and follows the voice: `run NAME id key=value w= h=`, with its settings, and `until=` like any program. Lists are settings split by `|` (or commas); a piece's parts are `id.PART` as for any program. Shipped with Open Sourcebook, and saved to this person's shelf, by name and line:
 {{programs}}
 
+{{world}}
 # Craft
 
 What the language can do is above. This is what tends to make it work on a phone screen, for any kind of video: a lesson, an ad, a story, a post. Weigh it against what the words need.
