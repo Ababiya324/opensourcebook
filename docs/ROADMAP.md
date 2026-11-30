@@ -44,9 +44,9 @@ All twelve steps are built (style worlds for 4 styles so far), each behind its o
 
 - ⬜ Long quotes with something moving on screen ([#29](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/29))
 - ⬜ Code blocks in any language, with syntax colours, shown without running ([#59](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/59)); more looks for tables and cards
-- ⬜ Code that runs on screen in more languages: today a small subset of JavaScript runs, line by line with its variables and output; Python, C and Java next. How running code looks in the new style worlds isn't checked yet
+- ⬜ Code shown running, in any language: the agent runs the code with its own tools and the video shows its real steps, line by line with its variables and output, through the trace display (no interpreters inside the video engine)
 - ⬜ New style pictures for the 4 styles with a world: today each picture is made once and never redrawn, so the picker can show a style's old look
-- ⬜ Real screenshots of apps ([#28](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/28))
+- ⬜ Real screenshots of websites: a whole page or scrolled, and a few seconds of recorded use ([#28](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/28)). An app on your own computer comes in as your own screen recording or screenshots, added as a source
 - ⬜ Better free voices, timed to each word ([#30](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/30), [#10](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/10))
 - ⬜ Approve the scene list before drawing; change a stopped video ([#27](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/27))
 - ⬜ One style for a whole plan ([#38](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/38))
