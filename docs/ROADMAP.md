@@ -44,11 +44,18 @@ All twelve steps are built (style worlds for 4 styles so far), each behind its o
 
 - ⬜ Landscape videos ([#47](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/47))
 - ⬜ Long quotes with something moving on screen ([#29](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/29))
-- ⬜ Pieces for code, tables and cards ([#59](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/59))
+- ⬜ Code blocks in any language, with syntax colours, shown without running ([#59](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/59)); more looks for tables and cards
+- ⬜ Code that runs on screen in more languages: today a small subset of JavaScript runs, line by line with its variables and output; Python, C and Java next. How running code looks in the new style worlds isn't checked yet
+- ⬜ Style pictures that show the styles as they are now: each picture is made once and never redrawn, so it can show a style's old look
 - ⬜ Real screenshots of apps ([#28](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/28))
 - ⬜ Better free voices, timed to each word ([#30](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/30), [#10](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/10))
 - ⬜ Approve the scene list before drawing; change a stopped video ([#27](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/27))
 - ⬜ One style for a whole plan ([#38](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/38))
+
+**Updates inside the app**
+
+- ⬜ Settings shows the version you have, with a Check for updates button
+- ⬜ When a new version is out, the app says so with its release notes, and Update and restart installs it and opens again, in the desktop app and in a copy installed with the one-line install or `npx`. Today the desktop app updates itself on its next start, and other installs need `opensourcebook update` in a terminal
 
 **Sources.** Every source becomes a real file in the project's sources folder. Each issue has a table of how it's read and how it's shown.
 
