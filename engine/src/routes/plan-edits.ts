@@ -18,7 +18,8 @@
  *   DELETE /v1/plans/:id/edges?from&to&kind → 200 plan view
  *   POST   /v1/plans/:id/approve | start | cancel | resume → 200 plan view
  *
- * Items, edges and order change only before Start (409 plan_locked), and
+ * Items, edges and order change before Start (409 plan_locked), except a
+ * stopped item's title, brief and settings. Before Start,
  * any such edit sends an approved plan back to draft. An edit is checked
  * against the plan as it would be afterwards, with the structural checks
  * Start runs; one that adds a problem is refused (422 plan_invalid) before
@@ -28,6 +29,7 @@ import { errorResponse, issuesResponse, json, notFound, readJsonObject } from ".
 import { isRecord } from "../net";
 import {
   PlanNotRunnableError,
+  jobKey,
   countSources,
   issueMessages,
   overBudget,
@@ -119,11 +121,24 @@ export async function updatePlan(request: Request, planId: string, deps: EngineD
   const fields = readFields(() => {
     const title = "title" in target.body ? clearableText(target.body, "title", MAX_TITLE) : undefined;
     const budgetUsd = clearableNumber(target.body, "budgetUsd", 0);
-    if (title === undefined && budgetUsd === undefined) throw new FieldError("Send title or budgetUsd; null clears either");
-    return { title, budgetUsd };
+    const videoStyle = text(target.body, "videoStyle", 64);
+    if (title === undefined && budgetUsd === undefined && videoStyle === undefined) throw new FieldError("Send title, budgetUsd or videoStyle; null clears title or budgetUsd");
+    return { title, budgetUsd, videoStyle };
   });
   if ("response" in fields) return fields.response;
-  const { title, budgetUsd } = fields.value;
+  const { title, budgetUsd, videoStyle } = fields.value;
+  if (videoStyle !== undefined) {
+    if (target.plan.kickedOffAt || target.plan.status === "discarded") return errorResponse("plan_locked", "Pick the plan's video style before Start", 409);
+    const definition = deps.registry.get("video");
+    const field = definition?.descriptor.settings.find((field) => field.key === "style" && field.kind === "choice");
+    if (!field || field.kind !== "choice" || !field.options.some((option) => option.value === videoStyle)) return errorResponse("invalid_settings", "Pick a video style offered here", 400);
+    const nodes = (await deps.repos.plans.listNodes(planId)).filter((node) => node.type === "video");
+    for (const node of nodes) {
+      const refused = await checkFormat(deps, node.type, { ...node.settings, style: videoStyle });
+      if (refused) return refused;
+    }
+    await deps.repos.plans.setVideoStyle(planId, videoStyle, nodes);
+  }
   if (title !== undefined) await deps.repos.plans.rename(planId, title);
   if (budgetUsd !== undefined) await deps.repos.plans.setBudget(planId, budgetUsd ?? undefined);
   return json(await planView(deps, (await deps.repos.plans.get(planId))!));
@@ -191,7 +206,7 @@ export async function addItem(request: Request, planId: string, deps: EngineDeps
   const { nodes, edges } = await graph(deps, plan.id);
 
   const ord = item.ord ?? Math.max(-1, ...nodes.filter((node) => node.level === item.level).map((node) => node.ord)) + 1;
-  const settings = item.settings ?? {};
+  const settings = item.type === "video" && plan.videoStyle ? { style: plan.videoStyle, ...item.settings } : item.settings ?? {};
   const refused = (await checkFormat(deps, item.type, settings)) ?? (await checkSources(deps, plan, item.sources));
   if (refused) return refused;
   const candidate: PlanNode = {
@@ -233,7 +248,7 @@ export async function addItem(request: Request, planId: string, deps: EngineDeps
 }
 
 export async function updateItem(request: Request, planId: string, itemId: string, deps: EngineDeps): Promise<Response> {
-  const target = await editablePlan(request, planId, deps);
+  const target = await ownedPlanWithBody(request, planId, deps);
   if ("response" in target) return target.response;
   const { plan, body } = target;
   const fields = readFields(() => itemFields(body));
@@ -242,6 +257,12 @@ export async function updateItem(request: Request, planId: string, itemId: strin
   const { nodes, edges } = await graph(deps, plan.id);
   const node = nodes.find((candidate) => candidate.id === itemId);
   if (!node) return notFound("Item not found");
+
+  if (plan.status === "discarded") return errorResponse("plan_finished", "The plan was discarded", 409);
+  if (plan.kickedOffAt) {
+    if (node.status !== "cancelled") return errorResponse("plan_locked", "Stop this item before changing it", 409);
+    if (Object.keys(body).some((key) => !["title", "prompt", "settings"].includes(key))) return errorResponse("plan_locked", "A stopped item's title, brief and settings can change", 409);
+  }
 
   if (patch.type !== undefined || patch.settings !== undefined) {
     const refused = await checkFormat(deps, patch.type ?? node.type, patch.settings ?? node.settings);
@@ -259,7 +280,13 @@ export async function updateItem(request: Request, planId: string, itemId: strin
     const uses = sources ?? (await deps.repos.plans.listNodeSources(itemId));
     patch.estCostUsd = (await estimateItem(deps, changed.type, changed.settings, uses)) ?? null;
   }
-  if (Object.values(patch).some((value) => value !== undefined)) await deps.repos.plans.updateNode(itemId, patch);
+  if (Object.values(patch).some((value) => value !== undefined)) {
+    if (plan.kickedOffAt) {
+      const job = await deps.jobs.findByKey(plan.ownerId, jobKey(node));
+      if (job && job.status !== "cancelled") return errorResponse("plan_locked", "This item is still stopping. Try again shortly", 409);
+      if (!await deps.repos.plans.updateStoppedNode(node, patch, job)) return errorResponse("plan_locked", "Stop this item before changing it", 409);
+    } else await deps.repos.plans.updateNode(itemId, patch);
+  }
   if (sources) await deps.repos.plans.setNodeSources(itemId, sources);
   return json(await afterEdit(deps, plan));
 }

@@ -14,7 +14,7 @@ import { forgetAgentStatus, AgentWork } from "../src/chat/agent/work";
 import { createDefaultSkills } from "../src/chat/default-skills";
 import type { DraftPlan } from "../src/chat/planning/draft";
 import { planSize } from "../src/chat/planning/size";
-import { createAgentGuideMaker } from "../src/engines/guide/agent-maker";
+import { checkGuide, createAgentGuideMaker, figureChoices } from "../src/engines/guide/agent-maker";
 import { guideAnchor } from "../src/engines/guide/anchor";
 import type { GuidePayload } from "../src/engines/guide/contract";
 import { createGuideDefinition } from "../src/engines/guide/definition";
@@ -208,6 +208,74 @@ const made: GuidePayload = {
     { id: "s2", title: "Stages", points: [{ id: "p3", term: "Anaphase", text: "Chromatids pulled apart.", background: false, cites: [{ sourceId: "src-1", quote: "pulled to opposite poles" }] }] },
   ],
 };
+
+describe("a guide with the sources' own figures", () => {
+  const FIGURE = "/v1/assets/figure-mitosis";
+  const OTHER = "/v1/assets/figure-elsewhere";
+  function withFigures(): EngineContext<GuideSettings> {
+    const ctx = context(settings({ pages: 1 }));
+    const notes = ctx.sources[0]!;
+    notes.envelope = { ...notes.envelope, assets: [{ id: "figure-mitosis", kind: "figure", url: FIGURE, page: 2, caption: "Figure 3. The stages of mitosis", width: 1200, height: 800, contentType: "image/png" }, { id: "sound", kind: "audio", url: "/v1/assets/sound" }] };
+    const other: NodeSource = { sourceId: "src-2", title: "Another deck", envelope: { ...envelope("Unrelated."), title: "Another deck", assets: [{ id: "figure-elsewhere", kind: "slide", url: OTHER, page: 4 }, { id: "remote", kind: "image", url: "https://example.com/x.png" }] }, chunks: [] };
+    return { ...ctx, sources: [notes, other] };
+  }
+
+  it("lists them for the writer, places one under a point that cites its source, and copies its cite from the kept picture", async () => {
+    const answers: Record<string, string> = {};
+    const connector = new FakeConnector(async (agent) => {
+      answers.prompt = agent.body.prompt;
+      const stage = stages.points[1]!;
+      answers.background = (await agent.call("write_section", { title: "Stages", points: [{ text: "A picture helps here.", background: true, figure: "F1" }] })).text;
+      answers.unknown = (await agent.call("write_section", { title: "Stages", points: [{ ...stage, figure: "F9" }] })).text;
+      answers.otherSource = (await agent.call("write_section", { title: "Stages", points: [{ ...stage, figure: "F2" }] })).text;
+      answers.kept = (await agent.call("write_section", { title: "Stages", points: [definitionPoint, { ...stage, figure: "f1" }] })).text;
+      answers.read = (await agent.call("read_guide")).text;
+      answers.finish = (await agent.call("finish_guide", { title: "Mitosis", note: "The notes are two passages long, so it is short." })).text;
+      return { ok: true };
+    });
+    const result = await runEngine(definition(connector), withFigures());
+
+    expect(answers.prompt).toContain('- F1: figure from "Cell biology notes", page 2, 1200 by 800: Figure 3. The stages of mitosis');
+    expect(answers.prompt).toContain('- F2: slide from "Another deck", page 4');
+    expect(answers.prompt).not.toContain("example.com");
+    expect(answers.prompt).not.toContain("/v1/assets/sound");
+    expect(answers.background).toContain("not under background");
+    expect(answers.unknown).toContain('"F9" is not one of the sources\' pictures; they are F1–F2');
+    expect(answers.otherSource).toContain('F2 is from "Another deck", and this point cites none of its passages');
+    expect(answers.kept).toMatch(/^Kept as s1/);
+    expect(answers.read).toContain("Figure: F1: figure from \"Cell biology notes\", page 2");
+    expect(answers.finish).toContain("The guide is finished and kept");
+
+    expect(result.report.valid).toBe(true);
+    const point = result.output.payload.sections[0]!.points[1]!;
+    expect(point.figure).toEqual({ url: FIGURE, sourceId: "src-1", kind: "figure", page: 2, caption: "Figure 3. The stages of mitosis", width: 1200, height: 800 });
+    expect(result.output.payload.sections[0]!.points[0]!.figure).toBeUndefined();
+    expect(result.output.citations).toContainEqual({ sourceId: "src-1", locator: { page: 2 }, anchor: "sections[0].points[1].figure" });
+  });
+
+  it("refuses, on the whole guide, a figure shown twice or one no longer among the sources' pictures", () => {
+    const ctx = withFigures();
+    const passages = [
+      { id: "chunk-1", label: "P1", sourceId: "src-1", chunkId: "chunk-1", text: P1 },
+      { id: "chunk-2", label: "P2", sourceId: "src-1", chunkId: "chunk-2", text: P2 },
+    ] as unknown as Parameters<typeof checkGuide>[0]["passages"];
+    const work = { passages, byLabel: new Map(passages.map((passage) => [passage.label, passage])), figures: figureChoices(ctx.sources) };
+    const cite = { sourceId: "src-1", chunkId: "chunk-2", quote: "the sister chromatids are pulled to opposite poles" };
+    const point = (id: string, url: string) => ({ id, text: "Sister chromatids are pulled to opposite poles.", background: false, cites: [cite], figure: { url, sourceId: "src-1", page: 2 } });
+    const twice = checkGuide(work, [{ id: "s1", title: "Stages", points: [point("p1", FIGURE), point("p2", FIGURE)] }], "Mitosis");
+    expect(twice.map((issue) => issue.code)).toContain("figure_twice");
+    const gone = checkGuide(work, [{ id: "s1", title: "Stages", points: [point("p1", "/v1/assets/removed")] }], "Mitosis");
+    expect(gone.map((issue) => issue.message).join(" ")).toContain("is not one of the sources' pictures");
+    expect(checkGuide({ ...work, figures: [] }, [{ id: "s1", title: "Stages", points: [point("p1", FIGURE)] }], "Mitosis").map((issue) => issue.message).join(" ")).toContain("these sources have no pictures of their own");
+  });
+
+  it("keeps a point's figure when the person changes its words by hand", () => {
+    const figure = { url: FIGURE, sourceId: "src-1", page: 2 };
+    const current: GuidePayload = { schemaVersion: 1, title: "Mitosis", about: "", sections: [{ id: "s1", title: "Stages", points: [{ id: "p1", text: "Chromatids part.", background: false, cites: [{ sourceId: "src-1", quote: "pulled" }], figure }] }] };
+    const edited = editGuide(current, { title: "Mitosis", sections: [{ id: "s1", title: "Stages", points: [{ id: "p1", text: "Chromatids go to the poles." }] }] }, "2026-11-30T09:00:00.000Z");
+    expect(edited.ok && edited.payload.sections[0]!.points[0]).toMatchObject({ yours: true, figure });
+  });
+});
 
 describe("a spot of a guide in words", () => {
   it("is the section, the point pointed at, and whose words each point is", () => {

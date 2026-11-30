@@ -195,8 +195,8 @@ export function createScenesServer(o: ServerOptions): Server {
         return send(response, 202, { id });
       }
       if (what === "resume" && request.method === "POST") {
-        const body = (await readJson(request)) as { withoutSound?: unknown } | undefined;
-        const r = o.jobs.resume(id, { withoutSound: body?.withoutSound === true });
+        const body = (await readJson(request)) as { withoutSound?: unknown; approveScenes?: boolean; changes?: { title: string; brief: string; style: string; targetSeconds: number | null; scenePlan?: string } } | undefined;
+        const r = o.jobs.resume(id, { withoutSound: body?.withoutSound === true, approveScenes: body?.approveScenes === true, ...(body?.changes ? { changes: body.changes } : {}) });
         if (!r.job) return send(response, 404, { error: "not_found" });
         if (r.refused) return send(response, 409, { error: r.refused });
         return send(response, 200, view(r.job));

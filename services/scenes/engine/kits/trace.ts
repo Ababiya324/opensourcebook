@@ -1,6 +1,8 @@
-// Code that really runs: the program is executed by engine/truth/tracer.ts, and each step lights the line about to run
-// while the variables, the call stack and the output show what is really true at that moment.
+// Code that really runs: a JavaScript program is executed by engine/truth/tracer.ts, and code in any other language
+// comes with the steps recorded from the agent's own run (engine/truth/recorded.ts). Each step lights the line about
+// to run while the variables, the call stack and the output show what is really true at that moment.
 import type { Kit, NodeSpec } from "../core/types.ts";
+import { recorded } from "../truth/recorded.ts";
 import { trace, type TraceEvent } from "../truth/tracer.ts";
 import { frame, playSteps, Story, STEPS_DOC, text, textWidth, truthKind, type Board } from "./steps.ts";
 
@@ -30,9 +32,17 @@ function linesOf(d: Record<string, unknown>): string[] {
   return lines.map((l) => l.replace(/\t/g, "  "));
 }
 
+// The run itself: steps recorded from the agent's own run when it gives them, and otherwise the JavaScript run here.
+function runOf(lines: string[], d: Record<string, unknown>): TraceEvent[] {
+  if (d.steps !== undefined) return recorded(d.steps, lines.length);
+  const lang = d.lang === undefined ? "javascript" : String(d.lang).toLowerCase();
+  if (!["javascript", "js"].includes(lang)) throw new Error(`trace runs JavaScript itself; for ${d.lang}, run the program yourself and pass what each step showed as steps=[...], as in steps=[{"line":1,"vars":{}},{"line":2,"vars":{"total":0},"out":"0"}]`);
+  return trace(lines.join("\n"));
+}
+
 function traceBoard(id: string, d: Record<string, unknown>, ctx: Parameters<NonNullable<Kit["kinds"]>[string]>[1]): Board {
   const lines = linesOf(d);
-  const log: TraceEvent[] = trace(lines.join("\n"));
+  const log: TraceEvent[] = runOf(lines, d);
   const font = ctx.theme.fonts.mono ?? "Menlo, monospace";
   const mono = { font, anchor: "start" };
   const parts: NodeSpec[] = [{ id, kind: "group", props: {} }];
@@ -140,10 +150,10 @@ function traceBoard(id: string, d: Record<string, unknown>, ctx: Parameters<NonN
 
 export const traceKit: Kit = {
   name: "trace",
-  kinds: { trace: truthKind("trace", traceBoard, ["code", "lines"]) },
+  kinds: { trace: truthKind("trace", traceBoard, ["code", "lines", "lang", "steps"]) },
   behaviors: { steps: playSteps },
   docs: {
-    trace: "`trace t code=[\"function sum(xs) {\",\"  let total = 0\",\"  for (const n of xs) {\",\"    total += n\",\"  }\",\"  return total\",\"}\",\"console.log(sum([3,5,2]))\"]` really runs a small JavaScript program (one list item per line; single quotes inside code) and shows the code with the line about to run lit, a variables panel, the call stack and the output. Each line run is a step, a function returning is a step, and the end is a step; loops repeat lines, so prefer `do steps t until=@N`. Parts: t.line.K (from 1), t.cursor, t.var.NAME, t.frame.K, t.out.K",
+    trace: "`trace t code=[\"function sum(xs) {\",\"  let total = 0\",\"  for (const n of xs) {\",\"    total += n\",\"  }\",\"  return total\",\"}\",\"console.log(sum([3,5,2]))\"]` really runs a small JavaScript program (one list item per line; single quotes inside code) and shows the code with the line about to run lit, a variables panel, the call stack and the output. Each line run is a step, a function returning is a step, and the end is a step; loops repeat lines, so prefer `do steps t until=@N`. For code in any other language (Python, C, Java...), run it yourself in your shell, record each step you want shown, and pass them with `lang=` and `steps=`, as in `trace t lang=python code=[\"total = 0\",\"for n in [3, 5, 2]:\",\"    total += n\",\"print(total)\"] steps=[{\"line\":1,\"vars\":{}},{\"line\":2,\"vars\":{\"total\":0}},{\"line\":3,\"vars\":{\"total\":0,\"n\":3}},{\"line\":4,\"vars\":{\"total\":10,\"n\":2},\"out\":\"10\"}]`. A step is the line about to run (from 1), vars (every variable in reach then, values as your run printed them; leave it out to keep the last), out (what running that line printed, shown as it lights), stack (the calls in progress, outermost first, as [\"total(xs=[3, 5, 2])\"]) and returns (a call ending with that value); the trace draws what you recorded, so record it from the real run, never from memory. Parts: t.line.K (from 1), t.cursor, t.var.NAME, t.frame.K, t.out.K",
     steps: STEPS_DOC,
   },
 };

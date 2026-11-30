@@ -63,6 +63,7 @@ code.
   "text": "Sister chromatids are pulled to **opposite poles**.",
   "background": false,
   "cites": [{ "sourceId": "…", "chunkId": "…", "locator": { "charStart": 120, "charEnd": 260 }, "quote": "the sister chromatids are pulled to opposite poles" }],
+  "figure": { "url": "/v1/assets/…", "sourceId": "…", "kind": "figure", "page": 4, "caption": "Figure 3. The stages of mitosis", "width": 1200, "height": 800 },
   "yours": true,
   "made": { "term": "Anaphase", "text": "Chromatids are pulled apart." }
 }
@@ -77,6 +78,14 @@ code.
   cites and is shown as not from the person's sources.
 - `cites`: where the point comes from, at most 4; empty for background and
   for a point the person added.
+- `figure` (optional): one of the sources' own pictures (a PDF's figure, a
+  slide, a frame), drawn under the point with its source and page. Its
+  `sourceId`, `page` or `timestampMs`, `caption` and size are copied from
+  the picture the engine kept from that source, never written by the maker,
+  and `url` is always a kept `/v1/assets/<id>`. Only on a cited point, and
+  only from a source the point cites; at most 12 in a guide, each once. The
+  output's `citations` carry it as `{ sourceId, locator: { page } }` at
+  `sections[i].points[j].figure`. A point the person changes keeps it.
 - `yours`: the person wrote or changed it by hand.
 - `made`: the maker's term and words, kept when the person changed them, so
   they can be put back. A point the person added has `yours` and no `made`.
@@ -91,8 +100,13 @@ The person's agent writes it through Open Sourcebook's tools: `plan_guide`,
 `write_section`, `change_section`, `remove_section`, `read_guide` and
 `finish_guide`, beside the source tools. Every point is checked when its
 section is sent (its passages and quotes word for word, no cite on
-background, no list or heading inside a point), and nothing of a section is
-kept until all of it passes. Each kept section answers with how many pages
+background, no list or heading inside a point, a figure only from the
+sources' pictures and only under a point that cites its source), and nothing
+of a section is kept until all of it passes. The sources' pictures are listed
+for the agent with the item as `F1`, `F2`, … with each one's source, page,
+size and caption; a point names one by that label in `figure`. The captions
+of a PDF's figures are the lines its page prints that start like "Figure 2"
+or "Fig. 3", the n-th picture on a page taking the n-th caption. Each kept section answers with how many pages
 the guide fills so far against the pages asked, at about 450 words a page.
 What makes a good guide is `skills/guide`, knowledge only.
 
@@ -134,7 +148,9 @@ the points, and its `title` from the guide's.
 - **Web** (`web/src/player/GuidePlayer.tsx`): the page in a readable column:
   headings, each point with its term strong, its cites as small numbers at
   the claim (numbered across the page), and a quiet tag on a point that is
-  not from the sources, that the person changed or that they wrote. The
+  not from the sources, that the person changed or that they wrote. A
+  point's figure is drawn under it, with its caption and its source and
+  page beneath; opening that line opens the source at that page. The
   sources are listed by number at the end. **Print** prints only the page.
   **Change it** opens the same page as fields: the title, headings, each
   point's term and words, points and sections added, removed or moved, and

@@ -36,6 +36,14 @@ Every point that says what a source says cites the passage it rests on, with a f
 - **Quote the words that carry the claim**: the definition itself, the number, the condition. A quote of the heading above it shows nothing.
 - **A point from two places in the sources** is often a contrast or a summary the person will value most; it is fine to cite both.
 
+## The sources' own figures
+
+When the sources hold pictures of their own (a PDF's figures and diagrams, a deck's slides), they are listed with the item, each with its source, its page and its caption when the page prints one. A point can show one under it, and the page draws it with where it is from. A diagram the person will meet in the exam, a labelled drawing, a chart they need to read: these are often what they come back for, and the source's own is better than any description of it.
+
+- **Under the point it supports.** A figure sits under the point that says what it shows, and that point cites a passage of the same source, usually from the same page or the text that refers to it.
+- **You cannot see them.** What a figure shows is only what its caption and the text around its page say. Place one when those words tell you; leave out one you would be guessing about.
+- **A few, the ones that carry the most.** A guide is notes, not an album. Each figure once.
+
 ## What you add, shown as yours
 
 Sometimes the sources leave a gap a reader will trip on: a term they use without defining it, a step they skip, a common mistake they do not warn about. You may fill it as a **background** point: your own explanation, with no cites. The page shows it as yours, so the person can tell it apart from what their sources say. Keep background points few and short, and never put a fact the person will be tested on in one when a source says it: cite the source.

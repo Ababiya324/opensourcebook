@@ -16,6 +16,8 @@ import { MakerPicker } from "../make/MakerPicker";
 import { pickIdOf } from "../make/madeBy";
 import type { LoadedTimes } from "../make/makeTime";
 import { agentField, turnKindOf } from "../make/makerKey";
+import { StylePicker } from "../make/StylePicker";
+import { styleList } from "../make/styles";
 import { ShapeSettings } from "../make/ShapeSettings";
 import { madeVerb } from "../player/verbs";
 import { dayWords, hasLeft, localDay, missedStages, whenOf } from "./days";
@@ -207,6 +209,7 @@ function Summary({ phase, makers, onChangeAll }: { phase: Phase; makers: Map<str
           )}
         </p>
         <Defaults makers={makers} onChangeAll={onChangeAll} />
+        <PlanStyle />
       </>
     );
   }
@@ -272,6 +275,20 @@ function Summary({ phase, makers, onChangeAll }: { phase: Phase; makers: Map<str
   return <p className="plp-line">Discarded before Start. Nothing was made from it.</p>;
 }
 
+function PlanStyle() {
+  const { view, formats, edit, busy } = usePlan();
+  const client = useApi();
+  const [open, setOpen] = useState(false);
+  if (!view.items.some((item) => item.type === "video") || !styleList(formats, "video")) return null;
+  return <>
+    <OutlineButton disabled={busy} onClick={() => setOpen(true)}>Style for all videos</OutlineButton>
+    {open && <StylePicker title="Pick a style for all videos" format="video" value={view.plan.videoStyle ?? null} onClose={() => setOpen(false)} onChange={(videoStyle) => {
+      setOpen(false);
+      void edit(() => client.updatePlan(view.plan.id, { videoStyle }));
+    }} />}
+  </>;
+}
+
 /** Who makes the ticked items, by shape, with Change for all. */
 function Defaults({ makers, onChangeAll }: { makers: Map<string, ItemMaker>; onChangeAll: () => void }) {
   const { view, formats } = usePlan();
@@ -334,7 +351,13 @@ function StageBlock({ stage, count, phase, makers, open, setOpen, onPlay }: { st
             {phase === "draft" ? (
               <DraftRow row={row} maker={maker} open={open?.kind === "item" && open.id === row.item.id} onOpen={(on) => setOpen(on ? { kind: "item", id: row.item.id } : null)} />
             ) : (
-              <StartedRow row={row} phase={phase} maker={maker} onPlay={onPlay} onChangeMaker={() => setOpen({ kind: "maker", id: row.item.id })} />
+              <>
+                <StartedRow row={row} phase={phase} maker={maker} onPlay={onPlay} onChangeMaker={() => setOpen({ kind: "maker", id: row.item.id })} />
+                {row.item.status === "cancelled" && !row.item.outputId && <>
+                  <OutlineButton onClick={() => setOpen(open?.kind === "item" && open.id === row.item.id ? null : { kind: "item", id: row.item.id })}>Change request</OutlineButton>
+                  {open?.kind === "item" && open.id === row.item.id && <ItemEditor key={itemKey(row.item)} item={row.item} onClose={() => setOpen(null)} />}
+                </>}
+              </>
             )}
           </div>
         );
@@ -445,7 +468,7 @@ function ItemEditor({ item, onClose }: { item: Item; onClose: () => void }) {
         </label>
         <label className="plp-f">
           <span>Made as</span>
-          <select className="ipt" value={draft.type} onChange={(e) => set({ type: e.target.value, settings: {} })}>
+          <select className="ipt" disabled={Boolean(view.plan.kickedOffAt)} value={draft.type} onChange={(e) => set({ type: e.target.value, settings: {} })}>
             {!format && <option value={draft.type}>{draft.type}</option>}
             {formats.map((f) => (
               <option key={f.id} value={f.id}>
@@ -455,11 +478,12 @@ function ItemEditor({ item, onClose }: { item: Item; onClose: () => void }) {
           </select>
         </label>
       </div>
+      {item.job?.sceneList && <p style={{ whiteSpace: "pre-wrap" }}>{item.job.sceneList}</p>}
       <label className="plp-f">
         <span>What it covers</span>
         <textarea className="ipt" rows={3} maxLength={20000} value={draft.prompt} onChange={(e) => set({ prompt: e.target.value })} />
       </label>
-      <div className="plp-f" role="group" aria-labelledby={`${ids}-reads`}>
+      {!view.plan.kickedOffAt && <div className="plp-f" role="group" aria-labelledby={`${ids}-reads`}>
         <span id={`${ids}-reads`}>Reads</span>
         <div className="chips">
           {sources.length === 0 && <small>The project has no sources yet.</small>}
@@ -479,15 +503,14 @@ function ItemEditor({ item, onClose }: { item: Item; onClose: () => void }) {
             ))}
         </div>
       </div>
+      }
       {format && <ShapeSettings format={format} settings={draft.settings} onChange={(settings) => set({ settings })} />}
       {format && <MadeByBox format={format} settings={draft.settings} onChange={(settings) => set({ settings })} />}
       {format && !format.ready && <small className="plp-note">{format.problem ?? `${format.label} can't be made yet: an item in it blocks Start while it is ticked.`}</small>}
       {problem && <div className="notice error">{problem}</div>}
       <ErrorNotice error={error} />
       <div className="plp-edf">
-        <button className="plp-link danger" type="button" onClick={() => setRemoving(true)}>
-          Remove
-        </button>
+        {!view.plan.kickedOffAt && <button className="plp-link danger" type="button" onClick={() => setRemoving(true)}>Remove</button>}
         <span className="sp" />
         <OutlineButton onClick={onClose}>Cancel</OutlineButton>
         <PrimaryButton type="submit" disabled={busy || !draft.title.trim()}>
@@ -607,6 +630,7 @@ function StartedRow({ row, phase, maker, onPlay, onChangeMaker }: { row: Row; ph
           {...(item.status === "queued" || item.status === "running" ? { onStop: () => void edit(() => client.stopItem(view.plan.id, item.id)) } : {})}
           {...(live && job && job.progress > 0 ? { progress: job.progress, progressLabel: `${item.title}: ${Math.round(job.progress * 100)}%` } : {})}
         />
+        {job?.sceneList && <section className="plp-ed" aria-label="Scene list"><h3>Scene list</h3><p style={{ whiteSpace: "pre-wrap" }}>{job.sceneList}</p><p>To change it, stop this item, then change its request or scene list notes.</p></section>}
         {job?.choice && (
           <div className="plp-choice">
             <OutlineButton disabled={busy} onClick={() => retry(job.choice!.id)}>

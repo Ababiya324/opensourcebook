@@ -23,6 +23,13 @@
 .gpt.yours { margin: 0 -6px; padding: 6px; border-radius: var(--r-8); background: var(--accentSoft); }
 .gwhose { margin-left: 6px; font-family: var(--font); color: var(--mutedText); font-size: 11px; line-height: 16px; font-weight: 700; white-space: nowrap; }
 .gpt.yours .gwhose { color: var(--accentText); }
+/* A source's own figure under its point: the picture whole, its caption and where it is from beneath. */
+.gfig { margin: var(--space-12) 0 0; font-family: var(--font); }
+.gfig img { display: block; max-width: 100%; height: auto; max-height: 420px; object-fit: contain; border-radius: var(--r-8); border: 1px solid var(--border); background: #fff; }
+.gfig figcaption { display: flex; flex-direction: column; gap: 2px; margin-top: var(--space-8); color: var(--mutedText); font-size: var(--fs-caption); line-height: var(--lh-caption); }
+.gfigcap { color: var(--text); }
+.gfigfrom { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--primaryText); font: inherit; font-weight: 650; text-decoration: none; cursor: pointer; }
+.gfigfrom:hover { text-decoration: underline; }
 
 .gsources { margin: var(--space-32) 0 0; padding: var(--space-12) 0 0 var(--space-20); border-top: 1px solid var(--border); color: var(--mutedText); font-size: var(--fs-caption); line-height: var(--lh-caption); }
 .gsources li { margin-bottom: var(--space-4); }
@@ -69,4 +76,5 @@
   html.gprint [data-printing] .gsec { break-inside: auto; }
   html.gprint [data-printing] .gsec h3 { break-after: avoid; }
   html.gprint [data-printing] .gpt { break-inside: avoid; }
+  html.gprint [data-printing] .gfigfrom { color: #000; }
 }

@@ -37,7 +37,7 @@ export function tableMeasure(table: FontTable, theme: Theme): Measure {
   }
   return (text, size, font) => {
     const k: Key = font === "mono" ? "mono" : font === "title" ? "title" : "body";
-    const shown = type?.case === "upper" ? text.toUpperCase() : text;
+    const shown = type?.case === "upper" && k !== "mono" ? text.toUpperCase() : text;
     const chars = [...shown];
     const width = chars.reduce((s, c) => s + (table[k][c] ?? estimate(c, 1) * ratio[k]), 0);
     return Math.max(0.3, width + (type?.tracking ?? 0) * Math.max(0, chars.length - 1)) * size;

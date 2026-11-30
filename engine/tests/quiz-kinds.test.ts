@@ -165,7 +165,7 @@ describe("kinds about a picture", () => {
 
   it("show the writer each picture with its caption", () => {
     const pictures = sourcePictures([source([{ kind: "figure", url: "/v1/assets/abc", caption: "Figure 2:  a cell" }, { kind: "audio", url: "/v1/assets/sound" }])]);
-    expect(pictures).toEqual([{ url: "/v1/assets/abc", source: "Cells", caption: "Figure 2: a cell" }]);
+    expect(pictures).toEqual([{ url: "/v1/assets/abc", sourceId: "s1", source: "Cells", kind: "figure", caption: "Figure 2: a cell" }]);
     expect(picturesNote(pictures)).toContain('- /v1/assets/abc from "Cells": Figure 2: a cell');
     expect(picturesNote([])).toBeUndefined();
   });

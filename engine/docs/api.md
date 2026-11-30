@@ -768,9 +768,9 @@ this plan is a structural problem, `422 plan_invalid`.
   plan again: its job is queued once more whatever the failure was (the
   person may have fixed its cause, such as the model account), a `failed`
   plan goes back to `running`, and later items that were skipped are
-  decided again (those that waited on it now run). The item's brief,
-  settings and sources are the ones it started with: a started plan's items
-  stay fixed.
+  decided again (those that waited on it now run). A stopped item's title,
+  brief and settings can be changed before continuing; its sources, format
+  and place in the plan stay fixed.
 - **Stop one item** (Nov 23, 2026) stops one item of a `running` plan while
   the rest goes on. Its job, `queued`, `running` or `waiting`, is cancelled
   as Cancel cancels a plan's jobs, so its maker stops and the steps it had
@@ -1808,7 +1808,9 @@ what to do in plain words. `styles` is how many it has. The preview route
 passes on the picture the maker's own service makes (a real frame of a
 small sample scene in that style); clients cannot reach that service or
 hold its token. The `preview` of each `style` option in `GET /v1/formats`
-is this route.
+is this route, with `?v=<key>` when the service sends the style's picture
+key, so a style whose look changed has a new address and no client shows
+its old picture.
 
 ### Who watches it, and how long it took (Nov 22, 2026)
 
@@ -2225,3 +2227,39 @@ interface VoiceOption { id: string; label: string; description?: string; languag
   already being voiced keeps the voice it started with.
 - `FormatDescriptor.voiced: true` marks the shapes the voice speaks (video,
   audio), so a client shows the voice beside them without naming them.
+
+
+### A plan's video style and changing a stopped video
+
+`PATCH /v1/plans/:id` takes `videoStyle`, an offered style id (including
+`auto`). Before Start only, this persists the choice on the plan and copies
+it to every video item's settings in one transaction. Other settings and
+other shapes stay as they were. An individual item's style can then be
+changed; videos added later inherit the plan's choice unless they name one.
+An unknown style is `400 invalid_settings`; after Start it is `409 plan_locked`.
+
+`PATCH /v1/plans/:id/items/:itemId` also takes `title`, `prompt` and `settings`
+for a stopped (`cancelled`) item after Start. Other fields and edits to an
+item still running or already made return `409 plan_locked`. Changed requests
+clear cached output and planning in the engine. Drawn videos keep their
+service draft, sources and pictures; a new writing turn adapts these to the
+new brief and length. Changing style marks all saved scene builds for rebuilding.
+Other completed items are kept. Save does not resume work; Retry or Resume does.
+
+A maker that supports scene planning offers `approveScenes` (off unless set)
+and `scenePlan` (text notes, at most 12,000 characters). With approval on, it
+saves the scene list before drawing, and the engine job waits with
+`waiting.reason: "approval"`, `sceneList` text and
+`choice: { id: "approve-scenes", label: "Approve scene list" }`.
+This wait survives restarts and never resumes or expires automatically.
+`POST .../items/:itemId/retry` with `{ "choice": "approve-scenes" }` approves
+it and carries on. Stop the waiting item to change its brief, length, style
+or scene list notes; continuing returns to approval with those settings.
+
+The scenes service accepts `approveScenes` and `scenePlan` on `POST /videos`.
+Its `plan_scenes` tool saves the ordered list and leaves the job `stopped`
+with `awaitingApproval: true` and `sceneList` until
+`POST /videos/:id/resume` explicitly sends `approveScenes: true`. Resume may
+also send `changes: { title, brief, style, targetSeconds, scenePlan? }`;
+`targetSeconds: null` clears the length. Invalid changes are refused before
+approval or draft changes. Unchanged resumes use the saved work as before.

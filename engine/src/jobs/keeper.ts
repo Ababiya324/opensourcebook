@@ -79,6 +79,7 @@ export async function keepJobs(options: KeeperOptions): Promise<KeeperPass> {
       else await finished(options, moved.job, pass);
       continue;
     }
+    if (waitOf(job)?.reason === "approval" && !isDue(job, now())) { pass.stillWaiting.push(job.id); continue; }
     const given = await giveUpWaiting(options.store, job.id, now);
     if (given.kind === "moved") {
       log(`Job ${job.id}: waited long enough (${waitOf(job)?.reason ?? "?"}); it fails, keeping what was made.`);

@@ -79,7 +79,7 @@ export async function writeJobFolder(folder: string, request: VideoRequest, o: {
     passages.set(source.id, own.length);
     const text = [`# ${source.title}`, "", ...own.flatMap((p) => [`## ${p.id}${p.locator ? ` · ${p.locator}` : ""}`, "", p.text.trim(), ""])].join("\n");
     writeFileSync(join(extracted, "text.md"), text);
-    if (source.pictures?.length && o.engineUrl) pictures.set(source.id, await savePictures(extracted, source.pictures, o.engineUrl, o.fetch ?? fetch, log));
+    if (source.pictures?.length && o.engineUrl) pictures.set(source.id, await savePictures(extracted, source.title, source.pictures, o.engineUrl, o.fetch ?? fetch, log));
     entries.push(entry);
   }
   writeFileSync(join(sourcesDir, "sources.json"), JSON.stringify(entries, null, 1));
@@ -89,8 +89,22 @@ export async function writeJobFolder(folder: string, request: VideoRequest, o: {
 
 const EXTENSIONS: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif", "image/svg+xml": "svg", "image/avif": "avif" };
 
-/** Fetches a source's pictures from the engine into `pictures/`, lists the ones saved in `pictures.json`, and says how many. */
-async function savePictures(dir: string, list: SourcePicture[], engineUrl: string, fetchImpl: typeof fetch, log: (line: string) => void): Promise<number> {
+/**
+ * A picture's cite as a viewer reads it under the picture and on the end card: its source's title and where in it,
+ * "Chapter 4, page 3" or "Lecture 2, at 1:05".
+ */
+export function pictureCredit(title: string, picture: Pick<SourcePicture, "page" | "timestampMs">): string {
+  if (picture.page !== undefined) return `${title}, page ${picture.page}`;
+  if (picture.timestampMs === undefined) return title;
+  const seconds = Math.floor(picture.timestampMs / 1000);
+  return `${title}, at ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+/**
+ * Fetches a source's pictures from the engine into `pictures/`, lists the ones saved in `pictures.json` (each with its
+ * credit, the cite a scene shows with it), and says how many.
+ */
+async function savePictures(dir: string, title: string, list: SourcePicture[], engineUrl: string, fetchImpl: typeof fetch, log: (line: string) => void): Promise<number> {
   const saved: Record<string, unknown>[] = [];
   for (const picture of list.slice(0, MAX_PICTURES)) {
     try {
@@ -103,7 +117,7 @@ async function savePictures(dir: string, list: SourcePicture[], engineUrl: strin
       const file = `pictures/${saved.length + 1}.${ext}`;
       mkdirSync(join(dir, "pictures"), { recursive: true });
       writeFileSync(join(dir, file), bytes);
-      saved.push({ file, kind: picture.kind, ...(picture.caption ? { caption: picture.caption } : {}), ...(picture.page !== undefined ? { page: picture.page } : {}), ...(picture.timestampMs !== undefined ? { timestampMs: picture.timestampMs } : {}), ...(picture.width ? { width: picture.width } : {}), ...(picture.height ? { height: picture.height } : {}) });
+      saved.push({ file, kind: picture.kind, credit: pictureCredit(title, picture), ...(picture.caption ? { caption: picture.caption } : {}), ...(picture.page !== undefined ? { page: picture.page } : {}), ...(picture.timestampMs !== undefined ? { timestampMs: picture.timestampMs } : {}), ...(picture.width ? { width: picture.width } : {}), ...(picture.height ? { height: picture.height } : {}) });
     } catch (e) {
       log(`job folder: a picture at ${picture.url} was not saved (${(e as Error).message})`);
     }
@@ -133,7 +147,7 @@ function readme(request: VideoRequest, entries: SourceEntry[], passages: Map<str
   lines.push("- `../sources/sources.json`: every source of this video, with where it came from.");
   if (entries.some((e) => e.link)) lines.push("- `../sources/`: a link to each source that is a file on this computer, the original itself.");
   lines.push("- `../extracted/<source>/text.md`: each source's text as it was read, one heading per passage; a cite names the passage by the id in its heading.");
-  if ([...pictures.values()].some((n) => n > 0)) lines.push("- `../extracted/<source>/pictures/`: the pictures kept from a source, listed with their captions and pages in its `pictures.json`.");
+  if ([...pictures.values()].some((n) => n > 0)) lines.push("- `../extracted/<source>/pictures/`: the pictures kept from a source (a PDF's figures and diagrams, a deck's slides), listed with their captions, pages and `credit` in its `pictures.json`. Copied into `work/` and kept with `save_image from=work/FILE source=\"<its credit>\"`, one is shown with that cite under it and on the end card.");
   lines.push("- `work/` (`./` from inside it): the agent's own folder for this video, its `skills/` and what it writes.", "", "## Sources", "");
   for (const e of entries) {
     const count = pictures.get(e.id) ?? 0;

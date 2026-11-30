@@ -5,6 +5,8 @@ import type { Atom, Item } from "./syntax.ts";
 import type { NodeSpec, Props, Role, RoleLook, Theme } from "../core/types.ts";
 import { bestOn, colorOf, inkOn, isRole, readability, roleLook } from "../core/roles.ts";
 import { circle } from "../kits/shapes.ts";
+import { blend } from "../style/color.ts";
+import { highlight, tokenPaints, type Token } from "./highlight.ts";
 import { fitScene, solveScene, type SceneThing } from "../design/abilities/scene.ts";
 import { boxPoint } from "../design/depict/points.ts";
 import type { RelationKind } from "../design/types.ts";
@@ -122,6 +124,27 @@ export function readableOn(fill: string, theme: Theme): string {
   if (!theme.colors.ink || !theme.colors.paper) return "ink";
   if (theme.design) return inkOn(theme, fill);
   return bestOn(theme, theme.colors[fill] ? fill : "paper");
+}
+
+// The looks a table can take beside its style's own: `plain` (no lines), `ruled` (a rule under every row), `grid` (every
+// cell boxed), `striped` (a rule under the header and every other row shaded), `boxed` (a grid in a frame) and `banded`
+// (the header row on a band of color, rows ruled). Shading and bands are worked out from the palette, so each look fits
+// every style. Undefined for a name it does not know.
+export const TABLE_LOOKS = ["plain", "ruled", "grid", "striped", "boxed", "banded"] as const;
+type TableStyle = { lines: "none" | "header" | "rows" | "grid"; rule: string; ruleWidth: number; zebra: string };
+export function tableLook(style: TableStyle, name: string | undefined, theme: Theme): (TableStyle & { band?: string; frame?: boolean }) | undefined {
+  const paper = colorOf(theme, "paper") ?? "#ffffff";
+  const shade = (k: number) => blend(paper, colorOf(theme, "ink") ?? "#000000", k);
+  switch (name) {
+    case undefined: return style;
+    case "plain": return { ...style, lines: "none", zebra: "none" };
+    case "ruled": return { ...style, lines: "rows", zebra: "none" };
+    case "grid": return { ...style, lines: "grid", zebra: "none" };
+    case "striped": return { ...style, lines: "header", zebra: style.zebra !== "none" ? style.zebra : shade(0.07) };
+    case "boxed": return { ...style, lines: "grid", zebra: "none", frame: true };
+    case "banded": return { ...style, lines: "rows", zebra: "none", band: blend(paper, colorOf(theme, "accent") ?? shade(1), 0.14) };
+    default: return undefined;
+  }
 }
 
 // A rectangle's outline, centered on 0,0.
@@ -731,12 +754,46 @@ export function layout(items: Item[], env: Env, cap = MAX_SCALE, stretch?: Item[
         const font = env.theme.fonts.mono ?? "Menlo, monospace";
         const tone = textLook(item, back, fs);
         out.parts.push({ id: item.id, kind: "group", line: item.line, props: { x: round(cx), y: round(cy) } });
+        // With lang= each line is a group of its colored words, each at the width of the code before it, so
+        // `c.2` still names the whole line and `c.2.1`, `c.2.2`... its words.
+        let colored: Token[][] | undefined;
+        if (item.attrs.lang) {
+          try {
+            colored = highlight(item.lines!, item.attrs.lang);
+          } catch (e) {
+            out.problems.push({ line: item.line, message: (e as Error).message });
+          }
+        }
+        const paints = colored ? tokenPaints(theme, back, typeof tone.color === "string" ? tone.color : undefined) : undefined;
         item.lines!.forEach((l, i) => {
           const pad = l.length - l.trimStart().length;
           const id = `${item.id}.${i + 1}`;
           const y = (i - (item.lines!.length - 1) / 2) * fs * 1.45;
-          text(id, item, l.trim() || " ", -size.w / 2 + pad * fs * 0.6, y, fs, { ...tone, anchor: "start", font }, item.id, { x: cx, y: cy }, back);
           out.boxes.set(id, { x: cx, y: cy + y, w: size.w, h: fs * 1.3 });
+          if (!colored || !paints) {
+            text(id, item, l.trim() || " ", -size.w / 2 + pad * fs * 0.6, y, fs, { ...tone, anchor: "start", font }, item.id, { x: cx, y: cy }, back);
+            return;
+          }
+          const x0 = -size.w / 2;
+          out.parts.push({ id, kind: "group", line: item.line, parent: item.id, props: { x: round(x0), y: round(y) } });
+          // Spaces carry no color: a run of words keeps the spaces inside it, drawn as spaces that do not collapse.
+          let at = 0;
+          let k = 0;
+          const runs: { from: number; text: string; paint: (typeof paints)[keyof typeof paints] }[] = [];
+          for (const t of colored[i]!) {
+            const p = paints[t.kind];
+            const last = runs.at(-1);
+            if (!t.text.trim()) {
+              if (last) last.text += t.text;
+            } else if (last && last.paint === p) last.text += t.text;
+            else runs.push({ from: at, text: t.text, paint: p });
+            at += t.text.length;
+          }
+          if (!runs.length) text(`${id}.1`, item, " ", 0, 0, fs, { ...tone, anchor: "start", font }, id, { x: cx + x0, y: cy + y }, back);
+          for (const r of runs) {
+            const shown = r.text.trimEnd().replace(/ /g, "\u00a0");
+            text(`${id}.${++k}`, item, shown, r.from ? measure(l.slice(0, r.from), fs, "mono") : 0, 0, fs, { ...tone, anchor: "start", font, color: r.paint.color, ...(r.paint.weight ? { weight: r.paint.weight } : {}) }, id, { x: cx + x0, y: cy + y }, back);
+          }
         });
         return;
       }
@@ -798,7 +855,12 @@ export function layout(items: Item[], env: Env, cap = MAX_SCALE, stretch?: Item[
         if (isTable(item)) {
           // The style's table: a rule under the header, under every row, or between every cell, and stripes on
           // alternate rows, all behind the words.
-          const t = design!.elements.table;
+          const style = design!.elements.table;
+          const t = tableLook(style, item.attrs.table, theme);
+          if (!t) {
+            out.problems.push({ line: item.line, message: `table=${item.attrs.table} is not a look a table has. It takes ${TABLE_LOOKS.join(", ")}, or none of them for the style's own.` });
+            return;
+          }
           // Rules and stripes only as far as the rows this state shows; the rest of the table is room for rows to come.
           const last = Math.floor(item.children.reduce((m, c, i) => (ghost.has(c) ? m : i), -1) / cols(item));
           const [l, r, top] = [cx - size.w / 2 - gap / 2, cx + size.w / 2 + gap / 2, cy - size.h / 2];
@@ -809,7 +871,13 @@ export function layout(items: Item[], env: Env, cap = MAX_SCALE, stretch?: Item[
           if (t.lines === "rows" || t.lines === "grid") for (let row = 1; row < last; row++) line(`${item.id}.rule${row}`, [l, below(row), r, below(row)], t.ruleWidth);
           if (t.lines === "grid") for (let col = 1; col < widths.length; col++) {
             const x = cx - size.w / 2 + widths.slice(0, col).reduce((a, b) => a + b + gap, 0) - gap / 2;
-            line(`${item.id}.col${col}`, [x, top - gap / 2, x, below(last) + gap / 2], t.ruleWidth);
+            line(`${item.id}.col${col}`, [x, top - gap / 2, x, below(last) + (t.frame ? 0 : gap / 2)], t.ruleWidth);
+          }
+          // A band of color behind the header row, and a frame round the rows shown.
+          if (t.band) out.parts.push({ id: `${item.id}.band`, kind: "path", line: item.line, props: { x: round(cx), y: round(top - gap / 2 + (heights[0]! + gap) / 2), points: rect(r - l, heights[0]! + gap), closed: 1, fill: t.band, stroke: "none", z: -1 } });
+          if (t.frame) {
+            const b = below(Math.max(0, last));
+            out.parts.push({ id: `${item.id}.frame`, kind: "path", line: item.line, props: { points: [l, top - gap / 2, r, top - gap / 2, r, b, l, b, l, top - gap / 2].map(round), closed: 1, fill: "none", stroke: t.rule, strokeWidth: round(t.ruleWidth * 1.5), z: -1 } });
           }
         }
         return;

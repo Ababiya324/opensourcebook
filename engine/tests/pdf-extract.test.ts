@@ -3,6 +3,7 @@ import { AssetStore, isAssetPath } from "../src/assets";
 import {
   encodePng,
   extractPdfModule,
+  figureCaptions,
   type ExtractPdfInput,
   type PdfParseOutput,
   type PdfParser,
@@ -444,6 +445,30 @@ describe("pdf module mapping with a mocked parser", () => {
     expect([...bucket.objects.values()][0].customMetadata).toMatchObject({ kind: "figure", page: "3", sourceURL: "https://example.com/paper.pdf" });
   });
 
+  it("keeps the caption its page prints with each figure, the n-th picture on a page taking the n-th caption", async () => {
+    const bytes = await encodePng(new Uint8Array(10 * 10 * 3), 10, 10, 3);
+    const other = await encodePng(new Uint8Array(10 * 10 * 3).fill(9), 10, 10, 3);
+    const third = await encodePng(new Uint8Array(10 * 10 * 3).fill(200), 10, 10, 3);
+    const parser = fakeParser({
+      text: "body",
+      pages: ["Intro text.", "The cycle has stages.\n\nFigure 2. The stages of mitosis, from prophase to telophase.\n\nFig. 3: Spindle fibres.", "No caption here."],
+      totalPages: 3,
+      images: [
+        { bytes, contentType: "image/png", width: 10, height: 10, page: 2 },
+        { bytes: other, contentType: "image/png", width: 10, height: 10, page: 2 },
+        { bytes: third, contentType: "image/png", width: 10, height: 10, page: 3 },
+      ],
+    });
+    const bucket = new FakeR2Bucket();
+    const result = await extractPdfModule(input({ url: "https://example.com/paper.pdf", parser, assetStore: new AssetStore(bucket), pdfBytes: toArrayBuffer(buildPdf({ pages: [{ text: "ignored" }] })) }));
+    expect(result?.assets?.map((asset) => [asset.page, asset.caption])).toEqual([
+      [2, "Figure 2. The stages of mitosis, from prophase to telophase."],
+      [2, "Fig. 3: Spindle fibres."],
+      [3, undefined],
+    ]);
+    expect([...bucket.objects.values()][0].customMetadata).toMatchObject({ caption: "Figure 2. The stages of mitosis, from prophase to telophase." });
+  });
+
   it("reports a limitation when the asset store fails mid-harvest", async () => {
     const parser = fakeParser({
       text: "body",
@@ -545,5 +570,19 @@ describe("encodePng", () => {
     expect(parsePng(gray).ihdr?.colorType).toBe(0);
     const rgba = await encodePng(new Uint8Array(16), 2, 2, 4);
     expect(parsePng(rgba).ihdr?.colorType).toBe(6);
+  });
+});
+
+describe("figureCaptions", () => {
+  it("finds the captions a page prints, in reading order, and not a sentence that only mentions a figure", () => {
+    expect(figureCaptions("As Figure 1 shows, cells divide.\n\n## Figure 1: Cell division\n\nDiagram 4-2 The heart's four chambers")).toEqual(["Figure 1: Cell division", "Diagram 4-2 The heart's four chambers"]);
+    expect(figureCaptions("Figures are below. A figure 3 here.")).toEqual([]);
+  });
+
+  it("cuts a long caption at a sentence's end", () => {
+    const long = `Figure 5. ${"A long first sentence about the experiment and its setup. ".repeat(2)}${"word ".repeat(60)}`;
+    const [caption] = figureCaptions(long);
+    expect(caption!.length).toBeLessThanOrEqual(200);
+    expect(caption).toMatch(/setup\.$/);
   });
 });

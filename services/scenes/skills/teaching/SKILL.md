@@ -81,6 +81,15 @@ When the voice keeps talking and nothing on screen changes, viewers stop looking
 
 The opposite also fails: everything moving at once. One thing moves at a time, and it is the thing the words are about.
 
+A long quote read aloud is where the picture most often goes dead: a definition or a passage goes up whole, and the voice reads it for five or ten seconds over a frame that never changes. The viewer reads ahead, finishes, and then only hears. Give the quote motion that follows the voice instead:
+
+- **Build it up as it is read.** Bring in a line or a phrase on the word that starts it, so the screen is never ahead of the voice.
+- **Mark the words as they are said.** With the whole quote on screen, sweep a highlight under each line in a keep state at that line's first word (`mark highlight q.l2`), or light the phrase being read, so the eye moves with the voice and the line being read stands out.
+- **Cut to what it names.** When the quote names a thing, a cause or a number, show that thing as it is said and keep the quote small or gone; the quote is the claim, the picture is what it means.
+- **Give it room to breathe.** Short lines a phone reads at a glance, a beat of stillness only after the last word so the whole can be taken in, and no more of the quote on screen than the voice reads.
+
+When a beat reads ten or more words of a quote (words in quotation marks, or a cite read word for word) and nothing on screen changes for two and a half seconds of it, the beat's build warns you, with the words and the seconds.
+
 These two pull the same way, though they can read as opposite. Elsewhere you will read to hold the rest still so the eye has one thing, and to make few moves, a move that carries no change in the idea being noise. That is about each moment: one change at a time, the one the words name, and everything else staying put. Keeping the picture alive is about the stretch: as the sentences go on, that one change keeps coming, a new one for each new thing said. So a picture can have few moves and still never stand still, because every move it has is the idea moving on.
 
 ## One picture that keeps growing

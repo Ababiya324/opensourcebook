@@ -196,6 +196,7 @@ export function jobView(job: GenerationJob, thing: string, ahead: GenerationJob[
     stage: job.stage,
     progress: job.progress,
     attempt: job.attempt,
+    ...(job.state.checkpoints && typeof job.state.checkpoints === "object" && !Array.isArray(job.state.checkpoints) && typeof job.state.checkpoints.sceneList === "string" ? { sceneList: job.state.checkpoints.sceneList } : {}),
     // What it is doing now in plain words, while it runs, when its engine says (studio/output-runner.ts); while it is
     // queued, what it waits for.
     ...((running || job.status === "queued") && typeof step === "string" && step ? { step } : {}),

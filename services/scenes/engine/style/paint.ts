@@ -169,7 +169,8 @@ export function paintText(a: Props, id: string, theme: Theme, given: StyleSpec, 
   const font = String(a.font ?? "body");
   const family = font === "title" ? theme.fonts.title : font === "mono" ? (theme.fonts.mono ?? type.mono) : font === "body" ? theme.fonts.body : font;
   const raw = num(a.weight, 400);
-  const text = type.case === "upper" ? String(a.text ?? "").toUpperCase() : String(a.text ?? "");
+  // Code keeps its case in a style that writes in capitals: in code, case is meaning.
+  const text = type.case === "upper" && family !== (theme.fonts.mono ?? type.mono) ? String(a.text ?? "").toUpperCase() : String(a.text ?? "");
   const color = String(a.color ?? theme.colors.ink);
   const out: TextPaint = { text, family, size, weight: raw >= 600 ? type.bold : raw, spacing: type.tracking * size, color, dry: type.grain > 0, glow: [] };
   if (type.jitter) {

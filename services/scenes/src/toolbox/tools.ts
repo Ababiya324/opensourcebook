@@ -4,7 +4,7 @@
  * computer has what the tool needs; a tool that can't run is not offered.
  */
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
 import type { Tool, ToolAnswer, ToolContext } from "../tools.ts";
 import { addCandidate, base64, creditLine, describeAsset, emptyPictures, keep, NAME, normalizePictures, preview, SMALL_SIDE, type Asset, type AssetKind, type Candidate, type Origin, type Pictures } from "./assets.ts";
@@ -14,10 +14,11 @@ import { generatorsFor, type Reference } from "./generators.ts";
 import type { Toolbox } from "./index.ts";
 import { metaFromEnv, samMasks, SHAPES, type Shape } from "./meta.ts";
 import { fetchChecked, Refused } from "./net.ts";
-import { readHtml, renderedHtml, screenshot, type View } from "./page.ts";
+import { readHtml, renderedHtml, type View } from "./page.ts";
 import { pageCount, pageFigures, pagePicture, pagesText, parsePages } from "./pdf.ts";
 import { searchesFor } from "./search.ts";
 import { withRelay } from "./relay.ts";
+import { recordWebsite, takeScreenshot, type ScreenshotOptions, type WebsiteStep } from "./headless.ts";
 import { frameAt, resolveVideo } from "./video.ts";
 
 export interface BoxTool extends Tool {
@@ -127,7 +128,11 @@ const openPage: BoxTool = {
     properties: {
       url: { type: "string" },
       from: { type: "number", description: "Where in the page's words to start, in characters (default 0)." },
-      screenshot: { type: "string", enum: ["phone", "desktop"], description: "Also take a screenshot of the page's first screen." },
+      fullPage: { type: "boolean", description: "Capture the full page, bounded by maxHeight and 8 million pixels." },
+      maxHeight: { type: "number", minimum: 1, maximum: 16000, description: "Full-page height cap in CSS pixels (default 8000)." },
+      scrollY: { type: "number", minimum: 0, maximum: 100000, description: "Scroll to this CSS pixel offset before a viewport screenshot." },
+      selector: { type: "string", minLength: 1, maxLength: 500, description: "Scroll this CSS selector to the top instead of scrollY. Choose a scroll position or fullPage." },
+      screenshot: { type: "string", enum: ["phone", "desktop"], description: "Also take a screenshot of the page." },
     },
     required: ["url"],
   },
@@ -178,8 +183,10 @@ const openPage: BoxTool = {
       else {
         const dir = join(ctx.folder, "seen");
         mkdirSync(dir, { recursive: true });
-        const file = join("seen", `shot-${hash(got.url + view)}.png`);
-        await screenshot(b.chrome, got.url, join(ctx.folder, file), view, b.web, ctx.signal);
+        const options: ScreenshotOptions = {};
+        for (const key of ["fullPage", "maxHeight", "scrollY", "selector"] as const) if (input[key] !== undefined) (options as Record<string, unknown>)[key] = input[key];
+        const file = join("seen", `shot-${hash(got.url + view + JSON.stringify(options))}.png`);
+        await takeScreenshot(b.chrome, got.url, join(ctx.folder, file), websiteLook(view), b.web, { signal: ctx.signal }, options);
         const c = addCandidate(p, { kind: "screenshot", about: `a screenshot of ${page.title || host(got.url)} as a ${view} shows it`, file, origin: { source: host(got.url), ...(page.title ? { title: page.title } : {}), page: got.url } });
         const seen = await show(ctx, [c], 640);
         out.text += `\n\nScreenshot: ${c.id} (keep it with save_image from=${c.id}).`;
@@ -188,6 +195,46 @@ const openPage: BoxTool = {
     }
     ctx.save();
     return out;
+  },
+};
+
+const websiteLook = (view: View) => view === "phone" ? { width: 430, height: 932, scale: 2 } : { width: 1440, height: 1000, scale: 1 };
+
+const recordPage: BoxTool = {
+  name: "record_website",
+  description: "Record 2–8 seconds of a public website as PNG frames at up to 5 fps with real timing and an ffmpeg concat manifest in work/. Use timed wait, scroll, click or hover steps (up to 16). No audio. Local apps come from the person's own recordings added as a source. Frames can be kept with save_image; this does not insert a moving clip into a scene.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      url: { type: "string" },
+      view: { type: "string", enum: ["phone", "desktop"] },
+      seconds: { type: "number", minimum: 2, maximum: 8 },
+      steps: { type: "array", maxItems: 16, items: {
+        type: "object", additionalProperties: false,
+        properties: {
+          at: { type: "number", minimum: 0, description: "Seconds from recording start, in increasing order, at least 0.2 seconds before the end." },
+          action: { type: "string", enum: ["wait", "scroll", "click", "hover"] },
+          scrollY: { type: "number", minimum: 0, maximum: 100000 },
+          selector: { type: "string", minLength: 1, maxLength: 500 },
+        }, required: ["at", "action"],
+      } },
+    }, required: ["url", "seconds"],
+  },
+  available: (b) => !!b.chrome,
+  async run(input, ctx) {
+    const b = box(ctx);
+    if (input.view !== undefined && input.view !== "phone" && input.view !== "desktop") return fail("Choose phone or desktop.");
+    const work = join(ctx.folder, "work");
+    mkdirSync(work, { recursive: true });
+    // Reserve a unique name, then let the capture create and own its directory.
+    const reserved = mkdtempSync(join(work, "website-"));
+    const dir = join(reserved, "frames");
+    ctx.step("Recording a website");
+    const recorded = await recordWebsite(b.chrome!, str(input.url), dir, websiteLook(input.view as View), b.web, { seconds: input.seconds as number, steps: input.steps as WebsiteStep[] | undefined }, { signal: ctx.signal }).catch((e) => { rmSync(reserved, { recursive: true, force: true }); throw e; });
+    const frames = recorded.frames.filter((_, i) => i === 0 || i === Math.floor(recorded.frames.length / 2) || i === recorded.frames.length - 1).map((frame) => addCandidate(pictures(ctx), { kind: "frame", about: `${host(recorded.url)} at ${frame.at.toFixed(2)} s`, file: relative(ctx.folder, join(dir, frame.file)), origin: { source: host(recorded.url), page: recorded.url } }));
+    ctx.save();
+    const seen = await show(ctx, frames, 512);
+    return { text: [`Recorded ${recorded.frames.length} frames over ${recorded.seconds} s in ${relative(ctx.folder, dir)}.`, "recording.json has frame times; frames.ffconcat can be encoded with ffmpeg -safe 0 -i frames.ffconcat -t " + recorded.seconds + " -vf 'pad=ceil(iw/2)*2:ceil(ih/2)*2' -pix_fmt yuv420p clip.mp4 (run in that folder).", ...frames.map(line), "Keep a still with save_image from=ID."].join("\n"), images: seen.images };
   },
 };
 
@@ -499,6 +546,6 @@ const listAssets: BoxTool = {
   },
 };
 
-export const BOX_TOOLS: BoxTool[] = [webSearch, openPage, findImages, viewImages, saveImage, generateImage, videoFrames, readPdf, cutOut, listAssets];
+export const BOX_TOOLS: BoxTool[] = [webSearch, openPage, recordPage, findImages, viewImages, saveImage, generateImage, videoFrames, readPdf, cutOut, listAssets];
 
 export const boxTools = (b: Toolbox | undefined): BoxTool[] => (b ? BOX_TOOLS.filter((t) => t.available(b)) : []);

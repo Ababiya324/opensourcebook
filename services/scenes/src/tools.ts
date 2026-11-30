@@ -63,6 +63,8 @@ export interface SceneDraft {
 }
 
 export interface Draft {
+  sceneList?: string;
+  sceneListApproved?: boolean;
   script?: Script;
   style?: string;
   /** The visual design plan written with about_video before the first beat (kept on record; write_beat does not wait for it). */
@@ -1186,7 +1188,20 @@ export function unfinished(draft: Draft): string[] {
   });
 }
 
-export const TOOLS: Tool[] = [readPassages, readSkillTool, aboutVideo, writeBeat, look, render, watch, viewerReport, sound, finish, ...SHELF_TOOLS];
+const planScenes: Tool = {
+  name: "plan_scenes",
+  description: "When the person asked to approve the scene list, send the whole planned scene list before drawing. Say what each scene shows and explains. This pauses the video for their approval.",
+  inputSchema: { type: "object", properties: { scenes: { type: "string", description: "The ordered scene list in plain words, up to 12000 characters." } }, required: ["scenes"] },
+  async run(input, ctx) {
+    if (typeof input.scenes !== "string" || !input.scenes.trim() || input.scenes.length > 12000) return fail("Send the planned scene list as text, up to 12000 characters.");
+    if (!ctx.request.approveScenes || ctx.draft.sceneListApproved) return fail("This video does not need a scene list approval now.");
+    ctx.draft.sceneList = input.scenes.trim();
+    ctx.save();
+    return { text: "The scene list is saved. The video pauses here until the person approves it." };
+  },
+};
+
+export const TOOLS: Tool[] = [planScenes, readPassages, readSkillTool, aboutVideo, writeBeat, look, render, watch, viewerReport, sound, finish, ...SHELF_TOOLS];
 
 /** The video tools, then the toolbox's tools this computer can run. */
 /**
@@ -1201,6 +1216,7 @@ export const listing = (toolbox?: PictureToolbox, folder = false) =>
 export const FOLDER_READS_ITSELF = ["read_passages", "read_pdf"];
 
 export async function callTool(name: string, input: unknown, ctx: ToolContext): Promise<ToolAnswer> {
+  if (["write_beat", "render", "finish"].includes(name) && ctx.request.approveScenes && !ctx.draft.sceneListApproved) return fail("The person asked to approve the scene list before drawing. Send it with plan_scenes first, then wait for their approval.");
   const tool = TOOLS.find((t) => t.name === name) ?? boxTools(ctx.toolbox).find((t) => t.name === name) ?? (BOX_TOOLS.some((t) => t.name === name) ? { run: async () => fail(`${name} can't run on this computer now.`) } : undefined);
   if (!tool) return fail(`There is no tool "${name}".`);
   ctx.draft.toolCalls += 1;

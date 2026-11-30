@@ -15,7 +15,7 @@
  * Only http and https pages are opened.
  */
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkUrl, readLimited, type Web } from "./net.ts";
@@ -55,22 +55,47 @@ interface Cdp {
 
 /** Runs `use` on a page opened at `url`; the browser is gone when it returns or fails. */
 async function withPage<T>(chrome: string, url: string, look: Look, web: Web, limits: Limits, use: (cdp: Cdp) => Promise<T>): Promise<T> {
-  if (url !== "about:blank") await checkUrl(url, web.resolve, web.allows);
-  const timeout = limits.timeout ?? DEFAULT_TIMEOUT;
+  validateLook(look);
+  const timeout = Math.min(limits.timeout ?? DEFAULT_TIMEOUT, DEFAULT_TIMEOUT);
+  const controller = new AbortController();
+  const signal = AbortSignal.any([controller.signal, ...(limits.signal ? [limits.signal] : [])]);
+  if (signal.aborted) throw new Error("stopped");
+  const started = Date.now();
+  if (url !== "about:blank") {
+    let cancel: () => void = () => undefined;
+    let checkTimer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        checkUrl(url, web.resolve, web.allows),
+        new Promise<never>((_, reject) => {
+          cancel = () => reject(new Error("stopped"));
+          signal.addEventListener("abort", cancel, { once: true });
+          checkTimer = setTimeout(() => reject(new Error("The website address check took too long and was stopped.")), Math.max(1, timeout - (Date.now() - started)));
+        }),
+      ]);
+    } finally {
+      clearTimeout(checkTimer);
+      signal.removeEventListener("abort", cancel);
+    }
+  }
+  if (signal.aborted) throw new Error("stopped");
+  const cleanups: (() => void)[] = [];
   const profile = mkdtempSync(join(tmpdir(), "opensourcebook-chrome-"));
   const args = ["--headless", "--hide-scrollbars", "--mute-audio", "--disable-gpu", "--no-first-run", "--disable-extensions", "--no-default-browser-check", `--user-data-dir=${profile}`, "--remote-debugging-port=0", ...LOCKED, ...(process.platform === "linux" ? ["--no-sandbox"] : []), "about:blank"];
   const child = spawn(chrome, args, { stdio: ["ignore", "ignore", "pipe"], detached: process.platform !== "win32" });
   let ws: WebSocket | undefined;
   let stop: (e: Error) => void = () => undefined;
   const failed = new Promise<never>((_, reject) => (stop = reject));
-  const timer = setTimeout(() => stop(new Error(`headless Chrome took more than ${Math.round(timeout / 1000)} seconds on ${url} and was stopped`)), timeout);
+  void failed.catch(() => undefined);
+  const timer = setTimeout(() => stop(new Error(`headless Chrome took more than ${Math.round(timeout / 1000)} seconds on ${url} and was stopped`)), Math.max(1, timeout - (Date.now() - started)));
   const onAbort = () => stop(new Error("stopped"));
   limits.signal?.addEventListener("abort", onAbort, { once: true });
   child.once("error", (e) => stop(new Error(`headless Chrome did not start: ${e.message}`)));
   child.once("exit", (code, sig) => stop(new Error(`headless Chrome closed early (${sig ?? `exit ${code}`})`)));
   const kill = () => {
     try {
-      if (process.platform !== "win32" && child.pid) process.kill(-child.pid, "SIGKILL");
+      if (!child.pid) return;
+      if (process.platform !== "win32") process.kill(-child.pid, "SIGKILL");
       else child.kill("SIGKILL");
     } catch {
       /* already gone */
@@ -94,16 +119,21 @@ async function withPage<T>(chrome: string, url: string, look: Look, web: Web, li
       });
       let id = 0;
       const waiting = new Map<number, { ok: (v: any) => void; no: (e: Error) => void }>();
+      signal.addEventListener("abort", () => {
+        for (const w of waiting.values()) w.no(new Error("stopped"));
+        waiting.clear();
+      }, { once: true });
       const listeners: { method: string; fire: () => void }[] = [];
       let session = "";
       const raw = (method: string, params: object = {}, sessionId?: string) =>
         new Promise<any>((ok, no) => {
+          if (signal.aborted) return no(new Error("stopped"));
           const n = ++id;
           waiting.set(n, { ok, no });
           ws!.send(JSON.stringify({ id: n, method, params, ...(sessionId ? { sessionId } : {}) }));
         });
       let landed = false;
-      const pass = passer(web, limits.signal, raw, () => landed);
+      const pass = passer(web, signal, raw, () => landed);
       ws.addEventListener("message", (e) => {
         const m = JSON.parse(String(e.data));
         if (m.id !== undefined) {
@@ -121,9 +151,16 @@ async function withPage<T>(chrome: string, url: string, look: Look, web: Web, li
         send: (method, params) => raw(method, params, session),
         once: (method, ms) =>
           new Promise<void>((resolve) => {
-            const l = { method, fire: () => resolve() };
+            const done = () => {
+              clearTimeout(eventTimer);
+              const i = listeners.indexOf(l);
+              if (i >= 0) listeners.splice(i, 1);
+              resolve();
+            };
+            const l = { method, fire: done };
+            const eventTimer = setTimeout(done, ms);
             listeners.push(l);
-            setTimeout(resolve, ms);
+            cleanups.push(done);
           }),
       };
       // Paused for the whole browser, so frames, workers and service workers in other processes are paused too.
@@ -138,10 +175,13 @@ async function withPage<T>(chrome: string, url: string, look: Look, web: Web, li
       landed = true;
       await loaded;
       await new Promise((r) => setTimeout(r, SETTLE_MS));
+      if (signal.aborted) throw new Error("stopped");
       return use(cdp);
     })();
     return await Promise.race([work, failed]);
   } finally {
+    controller.abort();
+    for (const cleanup of cleanups) cleanup();
     clearTimeout(timer);
     limits.signal?.removeEventListener("abort", onAbort);
     try {
@@ -182,10 +222,136 @@ function passer(web: Web, signal: AbortSignal | undefined, send: (method: string
   };
 }
 
-/** The first screen of the page as a PNG written to `out`. */
-export async function takeScreenshot(chrome: string, url: string, out: string, look: Look, web: Web, limits: Limits = {}): Promise<void> {
-  const { data } = await withPage(chrome, url, look, web, limits, (c) => c.send("Page.captureScreenshot", { format: "png" }));
-  writeFileSync(out, Buffer.from(data, "base64"));
+/** Capture bounds are CSS pixels; output is also limited to 8 million device pixels. */
+export interface ScreenshotOptions {
+  fullPage?: boolean;
+  /** Maximum full-page height, default 8000, at most 16000 CSS pixels. */
+  maxHeight?: number;
+  scrollY?: number;
+  selector?: string;
+}
+
+function numberIn(value: unknown, min: number, max: number, name: string): asserts value is number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < min || value > max) throw new Error(`${name} must be between ${min} and ${max}.`);
+}
+
+function validateLook(look: Look) {
+  numberIn(look.width, 1, 1920, "width");
+  numberIn(look.height, 1, 1920, "height");
+  numberIn(look.scale ?? 1, 1, 2, "scale");
+  if (look.width * look.height * (look.scale ?? 1) ** 2 > 8e6) throw new Error("The viewport exceeds 8 million pixels.");
+  if (!Number.isInteger(look.width) || !Number.isInteger(look.height)) throw new Error("Viewport dimensions must be integers.");
+}
+
+function validatePosition(o: ScreenshotOptions) {
+  if (o.fullPage !== undefined && typeof o.fullPage !== "boolean") throw new Error("fullPage must be a boolean.");
+  if (o.maxHeight !== undefined) numberIn(o.maxHeight, 1, 16000, "maxHeight");
+  if (o.scrollY !== undefined) numberIn(o.scrollY, 0, 100000, "scrollY");
+  if (o.selector !== undefined && (typeof o.selector !== "string" || !o.selector.trim() || o.selector.length > 500)) throw new Error("selector must contain 1–500 characters.");
+  if (o.selector !== undefined && o.scrollY !== undefined) throw new Error("Choose selector or scrollY.");
+  if (o.fullPage && (o.selector !== undefined || o.scrollY !== undefined)) throw new Error("Choose fullPage or a scroll position.");
+}
+
+async function evaluate(c: Cdp, expression: string) {
+  const r = await c.send("Runtime.evaluate", { expression, returnByValue: true });
+  if (r.exceptionDetails) throw new Error("The page action failed: check that the selector is valid and present.");
+  return r.result?.value;
+}
+
+async function position(c: Cdp, o: ScreenshotOptions) {
+  if (o.selector !== undefined) await evaluate(c, `(() => { const e = document.querySelector(${JSON.stringify(o.selector)}); if (!e) throw Error('No matching element'); e.scrollIntoView({block:'start',behavior:'instant'}); })()`);
+  else if (o.scrollY !== undefined) await evaluate(c, `window.scrollTo({top:${o.scrollY},behavior:'instant'})`);
+}
+
+/** A viewport, scrolled viewport, or bounded full-page PNG written to `out`. */
+export async function takeScreenshot(chrome: string, url: string, out: string, look: Look, web: Web, limits: Limits = {}, options: ScreenshotOptions = {}): Promise<void> {
+  validatePosition(options);
+  await withPage(chrome, url, look, web, limits, async (c) => {
+    await position(c, options);
+    const height = options.fullPage ? Math.max(1, Math.min(await evaluate(c, "Math.max(document.documentElement.scrollHeight, document.body?.scrollHeight || 0)"), options.maxHeight ?? 8000, Math.floor(8e6 / (look.width * (look.scale ?? 1) ** 2)))) : look.height;
+    const { data } = await c.send("Page.captureScreenshot", { format: "png", ...(options.fullPage ? { captureBeyondViewport: true, clip: { x: 0, y: 0, width: look.width, height, scale: 1 } } : {}) });
+    writeFileSync(out, Buffer.from(data, "base64"));
+  });
+}
+
+export type WebsiteStep = { at: number } & (
+  | { action: "wait" }
+  | { action: "scroll"; scrollY?: number; selector?: string }
+  | { action: "click" | "hover"; selector: string }
+);
+export interface RecordingOptions {
+  /** Seconds of real page use, from 2 to 8. */
+  seconds: number;
+  steps?: WebsiteStep[];
+}
+
+export function validateRecording(o: RecordingOptions): void {
+  numberIn(o.seconds, 2, 8, "seconds");
+  if (o.steps !== undefined && !Array.isArray(o.steps)) throw new Error("steps must be an array.");
+  if ((o.steps?.length ?? 0) > 16) throw new Error("At most 16 steps can be recorded.");
+  let previous = 0;
+  for (const step of o.steps ?? []) {
+    if (!step || typeof step !== "object") throw new Error("Each step must be an object.");
+    numberIn(step.at, previous, o.seconds - 0.2, "step.at");
+    previous = step.at;
+    if (!["wait", "scroll", "click", "hover"].includes(step.action)) throw new Error("Use wait, scroll, click or hover.");
+    if (step.action === "scroll") {
+      validatePosition(step);
+      if (step.scrollY === undefined && step.selector === undefined) throw new Error("A scroll needs scrollY or selector.");
+    }
+    if (step.action === "click" || step.action === "hover") {
+      validatePosition({ selector: step.selector });
+      if (step.selector === undefined) throw new Error("An action needs a selector.");
+    }
+  }
+}
+
+/** A real-time PNG sequence with actual frame times and an ffmpeg concat manifest; no audio is recorded. */
+export async function recordWebsite(chrome: string, url: string, outDir: string, look: Look, web: Web, options: RecordingOptions, limits: Limits = {}) {
+  validateRecording(options);
+  const frames: { file: string; at: number }[] = [];
+  let created = false;
+  try {
+    await withPage(chrome, url, look, web, limits, async (c) => {
+      mkdirSync(outDir, { recursive: false });
+      created = true;
+      const start = performance.now();
+      let next = 0;
+      for (let i = 0; i < Math.ceil(options.seconds * 5); i++) {
+        const delay = start + i * 200 - performance.now();
+        if (delay > 0) await new Promise((r) => setTimeout(r, delay));
+        if (performance.now() - start >= options.seconds * 1000) break;
+        while (next < (options.steps?.length ?? 0) && options.steps![next]!.at <= (performance.now() - start) / 1000) {
+          const step = options.steps![next++]!;
+          if (step.action === "scroll") await position(c, step);
+          if (step.action === "click" || step.action === "hover") {
+            const point = await evaluate(c, `(() => { const e = document.querySelector(${JSON.stringify(step.selector)}); if (!e) throw Error('No matching element'); e.scrollIntoView({block:'center',behavior:'instant'}); const r = e.getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()`);
+            await c.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...point });
+            if (step.action === "click") {
+              await c.send("Input.dispatchMouseEvent", { type: "mousePressed", ...point, button: "left", clickCount: 1 });
+              await c.send("Input.dispatchMouseEvent", { type: "mouseReleased", ...point, button: "left", clickCount: 1 });
+            }
+          }
+        }
+        const at = (performance.now() - start) / 1000;
+        if (at >= options.seconds) break;
+        const { data } = await c.send("Page.captureScreenshot", { format: "png" });
+        const file = `frame-${String(frames.length).padStart(3, "0")}.png`;
+        writeFileSync(join(outDir, file), Buffer.from(data, "base64"));
+        frames.push({ file, at });
+      }
+    });
+    if (!frames.length) throw new Error("No website frames were captured.");
+    const recording = { url, seconds: options.seconds, width: look.width * (look.scale ?? 1), height: look.height * (look.scale ?? 1), frames };
+    writeFileSync(join(outDir, "recording.json"), JSON.stringify(recording, null, 2));
+    const concat = frames.flatMap((frame, i) => [`file '${frame.file}'`, `duration ${((frames[i + 1]?.at ?? options.seconds) - frame.at + (i === 0 ? frame.at : 0)).toFixed(6)}`]);
+    writeFileSync(join(outDir, "frames.ffconcat"), ["ffconcat version 1.0", ...concat, `file '${frames.at(-1)!.file}'`, ""].join("\n"));
+    return recording;
+  } catch (e) {
+    // Only remove a directory this call created.
+    if (created) rmSync(outDir, { recursive: true, force: true });
+    throw e;
+  }
 }
 
 /** The page printed as a PDF, written to `out`. */

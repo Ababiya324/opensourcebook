@@ -123,7 +123,7 @@ test("the agent is offered the toolbox this computer can run, and told what it i
   const keyless = listing({ ...box, env: {} }).map((t) => t.name);
   assert.ok(!keyless.includes("generate_image") && !keyless.includes("cut_out"), "paid tools need the key");
   assert.ok(keyless.includes("web_search"), "Wikipedia's search needs no key");
-  assert.deepEqual(listing().map((t) => t.name), ["read_passages", "read_skill", "about_video", "write_beat", "look", "render", "watch", "viewer_report", "sound", "finish", "find_piece", "save_piece"]);
+  assert.deepEqual(listing().map((t) => t.name), ["plan_scenes", "read_passages", "read_skill", "about_video", "write_beat", "look", "render", "watch", "viewer_report", "sound", "finish", "find_piece", "save_piece"]);
   // What each picture tool is for is knowledge in the media skill, not in the instructions.
   assert.match(systemPrompt(), /- media: /);
   assert.match(readSkill("media", undefined, { language: "" })!, /`generate_image` makes a picture/);

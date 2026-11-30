@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { Connector } from "../src/connector.ts";
-import { BESIDE_WORK, copyToLibrary, folderName, openCommand, toRemove, writeJobFolder } from "../src/folder.ts";
+import { BESIDE_WORK, copyToLibrary, folderName, openCommand, pictureCredit, toRemove, writeJobFolder } from "../src/folder.ts";
 import { Jobs, type JobRecord } from "../src/jobs.ts";
 import { readRequest, type VideoRequest } from "../src/request.ts";
 import { createScenesServer } from "../src/server.ts";
@@ -75,7 +75,7 @@ test("the job folder holds the note, a link to each file on disk, the sources li
   const text = readFileSync(join(folder, "extracted", "src_a", "text.md"), "utf8");
   assert.match(text, /^# Chapter 4\n\n## p1 · page 2\n\nCells divide in stages\.\n\n## p2\n\nEach stage has a name\./);
   assert.match(readFileSync(join(folder, "extracted", "web-1", "text.md"), "utf8"), /## p3\n\nMitosis ends in two cells\./);
-  assert.deepEqual(JSON.parse(readFileSync(join(folder, "extracted", "src_a", "pictures.json"), "utf8")), [{ file: "pictures/1.png", kind: "figure", caption: "Figure 2", page: 3 }]);
+  assert.deepEqual(JSON.parse(readFileSync(join(folder, "extracted", "src_a", "pictures.json"), "utf8")), [{ file: "pictures/1.png", kind: "figure", credit: "Chapter 4, page 3", caption: "Figure 2", page: 3 }]);
   assert.deepEqual(readFileSync(join(folder, "extracted", "src_a", "pictures", "1.png")), PNG);
   const note = readFileSync(join(folder, "README.md"), "utf8");
   assert.match(note, /^# How cells divide\n/);
@@ -87,6 +87,14 @@ test("the job folder holds the note, a link to each file on disk, the sources li
   assert.match(note, /- A page \(web\): `\.\.\/extracted\/web-1\/text\.md`, 1 passage, from https:\/\/example\.org\/page/);
   for (const path of ["../README.md", "../sources/sources.json", "../sources/", "../extracted/<source>/text.md", "../extracted/<source>/pictures/", "work/"]) assert.ok(note.includes(`\`${path}\``), path);
   assert.deepEqual([...BESIDE_WORK], ["README.md", "sources", "extracted"]);
+  // The note says how a picture of the person's own keeps its cite.
+  assert.match(note, /save_image from=work\/FILE source="<its credit>"/);
+});
+
+test("a source's picture is cited by its source and its page or time", () => {
+  assert.equal(pictureCredit("Chapter 4", { page: 3 }), "Chapter 4, page 3");
+  assert.equal(pictureCredit("Lecture 2", { timestampMs: 65_400 }), "Lecture 2, at 1:05");
+  assert.equal(pictureCredit("Slides", {}), "Slides");
 });
 
 test("without sources from the engine the folder is made from the passages alone, and a missing file is no link", async () => {

@@ -4,7 +4,9 @@
  * this item (chat/agent/work.ts). It reads the sources and writes the guide
  * section by section, each a list of points, each point tied to the passages
  * it rests on or marked as background, its own explanation, which the page
- * shows as such. Every check is the writing tool's answer: a quote not word
+ * shows as such. A point may show one of the sources' own pictures (a PDF's
+ * figure) under it, named from the list the agent is given, with its source
+ * and page copied from the kept picture. Every check is the writing tool's answer: a quote not word
  * for word in its passage, a cite on background, a heading or a list inside
  * a point, words only the writer saw. Each kept section answers with how
  * many pages the guide fills so far against the pages asked, as information.
@@ -25,10 +27,11 @@ import type { JsonSchema } from "../../chat/agent/tools";
 import { JobFailure } from "../../jobs/lifecycle";
 import { beyondSources } from "../../sources/beyond";
 import { buildPassages, cutNotes, promptLabelLeaks, quoteInPassage, sentenceSpot, type Passage } from "../../sources/passages";
+import { pictureSpot, sourcePictures, type SourcePicture } from "../../sources/pictures";
 import type { EngineContext, EngineOutput, JsonValue, NodeSource, OutputEngine, ValidationIssue, ValidationReport } from "../../studio/types";
 import type { ItemMaker } from "../makers";
 import { PipelineError } from "../retry";
-import { GUIDE_LIMITS, GUIDE_SCHEMA_VERSION, WORDS_PER_PAGE, guideWords, pagesOf, pagesWords, guideCitations, type GuideCite, type GuidePayload, type GuidePoint, type GuideSection } from "./contract";
+import { GUIDE_LIMITS, GUIDE_SCHEMA_VERSION, WORDS_PER_PAGE, guideWords, pagesOf, pagesWords, guideCitations, type GuideCite, type GuideFigure, type GuidePayload, type GuidePoint, type GuideSection } from "./contract";
 import { fitPages, type GuideSettings } from "./settings";
 
 export const AGENT_GUIDE_MAKER_ID = "agent";
@@ -53,8 +56,24 @@ export interface GuideDraft {
   finished: boolean;
 }
 
+/** One of the sources' pictures as the writer names it: F1, F2, … in the sources' order. */
+export interface FigureChoice extends SourcePicture {
+  label: string;
+}
+
+/** The sources' pictures a guide may show, labelled for the writer. */
+export function figureChoices(sources: EngineContext<GuideSettings>["sources"]): FigureChoice[] {
+  return sourcePictures(sources)
+    .slice(0, GUIDE_LIMITS.figuresListed)
+    .map((picture, at) => ({ ...picture, label: `F${at + 1}` }));
+}
+
+/** What the checks need to know of an item: its passages and, when it has any, its sources' pictures. */
+export type CheckWork = Pick<GuideWork, "passages" | "byLabel"> & { figures?: FigureChoice[] };
+
 export interface GuideWork extends SourceWork {
   byLabel: Map<string, Passage>;
+  figures: FigureChoice[];
   pages: number;
   draft: GuideDraft;
   save(): Promise<void>;
@@ -132,6 +151,7 @@ class AgentGuideEngine implements OutputEngine<GuideSettings, AgentGuideBlueprin
       passages,
       packs: ctx.project?.packs ?? [],
       byLabel: new Map(passages.map((passage) => [passage.label, passage])),
+      figures: figureChoices(ctx.sources),
       pages: blueprint.pages,
       draft: readDraft(ctx.services.checkpoint?.get(DRAFT_KEY)),
       save: async () => {
@@ -170,7 +190,7 @@ class AgentGuideEngine implements OutputEngine<GuideSettings, AgentGuideBlueprin
 
 const SYSTEM_PROMPT = `You are writing one guide in Open Sourcebook, the notebook that turns a person's own sources into things to learn from. A guide is a page or a few of notes the person keeps, prints and changes by hand afterwards: a reference to come back to, not a lesson to sit through. Every claim on it carries its cite.
 
-You work only through Open Sourcebook's tools: read the sources with outline_sources, read_passages and search_passages; write the guide with plan_guide, write_section, change_section, remove_section and read_guide; and say it is done with finish_guide. You cannot see files, run commands or browse the web here.
+You work only through Open Sourcebook's tools: read the sources with outline_sources, read_passages and search_passages; write the guide with plan_guide, write_section, change_section, remove_section and read_guide; and say it is done with finish_guide. You cannot see files, run commands or browse the web here. When the sources hold pictures of their own (a PDF's figures, a deck's slides), they are listed with the item, and a point can show one under it.
 
 Open Sourcebook's guide skill holds what makes a good guide; read it (read_skill "guide") before you plan, and the notebook skill on what the source says and what you add. Each section you write is checked as you send it, and the tool's answer says what to fix when something is wrong, and how many pages the guide fills so far against the pages asked. When the whole guide is written and you have read it back as the person would use it, call finish_guide, then end your turn.`;
 
@@ -202,7 +222,25 @@ function itemParts(ctx: EngineContext<GuideSettings>, work: GuideWork): string[]
   const cut = cutNotes(ctx.sources);
   if (cut.length > 0) parts.push(cut.join("\n"));
   parts.push(outlineOf(work.passages));
+  const figures = figuresNote(work.figures);
+  if (figures) parts.push(figures);
   return parts;
+}
+
+/** A picture as one line: its label, its source and where in it, its size, and its caption. */
+function figureLine(figure: FigureChoice): string {
+  const spot = pictureSpot(figure);
+  const size = figure.width && figure.height ? `, ${figure.width} by ${figure.height}` : "";
+  return `- ${figure.label}: ${figure.kind} from "${figure.source}"${spot ? `, ${spot}` : ""}${size}${figure.caption ? `: ${figure.caption}` : ""}`;
+}
+
+/** The sources' pictures as the writer reads them, or undefined when there are none. */
+export function figuresNote(figures: readonly FigureChoice[]): string | undefined {
+  if (figures.length === 0) return undefined;
+  return [
+    `The sources' own pictures (a point shows one under it with "figure": "F2"; the page draws it with its source and page, at most ${GUIDE_LIMITS.figures} in the guide). You cannot see them: what one shows is only what its caption and the text of its page say, so place one under a point those words say it shows. A figure goes under a point that cites a passage of the same source.`,
+    ...figures.map(figureLine),
+  ].join("\n");
 }
 
 /** The tools for a guide: the source tools, then the writing tools. */
@@ -221,6 +259,7 @@ const POINT_SCHEMA: JsonSchema = {
       description: `The passages the point rests on, each {"passage":"P3","quote":"a few words copied exactly from that passage"} (at most ${GUIDE_LIMITS.cites}). Leave it out for background.`,
       items: { type: "object", properties: { passage: { type: "string" }, quote: { type: "string" } }, required: ["passage", "quote"] },
     },
+    figure: { type: "string", description: "One of the sources' own pictures to show under this point, by its label from the list with the item (F1, F2, …). Only under a point that cites a passage of that picture's source; leave it out otherwise." },
   },
   required: ["text"],
 };
@@ -367,7 +406,7 @@ const BLOCKS = /^\s*#{1,6}\s|^\s*([-*•]|\d+[.)])\s|\n|\$\$/m;
  * takes in at a glance, and its cites (word for word) or none when it is
  * background. Notes are information for the writer, never a refusal.
  */
-export function checkPoint(input: unknown, work: Pick<GuideWork, "passages" | "byLabel">, where = "point"): { point: GuidePoint; notes: string[] } | { problems: string[] } {
+export function checkPoint(input: unknown, work: CheckWork, where = "point"): { point: GuidePoint; notes: string[] } | { problems: string[] } {
   if (!isRecord(input)) return { problems: [`${where}: send it as {"text":"…","cites":[…]}.`] };
   const problems: string[] = [];
   const term = text(input.term);
@@ -398,6 +437,7 @@ export function checkPoint(input: unknown, work: Pick<GuideWork, "passages" | "b
       kept.push(citeOf(passage, quote));
     });
   }
+  const figure = checkFigure(input.figure, work, background, kept, `${where}.figure`, problems);
   if (problems.length > 0) return { problems };
   const notes: string[] = [];
   if (!background) {
@@ -407,11 +447,51 @@ export function checkPoint(input: unknown, work: Pick<GuideWork, "passages" | "b
       notes.push(`${where} kept, but your sources do not contain ${extra.join(", ")}. A reader takes a cited point as the source's own: if a source says it, cite that passage; if it is yours (an example, a usual figure), make it a background point.`);
     }
   }
-  return { point: { id: "p0", ...(term ? { term } : {}), text: said, background, cites: kept }, notes };
+  return { point: { id: "p0", ...(term ? { term } : {}), text: said, background, cites: kept, ...(figure ? { figure } : {}) }, notes };
+}
+
+/**
+ * A point's figure as the agent named it, checked: one of the sources' own
+ * pictures, under a point that cites a passage of its source. What it is
+ * cited by (the source, the page, the caption) is copied from the kept
+ * picture, never taken from the agent.
+ */
+function checkFigure(raw: unknown, work: CheckWork, background: boolean, cites: GuideCite[], where: string, problems: string[]): GuideFigure | undefined {
+  if (raw === undefined || raw === null || raw === "") return undefined;
+  const figures = work.figures ?? [];
+  const label = typeof raw === "string" ? raw.trim().toUpperCase() : "";
+  const choice = figures.find((figure) => figure.label === label);
+  if (!choice) {
+    problems.push(figures.length === 0 ? `${where}: these sources have no pictures of their own to show; leave figure out.` : `${where}: "${String(raw)}" is not one of the sources' pictures; they are ${figures[0]!.label}–${figures.at(-1)!.label}, listed with the item.`);
+    return undefined;
+  }
+  if (background) {
+    problems.push(`${where}: a figure is a source's own, so it goes under a point that cites that source, not under background.`);
+    return undefined;
+  }
+  // When a cite was refused, its source is not known yet: that problem is said already.
+  if (problems.length === 0 && !cites.some((cite) => cite.sourceId === choice.sourceId)) {
+    problems.push(`${where}: ${choice.label} is from "${choice.source}", and this point cites none of its passages; put it under a point that does.`);
+    return undefined;
+  }
+  return figureOf(choice);
+}
+
+function figureOf(choice: SourcePicture): GuideFigure {
+  return {
+    url: choice.url,
+    sourceId: choice.sourceId,
+    kind: choice.kind,
+    ...(choice.page !== undefined ? { page: choice.page } : {}),
+    ...(choice.timestampMs !== undefined ? { timestampMs: choice.timestampMs } : {}),
+    ...(choice.caption ? { caption: choice.caption.slice(0, 300) } : {}),
+    ...(choice.width ? { width: choice.width } : {}),
+    ...(choice.height ? { height: choice.height } : {}),
+  };
 }
 
 /** One section as the agent sent it, checked whole: nothing of it is kept until every point passes. */
-export function checkSection(input: Record<string, unknown>, work: Pick<GuideWork, "passages" | "byLabel">): { section: GuideSection; notes: string[] } | { problems: string[] } {
+export function checkSection(input: Record<string, unknown>, work: CheckWork): { section: GuideSection; notes: string[] } | { problems: string[] } {
   const problems: string[] = [];
   const title = text(input.title);
   if (!title) problems.push("title: give the section a heading of a few words.");
@@ -434,21 +514,33 @@ export function checkSection(input: Record<string, unknown>, work: Pick<GuideWor
 }
 
 /** Every check of the guide in code, over these sections. */
-export function checkGuide(work: Pick<GuideWork, "passages" | "byLabel">, sections: GuideSection[], title: string): ValidationIssue[] {
+export function checkGuide(work: CheckWork, sections: GuideSection[], title: string): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   if (!title.trim()) issues.push(issue("$.title", "no_title", "the guide needs a title"));
   if (sections.length === 0) issues.push(issue("$.sections", "empty", "the guide has no sections"));
   if (sections.length > GUIDE_LIMITS.sections) issues.push(issue("$.sections", "too_many", `at most ${GUIDE_LIMITS.sections} sections`));
   const byId = new Map(work.passages.map((passage) => [passage.id, passage]));
   const label = new Map(work.passages.map((passage) => [passage.id, passage.label]));
+  const figureLabel = new Map((work.figures ?? []).map((figure) => [figure.url, figure.label]));
   for (const section of sections) {
     const sent = {
       title: section.title,
-      points: section.points.map((point) => ({ ...(point.term ? { term: point.term } : {}), text: point.text, background: point.background, cites: point.cites.map((cite) => ({ passage: label.get(passageIdOf(cite, byId) ?? "") ?? "?", quote: cite.quote })) })),
+      points: section.points.map((point) => ({
+        ...(point.term ? { term: point.term } : {}),
+        text: point.text,
+        background: point.background,
+        cites: point.cites.map((cite) => ({ passage: label.get(passageIdOf(cite, byId) ?? "") ?? "?", quote: cite.quote })),
+        // A figure no longer among the sources' pictures is named by its address, which the check refuses.
+        ...(point.figure ? { figure: figureLabel.get(point.figure.url) ?? point.figure.url } : {}),
+      })),
     };
     const checked = checkSection(sent, work);
     if ("problems" in checked) for (const problem of checked.problems) issues.push(issue(section.id, "section", problem));
   }
+  const shown = sections.flatMap((section) => section.points.flatMap((point) => (point.figure ? [point.figure.url] : [])));
+  if (shown.length > GUIDE_LIMITS.figures) issues.push(issue("$.sections", "too_many_figures", `at most ${GUIDE_LIMITS.figures} figures in a guide; keep the ones that show most`));
+  const twice = [...new Set(shown.filter((url, at) => shown.indexOf(url) !== at))];
+  for (const url of twice) issues.push(issue("$.sections", "figure_twice", `${figureLabel.get(url) ?? "a figure"} is shown under more than one point; keep it under the one it shows best`));
   return issues;
 }
 
@@ -490,7 +582,9 @@ function renderDraft(work: GuideWork): string {
   const sections = draft.sections.map((section) => {
     const points = section.points.map((point) => {
       const cites = point.cites.map((cite) => `${byId.get(passageIdOf(cite, byId) ?? "")?.label ?? cite.sourceId}: "${cite.quote}"`);
-      return `- ${point.id}${point.background ? " (background)" : ""}: ${point.term ? `**${point.term}** · ` : ""}${point.text}${cites.length ? `\n  Cites: ${cites.join("; ")}` : ""}`;
+      const figure = point.figure ? work.figures.find((choice) => choice.url === point.figure!.url) : undefined;
+      const shows = point.figure ? `\n  Figure: ${figure ? figureLine(figure).slice(2) : "a picture no longer among the sources'"}` : "";
+      return `- ${point.id}${point.background ? " (background)" : ""}: ${point.term ? `**${point.term}** · ` : ""}${point.text}${cites.length ? `\n  Cites: ${cites.join("; ")}` : ""}${shows}`;
     });
     return `## ${section.id} · ${section.title}\n${points.join("\n")}`;
   });

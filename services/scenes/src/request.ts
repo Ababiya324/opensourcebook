@@ -9,6 +9,8 @@ export interface VideoRequest {
   frame: { width: number; height: number };
   targetSeconds?: number;
   style: string;
+  approveScenes?: boolean;
+  scenePlan?: string;
   /** Which agent, model, and effort write and build this video; omitted picks use defaults. */
   agent?: string;
   model?: string;
@@ -199,6 +201,8 @@ export function readRequest(body: unknown, styles: string[]): { request: VideoRe
   if (b.faster !== undefined && b.faster !== null && typeof b.faster !== "boolean") problems.push("faster: true or false, or leave it out.");
   const faster = b.faster === true;
   if ((reviewModel || reviewEffort) && !reviewAgent) problems.push("reviewModel, reviewEffort: only with reviewAgent, the agent they were picked for.");
+  if (b.approveScenes !== undefined && typeof b.approveScenes !== "boolean") problems.push("approveScenes: true or false.");
+  if (b.scenePlan !== undefined && (typeof b.scenePlan !== "string" || b.scenePlan.length > 12000)) problems.push("scenePlan: text up to 12000 characters.");
   if (problems.length) return { problems };
-  return { request: { id, title, brief, assumes, frame: { width, height }, ...(target !== undefined ? { targetSeconds: target } : {}), style, ...(agent ? { agent } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}), passages, ...(sources.length ? { sources } : {}), ...(library ? { library } : {}), limits: readLimits(b.limits), ...(skills.length ? { skills } : {}), ...(review !== undefined ? { review } : {}), ...(reviewAgent ? { reviewAgent } : {}), ...(reviewModel ? { reviewModel } : {}), ...(reviewEffort ? { reviewEffort } : {}), ...(faster ? { faster } : {}) } };
+  return { request: { id, title, brief, ...(b.approveScenes === true ? { approveScenes: true } : {}), ...(typeof b.scenePlan === "string" ? { scenePlan: b.scenePlan } : {}), assumes, frame: { width, height }, ...(target !== undefined ? { targetSeconds: target } : {}), style, ...(agent ? { agent } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}), passages, ...(sources.length ? { sources } : {}), ...(library ? { library } : {}), limits: readLimits(b.limits), ...(skills.length ? { skills } : {}), ...(review !== undefined ? { review } : {}), ...(reviewAgent ? { reviewAgent } : {}), ...(reviewModel ? { reviewModel } : {}), ...(reviewEffort ? { reviewEffort } : {}), ...(faster ? { faster } : {}) } };
 }

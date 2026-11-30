@@ -46,6 +46,8 @@ export interface ScenesStyle {
    * it (an older plan's), and is left out of every list a person or an agent picks from.
    */
   offered: boolean;
+  /** The key of its picture: changes whenever what draws the picture changes. Left out by an older service. */
+  picture?: string;
 }
 
 export interface ScenesStatus {
@@ -115,6 +117,8 @@ export interface ScenesResult {
 }
 
 export interface ScenesJob {
+  awaitingApproval?: boolean;
+  sceneList?: string;
   id: string;
   state: ScenesState;
   progress: number;
@@ -189,6 +193,8 @@ export interface NewScenesVideo {
   frame: { width: number; height: number };
   targetSeconds?: number;
   style: string;
+  approveScenes?: boolean;
+  scenePlan?: string;
   agent?: string;
   model?: string;
   effort?: string;
@@ -325,8 +331,8 @@ export class ScenesClient {
    * new turn of the agent told what exists. False when the service will not
    * (it no longer has the video, or it is an older service without it).
    */
-  async resume(id: string, signal?: AbortSignal, options: { withoutSound?: boolean } = {}): Promise<boolean> {
-    const response = await this.call("POST", `/videos/${encodeURIComponent(id)}/resume`, options.withoutSound ? { withoutSound: true } : {}, CALL_TIMEOUT_MS, signal);
+  async resume(id: string, signal?: AbortSignal, options: { withoutSound?: boolean; approveScenes?: boolean; changes?: { title: string; brief: string; style: string; targetSeconds: number | null; scenePlan?: string } } = {}): Promise<boolean> {
+    const response = await this.call("POST", `/videos/${encodeURIComponent(id)}/resume`, options, CALL_TIMEOUT_MS, signal);
     if (response.ok) return true;
     if (response.status === 409 || response.status === 404 || response.status === 405) return false;
     throw await refused(response, "carry the video on");
@@ -521,7 +527,14 @@ function readStatus(body: Record<string, unknown>): ScenesStatus {
   const styles = (Array.isArray(body.styles) ? body.styles : [])
     .filter(isRecord)
     .filter((style) => typeof style.id === "string" && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(style.id))
-    .map((style) => ({ id: style.id as string, label: text(style.label) ?? (style.id as string), description: text(style.description) ?? "", offered: style.offered !== false }))
+    .map((style) => ({
+      id: style.id as string,
+      label: text(style.label) ?? (style.id as string),
+      description: text(style.description) ?? "",
+      offered: style.offered !== false,
+      // Only a plain hex key: it goes on an address.
+      ...(typeof style.picture === "string" && /^[0-9a-f]{8,64}$/.test(style.picture) ? { picture: style.picture } : {}),
+    }))
     .filter((style) => style.description);
   const speed: Record<string, ScenesSpeed> = {};
   if (isRecord(body.speed)) {
@@ -575,6 +588,7 @@ function readJob(body: unknown): ScenesJob | undefined {
   return {
     id: body.id,
     state: body.state as ScenesState,
+    ...(body.awaitingApproval === true ? { awaitingApproval: true, sceneList: text(body.sceneList) ?? "" } : {}),
     progress: typeof body.progress === "number" && Number.isFinite(body.progress) ? Math.min(1, Math.max(0, body.progress)) : 0,
     step: text(body.step) ?? "",
     steps: (Array.isArray(body.steps) ? body.steps : []).filter(isRecord).map((step) => ({ label: text(step.label) ?? "", at: text(step.at) ?? "" })),

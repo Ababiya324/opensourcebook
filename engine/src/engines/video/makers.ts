@@ -60,6 +60,8 @@ export interface VideoMaker<Blueprint = unknown> {
   readonly local?: boolean;
   /** True when this maker uses the person's local agent (so the video form offers agent, model, and effort selection). */
   readonly usesAgent?: boolean;
+  /** Can pause with a scene list for the person before drawing. */
+  readonly scenePlanning?: boolean;
   readonly engine: OutputEngine<VideoSettings, Blueprint, Video>;
   readonly maxRepairRounds: number;
   /** Its styles, read each time a descriptor is built; empty when it has none. */

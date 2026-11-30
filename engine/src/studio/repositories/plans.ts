@@ -3,6 +3,7 @@
  * (migrations/0004), `plan_stages` (0005) and `plan_stage_dates` (0017): the plan graph. Level order, branches and edges are
  * stored as written; walking them is the plan runner's job.
  */
+import type { GenerationJob, JsonObject } from "../../jobs/types";
 import { isDay } from "../days";
 import { isFormatId, type FormatId, type JsonValue, type SourceLocator } from "../types";
 import type { Settings } from "./projects";
@@ -76,6 +77,7 @@ export interface Plan {
   kickedOffAt?: string;
   /** Spending cap for the whole plan in USD; absent means none. */
   budgetUsd?: number;
+  videoStyle?: string;
   /** Made for one thing asked for on its own: one item, started at once, shown as that thing (0016). */
   direct?: boolean;
 }
@@ -173,6 +175,7 @@ interface PlanRow {
   updated_at: string;
   kicked_off_at: string | null;
   budget_usd: number | null;
+  video_style: string | null;
   direct?: number | null;
 }
 
@@ -235,6 +238,17 @@ export class PlanRepository {
   /** The plans a chat made, newest first. */
   async listBySession(sessionId: string): Promise<Plan[]> {
     return (await all<PlanRow>(this.ctx.db, "SELECT * FROM plans WHERE session_id = ? ORDER BY created_at DESC, version DESC, id", sessionId)).map(planFromRow);
+  }
+
+  /** One transaction keeps the plan's choice and every video's settings together. */
+  async setVideoStyle(id: string, style: string, nodes: PlanNode[]): Promise<void> {
+    await this.assertEditable(id);
+    const now = this.ctx.now();
+    await runAll(this.ctx.db, [
+      this.ctx.db.prepare("UPDATE plans SET video_style = ?, status = 'draft', updated_at = ? WHERE id = ? AND kicked_off_at IS NULL AND status != 'discarded'").bind(style, now, id),
+      ...nodes.map((node) => this.ctx.db.prepare("UPDATE plan_nodes SET settings_json = ?, updated_at = ? WHERE id = ? AND (SELECT kicked_off_at FROM plans WHERE id = ?) IS NULL").bind(toJson({ ...node.settings, style }), now, node.id, id)),
+    ]);
+    await this.assertEditable(id);
   }
 
   /** Sets or clears (undefined) the plan's spending cap. */
@@ -391,6 +405,34 @@ export class PlanRepository {
     });
     await run(this.ctx.db, `UPDATE plan_nodes SET ${[...set.sql, "updated_at = ?"].join(", ")} WHERE id = ?`, ...set.values, this.ctx.now(), id);
     return this.getNode(id);
+  }
+
+  /** The stopped job and its item change in one transaction; a concurrent resume wins. */
+  async updateStoppedNode(node: PlanNode, patch: PlanNodePatch, job?: GenerationJob): Promise<PlanNode | undefined> {
+    checkNode(patch);
+    const now = this.ctx.now();
+    const title = patch.title ?? node.title;
+    const prompt = patch.prompt ?? node.prompt;
+    const settings = toJson(patch.settings ?? node.settings);
+    const statements = [];
+    let jobGuard = "";
+    const guardValues: unknown[] = [];
+    if (job) {
+      const input = toJson({ ...job.input, title, prompt, settings: patch.settings ?? node.settings });
+      const checkpoints = job.state.checkpoints;
+      const state: JsonObject = node.type === "video" ? { checkpoints: { ...(checkpoints && typeof checkpoints === "object" && !Array.isArray(checkpoints) ? checkpoints : {}), "requestChanged": true } } : {};
+      statements.push(this.ctx.db.prepare(
+        "UPDATE generation_jobs SET input_json = ?, state_json = ?, attempt = 0, version = version + 1, updated_at = ? WHERE id = ? AND version = ? AND status = 'cancelled' AND EXISTS (SELECT 1 FROM plan_nodes WHERE id = ? AND status = 'cancelled' AND settings_json = ? AND title = ? AND prompt = ?)"
+      ).bind(input, toJson(state), now, job.id, job.version, node.id, toJson(node.settings), node.title, node.prompt));
+      jobGuard = " AND EXISTS (SELECT 1 FROM generation_jobs WHERE id = ? AND status = 'cancelled' AND version = ? AND input_json = ?)";
+      guardValues.push(job.id, job.version + 1, input);
+    }
+    statements.push(this.ctx.db.prepare(
+      "UPDATE plan_nodes SET title = ?, prompt = ?, settings_json = ?, est_cost_usd = ?, updated_at = ? WHERE id = ? AND status = 'cancelled' AND settings_json = ?" + jobGuard
+    ).bind(title, prompt, settings, nullable(patch.estCostUsd === undefined ? node.estCostUsd : patch.estCostUsd), now, node.id, toJson(node.settings), ...guardValues));
+    await runAll(this.ctx.db, statements);
+    const written = await this.getNode(node.id);
+    return written?.title === title && written.prompt === prompt && toJson(written.settings) === settings ? written : undefined;
   }
 
   /**
@@ -629,6 +671,7 @@ function planFromRow(row: PlanRow): Plan {
     updatedAt: row.updated_at,
     kickedOffAt: opt(row.kicked_off_at),
     budgetUsd: opt(row.budget_usd),
+    videoStyle: opt(row.video_style),
     direct: row.direct ? true : undefined,
   });
 }

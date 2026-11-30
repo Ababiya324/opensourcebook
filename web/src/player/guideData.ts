@@ -1,5 +1,17 @@
 import type { Json, JsonObject } from "../api/types";
 import type { Cite } from "./blockData";
+import { mediaUrl } from "./media";
+
+/** One of the sources' own pictures under a point (engine/docs/guide.md, "figure"): the kept file and where it is from. */
+export interface GuideFigure {
+  url: string;
+  sourceId: string;
+  page?: number;
+  timestampMs?: number;
+  caption?: string;
+  width?: number;
+  height?: number;
+}
 
 /** One point of a guide (engine/docs/guide.md, "Point"). */
 export interface GuidePoint {
@@ -9,6 +21,8 @@ export interface GuidePoint {
   /** The maker's own explanation, not the sources: never cited. */
   background: boolean;
   cites: Cite[];
+  /** One of the sources' pictures, drawn under the point. */
+  figure?: GuideFigure;
   /** The person wrote or changed it by hand. */
   yours: boolean;
   /** What the maker wrote, when the person changed it. */
@@ -29,9 +43,36 @@ export interface Guide {
   sections: GuideSection[];
 }
 
+/** Where in its source a figure is, in words: "page 3", "at 1:05", or nothing. */
+export function figureSpot(figure: Pick<GuideFigure, "page" | "timestampMs">): string | undefined {
+  if (figure.page !== undefined) return `page ${figure.page}`;
+  if (figure.timestampMs === undefined) return undefined;
+  const seconds = Math.floor(figure.timestampMs / 1000);
+  return `at ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
 const arr = (v: Json | undefined): Json[] => (Array.isArray(v) ? v : []);
 const isObj = (v: Json | undefined): v is JsonObject => !!v && typeof v === "object" && !Array.isArray(v);
 const str = (v: Json | undefined): string => (typeof v === "string" ? v : "");
+const num = (v: Json | undefined): number | undefined => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : undefined);
+
+/** A point's figure, only when it is a picture Open Sourcebook keeps (media.ts) and names its source. */
+function figureOf(v: Json | undefined): GuideFigure | undefined {
+  if (!isObj(v) || !mediaUrl(str(v.url)) || !str(v.sourceId)) return undefined;
+  const page = num(v.page);
+  const timestampMs = num(v.timestampMs);
+  const width = num(v.width);
+  const height = num(v.height);
+  return {
+    url: str(v.url),
+    sourceId: str(v.sourceId),
+    ...(page !== undefined ? { page } : {}),
+    ...(timestampMs !== undefined ? { timestampMs } : {}),
+    ...(str(v.caption).trim() ? { caption: str(v.caption).trim() } : {}),
+    ...(width ? { width } : {}),
+    ...(height ? { height } : {}),
+  };
+}
 
 /** A guide payload read defensively; it never throws. A point with no words is dropped. */
 export function asGuide(payload: JsonObject | undefined): Guide {
@@ -46,6 +87,7 @@ export function asGuide(payload: JsonObject | undefined): Guide {
         .filter((x) => str(x.text) !== "")
         .map((x, j): GuidePoint => {
           const made = isObj(x.made) && typeof x.made.text === "string" ? { term: str(x.made.term), text: x.made.text } : undefined;
+          const figure = figureOf(x.figure);
           return {
             id: str(x.id) || `s${i + 1}p${j + 1}`,
             term: str(x.term),
@@ -53,6 +95,7 @@ export function asGuide(payload: JsonObject | undefined): Guide {
             background: x.background === true,
             cites: arr(x.cites).filter(isObj).filter((c) => typeof c.sourceId === "string") as unknown as Cite[],
             yours: x.yours === true,
+            ...(figure ? { figure } : {}),
             ...(made ? { made } : {}),
           };
         }),

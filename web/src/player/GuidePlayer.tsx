@@ -1,13 +1,16 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router";
 import { Ctx } from "../app/context";
 import { OutlineButton, PrimaryButton } from "../design/Buttons";
 import { Icon } from "../design/Icon";
 import { numberCites, type Cite } from "./blockData";
 import { ChromeTools } from "./chrome";
 import { CiteMarks } from "./CiteMarks";
-import { asGuide, draftOf, editBody, newKey, type Draft, type DraftPoint, type DraftSection, type Guide, type GuidePoint } from "./guideData";
+import { asGuide, draftOf, editBody, newKey, type Draft, type DraftPoint, type DraftSection, type Guide, figureSpot, type GuideFigure, type GuidePoint } from "./guideData";
 import { Inline } from "./inline";
 import { useStageTint } from "./look";
+import { mediaUrl } from "./media";
+import { citeLink } from "./progress";
 import type { PlayerProps } from "./players";
 import { useChrome } from "./useChrome";
 import "./stage.css";
@@ -71,17 +74,19 @@ export function GuidePlayer({ output: given, sources, complete, onOpenCite, here
     if (!page) return;
     document.documentElement.classList.add("gprint");
     page.setAttribute("data-printing", "");
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const done = () => {
-      document.documentElement.classList.remove("gprint");
+      if (timer !== undefined) clearTimeout(timer);
+      if (typeof document !== "undefined") document.documentElement.classList.remove("gprint");
       page.removeAttribute("data-printing");
-      window.removeEventListener("afterprint", done);
+      if (typeof window !== "undefined") window.removeEventListener("afterprint", done);
     };
     window.addEventListener("afterprint", done);
     try {
       window.print();
     } finally {
       // A browser that prints at once (or not at all) never fires afterprint.
-      setTimeout(done, 1000);
+      timer = setTimeout(done, 1000);
     }
   };
 
@@ -190,7 +195,43 @@ function Point({ point, names, numberOf, onOpenCite, onHere }: { point: GuidePoi
       ) : (
         point.background && <span className="gwhose">Not from your sources</span>
       )}
+      {point.figure && <Figure figure={point.figure} name={names.get(point.figure.sourceId) ?? "a source"} onOpenCite={onOpenCite} />}
     </li>
+  );
+}
+
+/**
+ * One of the sources' own pictures under the point it supports: the picture
+ * itself, its caption as the source prints it, and its source and page,
+ * which open the source there.
+ */
+function Figure({ figure, name, onOpenCite }: { figure: GuideFigure; name: string; onOpenCite: PlayerProps["onOpenCite"] }) {
+  const spot = figureSpot(figure);
+  const from = `${name}${spot ? `, ${spot}` : ""}`;
+  const cite: Cite = { sourceId: figure.sourceId, ...(figure.page !== undefined ? { locator: { page: figure.page } } : {}) };
+  return (
+    <figure className="gfig">
+      <img src={mediaUrl(figure.url)} alt={figure.caption ?? `A figure from ${from}`} loading="lazy" {...(figure.width && figure.height ? { width: figure.width, height: figure.height } : {})} />
+      <figcaption>
+        {figure.caption && <span className="gfigcap">{figure.caption}</span>}
+        {onOpenCite ? (
+          <button
+            type="button"
+            className="gfigfrom"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenCite(cite);
+            }}
+          >
+            {from}
+          </button>
+        ) : (
+          <Link className="gfigfrom" to={citeLink(figure.sourceId)} onClick={(e) => e.stopPropagation()}>
+            {from}
+          </Link>
+        )}
+      </figcaption>
+    </figure>
   );
 }
 

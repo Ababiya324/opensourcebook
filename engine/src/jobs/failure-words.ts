@@ -185,6 +185,7 @@ export interface WaitingWords {
 export function waitingWords(job: Pick<GenerationJob, "state" | "status">, thing = "item"): WaitingWords | undefined {
   const wait = job.status === "waiting" ? waitOf(job) : undefined;
   if (!wait) return undefined;
+  if (wait.reason === "approval") return { reason: wait.reason, step: "Approve the scene list before drawing", words: "Read the scene list, or stop to change the request and scene list notes before approving." };
   const it = `this ${thing}`;
   if (wait.reason === "agent_limit") {
     // Only what the agent itself said about the reset; a time it gave is shown by the app in the person's own clock.

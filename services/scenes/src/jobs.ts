@@ -76,6 +76,8 @@ export interface JobRecord {
   id: string;
   request: VideoRequest;
   state: State;
+  sceneList?: string;
+  awaitingApproval?: boolean;
   progress: number;
   step: string;
   steps: { label: string; at: string }[];
@@ -290,7 +292,7 @@ export class Jobs {
    * `keep.days` days. A job being made is never removed, and nothing in the data folder but a job's folder is touched.
    */
   cleanUp(): string[] {
-    const busy = (job: JobRecord) => this.running.has(job.id) || job.state === "writing" || job.state === "voicing" || job.state === "rendering";
+    const busy = (job: JobRecord) => job.awaitingApproval || this.running.has(job.id) || job.state === "writing" || job.state === "voicing" || job.state === "rendering";
     const gone = toRemove([...this.jobs.values()], busy, this.o.keep ?? KEEP, Date.now());
     for (const job of gone) {
       try {
@@ -484,17 +486,49 @@ export class Jobs {
    * not count among the job's own carry-ons, which start afresh. `withoutSound`, after the voice could not speak: the
    * video is finished with no voice, its captions carrying the words, as a video with no voice key is made.
    */
-  resume(id: string, o: { withoutSound?: boolean } = {}): { job?: JobRecord; refused?: string } {
+  resume(id: string, o: { withoutSound?: boolean; approveScenes?: boolean; changes?: { title: string; brief: string; style: string; targetSeconds: number | null; scenePlan?: string } } = {}): { job?: JobRecord; refused?: string } {
     const job = this.jobs.get(id);
     if (!job) return {};
-    if (job.state !== "failed" && job.state !== "stopped") return { job, refused: `Only a video that failed or was stopped can be carried on; this one is ${job.state}.` };
+    if (job.state !== "failed" && job.state !== "stopped" && !(job.state === "done" && o.changes)) return { job, refused: `Only a video that failed or was stopped can be carried on; this one is ${job.state}.` };
     let draft: Draft;
     try {
       draft = this.draft(job);
     } catch {
       return { job, refused: "This video's draft could not be read, so there is nothing to carry on from." };
     }
-    const why = job.failure ? CUT_BECAUSE[job.failure.code] : undefined;
+    if (job.awaitingApproval && !o.approveScenes) return { job, refused: "Approve the scene list before drawing." };
+    let changedRequest = false;
+    if (o.changes) {
+      const changes = o.changes;
+      if (changes.scenePlan !== undefined && (typeof changes.scenePlan !== "string" || changes.scenePlan.length > 12000)) return { job, refused: "Scene list notes must be text up to 12000 characters." };
+      if (typeof changes.title !== "string" || !changes.title.trim() || changes.title.length > 200 || typeof changes.brief !== "string" || changes.brief.length > 20000 || typeof changes.style !== "string" || (changes.style !== "auto" && !this.o.styles().some((style) => style.id === changes.style)) || (changes.targetSeconds !== null && (typeof changes.targetSeconds !== "number" || !Number.isFinite(changes.targetSeconds) || changes.targetSeconds < 5 || changes.targetSeconds > 1800))) return { job, refused: "Send a title, brief, offered style and length from 5 to 1800 seconds, or no length." };
+      const changed = changes.scenePlan !== job.request.scenePlan || changes.title !== job.request.title || changes.brief !== job.request.brief || changes.style !== job.request.style || changes.targetSeconds !== (job.request.targetSeconds ?? null);
+      if (changed) {
+        changedRequest = true;
+        const restyled = changes.style !== job.request.style;
+        job.request = { ...job.request, ...changes, scenePlan: changes.scenePlan, targetSeconds: changes.targetSeconds ?? undefined };
+        delete draft.finished;
+        delete draft.cut;
+        delete draft.review;
+        delete draft.renderReport;
+        delete draft.report;
+        delete draft.finishAnswered;
+        if (restyled) {
+          draft.style = changes.style === "auto" ? undefined : changes.style;
+          if (draft.script) draft.script.style = draft.style;
+          for (const scene of Object.values(draft.scenes)) { scene.built = false; scene.looked = false; }
+        }
+        // Keep source files, pictures and narration; a new writing turn adapts them to the changed request.
+        this.saveDraft(job.id, draft);
+      }
+    }
+    if (o.approveScenes && job.awaitingApproval) {
+      draft.sceneListApproved = true;
+      delete job.awaitingApproval;
+      this.saveDraft(job.id, draft);
+    }
+    if (job.state === "done" && !changedRequest) return { job, refused: "This video is already done." };
+    const why = changedRequest ? "the person changed the request, length or style; adapt the saved draft to the current request before finishing" : job.failure ? CUT_BECAUSE[job.failure.code] : undefined;
     if (o.withoutSound && !job.withoutSound) {
       job.withoutSound = { because: draft.voiceDown?.message ?? "" };
     }
@@ -544,6 +578,16 @@ export class Jobs {
     } finally {
       seen.open -= 1;
       seen.at = this.now();
+    }
+    if (String(b.name) === "plan_scenes" && !answer.isError && !signal?.aborted && ctx.draft.sceneList) {
+      job.sceneList = ctx.draft.sceneList;
+      job.awaitingApproval = true;
+      job.state = "stopped";
+      this.stepTo(job, "Approve the scene list before drawing");
+      this.save(job);
+      this.running.get(job.id)?.abort.abort();
+      void this.o.connector.stop(turn.id);
+      return answer;
     }
     if (signal?.aborted || job.state !== "writing") return answer;
     job.timings.toolCalls += 1;
@@ -731,7 +775,7 @@ export class Jobs {
     const system = systemPrompt(work ? (status.access ?? "full") : undefined, job.request.skills ?? [], this.o.knowledge !== false ? { video, style, open: job.request.style === "auto" && !draft.style, bannedFolder: this.folder(job.id) } : undefined, !!beside);
     // A remake's ask goes with every writing turn of it (a carry-on too), never with a polish, a repair or a revise.
     const remake = job.remake && !polish && !repair && !revise ? { beat: job.remake.beat, ...(job.remake.note ? { note: job.remake.note } : {}), draft } : undefined;
-    const prompt = turnPrompt(job.request, styles, problems, carry !== undefined ? { ...(carry ? { why: carry } : {}), draft } : undefined, polish, remake, !!beside);
+    const prompt = `${job.request.approveScenes && !draft.sceneListApproved ? "The person asked to approve the scene list before drawing: plan the whole video, then call plan_scenes with the ordered scene list. Drawing waits for their approval.\n" : ""}${job.request.scenePlan ? `Scene list notes from the person: ${job.request.scenePlan}\n` : ""}` + turnPrompt(job.request, styles, problems, carry !== undefined ? { ...(carry ? { why: carry } : {}), draft } : undefined, polish, remake, !!beside);
     this.log(`job ${job.id}: turn ${turnId} assembles a system prompt of about ${tokens(system)} tokens (${system.length} characters${this.o.knowledge !== false ? ", the skills' pages given whole" : ", the index of skills only"}) and a first message of about ${tokens(prompt)} tokens (${prompt.length} characters)`);
     const keepAgentPrompt = this.o.keepAgentPrompt ?? !status.replacesWorkPrompt;
     const started = await this.o.connector.start({
@@ -1432,6 +1476,7 @@ export function view(job: JobRecord) {
   return {
     id: job.id,
     state: job.state,
+    ...(job.awaitingApproval ? { awaitingApproval: true, sceneList: job.sceneList } : {}),
     progress: job.progress,
     step: job.step,
     steps: job.steps,

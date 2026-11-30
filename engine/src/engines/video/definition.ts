@@ -52,6 +52,8 @@ export interface VideoSettings {
   maker?: string;
   /** One of the maker's styles, or "auto" (absent) for the maker's own pick. */
   style?: string;
+  approveScenes?: boolean;
+  scenePlan?: string;
   /** Agent/model pick ("agent", "agent:<provider>", or "agent:<provider>:<model>"); absent/"auto" uses the maker's default. */
   agent?: string;
   /** Thinking effort for the picked agent; absent/"auto" uses the work default. */
@@ -184,6 +186,13 @@ function makerAndAgentFields(makers: VideoMakerRegistry | undefined): SettingFie
     fields.push(agentField("work", showWhen, "Which agent, model, and thinking effort write and check the video."));
     // The agent's makers have a fresh viewer read the drawn video once (docs/DECISIONS.md #106): who that is, or off.
     fields.push(reviewerField("work", showWhen, "Which agent, model, and thinking effort watch the finished video fresh and say what to fix, or off. Auto is the video's own."));
+  }
+  const planning = list.filter((maker) => maker.scenePlanning);
+  if (planning.length) {
+    const fallback = makers?.default();
+    const showWhen = list.length > planning.length ? { key: "maker", in: [...(fallback && planning.includes(fallback) ? [OPEN_PICK] : []), ...planning.map((maker) => maker.id)] } : undefined;
+    fields.push({ key: "approveScenes", label: "Approve the scene list before drawing", kind: "toggle", help: "Pause to read the planned scenes and change the request before drawing begins.", ...(showWhen ? { showWhen } : {}) });
+    fields.push({ key: "scenePlan", label: "Scene list notes", kind: "text", help: "Changes to the planned scenes for the maker to follow.", ...(showWhen ? { showWhen } : {}) });
   }
   return fields;
 }
@@ -354,7 +363,7 @@ export function parseVideoSettings(raw: unknown): SettingsResult<VideoSettings> 
   const record = raw as Record<string, unknown>;
   const issues: ValidationIssue[] = [];
   for (const key of Object.keys(record)) {
-    if (!(key in settings) && !(PICK_KEYS as readonly string[]).includes(key) && !MARK_KEYS.includes(key) && !AGENT_SETTING_KEYS.includes(key) && !REVIEWER_SETTING_KEYS.includes(key)) {
+    if (!(key in settings) && !(PICK_KEYS as readonly string[]).includes(key) && !MARK_KEYS.includes(key) && !["approveScenes", "scenePlan"].includes(key) && !AGENT_SETTING_KEYS.includes(key) && !REVIEWER_SETTING_KEYS.includes(key)) {
       issues.push(issue(`$.${key}`, "unknown_key", `Unknown setting "${key}"`));
     }
   }
@@ -368,6 +377,14 @@ export function parseVideoSettings(raw: unknown): SettingsResult<VideoSettings> 
     if (key === "maker" && typeof value === "string" && RETIRED_VIDEO_MAKERS.includes(value)) continue;
     if (value === OPEN_PICK || isPickId(value)) settings[key] = value as string;
     else issues.push(issue(`$.${key}`, "format", `${key} must be "${OPEN_PICK}" or an id of lowercase letters, digits and dashes`));
+  }
+  if (record.approveScenes !== undefined) {
+    if (typeof record.approveScenes === "boolean") settings.approveScenes = record.approveScenes;
+    else issues.push(issue("$.approveScenes", "type", "approveScenes must be true or false"));
+  }
+  if (record.scenePlan !== undefined) {
+    if (typeof record.scenePlan === "string" && record.scenePlan.length <= 12000) settings.scenePlan = record.scenePlan;
+    else issues.push(issue("$.scenePlan", "type", "Scene list notes must be text up to 12000 characters"));
   }
   Object.assign(settings, readAgentFields(record, issues), readReviewerFields(record, issues));
   if (record.minutes !== undefined) {

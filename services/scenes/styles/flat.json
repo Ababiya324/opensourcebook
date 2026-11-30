@@ -3,6 +3,7 @@
   "label": "Flat illustrated",
   "offered": true,
   "description": "A crisp vector stage: bold flat shapes and geometric type on warm ivory, deep navy ink and a vermilion accent. Idea-led drawn subjects and mechanisms animate directly on the stage, with words integrated into the picture. Suits processes, systems and how everyday things work.",
+  "preview": "@0\ntext t \"A sample\" role=title\nrow parts gap=40\n  box p1 \"idea\" w=300 h=300\n  box p2 \"300\" w=300 h=300\n@3 keep\ndo buildUp parts order=x\n@8 keep\ndo replaceInPlace p2.label text=\"450\"\ndo point p2 mode=react\n",
   "palette": {
     "paper": "#f8f6f0",
     "ink": "#102138",

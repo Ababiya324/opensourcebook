@@ -181,6 +181,30 @@ test("a trace lights each line and shows the real variables and output", async (
   assert.ok(frames.some((f) => at(s, f, tracePart.variable("t", "n")).text === "n = 5"), "loop variables show too");
 });
 
+test("a trace of code in another language draws the steps recorded from its own run", async () => {
+  const code = `["def total(xs):","    s = 0","    for n in xs:","        s += n","    return s","print(total([3, 5, 2]))"]`;
+  const steps = JSON.stringify([
+    { line: 6, vars: {} },
+    { line: 2, vars: { xs: "[3, 5, 2]" }, stack: ["total(xs=[3, 5, 2])"] },
+    { line: 4, vars: { xs: "[3, 5, 2]", s: 0, n: 3 }, stack: ["total(xs=[3, 5, 2])"] },
+    { line: 4, vars: { xs: "[3, 5, 2]", s: 3, n: 5 }, stack: ["total(xs=[3, 5, 2])"] },
+    { line: 5, vars: { xs: "[3, 5, 2]", s: 10, n: 2 }, stack: ["total(xs=[3, 5, 2])"], returns: 10 },
+    { line: 6, vars: {}, out: "10" },
+  ]);
+  const s = await ok(`@0\ntrace t lang=python code=${code} steps=${steps}\ndo steps t until=@40\n`);
+  assert.deepEqual(truthSteps("trace", "t", { code: JSON.parse(code), lang: "python", steps: JSON.parse(steps) }, ctx), ["line 6: print(total([3, 5, 2]))", "line 2: s = 0", "line 4: s += n", "line 4: s += n", "total returns 10", "line 6: print(total([3, 5, 2]))", "the program ends"]);
+  assert.equal(at(s, end(s), tracePart.out("t", 1)).text, "10");
+  assert.equal(at(s, end(s), tracePart.out("t", 1)).opacity, 1);
+  assert.equal(at(s, end(s), tracePart.variable("t", "s")).opacity, 0, "locals leave with their call");
+  const frames = Array.from({ length: end(s) }, (_, f) => f);
+  assert.ok(frames.some((f) => at(s, f, tracePart.variable("t", "s")).text === "s = 3"));
+  assert.ok(frames.some((f) => at(s, f, tracePart.variable("t", "xs")).text === "xs = [3, 5, 2]"), "values show as the run printed them");
+  assert.ok(frames.some((f) => at(s, f, tracePart.frame("t", 2)).text === "total(xs=[3, 5, 2])"));
+  assert.match(await bad(`@0\ntrace t lang=python code=${code}\n`), /run the program yourself and pass what each step showed as steps=/);
+  assert.match(await bad(`@0\ntrace t lang=c code=["int x = 1;"] steps=[{"line":3}]\n`), /line=, the line about to run, a whole number from 1 to 1/);
+  assert.match(await bad(`@0\ntrace t lang=c code=["int x = 1;"] steps=[{"line":1,"value":2}]\n`), /has "value"; a step takes line, vars, out, stack, returns/);
+});
+
 test("dijkstra is callable like the others and ends on the real shortest path", async () => {
   const s = await ok(`@0\ndijkstra d edges=A-B:4,A-C:2,B-C:1,B-D:5,C-E:8,C-F:10,D-E:2,E-F:3 from=A to=F\ndo steps d until=@60\n`);
   assert.equal(at(s, end(s), "d.total").text, "A → C → F = 12");

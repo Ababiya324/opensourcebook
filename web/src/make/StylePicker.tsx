@@ -8,6 +8,7 @@ import { firstSentence, styleList, styleOf } from "./styles";
 import "./make.css";
 
 export interface StylePickerProps {
+  title?: string;
   value: string | null;
   onChange(id: string): void;
   onClose(): void;
@@ -55,7 +56,7 @@ function StyleCard({ option, on, onPick }: { option: SettingOption; on: boolean;
 }
 
 /** Picks a video style by its picture, from the styles the engine serves. */
-export function StylePicker({ value, onChange, onClose, format }: StylePickerProps) {
+export function StylePicker({ value, onChange, onClose, format, title }: StylePickerProps) {
   const list = styleList(useFormats(), format);
   // Until the person picks one: the value's style, or the shape's default.
   const [picked, setDraft] = useState<string>();
@@ -75,7 +76,7 @@ export function StylePicker({ value, onChange, onClose, format }: StylePickerPro
   return (
     <Picker
       className="style-picker"
-      title={`Pick a style for this ${list.format.singular ?? list.format.label}`}
+      title={title ?? `Pick a style for this ${list.format.singular ?? list.format.label}`}
       onClose={onClose}
       footNote="These are the styles the maker offers today. A new style shows up here when its file is added."
       primary={{

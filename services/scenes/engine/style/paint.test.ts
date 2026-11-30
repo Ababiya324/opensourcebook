@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { Props, Theme } from "../core/types.ts";
 import { resolveStyle } from "./format.ts";
-import { paintPath, paintSurface } from "./paint.ts";
+import { paintPath, paintSurface, paintText } from "./paint.ts";
 
 const palette = { paper: "#f6f4ef", ink: "#18293b", accent: "#b23224", highlight: "#ffee66" };
 const theme: Theme = { colors: palette, fonts: { title: "sans-serif", body: "sans-serif" }, moveFrames: 16, ease: "smooth" };
@@ -85,4 +85,12 @@ test("paint and draw never branch on registry style identities or wall-clock ran
     assert.doesNotMatch(source, /whiteboard|blueprint|documentary|["']flat["']|style\.name/);
     assert.doesNotMatch(source, /Math\.random|Date\.now|performance\.now/);
   }
+});
+
+test("in a style that writes in capitals, code keeps its case and other words do not", () => {
+  const style = resolveStyle({ palette, render: { type: { case: "upper", mono: "Menlo, monospace" } } });
+  const t: Theme = { ...theme, fonts: { ...theme.fonts, mono: "Menlo, monospace" } };
+  assert.equal(paintText({ text: "None", font: "mono" }, "c.1.1", t, style, palette.paper).text, "None");
+  assert.equal(paintText({ text: "x = 1", font: "Menlo, monospace" }, "c.1", t, style, palette.paper).text, "x = 1");
+  assert.equal(paintText({ text: "title", font: "title" }, "t", t, style, palette.paper).text, "TITLE");
 });

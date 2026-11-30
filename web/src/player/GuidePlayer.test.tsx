@@ -67,6 +67,26 @@ describe("GuidePlayer", () => {
     expect(screen.getByRole("button", { name: "Print" })).toBeInTheDocument();
   });
 
+  it("draws a source's own figure under its point, with its caption and its source and page, which open the source there", async () => {
+    const figure = { url: "/v1/assets/fig-1", sourceId: "s1", kind: "figure", page: 4, caption: "Figure 3. The stages of mitosis", width: 1200, height: 800 };
+    const withFigure: JsonObject = { ...payload, sections: [{ id: "s1", title: "Stages", points: [{ id: "p1", text: "Chromatids part.", background: false, cites: [{ sourceId: "s1", quote: "pulled" }], figure }] }] };
+    const onOpenCite = vi.fn();
+    draw({ output: output(withFigure), onOpenCite });
+    const picture = screen.getByRole("img", { name: "Figure 3. The stages of mitosis" });
+    expect(picture).toHaveAttribute("src", "/api/v1/assets/fig-1");
+    expect(screen.getByText("Figure 3. The stages of mitosis", { selector: ".gfigcap" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Cell notes, page 4" }));
+    expect(onOpenCite).toHaveBeenCalledWith({ sourceId: "s1", locator: { page: 4 } });
+  });
+
+  it("reads a figure only when it is a kept picture with its source", () => {
+    const point = (figure: JsonObject) => ({ id: "p1", text: "A point.", background: false, cites: [], figure });
+    const read = (figure: JsonObject) => asGuide({ sections: [{ id: "s1", title: "T", points: [point(figure)] }] }).sections[0]!.points[0]!.figure;
+    expect(read({ url: "/v1/assets/a", sourceId: "s1", timestampMs: 65_000 })).toEqual({ url: "/v1/assets/a", sourceId: "s1", timestampMs: 65_000 });
+    expect(read({ url: "https://example.com/a.png", sourceId: "s1" })).toBeUndefined();
+    expect(read({ url: "/v1/assets/a" })).toBeUndefined();
+  });
+
   it("prints only the page", async () => {
     const print = vi.spyOn(window, "print").mockImplementation(() => {
       expect(document.documentElement.classList.contains("gprint")).toBe(true);

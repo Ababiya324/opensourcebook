@@ -4,6 +4,13 @@ The newest first. `opensourcebook update` prints the lines here that your copy d
 
 ## 2026-11-30
 
+- Videos can show code in any language, coloured from the style's own palette, and show it running line by line from the steps your agent recorded when it ran it. Tables get their own look (plain, ruled, grid, striped, boxed or banded), and a new card shows a term, a number, a rule or a quote.
+- A long quote read over a still picture is pointed out to the agent while it works, with ways to move it along with the voice.
+- Guides and videos can show the real figures from your PDFs, with their caption, source and page under them.
+- The style picker always shows each style's current look: its picture is drawn from its own world and drawn again whenever the style changes.
+- Videos can show real screenshots of websites, a whole page, a scrolled screen or one part of it, and a few seconds of recorded use.
+- Stop a video to change its brief, length or style while keeping the saved draft, and optionally approve its scene list before drawing starts.
+- Before starting a plan, pick one style for all its videos; each video can still have its own style.
 - When a newer version of Open Sourcebook is out, an Update available button appears at the top right of every screen. It shows what is new, and Update and restart installs it and opens Open Sourcebook again, in the desktop app, the one-line install, `npx` and a git clone. Settings › Updates shows the version you have, with a Check for updates button.
 - Four styles are offered for now: Whiteboard, Blueprint, Flat illustrated and Documentary, the ones rebuilt as whole worlds. The other styles stay in the app, hidden, until they reach the same bar.
 - While it writes a video, the agent now sees each scene as phone-size frames at its key moments, with the words spoken at each and what was measured, and says what it saw before it moves on, so a title over a picture or an empty lower half is caught as it works rather than only in the finished video.

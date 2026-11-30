@@ -1,0 +1,12 @@
+{
+  "about": "One idea on a card, built up as it is said: a term with its meaning, a number that counts up with what it measures, a rule with when it holds, or a short quote with who said it, in one of several card looks (an outline, a soft fill, a tab, a bar down the side).",
+  "tags": ["card", "term", "key term", "definition card", "number", "key figure", "stat", "rule", "law", "principle", "takeaway", "key idea", "quote card", "note", "callout", "summary card", "fact", "remember"],
+  "params": {
+    "kind": { "default": "term", "about": "term, number, rule or quote: what the card holds" },
+    "look": { "default": "outline", "about": "outline, filled, tab or bar: how the card is drawn" },
+    "title": { "default": "Term", "about": "the term, the number, the rule, or (for a quote) who said it" },
+    "text": { "default": "What it means, in a sentence.", "about": "the meaning, what the number measures, when the rule holds, or the quote itself" },
+    "label": { "default": "", "about": "a small heading on the card, such as Key term or Rule 2; else none" },
+    "when": { "default": "", "about": "moments the title and the text arrive; else when they are said, or one after the other" }
+  }
+}

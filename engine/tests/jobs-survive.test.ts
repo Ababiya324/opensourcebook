@@ -58,6 +58,24 @@ function maker(then: (run: JobRun, kept: unknown) => Promise<void>): JobRunner &
 }
 
 describe.each(STORE_FACTORIES)("jobs survive: $name", ({ make }) => {
+  it("a scene list waits across restarts until the person approves it", async () => {
+    const t = setup(make, maker(async (run) => {
+      if (run.job.state.chosen !== "approve-scenes") throw new JobWait("Approve the scene list", "approval", "stopped", {}, { choice: { id: "approve-scenes", label: "Approve scene list", words: "approve the list" } });
+    }));
+    const id = await t.create();
+    await t.deliver(id);
+    expect((await t.store.get(id))?.status).toBe("waiting");
+    t.clock.advance(30 * 24 * 3600_000);
+    await wakeJob(t.store, id, t.clock.now);
+    expect((await t.keep()).carriedOn).toEqual([]);
+    expect(t.finished).toEqual([]);
+    expect(waitingWords((await t.store.get(id))!)?.step).toBe("Approve the scene list before drawing");
+    expect((await chooseWayOn(t.store, id, "approve-scenes", t.clock.now)).kind).toBe("moved");
+    expect((await t.keep()).carriedOn).toEqual([id]);
+    await t.deliver(id);
+    expect((await t.store.get(id))?.status).toBe("done");
+  });
+
   it("a job the engine left running when it restarted is found by itself and carried on from what it made", async () => {
     // The first engine: it claims the job, the maker keeps two questions, and then the engine is gone mid-turn.
     const t = setup(make, maker(async () => undefined));

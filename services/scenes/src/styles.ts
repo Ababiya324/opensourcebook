@@ -9,12 +9,15 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { styleNames } from "../engine/render/theme.ts";
 import type { StyleFile } from "../schemas/project.ts";
+import { stylePictureKey } from "./preview-key.ts";
 
 export interface Style {
   id: string;
   label: string;
   description: string;
   offered: boolean;
+  /** The key of its picture (src/preview.ts): it changes whenever what draws the picture changes, its file above all. */
+  picture?: string;
 }
 
 const DIR = join(import.meta.dirname, "../styles");
@@ -37,7 +40,10 @@ let cached: Style[] | undefined;
 /** Every style, offered or not, offered ones first, so a default pick is always an offered one. */
 export function allStyles(): Style[] {
   cached ??= (() => {
-    const all = readStyles(styleNames());
+    const all = readStyles(styleNames()).map((style) => {
+      const picture = stylePictureKey(style.id);
+      return picture ? { ...style, picture } : style;
+    });
     return [...all.filter((s) => s.offered), ...all.filter((s) => !s.offered)];
   })();
   return cached;

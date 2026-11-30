@@ -27,8 +27,8 @@ import type { JsonValue } from "../studio/types";
 import type { JobFailureCode } from "./failure-words";
 import type { GenerationJob, JsonObject } from "./types";
 
-export type WaitReason = "restart" | "agent_limit" | "voice";
-const REASONS: readonly WaitReason[] = ["restart", "agent_limit", "voice"];
+export type WaitReason = "restart" | "agent_limit" | "voice" | "approval";
+const REASONS: readonly WaitReason[] = ["restart", "agent_limit", "voice", "approval"];
 
 /** Why a voice cannot speak: no credits left, its key or account refused, or no answer. */
 export type VoiceTrouble = "credits" | "refused" | "unreachable";
@@ -120,6 +120,7 @@ export function waitOf(job: Pick<GenerationJob, "state">): JobWaitState | undefi
  * waited enough and is given up on.
  */
 export function nextWait(previous: JobWaitState | undefined, reason: WaitReason, code: JobFailureCode, limit: LimitReset, now: number, more: WaitMore = {}): JobWaitState | undefined {
+  if (reason === "approval") return { reason, code, tries: 0, since: new Date(now).toISOString(), nextAt: "9999-12-31T00:00:00.000Z", giveUpAt: "9999-12-31T00:00:00.000Z", ...more };
   const same = previous?.reason === reason ? previous : undefined;
   const tries = (same?.tries ?? 0) + 1;
   const since = same?.since ?? new Date(now).toISOString();
@@ -157,6 +158,7 @@ export function withWait(state: JsonObject, wait: JobWaitState | undefined): Jso
 /** Whether a waiting job is due to be tried now. */
 export function isDue(job: GenerationJob, now: number): boolean {
   const wait = waitOf(job);
+  if (wait?.reason === "approval" && job.state.chosen !== wait.choice?.id) return false;
   return !wait || Date.parse(wait.nextAt) <= now;
 }
 

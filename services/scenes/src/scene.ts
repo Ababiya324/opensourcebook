@@ -24,6 +24,7 @@ import { check, kitKinds, measurePart, plainMoments, projectViewing, renderStill
 import { depictRequest, emptyToolbox, entryKey, toolboxNotes, unprepared, type Toolbox, type Wanted } from "../engine/language/toolbox.ts";
 import { depicterTask } from "../engine/design/depict/depicter.ts";
 import { ffmpeg } from "./ffmpeg.ts";
+import { quoteHolds } from "./quote-hold.ts";
 import { wordsOf, type ScriptScene } from "./script.ts";
 
 export interface Word {
@@ -200,7 +201,7 @@ export async function buildScene(c: SceneContext, written: string, folder: strin
   if (typed.length) serious.push(`Typed markup shows as itself: ${typed.map((t) => `"${t}"`).join(", ")}. The viewer sees the _ or ^ as a character; set indices and powers with math, or with Unicode where it has the character (x², H₂O).`);
   const found = measured(job, scene, source);
   serious.push(...found.filter((x) => SERIOUS.has(x.kind)).map((x) => x.text));
-  const rest = [...checked.warnings, ...found.filter((x) => !SERIOUS.has(x.kind)).map((x) => x.text), ...crafted.filter((w) => !serious.includes(w))];
+  const rest = [...checked.warnings, ...found.filter((x) => !SERIOUS.has(x.kind)).map((x) => x.text), ...crafted.filter((w) => !serious.includes(w)), ...quoteHolds(scene, c.timing.words, c.scene.cites ?? [])];
   return { ok: true, scene, handoff: result.handoff, transition: result.transition, theme, problems: [], warnings: [...serious, ...rest], serious, notes, seconds, ...(fill.largest !== undefined ? { largest: Number(fill.largest) } : {}) };
 }
 

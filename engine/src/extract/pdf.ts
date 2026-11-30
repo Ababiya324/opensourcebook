@@ -108,6 +108,7 @@ export async function extractPdfModule(input: ExtractPdfInput): Promise<ModuleEx
     sourceURL,
     input.assetStore,
     gaps,
+    parsed.pages,
   );
   const suppliedText = input.sourceText.trim();
   // Pages stay apart (a page break between them), so passages can say which page they are on.
@@ -200,20 +201,30 @@ function hasPdfMagic(data: Uint8Array): boolean {
   return text.includes("%PDF-");
 }
 
-/** Persists harvested images as figure assets; without a store they are skipped and said so. */
-async function harvestFigures(images: PdfImageCandidate[], sourceURL: string | undefined, assetStore: AssetStore | undefined, gaps: ReadingGaps): Promise<AssetRef[]> {
+/**
+ * Persists harvested images as figure assets, each with its page and, when its page prints one, its caption (the
+ * page's own words, so a figure shown elsewhere carries the source's name for it); without a store they are skipped
+ * and said so.
+ */
+async function harvestFigures(images: PdfImageCandidate[], sourceURL: string | undefined, assetStore: AssetStore | undefined, gaps: ReadingGaps, pages?: string[]): Promise<AssetRef[]> {
   if (images.length === 0) return [];
   if (!assetStore) {
     gaps.add(SOME_PICTURES_LEFT_OUT, "Embedded PDF images were skipped because no asset store is configured to persist them");
     return [];
   }
   const figures: AssetRef[] = [];
+  const seenOnPage = new Map<number, number>();
   for (const image of images) {
+    // The n-th picture on a page takes the n-th caption printed there; a page with fewer captions leaves the rest without.
+    const nth = seenOnPage.get(image.page) ?? 0;
+    seenOnPage.set(image.page, nth + 1);
+    const caption = figureCaptions(pages?.[image.page - 1] ?? "")[nth];
     try {
       const ref = await assetStore.putAsset(image.bytes, {
         kind: "figure",
         ...(sourceURL ? { sourceURL } : {}),
         page: image.page,
+        ...(caption ? { caption } : {}),
         ...(image.width !== undefined ? { width: image.width } : {}),
         ...(image.height !== undefined ? { height: image.height } : {}),
         contentType: image.contentType,
@@ -259,6 +270,27 @@ function filterImagesWithinBudget(images: PdfImageCandidate[], gaps: ReadingGaps
     gaps.add(SOME_PICTURES_LEFT_OUT, "Embedded-image budget exceeded; remaining figures were skipped");
   }
   return kept;
+}
+
+/** How long a figure's caption may be, cut at a sentence's end when it runs longer. */
+const MAX_CAPTION = 200;
+/** A caption as a page prints it: "Figure 2.", "Fig. 3a:", "Diagram 1 –", at the start of its own paragraph or line. */
+const CAPTION_START = /^(?:figure|fig\.|diagram|chart|graph|plate|exhibit|illustration)\s*[A-Z]?\d+[A-Za-z]?(?:[.-]\d+)*\b/i;
+
+/** The captions printed on one page, in reading order: each paragraph or line that starts like "Figure 2". */
+export function figureCaptions(pageText: string): string[] {
+  const captions: string[] = [];
+  for (const block of pageText.split(/\n+/)) {
+    const line = block.replace(/^#{1,6}\s+/, "").replace(/\s+/g, " ").trim();
+    if (!CAPTION_START.test(line)) continue;
+    if (line.length <= MAX_CAPTION) captions.push(line);
+    else {
+      const cut = line.slice(0, MAX_CAPTION);
+      const end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("; "));
+      captions.push(end > 20 ? cut.slice(0, end + 1) : `${cut.slice(0, cut.lastIndexOf(" ")).trimEnd()}…`);
+    }
+  }
+  return captions;
 }
 
 function depthCapForText(textLength: number): ByteDepth {

@@ -3,6 +3,7 @@
   "label": "Documentary",
   "offered": true,
   "description": "Archival broadcast documentary cinema: real photographs and primary documents shown large in their own colour on deep charcoal slate, annotated in restrained warm brass over darkroom cards, classic serif titles paired with clean sans labels, slow breathing glides with deliberate holds, dipping to dark slate between chapters or pivoting via intentional match-cut between related frames. Suits history, places, people, events, investigations, nature and anything where seeing the real evidence is the point.",
+  "preview": "@0\ntext t \"A sample\" role=title\nclipping c text=\"The river rose ==two metres== in one night.\" source=\"Town record, 1953\"\n@4 keep\ndo highlight c frames=30\n@8 keep\ntext n \"48 000\" size=huge\n",
   "palette": {
     "paper": "#14171c",
     "ink": "#f0ebe1",

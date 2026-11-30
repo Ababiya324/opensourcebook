@@ -291,3 +291,37 @@ describe("the panel's sums", () => {
     expect(watchMinutes([item("a", 1, "video", { settings: { minutes: 3 } }), item("b", 1, "video")], formats)).toBeUndefined();
   });
 });
+
+
+it("changes the request of a stopped item before Resume", async () => {
+  const { calls } = show(view("cancelled", [item("a", 1, "video", { title: "Stopped video", status: "cancelled", settings: { minutes: 3 } })]), {
+    "PATCH /v1/plans/:id/items/:itemId": view("cancelled", [item("a", 1, "video", { status: "cancelled" })]),
+  });
+  await userEvent.click(await screen.findByRole("button", { name: "Change request" }));
+  const form = screen.getByRole("form", { name: "Change Stopped video" });
+  expect(within(form).getByLabelText("Made as")).toBeDisabled();
+  expect(within(form).queryByRole("button", { name: "Remove" })).not.toBeInTheDocument();
+  await userEvent.type(within(form).getByLabelText("What it covers"), "Show the moving parts");
+  await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(calls.find((call) => call.method === "PATCH")?.body).toEqual({ prompt: "Show the moving parts" }));
+});
+
+it("picks one picture style for every video before Start", async () => {
+  const { calls } = show(view("draft", draftItems()), { "PATCH /v1/plans/:id": view("draft", draftItems()) });
+  await userEvent.click(await screen.findByRole("button", { name: "Style for all videos" }));
+  const dialog = await screen.findByRole("dialog", { name: /Pick a style/ });
+  const choices = within(dialog).getAllByRole("radio");
+  await userEvent.click(choices.at(-1)!);
+  await userEvent.click(within(dialog).getByRole("button", { name: /^Use / }));
+  await waitFor(() => expect(calls.find((call) => call.method === "PATCH")?.body).toHaveProperty("videoStyle"));
+});
+
+
+it("shows the saved scene list and approves it explicitly", async () => {
+  const { calls } = show(view("running", [item("a", 1, "video", { title: "Video", status: "running", job: { id: "j1", status: "waiting", stage: "waiting", progress: 0.1, attempt: 1, sceneList: "1. The moving parts", waiting: { reason: "approval", words: "Read the scene list", since: "", nextTryAt: "", tries: 0 }, choice: { id: "approve-scenes", label: "Approve scene list" } } })]), {
+    "POST /v1/plans/:id/items/:itemId/retry": view("running", []),
+  });
+  expect(await screen.findByRole("region", { name: "Scene list" })).toHaveTextContent("1. The moving parts");
+  await userEvent.click(screen.getByRole("button", { name: "Approve scene list" }));
+  await waitFor(() => expect(calls.find((call) => call.path.endsWith("/retry"))?.body).toEqual({ choice: "approve-scenes" }));
+});

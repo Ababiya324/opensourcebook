@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { handleRequest } from "../src/index";
+import { requeueCancelledJob } from "../src/jobs/lifecycle";
 import { PlanRunner } from "../src/studio/plan-runner";
 import { FormatRegistry } from "../src/studio/registry";
 import { authed, bodyOf, createTestEngine } from "./support/engine-harness";
@@ -23,12 +24,23 @@ const strictCheck = (log: ReturnType<typeof emptyLog>) => {
   };
 };
 
-async function setup() {
+async function setup(video = false) {
   const log = emptyLog();
   const registry = new FormatRegistry()
     .register(fakeDefinition("byte", log))
     .register(strictCheck(log))
     .declare({ id: "video", label: "video", colorSlot: 3, icon: "play", settings: [], defaults: {} });
+  if (video) {
+    const definition = fakeDefinition("video", log);
+    definition.descriptor.settings = [{ key: "style", label: "Style", kind: "choice", options: [{ value: "ink", label: "Ink", description: "Ink" }, { value: "paper", label: "Paper", description: "Paper" }] }];
+    // Use a registry with a working video maker for these route tests.
+    const actual = new FormatRegistry().register(fakeDefinition("byte", log)).register(strictCheck(log)).register(definition);
+    return setupWithRegistry(actual);
+  }
+  return setupWithRegistry(registry);
+}
+
+async function setupWithRegistry(registry: FormatRegistry) {
   const engine = createTestEngine({ registry });
   const queue: string[] = [];
   const runner = new PlanRunner({ repos: engine.deps.repos, jobs: engine.deps.jobs, registry, schedule: async (jobId) => void queue.push(jobId) });
@@ -667,4 +679,71 @@ describe("item cost estimates", () => {
     const added = await t.call(`/v1/plans/${t.plan.id}/items`, "POST", { type: "byte", title: "A", level: 0, sources: [{ sourceId: t.source.id }] });
     expect(added.body.items[0].estCostUsd).toBeUndefined();
   });
+});
+
+
+describe("one video style for a plan", () => {
+  it("stores the choice on all videos, leaves other shapes alone and lets an item override it", async () => {
+    const t = await setup(true);
+    await t.add({ type: "video", title: "First", settings: { minutes: 3 } });
+    await t.add({ type: "video", title: "Second" });
+    await t.add({ type: "quiz", title: "Questions" });
+    const picked = await t.call(`/v1/plans/${t.plan.id}`, "PATCH", { videoStyle: "ink" });
+    expect(picked.status).toBe(200);
+    expect(picked.body.plan.videoStyle).toBe("ink");
+    expect(picked.body.items.map((item: any) => item.settings)).toEqual([{ minutes: 3, style: "ink" }, { style: "ink" }, {}]);
+    const first = t.itemId(picked.body, "First");
+    expect((await t.call(`/v1/plans/${t.plan.id}/items/${first}`, "PATCH", { settings: { minutes: 3, style: "paper" } })).status).toBe(200);
+    const added = await t.add({ type: "video", title: "Third" });
+    expect(added.body.items.find((item: any) => item.title === "Third").settings.style).toBe("ink");
+    expect((await t.call(`/v1/plans/${t.plan.id}`, "PATCH", { videoStyle: "missing" })).status).toBe(400);
+    await t.call(`/v1/plans/${t.plan.id}/approve`, "POST");
+    await t.call(`/v1/plans/${t.plan.id}/start`, "POST");
+    expect((await t.call(`/v1/plans/${t.plan.id}`, "PATCH", { videoStyle: "paper" })).status).toBe(409);
+  });
+});
+
+
+describe("changing a stopped request", () => {
+  it("uses the new brief and settings on resume and keeps completed items", async () => {
+    const t = await setup();
+    const added = await t.add({ title: "First", prompt: "Old request" });
+    const id = t.itemId(added.body, "First");
+    await t.call(`/v1/plans/${t.plan.id}/approve`, "POST");
+    await t.call(`/v1/plans/${t.plan.id}/start`, "POST");
+    expect((await t.call(`/v1/plans/${t.plan.id}/items/${id}`, "PATCH", { prompt: "Too early" })).status).toBe(409);
+    await t.call(`/v1/plans/${t.plan.id}/cancel`, "POST");
+    expect((await t.call(`/v1/plans/${t.plan.id}/items/${id}`, "PATCH", { level: 2 })).status).toBe(409);
+    const edited = await t.call(`/v1/plans/${t.plan.id}/items/${id}`, "PATCH", { prompt: "New request", settings: { count: 4 } });
+    expect(edited.status).toBe(200);
+    expect(edited.body.items[0]).toMatchObject({ prompt: "New request", settings: { count: 4 }, status: "cancelled" });
+    await t.call(`/v1/plans/${t.plan.id}/resume`, "POST");
+    await t.drain();
+    const made = await t.call(`/v1/plans/${t.plan.id}`);
+    expect(made.body.items[0].status).toBe("done");
+    const job = await t.engine.deps.jobs.get(made.body.items[0].job.id);
+    expect(job?.input).toMatchObject({ prompt: "New request", settings: { count: 4 } });
+    expect((await t.call(`/v1/plans/${t.plan.id}/items/${id}`, "PATCH", { prompt: "Too late" })).status).toBe(409);
+  });
+});
+
+
+it("a concurrent Resume refuses a stopped edit without changing the running request", async () => {
+  const t = await setup();
+  const added = await t.add({ title: "First", prompt: "Old request" });
+  const id = t.itemId(added.body, "First");
+  await t.call(`/v1/plans/${t.plan.id}/approve`, "POST");
+  await t.call(`/v1/plans/${t.plan.id}/start`, "POST");
+  await t.call(`/v1/plans/${t.plan.id}/cancel`, "POST");
+  const plans = t.engine.deps.repos.plans;
+  const save = plans.updateStoppedNode.bind(plans);
+  plans.updateStoppedNode = async (node, patch, job) => {
+    await requeueCancelledJob(t.engine.deps.jobs, job!.id);
+    await plans.updateNode(node.id, { status: "queued" });
+    return save(node, patch, job);
+  };
+  expect((await t.call(`/v1/plans/${t.plan.id}/items/${id}`, "PATCH", { prompt: "New request" })).status).toBe(409);
+  expect((await plans.getNode(id))?.prompt).toBe("Old request");
+  const result = await t.call(`/v1/plans/${t.plan.id}`);
+  expect((await t.engine.deps.jobs.get(result.body.items[0].job.id))?.input.prompt).toBe("Old request");
 });

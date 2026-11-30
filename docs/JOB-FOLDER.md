@@ -74,10 +74,10 @@ An agent that gets `work/` alone has its sources inline and through Open Sourceb
 `extracted/<source>/pictures.json` is a list, one entry per picture saved:
 
 ```json
-[{ "file": "pictures/1.png", "kind": "figure", "caption": "Figure 2", "page": 3 }]
+[{ "file": "pictures/1.png", "kind": "figure", "credit": "Chapter 4, page 3", "caption": "Figure 2", "page": 3 }]
 ```
 
-with `timestampMs`, `width` and `height` when the engine knows them. The pictures are fetched from the engine (`SCENES_ENGINE_URL`, which the launcher sets) when the job starts: at most 60 a source and 20 MB each. Without that setting there are none.
+with `timestampMs`, `width` and `height` when the engine knows them. `credit` is the picture's cite as a viewer reads it: the source's title and its page (`Chapter 4, page 3`) or time (`Lecture 2, at 1:05`), or the title alone. Kept with `save_image from=work/FILE source="<credit>"`, a picture shows that cite under it while it is on screen and on the end card. The pictures are fetched from the engine (`SCENES_ENGINE_URL`, which the launcher sets) when the job starts: at most 60 a source and 20 MB each. Without that setting there are none.
 
 ## What the engine sends
 

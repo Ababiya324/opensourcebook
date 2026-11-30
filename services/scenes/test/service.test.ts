@@ -209,7 +209,7 @@ test("a video is written by the agent through the tools, voiced and rendered; th
   assert.match(start.systemPrompt, /# Skills\n.*\n- make-a-video: /);
   assert.equal(start.keepAgentPrompt, true);
   assert.match(start.prompt, /Style: yours to pick/);
-  assert.deepEqual(start.tools.map((t: any) => t.name), ["read_passages", "read_skill", "about_video", "write_beat", "look", "render", "watch", "viewer_report", "sound", "finish", "find_piece", "save_piece"]);
+  assert.deepEqual(start.tools.map((t: any) => t.name), ["plan_scenes", "read_passages", "read_skill", "about_video", "write_beat", "look", "render", "watch", "viewer_report", "sound", "finish", "find_piece", "save_piece"]);
   // No clock: the turn runs until the agent finishes or the person stops it.
   assert.equal(start.timeoutMs, 0);
   assert.deepEqual(start.target, { type: "video", id: "v1" });
