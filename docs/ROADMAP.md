@@ -15,20 +15,29 @@ Want to help? Pick a ⬜ line whose issue has no one assigned, and say so on the
 
 **Videos that move like motion graphics, not slides** ([#58](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/58), [#3](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/3))
 
+All twelve steps are built, each behind its own switch in `services/scenes/engine/core/features.ts`, so any one can be turned off to find what broke a video. They haven't yet been judged on real videos.
+
 | | Step |
 |---|---|
-| ⬜ | Tools for the agent: crop a PDF page, read a scan |
+| ✅ | Tools for the agent: read, crop and render PDF pages, pictures and charts (`osb pdf`, `osb img`, `osb chart`) |
 | ✅ | Design each scene from its idea, not from a template |
 | ✅ | A list of cheap, repeated layouts the agent avoids |
-| 🟡 | Ready-made pieces become building blocks |
-| 🟡 | Things transform instead of just appearing |
-| 🟡 | Each scene carries on from the last |
-| 🟡 | Better ways to point at something |
-| ✅ | Each style is its own world: whiteboard, documentary, flat, blueprint so far |
+| ✅ | Ready-made pieces become building blocks |
+| ✅ | Things transform instead of just appearing |
+| ✅ | Each scene carries on from the last |
+| ✅ | Better ways to point at something |
+| ✅ | Each style is its own world, with its own space, light, camera and transitions |
 | ✅ | Words that move |
-| 🟡 | A camera that plans its own moves |
-| ⬜ | Real figures from your PDFs ([#70](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/70)) |
-| ⬜ | Judge it on finished videos, side by side with the old ones |
+| ✅ | A camera that plans its own moves |
+| ✅ | Figures rebuilt as shapes that can be drawn and moved |
+| ✅ | Craft checks that report problems in each scene |
+
+**Follow-ups in review** ([#87](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/pull/87)): deeper blueprint drawings, one growing board for whiteboard videos, transitions picked on their own (carry, morph, match cut, wipe, iris and more), the agent inventing visuals for each video, parts that move like mechanisms, and the agent looking at each beat's frames before moving on.
+
+**Next for videos**
+
+- ⬜ Make test videos and fix what they show, one round at a time, then compare with the old videos side by side
+- ⬜ Real figures from your PDFs in videos and guides ([#70](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/70))
 
 **More for videos**
 
