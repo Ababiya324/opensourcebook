@@ -2,6 +2,10 @@
 
 The newest first. `opensourcebook update` prints the lines here that your copy did not have yet, so each line is written for a person using Open Sourcebook: what they can now do or will notice, in a sentence. How to add one is in `CONTRIBUTING.md`.
 
+## 2026-11-30
+
+- Home now has one New project button beside the Projects heading. It opens on Open a folder: choose a folder, the name is taken from it, and Keep in sync (on at first) keeps the project in step with the folder; turn it off to read the files once. Pick sources is the other tab, with files, YouTube, Google Drive, a link or pasted text, as before.
+
 ## 2026-11-28
 
 - Videos now design scenes directly around the idea instead of falling back to one repeated slide layout, carry objects smoothly across scenes instead of starting every scene blank, plan automatic camera moves, rebuild source diagrams and charts as editable drawn parts with the new `osb` inspection tools (`pdf`, `img`, `chart`), check bold stroke and spacing legibility for phones, and give Whiteboard, Blueprint, Flat illustrated, and Documentary distinct motion worlds (also fixing stray `\N` text escapes in uppercase styles).

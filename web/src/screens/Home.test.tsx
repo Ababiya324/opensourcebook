@@ -127,13 +127,15 @@ test("top-bar search filters projects by title and clears cleanly", async () => 
   expect(search).toHaveValue("");
 });
 
-test("Home is only the projects grid: nothing above it, even when a plan has something to continue or no agent is connected", async () => {
+test("Home is the Projects heading with New project, then the projects grid: nothing else, even when a plan has something to continue or no agent is connected", async () => {
   renderApp("/", { ...routes, "GET /v1/providers": { connector: { configured: false, reachable: false }, providers: [] } });
   await screen.findByText("Calculus I");
   expect(screen.queryByText(/Continue/)).not.toBeInTheDocument();
   expect(screen.queryByText(/No AI is connected yet/)).not.toBeInTheDocument();
   const main = screen.getByRole("main");
-  expect(main.firstElementChild).toHaveClass("sr-only");
+  expect(main.firstElementChild).toHaveClass("home-head");
+  expect(within(main.firstElementChild as HTMLElement).getByRole("heading", { level: 1, name: "Projects" })).toBeInTheDocument();
+  expect(within(main.firstElementChild as HTMLElement).getByRole("button", { name: "New project" })).toBeInTheDocument();
   expect(main.children[1]).toHaveClass("grid");
 });
 
@@ -161,11 +163,11 @@ test("a card's Stop stops the plan making it, and the line says minutes only whe
   expect(await screen.findByText(statusText("Making video"))).toBeInTheDocument();
 });
 
-test("plus card is first in the grid, opens an accessible dialog that traps focus and closes on Escape", async () => {
+test("New project sits beside the heading, not in the grid, and opens an accessible dialog that traps focus and closes on Escape", async () => {
   renderApp("/", routes);
   const grid = (await screen.findByText("Calculus I")).closest(".grid")!;
-  const plus = within(grid as HTMLElement).getByRole("button", { name: "New project" });
-  expect(grid.firstElementChild).toBe(plus);
+  expect(within(grid as HTMLElement).queryByRole("button", { name: "New project" })).toBeNull();
+  const plus = screen.getByRole("button", { name: "New project" });
 
   plus.focus();
   await userEvent.click(plus);
@@ -193,13 +195,12 @@ test("plus card is first in the grid, opens an accessible dialog that traps focu
 
 const empty = { ...routes, "GET /v1/projects": { projects: [] } };
 
-test("with no projects yet, shows the plus card and the example card with Example on its picture", async () => {
+test("with no projects yet, shows New project and the example card first in the grid, with Example on its picture", async () => {
   renderApp("/", empty);
-  const plus = await screen.findByRole("button", { name: "New project" });
-  const grid = plus.closest(".grid")!;
-  expect(grid.firstElementChild).toBe(plus);
+  expect(await screen.findByRole("button", { name: "New project" })).toBeInTheDocument();
   const exampleHeading = await screen.findByRole("heading", { level: 3, name: "Why the Moon has phases" });
   const exampleCard = exampleHeading.closest(".pc")!;
+  expect(exampleCard.closest(".grid")!.firstElementChild!.contains(exampleCard)).toBe(true);
   expect(within(exampleCard.querySelector(".pface") as HTMLElement).getByText("Example")).toBeInTheDocument();
   expect(exampleCard.querySelector(".pfoot")).toHaveTextContent("1 source0 items made");
   expect(screen.queryByText(/Drop a file here to start/)).not.toBeInTheDocument();
@@ -370,13 +371,11 @@ describe("opening a folder", () => {
     forgetThisComputer();
   });
 
-  test("Home offers Open a folder first and New project beside it, nothing else; a folder project's card shows its folder and Synced, a hand-picked one its sources", async () => {
+  test("New project opens on Open a folder; a folder project's card shows its folder and Synced, a hand-picked one its sources", async () => {
     vi.stubGlobal("fetch", async () => Response.json({ in: true, as: "browser" }));
     renderApp("/", withFolder);
     const grid = (await screen.findByText("Calculus I")).closest(".grid")! as HTMLElement;
-    const open = await within(grid).findByRole("button", { name: "Open a folder" });
-    expect(grid.firstElementChild!.contains(open)).toBe(true);
-    expect(within(grid).getAllByRole("button").filter((b) => !b.closest(".pcw")).map((b) => b.textContent)).toEqual(["Open a folder", "New project"]);
+    expect(within(grid).getAllByRole("button").filter((b) => !b.closest(".pcw"))).toEqual([]);
     const course = screen.getByText("Course").closest(".pc")! as HTMLElement;
     expect(within(course).getByText("/Users/me/Course")).toBeInTheDocument();
     expect(within(course).getByText("Synced")).toBeInTheDocument();
@@ -384,25 +383,74 @@ describe("opening a folder", () => {
     const calculus = screen.getByText("Calculus I").closest(".pc")! as HTMLElement;
     expect(within(calculus).getByTitle("3 sources")).toBeInTheDocument();
     expect(within(calculus).queryByText("Synced")).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: "New project" }));
+    const dialog = screen.getByRole("dialog", { name: "New project" });
+    const ways = await within(dialog).findByRole("group", { name: "How to start" });
+    expect(within(ways).getByRole("button", { name: "Open a folder" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(dialog).getByRole("switch", { name: "Keep in sync" })).toHaveAttribute("aria-checked", "true");
+    expect(within(dialog).getByRole("button", { name: "Open folder" })).toBeDisabled();
+
+    // Pick sources has the usual adder, without its own Choose a folder, and a way back to Open a folder.
+    await userEvent.click(within(ways).getByRole("button", { name: "Pick sources" }));
+    expect(within(dialog).getByRole("button", { name: "Choose files" })).toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Choose a folder" })).toBeNull();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Open it as a folder" }));
+    expect(within(ways).getByRole("button", { name: "Open a folder" })).toHaveAttribute("aria-pressed", "true");
   });
 
-  test("a typed folder becomes a project named from it and linked to it; a folder linked already opens its project", async () => {
+  test("a typed folder names the project and links it, kept in sync; a folder linked already opens its project", async () => {
     vi.stubGlobal("fetch", async () => Response.json({ in: true, as: "browser" }));
     const { calls } = renderApp("/", withFolder);
-    await userEvent.click(await screen.findByRole("button", { name: "Open a folder" }));
-    await userEvent.type(screen.getByRole("textbox", { name: "Folder to open" }), "/Users/me/Notes/");
-    await userEvent.click(screen.getByRole("button", { name: "Open" }));
+    await userEvent.click(await screen.findByRole("button", { name: "New project" }));
+    const dialog = screen.getByRole("dialog", { name: "New project" });
+    await userEvent.type(await within(dialog).findByRole("textbox", { name: "Folder to open" }), "/Users/me/Notes/");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Use" }));
+    expect(within(dialog).getByLabelText("Name")).toHaveValue("Notes");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Open folder" }));
     await vi.waitFor(() => expect(calls.some((c) => c.method === "PUT" && c.path === "/v1/projects/p9/folder")).toBe(true));
     expect(calls.find((c) => c.method === "POST" && c.path === "/v1/projects")!.body).toEqual({ title: "Notes" });
     expect(calls.find((c) => c.method === "PUT")!.body).toEqual({ path: "/Users/me/Notes/" });
+    expect(calls.some((c) => c.method === "DELETE")).toBe(false);
   });
 
-  test("on a paired phone there is no Open a folder, only New project", async () => {
+  test("with Keep in sync off, the folder is read once: linked, then unlinked, its sources kept", async () => {
+    vi.stubGlobal("fetch", async () => Response.json({ in: true, as: "browser" }));
+    const { calls } = renderApp("/", { ...withFolder, "DELETE /v1/projects/:id/folder": { project: project("p9", "Slides") } });
+    await userEvent.click(await screen.findByRole("button", { name: "New project" }));
+    const dialog = screen.getByRole("dialog", { name: "New project" });
+    await userEvent.type(await within(dialog).findByRole("textbox", { name: "Folder to open" }), "/Users/me/Slides");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Use" }));
+    await userEvent.click(within(dialog).getByRole("switch", { name: "Keep in sync" }));
+    expect(within(dialog).getByText(/read once now/)).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Open folder" }));
+    await vi.waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.path === "/v1/projects/p9/folder")).toBe(true));
+    const order = calls.filter((c) => c.path === "/v1/projects/p9/folder").map((c) => c.method);
+    expect(order).toEqual(["PUT", "DELETE"]);
+  });
+
+  test("a folder some project is linked to already opens that project, making nothing", async () => {
+    vi.stubGlobal("fetch", async () => Response.json({ in: true, as: "browser" }));
+    const { calls } = renderApp("/", withFolder);
+    await userEvent.click(await screen.findByRole("button", { name: "New project" }));
+    const dialog = screen.getByRole("dialog", { name: "New project" });
+    await userEvent.type(await within(dialog).findByRole("textbox", { name: "Folder to open" }), "/Users/me/Course/");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Use" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Open folder" }));
+    await vi.waitFor(() => expect(calls.some((c) => c.method === "GET" && c.path === "/v1/projects/p3")).toBe(true));
+    expect(calls.some((c) => c.method === "POST" && c.path === "/v1/projects")).toBe(false);
+  });
+
+  test("on a paired phone New project has no Open a folder: only the sources, with their own Choose a folder", async () => {
     vi.stubGlobal("fetch", async () => Response.json({ in: true, as: "device" }));
     renderApp("/", withFolder);
     await screen.findByText("Calculus I");
     await new Promise((done) => setTimeout(done, 20));
-    expect(screen.queryByRole("button", { name: "Open a folder" })).toBeNull();
-    expect(screen.getByRole("button", { name: "New project" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "New project" }));
+    const dialog = screen.getByRole("dialog", { name: "New project" });
+    await new Promise((done) => setTimeout(done, 20));
+    expect(within(dialog).queryByRole("group", { name: "How to start" })).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: "Open a folder" })).toBeNull();
+    expect(within(dialog).getByRole("button", { name: "Choose a folder" })).toBeInTheDocument();
   });
 });

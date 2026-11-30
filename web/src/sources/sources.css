@@ -33,6 +33,33 @@
 .as-dialog .addsrc { gap: 18px; }
 .as-dialog .addsrc-foot { justify-content: flex-end; }
 .np-grab { display: block; align-self: center; width: 40px; height: 4px; border-radius: var(--r-pill); background: var(--borderStrong); margin: 0 auto 12px; }
+
+/* New project's two ways: Open a folder (linked, kept in sync unless turned off) and Pick sources. */
+.np-ways .seg button { padding: 7px var(--space-8); }
+.np-choose {
+  display: flex; align-items: center; gap: var(--space-12); width: 100%; padding: 14px var(--space-16); text-align: left;
+  border: 1px dashed var(--borderStrong); border-radius: var(--r-12); background: transparent; color: var(--text);
+  transition: border-color var(--dur-quick) var(--ease-out), background var(--dur-quick) var(--ease-out);
+}
+.np-choose:hover { border-color: var(--primary); background: var(--primaryGhost); }
+.np-choose > .ico { flex: none; width: 20px; height: 20px; color: var(--primaryText); }
+.np-choose span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.np-choose b { font-size: var(--fs-caption); line-height: var(--lh-caption); }
+.np-choose small { color: var(--mutedText); font-size: var(--fs-label); line-height: var(--lh-label); font-weight: 400; }
+.np-folder { display: flex; align-items: center; gap: var(--space-12); padding: var(--space-12); border: 1px solid var(--border); border-radius: var(--r-12); background: var(--surface); }
+.np-folder-ico { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--primarySoft); color: var(--primaryText); }
+.np-folder-ico .ico { width: 16px; height: 16px; }
+.np-folder-txt { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.np-folder-txt b { font-size: var(--fs-caption); line-height: var(--lh-caption); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.np-folder-txt code { color: var(--muted); font-family: var(--font-mono); font-size: 12px; line-height: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.np-sync { display: flex; align-items: center; gap: var(--space-12); padding: 14px var(--space-16); border-radius: var(--r-8); background: var(--fill); }
+.np-sync.on { background: var(--successSoft); }
+.np-sync-txt { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text); }
+.np-sync-txt b { font-size: var(--fs-caption); line-height: var(--lh-caption); }
+.np-sync.on .np-sync-txt b { color: var(--successText); }
+.np-hint { display: flex; align-items: flex-start; gap: var(--space-8); margin: 0; padding: var(--space-12) 14px; border-radius: var(--r-8); background: var(--fill); color: var(--mutedText); font-size: var(--fs-caption); line-height: var(--lh-caption); }
+.np-hint > .ico { flex: none; width: 16px; height: 16px; margin-top: 1px; }
+.np-hint .link { font-weight: 600; }
 @media (max-width: 640px) {
   .scrim:has(> .np-dialog) { place-items: end stretch; align-content: end; padding: 0; }
   .np-dialog { width: 100%; border-radius: 22px 22px 0 0; padding: 10px 16px 24px; max-height: 92dvh; }

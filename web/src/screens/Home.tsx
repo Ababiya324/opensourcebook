@@ -6,12 +6,11 @@ import { ErrorNotice, LoadState } from "../app/Status";
 import { useLoad } from "../app/useLoad";
 import { Making } from "../design/Making";
 import { Icon } from "../design/Icon";
+import { PrimaryButton } from "../design/Buttons";
 import { Empty } from "../design/ui";
 import { RowMenu } from "../design/RowMenu";
 import { DeleteProject } from "./DeleteProject";
 import { NewProjectDialog } from "./NewProjectDialog";
-import { OpenFolderTile } from "./OpenFolder";
-import { useThisComputer } from "../app/thisComputer";
 import { ExampleCard, ProjectCardFace, ProjectCardFooter } from "./StartHere";
 import { EXAMPLES } from "./examples";
 import { makingNow } from "./planStatus";
@@ -37,8 +36,6 @@ export function Home() {
   const [params, setParams] = useSearchParams();
   const search = (params.get("q") ?? "").trim();
   const [creating, setCreating] = useState(() => params.has("new"));
-  // Opening a folder links one on this computer, so it is offered only in the browser here, never on a paired phone.
-  const here = useThisComputer();
 
   const summaries = useLoad(async (): Promise<ProjectSummary[]> => {
     const projects = await client.all((q) => client.listProjects(q));
@@ -113,7 +110,12 @@ export function Home() {
 
   return (
     <>
-      <h1 className="sr-only">Projects</h1>
+      <div className="home-head">
+        <h1>Projects</h1>
+        <PrimaryButton icon="plus" onClick={() => setCreating(true)}>
+          New project
+        </PrimaryButton>
+      </div>
       <LoadState loading={summaries.loading && !summaries.data} error={summaries.error} what="projects" onRetry={() => void summaries.reload()} />
       {search && summaries.data && visible.length === 0 && !exampleMatches ? (
         <Empty title={`Nothing matches “${search}”`}>
@@ -126,13 +128,6 @@ export function Home() {
       ) : (
         summaries.data && (
           <div className="grid">
-            {!search && here && <OpenFolderTile projects={list.map((s) => s.project)} />}
-            {!search && (
-              <button type="button" className="pc-new" onClick={() => setCreating(true)}>
-                <Icon name="plus" />
-                <span>New project</span>
-              </button>
-            )}
             {firstTime && <ExampleCard {...(example.data ? { bundle: example.data } : {})} filter={search} />}
             {visible.map((summary) => (
               <ProjectCard key={summary.project.id} summary={summary} onChange={reloadAll} onDeleted={setGone} />
@@ -148,7 +143,7 @@ export function Home() {
           {gone}
         </p>
       )}
-      {creating && <NewProjectDialog onClose={closeCreate} />}
+      {creating && <NewProjectDialog onClose={closeCreate} projects={list.map((s) => s.project)} />}
     </>
   );
 }

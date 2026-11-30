@@ -9,7 +9,7 @@
   transition: border-color var(--dur-quick) var(--ease-out), box-shadow var(--dur-quick) var(--ease-out);
 }
 .pc:hover { border-color: var(--borderStrong); box-shadow: var(--shadow-card); }
-.pc:active, .pc-new:active { transform: scale(.995); }
+.pc:active { transform: scale(.995); }
 
 .pface { position: relative; display: block; flex: none; }
 .pc .face { border-radius: 0; }
@@ -46,25 +46,9 @@
 .pc-example .pc-open { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Plus card: quiet first card in the grid to start a new project. */
-.pc-new {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-8);
-  min-height: 160px; padding: 18px;
-  border: 1px dashed var(--borderStrong); border-radius: 16px; background: transparent;
-  color: var(--mutedText); font-size: var(--fs-caption); line-height: var(--lh-caption); font-weight: 600;
-  transition: border-color var(--dur-quick) var(--ease-out), color var(--dur-quick) var(--ease-out), background var(--dur-quick) var(--ease-out);
-}
-.pc-new .ico { width: 20px; height: 20px; color: var(--muted); transition: color var(--dur-quick) var(--ease-out); }
-.pc-new:hover { border-color: var(--primary); background: var(--primaryGhost); color: var(--text); }
-.pc-new:hover .ico { color: var(--primaryText); }
-
-/* "Open a folder", the first card: the same plus card, a touch stronger. */
-.pc-new-wrap { display: flex; flex-direction: column; gap: var(--space-8); }
-.pc-new-wrap .pc-new { flex: 1; }
-.pc-new.main { border-style: solid; border-color: var(--primary); color: var(--text); }
-.pc-new.main .ico { color: var(--primaryText); }
-.pc-folder { display: flex; flex-direction: column; gap: var(--space-8); padding: 14px; min-height: 160px; }
-.pc-folder-head { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
-.pc-folder-head .ico { width: 16px; height: 16px; color: var(--primaryText); }
+/* The page's heading, with New project beside it: the one way to start a project (a folder or picked sources). */
+.home-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-16); margin-bottom: var(--space-24); }
+.home-head h1 { flex: 1; }
 .pfoot .pfolder { min-width: 0; flex: 1; }
 .pfoot .ppath { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pfoot .psynced { flex: none; padding: 0 6px; border-radius: 999px; background: var(--fill); color: var(--mutedText); font-size: 11px; }
@@ -94,7 +78,6 @@
   .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-12); }
   .pc .face .said { padding: 40px 12px 0; font-size: 13px; }
   .pc .face .ftile { display: none; }
-  .pc-new { min-height: 0; }
 }
 .menu hr { height: 1px; margin: 4px 0; border: 0; background: var(--border); }
 .menu button.mi.danger { color: var(--danger); }

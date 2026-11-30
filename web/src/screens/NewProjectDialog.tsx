@@ -1,27 +1,44 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
+import type { Project } from "../api/types";
 import { useApi } from "../app/context";
+import { FolderField } from "../app/FolderField";
+import { folderDialog } from "../app/folderDialog";
 import { ErrorNotice } from "../app/Status";
+import { useThisComputer } from "../app/thisComputer";
 import { OutlineButton, PrimaryButton } from "../design/Buttons";
 import { Icon } from "../design/Icon";
+import { Segmented, Switch } from "../design/ui";
 import { AddingList, SourceAdder } from "../sources/SourceAdder";
 import { useAddQueue } from "../sources/useAddQueue";
 import { useNarrow } from "../sources/useNarrow";
 import "../sources/sources.css";
+import { folderTitle } from "./folderTitle";
 import { finishProject } from "./startProject";
+
+type Way = "folder" | "sources";
+const WAYS: ReadonlyArray<{ value: Way; label: string }> = [
+  { value: "folder", label: "Open a folder" },
+  { value: "sources", label: "Pick sources" },
+];
+
+const same = (a: string, b: string) => a.replace(/[\\/]+$/, "") === b.replace(/[\\/]+$/, "");
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /**
- * Starts a new project: an optional name and the shared adder (files, a
- * folder, YouTube, Google Drive, a link, pasted text). Nothing is needed; the
- * project may be made empty. What was added is read first, so a blank name is
- * taken from the first source, then it is all filed into the new project.
- * On a phone it rises from the bottom as a sheet.
+ * Starts a new project, one of two ways. Open a folder (on this computer only,
+ * never a paired phone): a folder whose files become the sources, read where
+ * they are; the name comes from the folder, and Keep in sync (on at first)
+ * leaves the project linked so it follows the folder, while off reads the files
+ * once and unlinks. Pick sources: an optional name and the shared adder (files,
+ * YouTube, Google Drive, a link, pasted text); nothing is needed, and a blank
+ * name is taken from the first source. On a phone it rises from the bottom as
+ * a sheet.
  */
-export function NewProjectDialog({ onClose }: { onClose: () => void }) {
+export function NewProjectDialog({ onClose, projects = [] }: { onClose: () => void; projects?: readonly Project[] }) {
   const client = useApi();
   const navigate = useNavigate();
   const narrow = useNarrow();
@@ -29,8 +46,13 @@ export function NewProjectDialog({ onClose }: { onClose: () => void }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const queue = useAddQueue(client);
+  const here = useThisComputer();
+  const [picked, setPicked] = useState<Way>();
+  const way: Way = picked ?? (here ? "folder" : "sources");
 
   const [title, setTitle] = useState("");
+  const [folder, setFolder] = useState<string>();
+  const [sync, setSync] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
 
@@ -81,19 +103,59 @@ export function NewProjectDialog({ onClose }: { onClose: () => void }) {
     };
   }, []);
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
+  // Switching ways swaps the fields: focus that was in one that went lands on the first of the new ones.
+  useEffect(() => {
+    const box = dialogRef.current;
+    if (!box || box.contains(document.activeElement)) return;
+    box.querySelector<HTMLElement>(".np-choose, .folderfield input, .folderfield button, .np-form .ipt")?.focus();
+  }, [way]);
+
+  function choose(path: string) {
+    // The name follows the folder until the person types their own.
+    if (!title.trim() || (folder && title === folderTitle(folder))) setTitle(folderTitle(path));
+    setFolder(path);
+    setError(undefined);
+  }
+
+  async function run(work: () => Promise<string>) {
     if (busy) return;
     setBusy(true);
     setError(undefined);
     try {
-      const added = await queue.run();
-      const { project, first } = await finishProject(client, title, added);
-      navigate(first ? `/projects/${project.id}?source=${first.source.id}` : `/projects/${project.id}`);
+      navigate(await work());
     } catch (err) {
       setError(err);
       setBusy(false);
     }
+  }
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (way === "folder") {
+      if (!folder) return;
+      const path = folder;
+      void run(async () => {
+        const linked = projects.find((p) => p.folder && same(p.folder, path));
+        if (linked) return `/projects/${linked.id}`;
+        const project = await client.createProject({ title: title.trim() || folderTitle(path) });
+        try {
+          await client.linkFolder(project.id, path);
+          // Not kept in sync: the files were read by that first look, and stay as sources once unlinked.
+          if (!sync) await client.unlinkFolder(project.id);
+        } catch (err) {
+          // A folder that cannot be linked leaves no empty project behind.
+          await client.deleteProject(project.id).catch(() => undefined);
+          throw err;
+        }
+        return `/projects/${project.id}`;
+      });
+      return;
+    }
+    void run(async () => {
+      const added = await queue.run();
+      const { project, first } = await finishProject(client, title, added);
+      return first ? `/projects/${project.id}?source=${first.source.id}` : `/projects/${project.id}`;
+    });
   }
 
   const waiting = queue.entries.length;
@@ -117,31 +179,111 @@ export function NewProjectDialog({ onClose }: { onClose: () => void }) {
           </button>
         </div>
         <form className="np-form" onSubmit={submit}>
-          <label className="field">
-            <span>Name</span>
-            <input
-              ref={nameRef}
-              className="ipt"
-              placeholder={narrow ? "Leave blank to name it from a source" : "Leave blank to name it from your first source"}
-              maxLength={200}
-              value={title}
-              disabled={busy}
-              onChange={(e) => setTitle(e.target.value)}
-            />
-          </label>
-          <SourceAdder onEntries={queue.add} disabled={busy} />
-          <AddingList entries={queue.entries} onRemove={busy ? undefined : queue.remove} />
+          {here && (
+            <div className="np-ways">
+              <Segmented options={WAYS} value={way} onChange={(next) => (setPicked(next), setError(undefined))} label="How to start" />
+            </div>
+          )}
+          {way === "folder" ? (
+            <>
+              <div className="field">
+                <span>Folder</span>
+                {folder ? (
+                  <div className="np-folder">
+                    <span className="np-folder-ico" aria-hidden="true">
+                      <Icon name="folder" />
+                    </span>
+                    <span className="np-folder-txt">
+                      <b>{folderTitle(folder)}</b>
+                      <code title={folder}>{folder}</code>
+                    </span>
+                    <OutlineButton className="np-cancel" disabled={busy} onClick={() => setFolder(undefined)}>
+                      Change
+                    </OutlineButton>
+                  </div>
+                ) : folderDialog() ? (
+                  <button type="button" className="np-choose" disabled={busy} onClick={() => void folderDialog()?.().then((path) => path && choose(path))}>
+                    <Icon name="folder" />
+                    <span>
+                      <b>Choose a folder…</b>
+                      <small>Its files become your sources and stay where they are</small>
+                    </span>
+                  </button>
+                ) : (
+                  <FolderField label="Folder to open" action="Use" busy={busy} onPick={choose} />
+                )}
+              </div>
+              <label className="field">
+                <span>Name</span>
+                <input
+                  ref={nameRef}
+                  className="ipt"
+                  placeholder="Taken from the folder"
+                  maxLength={200}
+                  value={title}
+                  disabled={busy}
+                  onChange={(e) => setTitle(e.target.value)}
+                />
+              </label>
+              <div className={`np-sync${sync ? " on" : ""}`}>
+                <span className="np-sync-txt">
+                  <b>Keep in sync</b>
+                  <span>
+                    {sync
+                      ? "New and changed files show up within a few seconds while Open Sourcebook is open. Nothing is copied."
+                      : "The files are read once now. Later changes in the folder are not picked up."}
+                  </span>
+                </span>
+                <Switch checked={sync} onChange={setSync} label="Keep in sync" disabled={busy} />
+              </div>
+            </>
+          ) : (
+            <>
+              <label className="field">
+                <span>Name</span>
+                <input
+                  ref={nameRef}
+                  className="ipt"
+                  placeholder={narrow ? "Leave blank to name it from a source" : "Leave blank to name it from your first source"}
+                  maxLength={200}
+                  value={title}
+                  disabled={busy}
+                  onChange={(e) => setTitle(e.target.value)}
+                />
+              </label>
+              <SourceAdder onEntries={queue.add} disabled={busy} noFolder={here} />
+              <AddingList entries={queue.entries} onRemove={busy ? undefined : queue.remove} />
+              {here && (
+                <p className="np-hint">
+                  <Icon name="folder" />
+                  <span>
+                    A whole folder you keep adding to?{" "}
+                    <button type="button" className="link" onClick={() => setPicked("folder")}>
+                      Open it as a folder
+                    </button>{" "}
+                    so the project stays in step.
+                  </span>
+                </p>
+              )}
+            </>
+          )}
           <ErrorNotice error={error} />
           <div className="np-foot">
-            <span className="np-later">You can add sources later too.</span>
+            <span className="np-later">{way === "folder" ? "You can unlink it later in the project." : "You can add sources later too."}</span>
             {!narrow && (
               <OutlineButton className="np-cancel" disabled={busy} onClick={onClose}>
                 Cancel
               </OutlineButton>
             )}
-            <PrimaryButton type="submit" wide={narrow} disabled={busy}>
-              {busy ? (waiting > 0 ? "Reading and creating…" : "Creating…") : "Create"}
-            </PrimaryButton>
+            {way === "folder" ? (
+              <PrimaryButton type="submit" wide={narrow} disabled={busy || !folder}>
+                {busy ? "Opening…" : "Open folder"}
+              </PrimaryButton>
+            ) : (
+              <PrimaryButton type="submit" wide={narrow} disabled={busy}>
+                {busy ? (waiting > 0 ? "Reading and creating…" : "Creating…") : "Create"}
+              </PrimaryButton>
+            )}
           </div>
         </form>
       </div>

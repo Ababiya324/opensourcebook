@@ -295,3 +295,8 @@ h2 { margin: 0; font-size: var(--fs-body); line-height: var(--lh-body); letter-s
 /* A row's ⋯ menu (RowMenu.tsx): the menu is placed against the window; a greyed line says why in its note. */
 .rmenu-pop { min-width: 200px; }
 .menu button.mi:disabled { color: var(--muted); cursor: default; background: none; }
+
+/* Picking a folder on this computer (app/FolderField.tsx). */
+.folderfield { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--space-8); width: 100%; }
+.folderfield input { flex: 1 1 200px; min-width: 0; font: inherit; font-family: var(--font-mono); font-size: 12px; padding: 4px 8px; border: 1px solid var(--border); border-radius: var(--r-sm, 6px); background: var(--surface); color: var(--text); }
+.folderfield small { flex: 1 1 100%; color: var(--mutedText); }

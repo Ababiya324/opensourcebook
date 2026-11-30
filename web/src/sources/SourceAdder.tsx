@@ -66,6 +66,8 @@ export interface SourceAdderProps {
   disabled?: boolean;
   /** Opens one of the fields from the start. */
   initial?: Tile;
+  /** Leaves out Choose a folder, where the caller offers a folder another way (New project's Open a folder). */
+  noFolder?: boolean;
 }
 
 /**
@@ -74,7 +76,7 @@ export interface SourceAdderProps {
  * Google Drive, a link, or pasted text. It hands back what the person gave;
  * what to do with it (hold it until Create, or add it now) is the caller's.
  */
-export function SourceAdder({ onEntries, disabled = false, initial }: SourceAdderProps) {
+export function SourceAdder({ onEntries, disabled = false, initial, noFolder = false }: SourceAdderProps) {
   const narrow = useNarrow();
   const client = useApi();
   const ids = useId();
@@ -172,10 +174,12 @@ export function SourceAdder({ onEntries, disabled = false, initial }: SourceAdde
               <Icon name="doc" />
               Choose files
             </button>
-            <button type="button" className="btn ghost" disabled={disabled} onClick={() => folder.current?.click()}>
-              <Icon name="folder" />
-              Choose a folder
-            </button>
+            {!noFolder && (
+              <button type="button" className="btn ghost" disabled={disabled} onClick={() => folder.current?.click()}>
+                <Icon name="folder" />
+                Choose a folder
+              </button>
+            )}
           </div>
           <input
             ref={files}
