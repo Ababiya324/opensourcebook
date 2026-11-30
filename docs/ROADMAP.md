@@ -37,7 +37,7 @@ All twelve steps are built (style worlds for 4 styles so far), each behind its o
 **Next for videos**
 
 - ⬜ Make test videos and fix what they show, one round at a time, then compare with the old videos side by side
-- ⬜ Worlds for the other 10 styles: atlas, chalkboard, collage, comic, ink, kinetic, neon, plate, sketchnote, terminal ([#3](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/3))
+- ⬜ Offer only the 4 styles with a world (blueprint, documentary, flat, whiteboard); hide the other 10 until each has its own world
 - ⬜ Real figures from your PDFs in videos and guides ([#70](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/70))
 
 **More for videos**
@@ -46,7 +46,7 @@ All twelve steps are built (style worlds for 4 styles so far), each behind its o
 - ⬜ Long quotes with something moving on screen ([#29](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/29))
 - ⬜ Code blocks in any language, with syntax colours, shown without running ([#59](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/59)); more looks for tables and cards
 - ⬜ Code that runs on screen in more languages: today a small subset of JavaScript runs, line by line with its variables and output; Python, C and Java next. How running code looks in the new style worlds isn't checked yet
-- ⬜ Style pictures that show the styles as they are now: each picture is made once and never redrawn, so it can show a style's old look
+- ⬜ New style pictures for the 4 styles with a world: today each picture is made once and never redrawn, so the picker can show a style's old look
 - ⬜ Real screenshots of apps ([#28](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/28))
 - ⬜ Better free voices, timed to each word ([#30](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/30), [#10](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/10))
 - ⬜ Approve the scene list before drawing; change a stopped video ([#27](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/27))
@@ -96,6 +96,10 @@ All twelve steps are built (style worlds for 4 styles so far), each behind its o
 - ⬜ Explain this: a short drawn explanation of a passage you select ([#1](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/1))
 - ⬜ Explain it back out loud ([#2](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/2))
 - ⬜ A whiteboard to think on, with the agent drawing alongside ([#72](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/72))
+
+## Later, when there's time
+
+- ⬜ Worlds for the other 10 styles, one at a time: atlas, chalkboard, collage, comic, ink, kinetic, neon, plate, sketchnote, terminal ([#3](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/3))
 
 ## 🏁 1.0: Everywhere, and stable
 
