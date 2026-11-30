@@ -17,7 +17,7 @@ const artifacts = {
   linux: 'Open-Sourcebook-linux-x64.AppImage',
 };
 
-test('all desktop downloads use release links, with Mac as the script-free default', () => {
+test('all desktop downloads use release links and all show without scripts', () => {
   assert.equal(downloads.length, 3);
   for (const [os, artifact] of Object.entries(artifacts)) {
     const link = downloads.find(([, , platform]) => platform === os);
@@ -25,9 +25,9 @@ test('all desktop downloads use release links, with Mac as the script-free defau
     const url = `https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/latest/download/${artifact}`;
     assert.ok(link[1].includes(`href="${url}"`), os);
     assert.match(plain(link[3]), /Download for/);
-    assert.doesNotMatch(link[1], /\bhidden\b|\bdisabled\b/);
-    if (os !== 'mac') assert.match(link[3], /class="beta">Beta<\/span>/);
-    assert.equal(/\brecommended\b/.test(link[1]), os === 'mac');
+    // The script hides the other systems' links; the markup itself hides none.
+    assert.doesNotMatch(link[1], /\bhidden\b|\bdisabled\b|\boff\b/);
+    if (os !== 'mac') assert.match(link[3], /class="tag">Beta<\/span>/);
     assert.ok(summary.includes(url), `summary download for ${os}`);
   }
   assert.match(summary, /Mac desktop app works on Apple Silicon/);
@@ -45,28 +45,32 @@ test('download filenames match the desktop packager for every offered system', (
   }
 });
 
-test('unsigned first-open instructions are visible without scripts for every system', () => {
-  const instructions = html.match(/<div class="first-open">([\s\S]*?)<\/dl>\s*<\/div>/)?.[1];
+test('first-open instructions are visible without scripts for every system', () => {
+  const instructions = html.match(/<div class="help" id="first-open">([\s\S]*?)<\/div>/)?.[1];
   assert.ok(instructions);
-  assert.doesNotMatch(instructions, /\bhidden\b|<details\b/i);
+  assert.doesNotMatch(instructions, /\bhidden\b|<details\b|\boff\b/i);
+  for (const os of Object.keys(artifacts)) assert.match(instructions, new RegExp(`<p data-os="${os}">`), os);
   const text = plain(instructions);
-  for (const phrase of ['unsigned', 'Apple could not verify', 'Done', 'System Settings',
-    'Privacy & Security', 'Open Anyway', 'Windows protected your PC', 'More info', 'Run anyway', 'chmod +x']) {
+  for (const phrase of ['Apple could not verify', 'Done', 'System Settings', 'Privacy & Security', 'Open Anyway',
+    'Windows protected your PC', 'More info', 'Run anyway', 'chmod +x']) {
     assert.ok(text.includes(phrase), phrase);
   }
 });
 
-test('one-line commands, choices, code field and Copy remain available', () => {
+test('one-line commands, the system switch and both copy buttons remain available', () => {
   for (const command of ['curl -fsSL https://opensourcebook.app/install | sh',
     'irm https://opensourcebook.app/install.ps1 | iex']) {
     assert.ok(html.includes(command));
     assert.ok(summary.includes(command));
   }
-  for (const label of ['Mac and Linux', 'Windows', 'Ask your agent']) {
-    assert.ok(html.includes(`>${label}</button>`));
+  assert.match(html, /<code class="cmd" data-os="mac linux">curl -fsSL https:\/\/opensourcebook\.app\/install \| sh<\/code>/);
+  assert.match(html, /<code class="cmd" data-os="win">irm https:\/\/opensourcebook\.app\/install\.ps1 \| iex<\/code>/);
+  for (const [os, label] of [['mac', 'Mac'], ['win', 'Windows'], ['linux', 'Linux']]) {
+    assert.match(html, new RegExp(`<button class="system" type="button" data-os="${os}"[^>]*>${label}`), os);
   }
-  assert.match(html, /class="field"/);
-  assert.match(html, /class="copy-label">Copy<\/span>/);
+  assert.match(html, /class="icon-button copy-command"[^>]*aria-label="Copy the command"/);
+  assert.match(html, /class="link-button copy-prompt"[^>]*>Or copy a prompt for your agent</);
+  assert.match(html, /class="link-button help-toggle"[^>]*aria-controls="first-open"/);
 });
 
 test('every local href, src and video poster resolves to a site file', async () => {
@@ -105,18 +109,20 @@ test('page requests only its own assets and has no inline event attributes', () 
   assert.doesNotMatch(html, /@import\b|url\(\s*["']?\s*(?:https?:|\/\/)/i);
 });
 
-// Run the actual page script with just its browser APIs supplied. This checks that
-// download highlighting does not interrupt the install controls or the animation.
+// Run the actual page script with just its browser APIs supplied. This checks that the
+// system switch drives the download, the command and the help, and that the copy buttons,
+// the help and the animation all still work.
 function runPage(navigator = {}) {
-  const element = (dataset = {}) => {
+  const element = (dataset = {}, textContent = '') => {
     const classes = new Set();
     const listeners = {};
     return {
-      dataset, listeners, textContent: '', hidden: false, attributes: {},
+      dataset, listeners, textContent, hidden: false, attributes: {},
       classList: {
         add(name) { classes.add(name); },
+        remove(name) { classes.delete(name); },
         contains(name) { return classes.has(name); },
-        toggle(name, on) { if (on) classes.add(name); else classes.delete(name); },
+        toggle(name, on) { if (on ?? !classes.has(name)) classes.add(name); else classes.delete(name); return classes.has(name); },
       },
       setAttribute(name, value) { this.attributes[name] = value; },
       addEventListener(name, fn) { listeners[name] = fn; },
@@ -124,31 +130,47 @@ function runPage(navigator = {}) {
       pause() { this.playing = false; },
     };
   };
+  const systems = ['mac', 'win', 'linux'].map((os) => element({ os }));
   const links = ['mac', 'win', 'linux'].map((os) => element({ os }));
-  const choices = ['unix', 'win', 'agent'].map((pick) => element({ pick }));
-  const texts = ['unix', 'win', 'agent', 'terminal', 'agent'].map((value) => element({ for: value }));
-  texts[0].textContent = 'curl -fsSL https://opensourcebook.app/install | sh';
-  texts[1].textContent = 'irm https://opensourcebook.app/install.ps1 | iex';
-  texts[2].textContent = 'Install Open Sourcebook for me.';
+  const commands = [
+    element({ os: 'mac linux' }, 'curl -fsSL https://opensourcebook.app/install | sh'),
+    element({ os: 'win' }, 'irm https://opensourcebook.app/install.ps1 | iex'),
+  ];
+  const helpLinks = ['mac', 'win', 'linux'].map((os) => element({ os }));
+  const helpNotes = ['mac', 'win', 'linux'].map((os) => element({ os }));
   const screens = [element({ cap: 'First screen' }), element({ cap: 'Next screen' })];
   const reels = [element({ name: 'Chalkboard' }), element({ name: 'Blueprint' })];
-  const single = Object.fromEntries(['.copy', '.copy-label', '.screen-cap', '.clip-style', '.style-name', '.stage']
-    .map((selector) => [selector, element()]));
-  const groups = { '.download': links, '.choice': choices, '[data-for]': texts, '.screen': screens, '.reel': reels };
+  const single = Object.fromEntries(['.copy-command', '.copy-prompt', '.help-toggle', '.screen-cap', '.clip-style',
+    '.style-name', '.stage'].map((selector) => [selector, element()]));
+  const help = element();
+  const groups = {
+    '.system': systems,
+    '.get [data-os]:not(.system)': [...links, ...commands, ...helpLinks, ...helpNotes],
+    '.screen': screens, '.reel': reels,
+  };
   const intervals = [];
   let copied;
   vm.runInNewContext(executable.map(([, , source]) => source).join('\n'), {
     document: {
       documentElement: element(), hidden: false,
       querySelectorAll: (selector) => { assert.ok(groups[selector], selector); return groups[selector]; },
-      querySelector: (selector) => single[selector] ?? texts.find((t) => selector === `[data-for="${t.dataset.for}"]`),
+      querySelector: (selector) => {
+        if (selector === '.cmd:not(.off)') return commands.find((c) => !c.classList.contains('off'));
+        assert.ok(single[selector], selector);
+        return single[selector];
+      },
+      getElementById: (id) => { assert.equal(id, 'first-open'); return help; },
     },
     navigator: { ...navigator, clipboard: { writeText(text) { copied = text; return Promise.resolve(); } } },
     window: { matchMedia: () => ({ matches: false }) },
     setInterval(fn) { intervals.push(fn); }, setTimeout() {}, clearTimeout() {},
   });
-  return { links, choices, texts, single, screens, reels, intervals, copied: () => copied };
+  return { systems, links, commands, helpLinks, helpNotes, help, single, screens, reels, intervals, copied: () => copied };
 }
+
+const shown = (elements) => elements.filter((el) => !el.classList.contains('off')).map((el) => el.dataset.os);
+const commandFor = { mac: 'curl -fsSL https://opensourcebook.app/install | sh',
+  linux: 'curl -fsSL https://opensourcebook.app/install | sh', win: 'irm https://opensourcebook.app/install.ps1 | iex' };
 
 for (const [name, navigator, expected] of [
   ['Mac', { platform: 'MacIntel' }, 'mac'],
@@ -159,18 +181,29 @@ for (const [name, navigator, expected] of [
   ['unknown', { platform: 'Unknown' }, 'mac'],
   ['missing', {}, 'mac'],
 ]) {
-  test(`platform highlighting and install controls work for ${name}`, async () => {
+  test(`the system switch and install controls work for ${name}`, async () => {
     const page = runPage(navigator);
-    assert.deepEqual(page.links.filter((link) => link.classList.contains('recommended')).map((link) => link.dataset.os), [expected]);
-    assert.equal(page.choices.find((choice) => choice.attributes['aria-pressed'] === 'true').dataset.pick, expected === 'win' ? 'win' : 'unix');
-    for (const [i, choice] of page.choices.entries()) {
-      choice.listeners.click();
-      assert.equal(page.texts[i].hidden, false);
-      page.single['.copy'].listeners.click();
+    assert.deepEqual(page.systems.filter((s) => s.attributes['aria-pressed'] === 'true').map((s) => s.dataset.os), [expected]);
+    assert.deepEqual(shown(page.links), [expected]);
+    for (const system of page.systems) {
+      const os = system.dataset.os;
+      system.listeners.click();
+      assert.deepEqual(shown(page.links), [os]);
+      assert.deepEqual(shown(page.helpLinks), [os]);
+      assert.deepEqual(shown(page.helpNotes), [os]);
+      assert.equal(page.commands.filter((c) => !c.classList.contains('off')).length, 1);
+      page.single['.copy-command'].listeners.click();
       await Promise.resolve();
-      assert.equal(page.copied(), page.texts[i].textContent);
-      assert.equal(page.single['.copy-label'].textContent, 'Copied');
+      assert.equal(page.copied(), commandFor[os]);
+      assert.ok(page.single['.copy-command'].classList.contains('copied'));
     }
+    page.single['.copy-prompt'].listeners.click();
+    await Promise.resolve();
+    assert.ok(page.copied().includes(commandFor.mac) && page.copied().includes(commandFor.win));
+    assert.equal(page.single['.copy-prompt'].textContent, 'Copied: paste it into your agent');
+    page.single['.help-toggle'].listeners.click();
+    assert.ok(page.help.classList.contains('open'));
+    assert.equal(page.single['.help-toggle'].attributes['aria-expanded'], 'true');
     assert.equal(page.reels[0].playing, true);
     page.single['.stage'].listeners.mouseenter();
     page.intervals.forEach((tick) => tick());
