@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { TeX } from "../../player/TeX";
+import { Code } from "./NoteViewer";
 import { richRuns } from "./richMarkup";
 import "./rich-viewers.css";
 
@@ -26,7 +27,7 @@ export function MathSourceText({ text, sources = [], onOpenSource }: MathSourceT
   const runs = useMemo(() => richRuns(text), [text]);
   const normalize = (value: string) => value.trim().replace(/\.(?:md|markdown)$/i, "").toLowerCase();
   return <div className="rsv-math-text">{runs.map((run, i) => {
-    if (run.kind === "codeBlock") return <pre key={i}><code>{run.text}</code></pre>;
+    if (run.kind === "codeBlock") return <Code key={i} text={run.text} />;
     if (run.kind === "code") return <code key={i}>{run.text}</code>;
     if (run.kind === "math" || run.kind === "displayMath") return <Formula key={i} text={run.text} display={run.kind === "displayMath"} />;
     if (run.kind === "wiki") {

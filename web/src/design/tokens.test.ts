@@ -31,6 +31,8 @@ function contrast(set: Record<string, string>, fg: string, bg: string): number {
 // Text and the background it is drawn on, as the screens pair them.
 const PAIRS: Array<[string, string]> = [
   ["text", "bg"], ["text", "surface"], ["text", "fill"], ["mutedText", "surface"], ["mutedText", "bg"], ["ink", "bg"], ["paperInk", "paper"], ["paperInk", "paperMark"], ["paperMuted", "paper"], ["paperMuted", "paperMark"], ["paperCite", "paperCiteBg"], ["paperCite", "paperMark"],
+  ["paperInk", "paperSoft"], ["paperMuted", "paperSoft"], ["paperInk", "paperShade"], ["paperCodeKeyword", "paperSoft"], ["paperCodeString", "paperSoft"], ["paperCodeNumber", "paperSoft"], ["paperMuted", "paperSoft"],
+  ...[1, 2, 3, 4, 5, 6].map((n): [string, string] => [`paperTone-${n}-fg`, `paperTone-${n}-bg`]),
   ["primaryText", "primarySoft"], ["successText", "successSoft"], ["accentText", "accentSoft"], ["danger", "dangerSoft"], ["teal", "tealSoft"], ["info", "infoSoft"],
   ["onPrimary", "primary"], ["onInverse", "inverse"],
   ["accentText", "surface"], ["accentText", "bg"], ["successText", "surface"], ["danger", "surface"], ["text", "dangerSoft"], ["primaryText", "primaryGhost"], ["mutedText", "fill"], ["text", "accentSoft"], ["onSuccess", "success"], ["onSolid", "danger"],

@@ -6,14 +6,17 @@
  *
  * Scripts come only from the app itself, plus the one inline script in
  * index.html (the theme before anything is drawn), allowed by its hash.
+ * Workers come only from the app itself: pdf.js reads a PDF in one
+ * (src/sources/viewers/pdf/). No WebAssembly runs; pdf.js uses the
+ * JavaScript builds of its image decoders instead.
  * Pictures, sound and video come only from the app (`/api/v1/assets/…`
  * through the proxy), embedded data or blobs: a maker's card can never make
  * the page load something from another server (engine/src/cards/pictures.ts).
  * The one other server the app shows is the privacy-enhanced YouTube player
- * in a frame; the only other frame is the app's own (a source's PDF in the
- * reader, src/sources/viewers/). That file's own response allows a
- * same-origin plugin (`object-src 'self'`), which is how Chrome draws a PDF
- * in a frame; every other response allows none. Styles allow inline because KaTeX draws
+ * in a frame; the only other frame allowed is the app's own, a source's own
+ * file, whose response allows a same-origin plugin (`object-src 'self'`),
+ * which is how Chrome draws a PDF in a frame; every other response allows
+ * none. The reader draws a PDF itself with pdf.js, in no frame. Styles allow inline because KaTeX draws
  * maths with style attributes; fonts (Inter, KaTeX's) are the app's own files.
  */
 
@@ -23,7 +26,7 @@ export const THEME_SCRIPT_HASH = "sha256-rxvgrlNwZqXXT9qhqcgH1Bk5kbmlNTfvdCsB1Cj
 /** The privacy-enhanced YouTube player a video block and a YouTube source embed (src/player/media.ts). */
 const YOUTUBE_PLAYER = "https://www.youtube-nocookie.com";
 
-/** A source's own file (a PDF), which the reader shows in a frame on the app's own page. */
+/** A source's own file (a PDF), which may be shown in a frame on the app's own page. */
 const SOURCE_FILE = /^\/api\/v1\/sources\/[^/]+\/file$/;
 
 /** Who may show a response in a frame: the app itself for a source's own file, no one for anything else. */
@@ -47,7 +50,7 @@ export function contentSecurityPolicy(options: { nonce?: string; framedBy?: "sel
     "font-src 'self' data:",
     "connect-src 'self'",
     `frame-src 'self' ${YOUTUBE_PLAYER}`,
-    "worker-src 'none'",
+    "worker-src 'self'",
     `object-src ${options.framedBy === "self" ? "'self'" : "'none'"}`,
     "base-uri 'none'",
     "form-action 'self'",

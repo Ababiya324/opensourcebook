@@ -126,7 +126,7 @@ describe("the files kept for a source", () => {
       ],
     }));
     const files = await bar();
-    expect(within(files).getByRole("link", { name: "Open original" })).toHaveAttribute("href", "https://example.org/limits");
+    expect(within(files).getByRole("link", { name: "Open the original" })).toHaveAttribute("href", "https://example.org/limits");
     expect(within(files).getByRole("link", { name: "Open Week 3.html" })).toHaveAttribute("href", "/api/v1/assets/f1");
     expect(within(files).getByRole("link", { name: "Download Week 3.md" })).toHaveAttribute("href", "/api/v1/assets/f2");
     expect(within(files).getByText("2.0 KB")).toBeInTheDocument();
@@ -161,10 +161,75 @@ describe("the files kept for a source", () => {
     expect(within(files).queryByText(/i1|png/)).not.toBeInTheDocument();
   });
 
-  test("an engine that keeps no files shows no bar", async () => {
+  test("an engine that keeps no files lists none, and the bar keeps only the original", async () => {
     openReader(detail({ kind: "web", url: "https://example.org/limits" }, "A limit describes where a function heads."));
     const r = await reader();
     expect(await within(r).findByText(/A limit describes/)).toBeInTheDocument();
+    const files = within(r).getByRole("region", { name: "Saved files" });
+    expect(within(files).queryByText("Kept")).not.toBeInTheDocument();
+    expect(within(files).getAllByRole("link")).toHaveLength(1);
+  });
+
+  test("pasted text, with no file and no link, shows no bar", async () => {
+    openReader(detail({ kind: "text" }, "A limit describes where a function heads."));
+    const r = await reader();
+    expect(await within(r).findByText(/A limit describes/)).toBeInTheDocument();
     expect(within(r).queryByRole("region", { name: "Saved files" })).not.toBeInTheDocument();
+  });
+});
+
+describe("the reader's header", () => {
+  test("names the kind with its icon, how long it is and that it was read, and opens on a page of its own at the same spot", async () => {
+    const d = detail({ kind: "pdf", detail: { count: 38, unit: "pages" }, url: "https://example.org/ch8.pdf" }, "Signals rarely act on a cell directly.");
+    openReader(d, { spot: { charStart: 0, charEnd: 7, quote: "Signals", n: 3, page: 12 } });
+    const r = await reader();
+    expect(await within(r).findByText("PDF · 38 pages · read")).toBeInTheDocument();
+    const expand = within(r).getByRole("link", { name: "Open on its own page" });
+    const to = new URL(expand.getAttribute("href")!, "https://app.invalid");
+    expect(to.pathname).toBe("/sources/s1");
+    expect(Object.fromEntries(to.searchParams)).toEqual({ at: "0-7", quote: "Signals", n: "3", page: "12", full: "1" });
+  });
+
+  test("an email says who it is from", async () => {
+    openReader(detail({ title: "Lab 6 moved", kind: "text" }, "From: Dr. Rachel Hall <rhall@example.edu>\nSubject: Lab 6\n\nHi all."));
+    const r = await reader();
+    expect(await within(r).findByText("Email · from Dr. Rachel Hall · read")).toBeInTheDocument();
+  });
+});
+
+describe("a note", () => {
+  const md = "---\ncourse: Biology 101\nweek: 6\n---\n# Rates\n\nThe amount falls, see [[Decay]]:\n\n$$c(t) = c_0 e^{-kt}$$\n\n```python\ndef rate(k, c):\n    return -k * c\n```\n";
+
+  test("opens as a note: its properties as pills, a link as a chip, maths centred and code in colour; Text shows it as written", async () => {
+    const opened: string[] = [];
+    const { container } = openReader(detail({ title: "Rates.md" }, md), { sources: [{ id: "s2", title: "Decay" }], onOpenSource: (id) => opened.push(id) });
+    const r = await reader();
+    expect(await within(r).findByRole("button", { name: "Note" })).toHaveAttribute("aria-pressed", "true");
+    const props = within(r).getByRole("list", { name: "Properties" });
+    expect(within(props).getAllByRole("listitem").map((p) => p.textContent)).toEqual(["course: Biology 101", "week: 6"]);
+    expect(within(r).getByRole("heading", { name: "Rates" })).toBeInTheDocument();
+    await userEvent.click(within(r).getByRole("button", { name: "Decay" }));
+    expect(opened).toEqual(["s2"]);
+    expect(container.querySelector(".rsv-formula-display")).not.toBeNull();
+    expect(container.querySelector(".rsv-code .tok-keyword")).toHaveTextContent("def");
+
+    await userEvent.click(within(r).getByRole("button", { name: "Text" }));
+    expect(within(r).queryByRole("list", { name: "Properties" })).not.toBeInTheDocument();
+    expect(within(r).getByText(/\[\[Decay\]\]/)).toBeInTheDocument();
+  });
+});
+
+describe("a table", () => {
+  test("lines a number column's head up with its numbers, and the arrow keys move between sheets", async () => {
+    openReader(detail({ kind: "spreadsheet", uploadId: "u1" }, "Sheet: Results\nGene\tControl\tChange\nFOS\t1.00\t+141%\nMYC\t1.00\t−38%\n\nSheet: Notes\nWhat\tWhy\na\tb"));
+    const r = await reader();
+    const heads = await within(r).findAllByRole("columnheader");
+    expect(heads.map((h) => h.className)).toEqual(["", "num", "num"]);
+    expect(within(r).getByText("−38%")).toHaveClass("num");
+    const results = within(r).getByRole("tab", { name: "Results" });
+    results.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(within(r).getByRole("tab", { name: "Notes" })).toHaveAttribute("aria-selected", "true");
+    expect(within(r).getByRole("tab", { name: "Notes" })).toHaveFocus();
   });
 });

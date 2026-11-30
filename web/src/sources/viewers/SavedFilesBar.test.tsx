@@ -7,13 +7,20 @@ test("renders original and saved HTML, Markdown and download links", () => {
     { name: "article.html", url: "/files/html", size: 2048 },
     { name: "article.md", url: "/files/md", size: 0 },
   ]} />);
-  expect(screen.getByRole("link", { name: "Open original" })).toHaveAttribute("href", "https://example.com/article");
+  expect(screen.getByRole("link", { name: "Open the original" })).toHaveAttribute("href", "https://example.com/article");
   expect(screen.getByRole("link", { name: "Download original.pdf" })).toHaveAttribute("download", "original.pdf");
   expect(screen.getByRole("link", { name: "Open article.html" })).toHaveAttribute("target", "_blank");
   expect(screen.getByRole("link", { name: "Open article.md" })).toHaveAttribute("rel", "noopener noreferrer");
   expect(screen.getByText("1.0 MB")).toBeInTheDocument();
   expect(screen.getByText("2.0 KB")).toBeInTheDocument();
   expect(screen.getByText("0 B")).toBeInTheDocument();
+  expect(screen.getByText("Kept")).toBeInTheDocument();
+});
+
+test("an original the browser saves says so", () => {
+  render(<SavedFilesBar originalUrl="/api/v1/sources/s1/file" originalDownloads />);
+  expect(screen.getByRole("link", { name: "Download the original" })).toHaveTextContent("Original");
+  expect(screen.queryByText("Kept")).not.toBeInTheDocument();
 });
 
 test.each([
@@ -41,5 +48,5 @@ test("absent metadata renders nothing and an original URL works alone", () => {
   const { container, rerender } = render(<SavedFilesBar />);
   expect(container).toBeEmptyDOMElement();
   rerender(<SavedFilesBar originalUrl="/original" />);
-  expect(screen.getByRole("link", { name: "Open original" })).toHaveAttribute("href", "/original");
+  expect(screen.getByRole("link", { name: "Open the original" })).toHaveAttribute("href", "/original");
 });

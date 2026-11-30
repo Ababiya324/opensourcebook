@@ -1,4 +1,4 @@
-import { Navigate, useParams, useSearchParams } from "react-router";
+import { Navigate, useNavigate, useParams, useSearchParams } from "react-router";
 import { useApi } from "../app/context";
 import { LoadState } from "../app/Status";
 import { useLoad } from "../app/useLoad";
@@ -15,10 +15,16 @@ export function PlanLink() {
   return <LoadState loading={plan.loading} error={plan.error} what="this plan" onRetry={() => void plan.reload()} />;
 }
 
-/** A source in a project opens beside that project's chat; one in the Inbox opens here on its own. */
+/**
+ * A source in a project opens beside that project's chat; one in the Inbox,
+ * or one asked for on a page of its own (`?full=1`, the reader's expand
+ * button), opens here, filling the page, with Sources going back to its
+ * project.
+ */
 export function SourcePage() {
   const { id = "" } = useParams();
   const [params] = useSearchParams();
+  const navigate = useNavigate();
   const client = useApi();
   const detail = useLoad(() => client.getSource(id), [client, id]);
   if (!detail.data) return <LoadState loading={detail.loading} error={detail.error} what="this source" onRetry={() => void detail.reload()} />;
@@ -29,11 +35,13 @@ export function SourcePage() {
     const value = params.get(name);
     if (value) spot.set(name, value);
   }
-  if (pid) return <Navigate replace to={`/projects/${pid}?source=${id}${spot.size ? `&${spot}` : ""}`} />;
+  const inProject = pid ? `/projects/${pid}?source=${id}${spot.size ? `&${spot}` : ""}` : undefined;
+  const full = params.get("full") === "1";
+  if (inProject && !full) return <Navigate replace to={inProject} />;
   const at = readSpot(params);
   return (
-    <div className="lonereader">
-      <SourceReader sourceId={id} views={[]} {...(at ? { spot: at } : {})} />
+    <div className={`lonereader${full ? " full" : ""}`}>
+      <SourceReader sourceId={id} views={[]} full={full || !inProject} {...(inProject ? { onClose: () => navigate(inProject) } : {})} {...(at ? { spot: at } : {})} />
     </div>
   );
 }

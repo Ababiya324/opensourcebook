@@ -50,11 +50,15 @@ Licences as published by each package when this page was written.
 | engine | `unpdf` | MIT | Reading PDFs |
 | web | `react`, `react-dom`, `react-router` | MIT | The app |
 | web | `katex` | MIT | Maths on screen |
+| web | `pdfjs-dist` (pdf.js, Mozilla) | Apache-2.0 | Drawing a PDF source's pages in the reader, loaded only when a PDF is opened |
+| web | `@napi-rs/canvas` (an optional dependency of `pdfjs-dist`, for Node only) | MIT | Nothing: npm installs it, the app never loads or ships it |
 | scenes | `mediabunny`, `@mediabunny/*` (through Remotion) | MPL-2.0 | Reading and writing video and sound files |
 | scenes, web | `caniuse-lite` (through the build tools) | CC-BY-4.0 | Which browsers support what, at build time |
 | web | `lightningcss` (through `vite`) | MPL-2.0 | Building the app's CSS |
 | engine, web | `@img/sharp-libvips-*` (through `wrangler`, a build tool, not shipped) | LGPL-3.0-or-later | The local Workers runtime's image support |
 | all | `typescript`, `vitest`, `vite`, `wrangler` and other build and test tools | MIT, Apache-2.0 or both, unless named above | Building and testing |
+
+The web app's build also carries some files from `pdfjs-dist` that pdf.js reads besides itself, unchanged and each with its licence text beside it under `/pdfjs/` (`web/vite.config.ts` copies them): Adobe's character maps for PDFs whose fonts name glyphs by them (`cmaps/`, BSD-3-Clause), and the JavaScript builds of the decoders for scanned pictures in a PDF, OpenJPEG (`wasm/openjpeg_nowasm_fallback.js`, BSD-2-Clause) and PDFium's JBIG2 decoder (`wasm/jbig2_nowasm_fallback.js`, BSD-3-Clause), each with pdf.js's own wrapper (Apache-2.0). The standard fonts `pdfjs-dist` comes with are not shipped: some are Liberation fonts under the GPL-2.0 with font exceptions, and the browser's own fonts stand in for a PDF that does not embed its fonts.
 
 Kokoro, the voice that runs on the computer (`services/scenes/voices/kokoro/`), is not part of Open Sourcebook's install: a person installs it from Settings > Voice or with `opensourcebook voice install kokoro`, into its own folder, and it runs in its own process.
 

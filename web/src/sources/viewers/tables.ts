@@ -88,5 +88,14 @@ function padded(sheet: Sheet): Sheet {
 
 /** A cell that reads as a number (`1,204`, `-3.5`, `12%`, `$40`), drawn right-aligned. */
 export function looksNumeric(cell: string): boolean {
-  return /^[-+]?[$€£]?\d[\d,]*(\.\d+)?%?$/.test(cell.trim());
+  return /^[-+−]?[$€£]?\d[\d,]*(\.\d+)?%?$/.test(cell.trim());
+}
+
+/** Which columns hold numbers: those whose filled cells all read as numbers (`looksNumeric`), so their head lines up with them. */
+export function numericColumns(rows: string[][]): boolean[] {
+  const width = rows.reduce((w, r) => Math.max(w, r.length), 0);
+  return Array.from({ length: width }, (_, c) => {
+    const filled = rows.map((r) => r[c]?.trim() ?? "").filter(Boolean);
+    return filled.length > 0 && filled.every(looksNumeric);
+  });
 }

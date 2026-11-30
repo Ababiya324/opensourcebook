@@ -9,6 +9,9 @@ import { ChatViewer } from "./ChatViewer";
 import { looksLikeChatTranscript } from "./chatTranscript";
 import { ImageViewer } from "./ImageViewer";
 import { MediaViewer } from "./MediaViewer";
+import { NoteViewer } from "./NoteViewer";
+import { hasRichMarkup } from "./richMarkup";
+import { looksLikeMarkdown } from "../mdBlocks";
 import { PdfViewer } from "./PdfViewer";
 import { TableViewer } from "./TableViewer";
 import { YoutubeViewer } from "./YoutubeViewer";
@@ -28,13 +31,15 @@ export const SOURCE_VIEWERS: readonly SourceViewer[] = [
     id: "youtube",
     mode: "above-text",
     seeks: true,
+    icon: "video",
     matches: (c) => youtubeId(c.source.url) !== undefined,
     View: YoutubeViewer,
   },
   {
     id: "pdf",
     mode: "tabs",
-    label: "PDF",
+    label: "Page",
+    icon: "page",
     matches: (c) => c.fileUrl !== undefined && (c.source.kind === "pdf" || c.fileType === "application/pdf"),
     View: PdfViewer,
   },
@@ -42,12 +47,14 @@ export const SOURCE_VIEWERS: readonly SourceViewer[] = [
     id: "table",
     mode: "tabs",
     label: "Table",
+    icon: "table",
     matches: (c) => (c.source.kind === "spreadsheet" || TABLE_TYPES.test(c.fileType ?? "") || TABLE_NAMES.test(c.source.filePath ?? "")) && readTables(c.text).length > 0,
     View: TableViewer,
   },
   {
     id: "image",
     mode: "above-text",
+    icon: "photo",
     matches: (c) => c.fileUrl !== undefined && (c.fileType?.startsWith("image/") ?? false),
     View: ImageViewer,
   },
@@ -55,6 +62,7 @@ export const SOURCE_VIEWERS: readonly SourceViewer[] = [
     id: "media",
     mode: "above-text",
     seeks: true,
+    icon: (c) => (c.fileType?.startsWith("audio/") ? "listen" : "video"),
     matches: (c) => c.fileUrl !== undefined && /^(audio|video)\//.test(c.fileType ?? ""),
     View: MediaViewer,
   },
@@ -62,13 +70,29 @@ export const SOURCE_VIEWERS: readonly SourceViewer[] = [
     id: "chat",
     mode: "tabs",
     label: "Conversation",
+    icon: "chat",
     // An uploaded file is a chat only once it is known not to be a recording, whose times would look like turns.
     matches: (c) => (c.fileUrl === undefined || c.fileType !== undefined) && looksLikeChatTranscript(c.source.title, c.source.kind, c.text),
     View: ChatViewer,
+  },
+  {
+    id: "note",
+    mode: "tabs",
+    label: "Note",
+    icon: "note",
+    drawsText: true,
+    // A note written in Markdown, or text with maths or `[[links]]` in it; an uploaded file only once it is known not to be a recording.
+    matches: (c) => (c.fileUrl === undefined || c.fileType !== undefined) && (looksLikeMarkdown(c.source.title, c.source.kind, c.text) || hasRichMarkup(c.source.title, c.source.kind, c.text)),
+    View: NoteViewer,
   },
 ];
 
 /** The viewer that shows this source, from `viewers` (the registry by default); undefined when only its text is shown. */
 export function viewerFor(ctx: ViewerContext, viewers: readonly SourceViewer[] = SOURCE_VIEWERS): SourceViewer | undefined {
   return viewers.find((v) => v.matches(ctx));
+}
+
+/** The icon a viewer draws in the reader's header for this source. */
+export function viewerIcon(viewer: SourceViewer, ctx: ViewerContext): string {
+  return typeof viewer.icon === "function" ? viewer.icon(ctx) : viewer.icon;
 }

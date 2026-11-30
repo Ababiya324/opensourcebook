@@ -1,3 +1,4 @@
+import { Icon } from "../../design/Icon";
 import "./rich-viewers.css";
 
 export interface SavedSourceFile { name: string; mime?: string; url?: string; size?: number }
@@ -16,17 +17,43 @@ function sizeLabel(size?: number): string {
   return size < 1024 * 1024 ? `${(size / 1024).toFixed(1)} KB` : `${(size / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export function SavedFilesBar({ files = [], originalUrl }: { files?: SavedSourceFile[]; originalUrl?: string }) {
+function isAudio(file: SavedSourceFile): boolean {
+  return file.mime?.toLowerCase().startsWith("audio/") === true || /\.(mp3|m4a|wav|ogg|oga|opus|flac|aac|webm)$/i.test(file.name);
+}
+
+/**
+ * The files kept for a source, under the reader's title: one chip each (its
+ * name opens it, the arrow saves it, with its size), then the original it
+ * came from. Kept audio (a podcast episode) plays below them.
+ */
+export function SavedFilesBar({ files = [], originalUrl, originalDownloads = false }: {
+  files?: SavedSourceFile[];
+  /** Where the source came from: its link, or the file it was uploaded as. */
+  originalUrl?: string;
+  /** The original is a file the browser saves rather than shows. */
+  originalDownloads?: boolean;
+}) {
   const original = safeUrl(originalUrl);
   if (!files.length && !original) return null;
+  const sounds = files.filter((f) => isAudio(f) && safeUrl(f.url));
   return <section className="rsv-files" aria-label="Saved files">
-    {original && <a href={original} target="_blank" rel="noopener noreferrer">Open original</a>}
-    {files.length > 0 && <ul>{files.map((file, i) => {
-      const url = safeUrl(file.url);
-      const audio = file.mime?.toLowerCase().startsWith("audio/") || /\.(mp3|m4a|wav|ogg|oga|opus|flac|aac|webm)$/i.test(file.name);
-      return <li key={i}><div className="rsv-file-row"><span className="rsv-file-name">{file.name}</span>{sizeLabel(file.size) && <small>{sizeLabel(file.size)}</small>}{url && <><a href={url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${file.name}`}>Open</a><a href={url} download={file.name} aria-label={`Download ${file.name}`}>Download</a></>}</div>
-        {audio && url && <audio controls preload="none" src={url} aria-label={`Listen to ${file.name}`} />}
-      </li>;
-    })}</ul>}
+    <div className="rsv-files-row">
+      {files.length > 0 && <span className="rsv-files-label">Kept</span>}
+      {files.length > 0 && <ul>{files.map((file, i) => {
+        const url = safeUrl(file.url);
+        const size = sizeLabel(file.size);
+        return <li key={i} className="rsv-file">
+          {url
+            ? <a className="rsv-file-save" href={url} download={file.name} aria-label={`Download ${file.name}`}><Icon name="download" /></a>
+            : <span className="rsv-file-save"><Icon name="download" /></span>}
+          {url ? <a className="rsv-file-name" href={url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${file.name}`}>{file.name}</a> : <span className="rsv-file-name">{file.name}</span>}
+          {size && <small>{size}</small>}
+        </li>;
+      })}</ul>}
+      {original && <a className="rsv-original" href={original} target="_blank" rel="noopener noreferrer" aria-label={originalDownloads ? "Download the original" : "Open the original"}>
+        Original<Icon name={originalDownloads ? "download" : "share"} />
+      </a>}
+    </div>
+    {sounds.map((file, i) => <audio key={i} controls preload="none" src={safeUrl(file.url)} aria-label={`Listen to ${file.name}`} />)}
   </section>;
 }

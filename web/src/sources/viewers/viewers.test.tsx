@@ -5,7 +5,10 @@ import { SourceReader } from "../../project/SourceReader";
 import type { Spot } from "../../project/spot";
 import { now } from "../../test/fakeEngine";
 import { renderWithEngine } from "../../test/renderWithEngine";
+import { fakePdf } from "../../test/fakePdfjs";
 import { SOURCE_VIEWERS, viewerFor, type SourceViewer, type ViewerContext } from "./index";
+
+vi.mock("./pdf/loadPdf", async (original) => ({ ...(await original<object>()), loadPdfjs: async () => (await import("../../test/fakePdfjs")).fakePdfjs }));
 
 const VIDEO_ID = "dQw4w9WgXcQ";
 
@@ -32,44 +35,89 @@ function reader() {
 }
 
 describe("a PDF", () => {
-  const pdf = detail({ kind: "pdf", uploadId: "u1" }, "A limit describes where a function heads.\fPage two says more.");
+  const pdf = detail({ kind: "pdf", uploadId: "u1", detail: { count: 5, unit: "pages" } }, "A limit describes where a function heads.\fPage two says more.");
+  beforeEach(() => fakePdf.reset());
 
-  test("opens on the PDF itself, switches to its text, and keeps the reader's header", async () => {
+  /** The PDF's own view, once its pages are laid out. */
+  async function pages(r: HTMLElement) {
+    const view = await within(r).findByRole("region", { name: "Week 3, PDF" });
+    await within(view).findByRole("toolbar", { name: "Page and zoom" });
+    return view;
+  }
+
+  test("opens on its pages, switches to its text, and keeps the reader's header", async () => {
     const { fileAsked } = openReader(pdf);
     const r = await reader();
-    const frame = await within(r).findByTitle("Week 3, PDF");
-    expect(frame.tagName).toBe("IFRAME");
-    expect(frame).toHaveAttribute("src", "/api/v1/sources/s1/file");
-    expect(within(r).getByRole("button", { name: "PDF" })).toHaveAttribute("aria-pressed", "true");
-    // The header is as it was: rename and the file's own link.
+    const view = await pages(r);
+    expect(fakePdf.opened).toEqual(["/api/v1/sources/s1/file"]);
+    expect(within(view).getAllByRole("group", { name: /^Page \d$/ })).toHaveLength(5);
+    expect(within(view).getByText("1 / 5")).toBeInTheDocument();
+    expect(within(view).queryByRole("button", { name: /Cited spot/ })).not.toBeInTheDocument();
+    expect(within(r).getByRole("button", { name: "Page" })).toHaveAttribute("aria-pressed", "true");
+    // The header: rename, what it is, and the file's own link.
     expect(within(r).getByRole("button", { name: "Week 3" })).toBeInTheDocument();
-    expect(within(r).getByRole("link", { name: "Open the file" })).toHaveAttribute("href", "/api/v1/sources/s1/file");
+    expect(within(r).getByText("PDF · 5 pages · read")).toBeInTheDocument();
+    expect(within(r).getByRole("link", { name: "Open the original" })).toHaveAttribute("href", "/api/v1/sources/s1/file");
     expect(within(r).queryByText(/A limit describes/)).not.toBeInTheDocument();
 
     await userEvent.click(within(r).getByRole("button", { name: "Text" }));
     expect(within(r).getByText(/A limit describes/)).toBeInTheDocument();
-    expect(within(r).queryByTitle("Week 3, PDF")).not.toBeInTheDocument();
+    expect(within(r).queryByRole("region", { name: "Week 3, PDF" })).not.toBeInTheDocument();
     // The engine names a PDF, so its file is never asked what it is.
     expect(fileAsked()).toBe(0);
   });
 
-  test("a cite that names a page opens the PDF at that page", async () => {
-    openReader(pdf, { spot: { charStart: 0, charEnd: 0, page: 4 } });
-    const r = await reader();
-    expect(await within(r).findByTitle("Week 3, PDF")).toHaveAttribute("src", "/api/v1/sources/s1/file#page=4");
+  test("zooms in and out from the bar", async () => {
+    openReader(pdf);
+    const view = await pages(await reader());
+    await userEvent.click(within(view).getByRole("button", { name: "Zoom in" }));
+    expect(within(view).getByText("110%")).toBeInTheDocument();
+    await userEvent.click(within(view).getByRole("button", { name: "Zoom out" }));
+    await userEvent.click(within(view).getByRole("button", { name: "Zoom out" }));
+    expect(within(view).getByText("90%")).toBeInTheDocument();
   });
 
-  test("a cite of words opens the text with them marked, and the PDF beside it still opens at the cited page", async () => {
+  test("a cite that names a page opens the PDF at that page, with the cited words on it marked", async () => {
+    fakePdf.pages[3] = [{ str: "Each protein in turn acti-", hasEOL: true }, { str: "vates the next one." }];
+    openReader(pdf, { spot: { charStart: 0, charEnd: Number.MAX_SAFE_INTEGER, quote: "in turn activates the next", page: 4 } });
+    const r = await reader();
+    // A cite with words opens the text first; the switch opens the pages.
+    await userEvent.click(await within(r).findByRole("button", { name: "Page" }));
+    const view = await pages(r);
+    expect(within(view).getByText("4 / 5")).toBeInTheDocument();
+    const page4 = within(view).getByRole("group", { name: "Page 4" });
+    await vi.waitFor(() => expect(page4.querySelectorAll("mark.pdf-hit")).toHaveLength(2));
+    expect([...page4.querySelectorAll("mark.pdf-hit")].map((m) => m.textContent)).toEqual(["in turn acti-", "vates the next"]);
+    expect(within(view).getByRole("button", { name: "Cited spot" })).toBeInTheDocument();
+  });
+
+  test("a cite of a page with no words on it (a scan) just opens that page", async () => {
+    fakePdf.pages[1] = [];
+    openReader(pdf, { spot: { charStart: 0, charEnd: 0, quote: "nothing here", page: 2 } });
+    const view = await pages(await reader());
+    expect(within(view).getByText("2 / 5")).toBeInTheDocument();
+    expect(view.querySelector("mark")).toBeNull();
+  });
+
+  test("a cite of words opens the text with them marked, and the pages beside it still open at the cited page", async () => {
     openReader(pdf, { spot: { charStart: 0, charEnd: 40, quote: "a limit", n: 2, page: 4 } });
     const r = await reader();
     const mark = await within(r).findByText("A limit");
     expect(mark).toHaveClass("spot");
     expect(mark).toHaveAttribute("data-cite", "2");
     expect(within(r).getByRole("button", { name: "Text" })).toHaveAttribute("aria-pressed", "true");
-    expect(within(r).queryByTitle("Week 3, PDF")).not.toBeInTheDocument();
+    expect(within(r).queryByRole("region", { name: "Week 3, PDF" })).not.toBeInTheDocument();
 
-    await userEvent.click(within(r).getByRole("button", { name: "PDF" }));
-    expect(within(r).getByTitle("Week 3, PDF")).toHaveAttribute("src", "/api/v1/sources/s1/file#page=4");
+    await userEvent.click(within(r).getByRole("button", { name: "Page" }));
+    expect(within(await pages(r)).getByText("4 / 5")).toBeInTheDocument();
+  });
+
+  test("a PDF that cannot be opened says so, with the file to open", async () => {
+    fakePdf.broken = true;
+    openReader(pdf);
+    const r = await reader();
+    expect(await within(r).findByText("This PDF could not be shown here.")).toBeInTheDocument();
+    expect(within(r).getByRole("link", { name: "Open the file" })).toHaveAttribute("href", "/api/v1/sources/s1/file");
   });
 
   test("a PDF from a link, with no file kept, is its text alone", async () => {
@@ -77,7 +125,7 @@ describe("a PDF", () => {
     const r = await reader();
     expect(await within(r).findByText(/A limit describes/)).toBeInTheDocument();
     expect(within(r).queryByRole("group", { name: "Show" })).not.toBeInTheDocument();
-    expect(within(r).getByRole("link", { name: "Open the file" })).toHaveAttribute("href", "https://example.org/notes.pdf");
+    expect(within(r).getByRole("link", { name: "Open the original" })).toHaveAttribute("href", "https://example.org/notes.pdf");
   });
 });
 
@@ -120,7 +168,12 @@ describe("a recording", () => {
     await userEvent.click(within(r).getByRole("button", { name: "Play from 1:23" }));
     expect(audio.currentTime).toBe(83);
     expect(play).toHaveBeenCalled();
-    expect(within(r).getByRole("button", { name: "Play from 0:00" })).toHaveTextContent("[00:00]");
+    expect(within(r).getByRole("button", { name: "Play from 0:00" })).toHaveTextContent("0:00");
+    // The line now being said is lit, and the words are the line's own, without its time.
+    const now = within(r).getByRole("button", { name: "Play from 1:23" }).closest("li")!;
+    expect(now).toHaveAttribute("aria-current", "true");
+    expect(now).toHaveTextContent(/^1:23Limits, first\.\s+We met at 10:30 to record this\.$/);
+    expect(within(r).getByText("Transcript · tap a time to jump there")).toBeInTheDocument();
     // A time inside a sentence stays words.
     expect(within(r).queryByRole("button", { name: "Play from 10:30" })).not.toBeInTheDocument();
   });
@@ -136,14 +189,16 @@ describe("a recording", () => {
     expect(video.currentTime).toBe(83);
   });
 
-  test("a cite of a transcript's words still marks them, with its times as buttons inside", async () => {
+  test("a cite of a transcript's words marks them in their line, beside its time", async () => {
     openReader(detail({ kind: "unknown", uploadId: "u1" }, transcript), { fileType: "audio/mpeg", spot: { charStart: 31, charEnd: 54 } });
     const r = await reader();
     // The player comes once the file says it is a recording; the text is there before it.
     await within(r).findByLabelText("Week 3, sound");
     const mark = within(r).getByText("Limits, first.", { exact: false });
     expect(mark.closest("mark")).toHaveClass("spot");
-    expect(within(mark.closest("mark")!).getByRole("button", { name: "Play from 1:23" })).toBeInTheDocument();
+    const line = mark.closest("li")!;
+    expect(line).toHaveClass("cited");
+    expect(within(line).getByRole("button", { name: "Play from 1:23" })).toBeInTheDocument();
   });
 });
 
@@ -269,8 +324,8 @@ describe("the registry", () => {
   });
 
   test("the first viewer that matches wins", () => {
-    const first: SourceViewer = { id: "first", mode: "above-text", matches: () => true, View: () => null };
-    const second: SourceViewer = { id: "second", mode: "above-text", matches: () => true, View: () => null };
+    const first: SourceViewer = { id: "first", mode: "above-text", icon: "page", matches: () => true, View: () => null };
+    const second: SourceViewer = { id: "second", mode: "above-text", icon: "page", matches: () => true, View: () => null };
     expect(viewerFor(ctx({}), [first, second])?.id).toBe("first");
     expect(viewerFor(ctx({}), [])).toBeUndefined();
   });

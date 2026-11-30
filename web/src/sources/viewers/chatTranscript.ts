@@ -32,3 +32,16 @@ export function looksLikeChatTranscript(title: string, kind: string, text: strin
   const { turns } = chatTurns(text);
   return turns.length >= 2 || (turns.length === 1 && /\b(chat|conversation|transcript|whatsapp|telegram|chatgpt|claude)\b/i.test(`${title} ${kind}`));
 }
+
+/**
+ * A turn's time split into its day and its time of day, as it was written:
+ * `2026-11-30, 09:12` is day `2026-11-30` at `09:12`; `Mon 9:12` is day
+ * `Mon`. A stamp with no time of day in it is all day; one with no day is
+ * all time.
+ */
+export function splitStamp(stamp: string): { day?: string; time?: string } {
+  const m = /^(.*?)[,\s]+(\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AaPp]\.?[Mm]\.?)?)$/.exec(stamp.trim());
+  if (m && m[1]) return { day: m[1].trim(), time: m[2]! };
+  if (/^\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AaPp]\.?[Mm]\.?)?$/.test(stamp.trim())) return { time: stamp.trim() };
+  return { day: stamp.trim() };
+}

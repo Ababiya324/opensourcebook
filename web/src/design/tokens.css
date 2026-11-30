@@ -43,6 +43,23 @@
   --paperMark: #FFF1C2;   /* a cited spot marked on the page */
   --paperCite: #4B3FC4;   /* the cite number beside a marked spot */
   --paperCiteBg: #E9E6FF;
+  --paperSoft: #ECEEF2;   /* a card, pill or code block on the page */
+  --paperShade: #DFE3EA;  /* behind a PDF's pages */
+  --paperHit: #FDE68A;    /* a cite's words found on a PDF's page */
+  --paperSheet: #FFFFFF;  /* a PDF's page */
+  --paperBar: rgb(15 23 42 / .86); /* the dark bar over a PDF's pages */
+  --onPaperBar: #FFFFFF;
+  /* A person's colour in a conversation on the page (soft background + text). */
+  --paperTone-1-bg: #EFEDFC; --paperTone-1-fg: #5B4BD6;
+  --paperTone-2-bg: #E0F2FE; --paperTone-2-fg: #0369A1;
+  --paperTone-3-bg: #FEF3C7; --paperTone-3-fg: #B45309;
+  --paperTone-4-bg: #E9F9F0; --paperTone-4-fg: #15803D;
+  --paperTone-5-bg: #E6F6F4; --paperTone-5-fg: #0F766E;
+  --paperTone-6-bg: #FDE8E8; --paperTone-6-fg: #B42318;
+  /* Code on the page: its keywords, strings and numbers (comments are paperMuted). */
+  --paperCodeKeyword: #6D28D9;
+  --paperCodeString: #166534;
+  --paperCodeNumber: #9A4508;
   --inverse: #0F172A;   /* a dark chip or button on a light page */
   --onInverse: #FFFFFF;
   --onSolid: #FFFFFF;   /* an icon on a format's solid colour, and words on the solid danger button */

@@ -1,30 +1,83 @@
-.rsv-chat, .rsv-math-text, .rsv-email, .rsv-files { color: var(--paperInk); overflow-wrap: anywhere; }
-.rsv-chat ol { display: flex; flex-direction: column; gap: var(--space-16); list-style: none; padding: 0; margin: 0; }
-.rsv-chat-intro { margin-bottom: var(--space-20); color: var(--paperMuted); }
-.rsv-chat-turn { width: 92%; min-width: 0; padding: var(--space-16); border: 1px solid var(--paperRule); border-inline-start: 3px solid var(--paperMuted); border-radius: var(--r-12); background: var(--paper); }
-.rsv-chat-side-1 { align-self: flex-end; border-inline-start-color: var(--paperCite); background: var(--paperCiteBg); }
-.rsv-chat-turn header { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-8); margin-bottom: var(--space-8); font: var(--fs-caption)/var(--lh-caption) var(--font); }
-.rsv-chat-time { color: var(--paperMuted); font-size: var(--fs-label); }
+/* The rich viewers on the reader's paper: a conversation, a note, an email's headers, the kept files. */
+.rsv-chat, .rsv-math-text, .rsv-note { color: var(--paperInk); overflow-wrap: anywhere; }
+
+/* A conversation: a line saying who and how much, then each turn with its speaker's initial in their colour. */
+.rsv-chat { display: flex; flex-direction: column; gap: var(--space-16); padding: var(--space-16); }
+.rsv-chat-sum { align-self: center; margin: 0; padding: 3px 10px; border-radius: var(--r-pill); background: var(--paperSoft); color: var(--paperMuted); font-size: 11px; line-height: 16px; font-weight: 600; text-align: center; }
+.rsv-chat-intro { color: var(--paperMuted); }
+.rsv-chat ol { display: flex; flex-direction: column; gap: 18px; list-style: none; padding: 0; margin: 0; }
+.rsv-chat-day { margin: 0 0 18px; text-align: center; color: var(--paperMuted); font-size: var(--fs-label); line-height: var(--lh-label); }
+.rsv-chat-msg { display: flex; gap: 10px; }
+.rsv-avatar { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; font-size: var(--fs-label); font-weight: 700; }
+.rsv-tone-0 { background: var(--paperTone-1-bg); color: var(--paperTone-1-fg); }
+.rsv-tone-1 { background: var(--paperTone-2-bg); color: var(--paperTone-2-fg); }
+.rsv-tone-2 { background: var(--paperTone-3-bg); color: var(--paperTone-3-fg); }
+.rsv-tone-3 { background: var(--paperTone-4-bg); color: var(--paperTone-4-fg); }
+.rsv-tone-4 { background: var(--paperTone-5-bg); color: var(--paperTone-5-fg); }
+.rsv-tone-5 { background: var(--paperTone-6-bg); color: var(--paperTone-6-fg); }
+.rsv-chat-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.rsv-chat-body header { font: var(--fs-label)/var(--lh-label) var(--font); }
+.rsv-chat-time { margin-left: 6px; color: var(--paperMuted); }
+.rsv-chat-body .rsv-math-text { font-size: 14px; line-height: 21px; }
+
+/* Maths and links in a source's text. */
 .rsv-math-text { white-space: pre-wrap; line-height: 1.7; }
-.rsv-math-text pre { padding: var(--space-12); background: var(--paperRule); border-radius: var(--r-8); overflow-x: auto; white-space: pre; }
-.rsv-math-text code { font-family: var(--font-mono); font-size: .9em; }
+.rsv-math-text code, .rsv-note code { font-family: var(--font-mono); font-size: .88em; }
 .rsv-formula { white-space: normal; }
-.rsv-formula-display { display: block; overflow-x: auto; padding-block: var(--space-8); }
+.rsv-formula-display { display: block; overflow-x: auto; padding-block: var(--space-8); text-align: center; }
 .rsv-formula-display .katex-display { margin: 0; }
-.rsv-wikilink { display: inline; border: 1px solid var(--paperRule); border-radius: var(--r-4); padding: 1px var(--space-4); background: var(--paperCiteBg); color: var(--paperCite); font: inherit; cursor: pointer; }
+.rsv-wikilink { display: inline; border: 0; border-radius: 6px; padding: 1px 6px; background: var(--paperCiteBg); color: var(--paperCite); font-family: var(--font); font-size: .87em; font-weight: 600; cursor: pointer; }
 .rsv-wikilink:hover { text-decoration: underline; }
 .rsv-wikilink:focus-visible, .rsv-files a:focus-visible { outline: 2px solid var(--paperCite); outline-offset: 2px; }
-.rsv-wikilink-unresolved { background: var(--paperRule); color: var(--paperMuted); cursor: default; }
-.rsv-email { margin: 0 0 var(--space-20); padding: var(--space-12) var(--space-16); border: 1px solid var(--paperRule); border-radius: var(--r-8); background: var(--paper); font: var(--fs-caption)/var(--lh-caption) var(--font); }
-.rsv-email > div { display: grid; grid-template-columns: 5em minmax(0, 1fr); gap: var(--space-8); padding-block: var(--space-4); }
-.rsv-email dt { color: var(--paperMuted); }
-.rsv-email dd { margin: 0; white-space: pre-wrap; }
-.rsv-files { padding: var(--space-12); margin-block: var(--space-16); border: 1px solid var(--paperRule); border-radius: var(--r-8); font: var(--fs-caption)/var(--lh-caption) var(--font); background: var(--paper); }
-.rsv-files ul { list-style: none; margin: 0; padding: 0; }
-.rsv-files li + li, .rsv-files > a + ul { margin-top: var(--space-8); }
-.rsv-file-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-8); }
-.rsv-file-name { flex: 1; min-width: 0; }
-.rsv-files small { color: var(--paperMuted); }
-.rsv-files a { color: var(--paperCite); }
-.rsv-files audio { display: block; width: 100%; margin-top: var(--space-8); color-scheme: light; }
-@media (max-width: 640px) { .rsv-chat-turn { width: 100%; } .rsv-files a { padding-block: var(--space-8); } }
+.rsv-wikilink-unresolved { background: var(--paperSoft); color: var(--paperMuted); cursor: default; }
+.rsv-wikilink-unresolved:hover { text-decoration: none; }
+
+/* Code, in colour. */
+.rsv-code { margin: 0; padding: 12px 14px; border-radius: 10px; background: var(--paperSoft); border: 1px solid var(--paperRule); color: var(--paperInk); font: 12px/19px var(--font-mono); white-space: pre; overflow-x: auto; }
+.rsv-code code { font-size: inherit; }
+.rsv-code .tok-comment { color: var(--paperMuted); }
+.rsv-code .tok-keyword { color: var(--paperCodeKeyword); }
+.rsv-code .tok-string { color: var(--paperCodeString); }
+.rsv-code .tok-number { color: var(--paperCodeNumber); }
+
+/* A note: its properties as pills, then its words in the reading face. */
+.rsv-note { display: flex; flex-direction: column; gap: 14px; padding: var(--space-20); font-family: var(--font-serif); font-variant-numeric: lining-nums; font-size: 15px; line-height: 25px; }
+.rsv-note > * { margin: 0; }
+.rsv-note-props { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; font-family: var(--font); }
+.rsv-note-props li { padding: 2px 10px; border-radius: var(--r-pill); background: var(--paperSoft); color: var(--paperMuted); font-size: var(--fs-label); line-height: var(--lh-label); font-weight: 600; }
+.rsv-note h3, .rsv-note h4, .rsv-note h5 { font-family: var(--font); letter-spacing: -.01em; color: var(--paperInk); }
+.rsv-note h3 { font-size: 17px; line-height: 24px; }
+.rsv-note h4 { font-size: 15px; line-height: 22px; }
+.rsv-note h5 { font-size: 14px; line-height: 20px; }
+.rsv-note ul, .rsv-note ol { padding-left: 1.3em; }
+.rsv-note blockquote { padding-left: 14px; border-left: 3px solid var(--paperRule); color: var(--paperMuted); }
+.rsv-note hr { width: 100%; border: 0; border-top: 1px solid var(--paperRule); }
+.rsv-note .rsv-formula-display { font-size: 1.15em; padding-block: 10px; }
+
+/* An email: its headers as a soft card, its body in the reading face below. */
+.rd-email { display: flex; flex-direction: column; gap: var(--space-16); }
+.rsv-email { margin: 0; padding: 14px var(--space-16); border-radius: var(--r-12); background: var(--paperSoft); font: var(--fs-caption)/var(--lh-caption) var(--font); }
+.rsv-email > div { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: var(--space-8); padding-block: 3px; }
+.rsv-email dt { color: var(--paperMuted); font-size: var(--fs-label); font-weight: 600; }
+.rsv-email dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--paperInk); }
+.rsv-email .rsv-email-subject { font-weight: 700; }
+.rd-email .body, .rd-email .md { font-size: 15px; line-height: 24px; }
+
+/* The files kept for a source, in the reader's header: one chip each, then the original. */
+.rsv-files { display: flex; flex-direction: column; gap: var(--space-8); font: var(--fs-label)/var(--lh-label) var(--font); }
+.rsv-files-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.rsv-files-label { margin-right: 2px; color: var(--muted); font-weight: 600; }
+.rsv-files ul { display: contents; list-style: none; }
+.rsv-file { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 4px 10px; border: 1px solid var(--border); border-radius: var(--r-pill); color: var(--text); }
+.rsv-file-save { display: inline-grid; place-items: center; color: var(--muted); }
+.rsv-file-save .ico { width: 12px; height: 12px; }
+a.rsv-file-save:hover { color: var(--primaryText); }
+.rsv-file-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; text-decoration: none; }
+a.rsv-file-name:hover { text-decoration: underline; }
+.rsv-file small { color: var(--muted); font-size: inherit; white-space: nowrap; }
+.rsv-original { display: inline-flex; align-items: center; gap: 3px; padding: 4px 2px; color: var(--primaryText); font-weight: 600; text-decoration: none; }
+.rsv-original:hover { text-decoration: underline; }
+.rsv-original .ico { width: 12px; height: 12px; }
+.rsv-files a:focus-visible { outline-color: var(--primary); }
+.rsv-files audio { display: block; width: 100%; }
+@media (max-width: 640px) { .rsv-file { padding-block: 6px; } }

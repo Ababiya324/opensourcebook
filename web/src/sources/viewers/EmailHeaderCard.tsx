@@ -28,5 +28,14 @@ export function parseEmailHeaders(text: string): { headers: EmailHeader[]; body:
 
 export function EmailHeaderCard({ headers }: { headers: EmailHeader[] }) {
   if (!headers.length) return null;
-  return <dl className="rsv-email" aria-label="Email details">{headers.map((header, i) => <div key={i}><dt>{header.label}</dt><dd>{header.value}</dd></div>)}</dl>;
+  return <dl className="rsv-email" aria-label="Email details">{headers.map((header, i) => <div key={i}><dt>{header.label}</dt><dd className={header.label === "Subject" ? "rsv-email-subject" : undefined}>{header.value}</dd></div>)}</dl>;
+}
+
+/** Who an email is from, as a person reads it: the name before the address, else the address. */
+// eslint-disable-next-line react-refresh/only-export-components
+export function senderName(headers: EmailHeader[]): string | undefined {
+  const from = headers.find((h) => h.label === "From")?.value.trim();
+  if (!from) return undefined;
+  const name = /^"?([^"<]+?)"?\s*<[^>]+>$/.exec(from)?.[1]?.trim();
+  return name || from.replace(/^<|>$/g, "");
 }

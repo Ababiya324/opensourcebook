@@ -1,4 +1,4 @@
-import { useImperativeHandle, useRef } from "react";
+import { useImperativeHandle, useRef, type SyntheticEvent } from "react";
 import type { ViewerProps } from "./types";
 
 /**
@@ -6,7 +6,7 @@ import type { ViewerProps } from "./types";
  * video, by the file's type. It starts where a cite says, and a time in the
  * transcript moves it there.
  */
-export function MediaViewer({ source, fileUrl, fileType, startMs, player }: ViewerProps) {
+export function MediaViewer({ source, fileUrl, fileType, startMs, player, onTime }: ViewerProps) {
   const media = useRef<HTMLMediaElement | null>(null);
   useImperativeHandle(
     player,
@@ -31,13 +31,14 @@ export function MediaViewer({ source, fileUrl, fileType, startMs, player }: View
   const keep = (el: HTMLMediaElement | null) => {
     media.current = el;
   };
+  const time = (e: SyntheticEvent<HTMLMediaElement>) => onTime?.(e.currentTarget.currentTime);
   return fileType?.startsWith("audio/") ? (
     <div className="vw-media audio">
-      <audio ref={keep} controls preload="metadata" src={src} aria-label={`${source.title}, sound`} />
+      <audio ref={keep} onTimeUpdate={time} controls preload="metadata" src={src} aria-label={`${source.title}, sound`} />
     </div>
   ) : (
     <div className="vw-media video">
-      <video ref={keep} controls preload="metadata" playsInline src={src} aria-label={`${source.title}, video`} />
+      <video ref={keep} onTimeUpdate={time} controls preload="metadata" playsInline src={src} aria-label={`${source.title}, video`} />
     </div>
   );
 }

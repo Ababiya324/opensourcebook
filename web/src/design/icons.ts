@@ -67,5 +67,9 @@ export const ICONS: Record<string, string> = {
   "arrow-up": `<path d="M12 19V5M5 12l7-7 7 7"/>`,
   "up": `<path d="M5 15l7-7 7 7"/>`,
   "upload": `<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v4h16v-4"/>`,
+  "mail": `<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>`,
+  "minus": `<path d="M5 12h14"/>`,
+  "table": `<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/>`,
+  "video": `<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9l5 3-5 3z"/>`,
   "x": `<path d="M6 6l12 12M18 6L6 18"/>`,
 };

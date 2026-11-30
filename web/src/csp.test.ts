@@ -29,6 +29,8 @@ test("the policy loads scripts, pictures and media only from the app, and the ap
   expect(policy.get("frame-ancestors")).toBe("'none'");
   expect(policy.get("base-uri")).toBe("'none'");
   expect(policy.get("object-src")).toBe("'none'");
+  // Workers: the app's own (pdf.js reading a PDF), never a blob or another server.
+  expect(policy.get("worker-src")).toBe("'self'");
   expect(contentSecurityPolicy()).not.toMatch(/unsafe-eval|https?:\/\/(?!www\.youtube-nocookie\.com)|\*/);
   expect(policy.get("script-src")).not.toContain("unsafe-inline");
 });
