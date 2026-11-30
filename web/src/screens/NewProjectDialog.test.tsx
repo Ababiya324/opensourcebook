@@ -28,7 +28,7 @@ test("shows the drop area with both choosers and the four other ways, and Create
   const { dialog, calls } = await open();
   expect(within(dialog).getByText("Drop files or a whole folder here")).toBeInTheDocument();
   expect(within(dialog).getByText("From this computer")).toBeInTheDocument();
-  for (const name of ["Choose files", "Choose a folder", "YouTube", "Google Drive", "Link", "Paste text"]) {
+  for (const name of ["Choose files", "Choose a folder", "YouTube", "Google Drive", "GitHub", "Paper", "Link", "Paste text"]) {
     expect(within(dialog).getByRole("button", { name })).toBeInTheDocument();
   }
   expect(within(dialog).getByText("You can add sources later too.")).toBeInTheDocument();

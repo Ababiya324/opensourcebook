@@ -21,8 +21,9 @@ export function fileEntry(file: File): NewEntry {
   return { payload: { kind: "file", file }, label: path || file.name, kind: extOf(file.name) };
 }
 
-export function linkEntry(url: string, via: "link" | "youtube" | "drive"): NewEntry {
-  const kind = via === "youtube" ? "YouTube link" : via === "drive" ? "Google Drive link" : "Link";
+/** `seen`: what the link was taken for when typed (an arXiv paper, a GitHub repo), shown instead of plain "Link". */
+export function linkEntry(url: string, via: "link" | "youtube" | "drive", seen?: string): NewEntry {
+  const kind = via === "youtube" ? "YouTube link" : via === "drive" ? "Google Drive link" : (seen ?? "Link");
   return { payload: { kind: "link", url: url.trim(), via }, label: url.trim(), kind };
 }
 

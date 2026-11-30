@@ -11,6 +11,7 @@ The newest first. `opensourcebook update` prints the lines here that your copy d
 
 - A guide figure's source link opens the source at the figure's page.
 - A source's saved files and kept podcast audio now appear in its reader.
+- Adding sources has GitHub and Paper beside YouTube, Google Drive, Link and Paste text, a "What can I add?" list of everything a source can be, and a small note in the link field that says what a link was taken for (an arXiv paper, a DOI, a GitHub repo, a podcast) as you type. New project now opens on Pick sources, or on whichever way you used last.
 - Add a paper by its DOI, arXiv id, BibTeX file or Zotero link, a GitHub repo or file, a code file, a Jupyter notebook, an RSS or Atom feed, or a podcast link as a source; code in a source is shown with syntax colours.
 - A web page you add is kept as the page and its text as Markdown, and a Google Docs, Slides, Sheets, Drive or Dropbox link shared with anyone who has it is read and kept as the file itself.
 - Older Word, PowerPoint and Excel files (.doc, .ppt, .xls) and EPUB books are read with no key, and with the launcher running, scans, photos of notes, recordings and video links are read on your own computer: text in pictures, speech to text and a video's own captions.

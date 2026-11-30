@@ -18,7 +18,7 @@
 .sadder-btns .btn .ico { width: 14px; height: 14px; }
 .sadder-note { margin: 0; font-size: var(--fs-label); line-height: var(--lh-label); color: var(--mutedText); }
 
-.sadder-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-8); }
+.sadder-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-8); }
 .sadder-tile {
   display: flex; flex-direction: column; align-items: center; gap: var(--space-8); padding: 14px 8px 12px;
   border: 1px solid var(--border); border-radius: var(--r-12); background: var(--surface); color: var(--text);
@@ -35,6 +35,7 @@
 .sadder-ic.drive { background: #1B2230; }
 :root:not([data-theme="dark"]) .sadder-ic.youtube { background: #FDE8EA; }
 :root:not([data-theme="dark"]) .sadder-ic.drive { background: #E8F0FE; }
+.sadder-ic.github { color: var(--text); }
 
 .sadder-field { display: flex; flex-direction: column; gap: var(--space-8); }
 .sadder-help { color: var(--mutedText); font-size: var(--fs-label); line-height: var(--lh-label); }
@@ -59,3 +60,53 @@
 .sadder.compact .sadder-btns .btn { padding: 12px 10px; }
 .sadder.compact .sadder-tile { gap: 6px; padding: 10px 4px; min-height: 72px; }
 .sadder.compact .sadder-tile b { font-size: 11px; line-height: 14px; }
+
+/* What a typed link was taken for: one quiet pill inside the field, on the right, so nothing moves while typing. */
+.sadder-ipt { position: relative; display: flex; flex-direction: column; }
+.sadder-ipt.known .ipt { padding-right: 168px; }
+.sadder-kindat { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); pointer-events: none; display: flex; }
+.sadder-kind {
+  display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px 2px 8px; white-space: nowrap;
+  border-radius: 999px; background: var(--fill); color: var(--mutedText);
+  font-size: var(--fs-label); line-height: var(--lh-label); font-weight: 600;
+}
+.sadder-kind::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--primary); }
+/* On a phone the field is too narrow to share: the pill sits under it. */
+.sadder.compact .sadder-ipt.known .ipt { padding-right: 12px; }
+.sadder.compact .sadder-kindat { position: static; transform: none; margin-top: 6px; }
+
+/* "What can I add?": a quiet toggle, then four groups split by hairlines, two across where there is room. */
+.canadd { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-12); width: 100%; }
+.canadd > .canadd-toggle { margin-left: -10px; }
+.canadd.stacked { align-items: center; }
+.canadd.stacked > .canadd-toggle { margin-left: 0; }
+.canadd-toggle {
+  display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border: 0; border-radius: 999px;
+  background: transparent; color: var(--mutedText); font: inherit; font-size: var(--fs-label); line-height: var(--lh-label); font-weight: 600; cursor: pointer;
+}
+.canadd-toggle:hover { color: var(--text); background: var(--fill); }
+.canadd-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.canadd-toggle .ico { width: 12px; height: 12px; transition: transform var(--dur-quick) var(--ease-out); }
+.canadd-toggle[aria-expanded="true"] .ico { transform: rotate(180deg); }
+.canadd-list {
+  margin: 0; width: 100%; box-sizing: border-box; display: grid; gap: 1px;
+  grid-template-columns: repeat(auto-fit, minmax(max(180px, calc(50% - 1px)), 1fr));
+  background: var(--border); border: 1px solid var(--border); border-radius: var(--r-12); overflow: hidden; text-align: left;
+}
+.canadd-group { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; background: var(--surface); min-width: 0; }
+.canadd-group dt { color: var(--text); font-size: var(--fs-label); line-height: var(--lh-label); font-weight: 600; }
+.canadd-group dd { margin: 0; color: var(--mutedText); font-size: var(--fs-label); line-height: var(--lh-label); }
+.sadder.compact .canadd-group { padding: 10px 12px; }
+
+/* In a narrow panel: four group names, one list open at a time. */
+.canadd-rows { margin: 0; width: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: var(--r-12); overflow: hidden; text-align: left; }
+.canadd-row { background: var(--surface); }
+.canadd-row dt { margin: 0; }
+.canadd-row button {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 12px; border: 0; background: transparent; color: var(--text);
+  font: inherit; font-size: var(--fs-label); line-height: var(--lh-label); font-weight: 600; text-align: left; cursor: pointer;
+}
+.canadd-row button:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.canadd-row button .ico { width: 12px; height: 12px; color: var(--muted); transition: transform var(--dur-quick) var(--ease-out); }
+.canadd-row button[aria-expanded="true"] .ico { transform: rotate(90deg); }
+.canadd-row dd { margin: 0; padding: 0 12px 12px 32px; color: var(--mutedText); font-size: var(--fs-label); line-height: var(--lh-label); }

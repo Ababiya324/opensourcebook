@@ -365,13 +365,26 @@ describe("opening a folder", () => {
     "PUT /v1/projects/:id/folder": (req: { body: unknown }) => ({ project: { ...project("p9", "Notes"), folder: (req.body as { path: string }).path }, check: { folder: "/Users/me/Notes", added: ["a.md"], changed: [], missing: [], unchanged: 0, failed: [], skipped: 0, more: false } }),
   };
 
-  beforeEach(() => forgetThisComputer());
+  beforeEach(() => {
+    forgetThisComputer();
+    localStorage.clear();
+  });
   afterEach(() => {
     vi.unstubAllGlobals();
     forgetThisComputer();
+    localStorage.clear();
   });
 
-  test("New project opens on Open a folder; a folder project's card shows its folder and Synced, a hand-picked one its sources", async () => {
+  /** Opens New project on its Open a folder tab. */
+  async function openFolderTab() {
+    await userEvent.click(await screen.findByRole("button", { name: "New project" }));
+    const dialog = screen.getByRole("dialog", { name: "New project" });
+    const ways = await within(dialog).findByRole("group", { name: "How to start" });
+    await userEvent.click(within(ways).getByRole("button", { name: "Open a folder" }));
+    return dialog;
+  }
+
+  test("New project opens on Pick sources, with Open a folder second; a folder project's card shows its folder and Synced, a hand-picked one its sources", async () => {
     vi.stubGlobal("fetch", async () => Response.json({ in: true, as: "browser" }));
     renderApp("/", withFolder);
     const grid = (await screen.findByText("Calculus I")).closest(".grid")! as HTMLElement;
@@ -387,23 +400,41 @@ describe("opening a folder", () => {
     await userEvent.click(screen.getByRole("button", { name: "New project" }));
     const dialog = screen.getByRole("dialog", { name: "New project" });
     const ways = await within(dialog).findByRole("group", { name: "How to start" });
-    expect(within(ways).getByRole("button", { name: "Open a folder" })).toHaveAttribute("aria-pressed", "true");
-    expect(within(dialog).getByRole("switch", { name: "Keep in sync" })).toHaveAttribute("aria-checked", "true");
-    expect(within(dialog).getByRole("button", { name: "Open folder" })).toBeDisabled();
+    expect(within(ways).getAllByRole("button").map((b) => b.textContent)).toEqual(["Pick sources", "Open a folder"]);
+    expect(within(ways).getByRole("button", { name: "Pick sources" })).toHaveAttribute("aria-pressed", "true");
 
-    // Pick sources has the usual adder, without its own Choose a folder, and a way back to Open a folder.
-    await userEvent.click(within(ways).getByRole("button", { name: "Pick sources" }));
+    // Pick sources has the usual adder, without its own Choose a folder, and a way to Open a folder.
     expect(within(dialog).getByRole("button", { name: "Choose files" })).toBeInTheDocument();
     expect(within(dialog).queryByRole("button", { name: "Choose a folder" })).toBeNull();
     await userEvent.click(within(dialog).getByRole("button", { name: "Open it as a folder" }));
     expect(within(ways).getByRole("button", { name: "Open a folder" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(dialog).getByRole("switch", { name: "Keep in sync" })).toHaveAttribute("aria-checked", "true");
+    expect(within(dialog).getByRole("button", { name: "Open folder" })).toBeDisabled();
+  });
+
+  test("New project opens on the way picked last, and remembers a switch back too", async () => {
+    vi.stubGlobal("fetch", async () => Response.json({ in: true, as: "browser" }));
+    renderApp("/", withFolder);
+    let dialog = await openFolderTab();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    await userEvent.click(screen.getByRole("button", { name: "New project" }));
+    dialog = screen.getByRole("dialog", { name: "New project" });
+    let ways = await within(dialog).findByRole("group", { name: "How to start" });
+    expect(within(ways).getByRole("button", { name: "Open a folder" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(within(ways).getByRole("button", { name: "Pick sources" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    await userEvent.click(screen.getByRole("button", { name: "New project" }));
+    dialog = screen.getByRole("dialog", { name: "New project" });
+    ways = await within(dialog).findByRole("group", { name: "How to start" });
+    expect(within(ways).getByRole("button", { name: "Pick sources" })).toHaveAttribute("aria-pressed", "true");
   });
 
   test("a typed folder names the project and links it, kept in sync; a folder linked already opens its project", async () => {
     vi.stubGlobal("fetch", async () => Response.json({ in: true, as: "browser" }));
     const { calls } = renderApp("/", withFolder);
-    await userEvent.click(await screen.findByRole("button", { name: "New project" }));
-    const dialog = screen.getByRole("dialog", { name: "New project" });
+    const dialog = await openFolderTab();
     await userEvent.type(await within(dialog).findByRole("textbox", { name: "Folder to open" }), "/Users/me/Notes/");
     await userEvent.click(within(dialog).getByRole("button", { name: "Use" }));
     expect(within(dialog).getByLabelText("Name")).toHaveValue("Notes");
@@ -417,8 +448,7 @@ describe("opening a folder", () => {
   test("with Keep in sync off, the folder is read once: linked, then unlinked, its sources kept", async () => {
     vi.stubGlobal("fetch", async () => Response.json({ in: true, as: "browser" }));
     const { calls } = renderApp("/", { ...withFolder, "DELETE /v1/projects/:id/folder": { project: project("p9", "Slides") } });
-    await userEvent.click(await screen.findByRole("button", { name: "New project" }));
-    const dialog = screen.getByRole("dialog", { name: "New project" });
+    const dialog = await openFolderTab();
     await userEvent.type(await within(dialog).findByRole("textbox", { name: "Folder to open" }), "/Users/me/Slides");
     await userEvent.click(within(dialog).getByRole("button", { name: "Use" }));
     await userEvent.click(within(dialog).getByRole("switch", { name: "Keep in sync" }));
@@ -432,8 +462,7 @@ describe("opening a folder", () => {
   test("a folder some project is linked to already opens that project, making nothing", async () => {
     vi.stubGlobal("fetch", async () => Response.json({ in: true, as: "browser" }));
     const { calls } = renderApp("/", withFolder);
-    await userEvent.click(await screen.findByRole("button", { name: "New project" }));
-    const dialog = screen.getByRole("dialog", { name: "New project" });
+    const dialog = await openFolderTab();
     await userEvent.type(await within(dialog).findByRole("textbox", { name: "Folder to open" }), "/Users/me/Course/");
     await userEvent.click(within(dialog).getByRole("button", { name: "Use" }));
     await userEvent.click(within(dialog).getByRole("button", { name: "Open folder" }));
@@ -441,7 +470,8 @@ describe("opening a folder", () => {
     expect(calls.some((c) => c.method === "POST" && c.path === "/v1/projects")).toBe(false);
   });
 
-  test("on a paired phone New project has no Open a folder: only the sources, with their own Choose a folder", async () => {
+  test("on a paired phone New project has no Open a folder, even when it was picked last: only the sources, with their own Choose a folder", async () => {
+    localStorage.setItem("opensourcebook.newProjectWay", "folder");
     vi.stubGlobal("fetch", async () => Response.json({ in: true, as: "device" }));
     renderApp("/", withFolder);
     await screen.findByText("Calculus I");

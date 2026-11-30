@@ -14,6 +14,8 @@ import { useRetrySource, useSourceNotes } from "../sources/useSourceNotes";
 import { extractionText, readMark } from "../sources/sourceText";
 import { FolderLink } from "./FolderLink";
 import { usable } from "./ticks";
+import { CAN_ADD_LINE } from "../sources/canAdd";
+import { WhatCanIAdd } from "../sources/WhatCanIAdd";
 
 /** The project's sources: tick what the chat may use, add more, open one beside the chat. */
 export function SourcesPanel({
@@ -148,12 +150,13 @@ export function SourcesPanel({
                 <Icon name="upload" />
               </span>
               <b>Drop anything here</b>
-              PDFs, slides, docs, images, audio
+              {CAN_ADD_LINE}
               <br />
               <button className="btn" type="button" disabled={busy} onClick={() => fileInput.current?.click()}>
                 {busy ? "Adding…" : "Choose files"}
               </button>
             </div>
+            <WhatCanIAdd stacked />
             <button className="way" type="button" onClick={() => setAdding(true)}>
               <Icon name="link" />
               Paste a link

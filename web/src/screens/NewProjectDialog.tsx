@@ -19,9 +19,29 @@ import { finishProject } from "./startProject";
 
 type Way = "folder" | "sources";
 const WAYS: ReadonlyArray<{ value: Way; label: string }> = [
-  { value: "folder", label: "Open a folder" },
   { value: "sources", label: "Pick sources" },
+  { value: "folder", label: "Open a folder" },
 ];
+
+/** The way picked or used last, so New project opens on it next time. */
+const WAY_KEY = "opensourcebook.newProjectWay";
+
+function lastWay(): Way | undefined {
+  try {
+    const kept = window.localStorage.getItem(WAY_KEY);
+    return kept === "folder" || kept === "sources" ? kept : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function keepWay(way: Way): void {
+  try {
+    window.localStorage.setItem(WAY_KEY, way);
+  } catch {
+    // Storage refused (a private window): it opens on Pick sources next time.
+  }
+}
 
 const same = (a: string, b: string) => a.replace(/[\\/]+$/, "") === b.replace(/[\\/]+$/, "");
 
@@ -29,13 +49,14 @@ const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /**
- * Starts a new project, one of two ways. Open a folder (on this computer only,
- * never a paired phone): a folder whose files become the sources, read where
- * they are; the name comes from the folder, and Keep in sync (on at first)
- * leaves the project linked so it follows the folder, while off reads the files
- * once and unlinks. Pick sources: an optional name and the shared adder (files,
- * YouTube, Google Drive, a link, pasted text); nothing is needed, and a blank
- * name is taken from the first source. On a phone it rises from the bottom as
+ * Starts a new project, one of two ways, opening on the one used last (Pick
+ * sources the first time). Pick sources: an optional name and the shared adder
+ * (files, YouTube, Google Drive, GitHub, a paper, a link, pasted text); nothing
+ * is needed, and a blank name is taken from the first source. Open a folder (on
+ * this computer only, never a paired phone): a folder whose files become the
+ * sources, read where they are; the name comes from the folder, and Keep in
+ * sync (on at first) leaves the project linked so it follows the folder, while
+ * off reads the files once and unlinks. On a phone it rises from the bottom as
  * a sheet.
  */
 export function NewProjectDialog({ onClose, projects = [] }: { onClose: () => void; projects?: readonly Project[] }) {
@@ -47,8 +68,13 @@ export function NewProjectDialog({ onClose, projects = [] }: { onClose: () => vo
   const nameRef = useRef<HTMLInputElement>(null);
   const queue = useAddQueue(client);
   const here = useThisComputer();
-  const [picked, setPicked] = useState<Way>();
-  const way: Way = picked ?? (here ? "folder" : "sources");
+  const [picked, setPicked] = useState<Way | undefined>(lastWay);
+  // A paired phone has no folders here, so it only ever picks sources.
+  const way: Way = here ? (picked ?? "sources") : "sources";
+  const pickWay = (next: Way) => {
+    setPicked(next);
+    keepWay(next);
+  };
 
   const [title, setTitle] = useState("");
   const [folder, setFolder] = useState<string>();
@@ -131,6 +157,7 @@ export function NewProjectDialog({ onClose, projects = [] }: { onClose: () => vo
 
   function submit(e: FormEvent) {
     e.preventDefault();
+    if (here) keepWay(way);
     if (way === "folder") {
       if (!folder) return;
       const path = folder;
@@ -181,7 +208,7 @@ export function NewProjectDialog({ onClose, projects = [] }: { onClose: () => vo
         <form className="np-form" onSubmit={submit}>
           {here && (
             <div className="np-ways">
-              <Segmented options={WAYS} value={way} onChange={(next) => (setPicked(next), setError(undefined))} label="How to start" />
+              <Segmented options={WAYS} value={way} onChange={(next) => (pickWay(next), setError(undefined))} label="How to start" />
             </div>
           )}
           {way === "folder" ? (
@@ -258,7 +285,7 @@ export function NewProjectDialog({ onClose, projects = [] }: { onClose: () => vo
                   <Icon name="folder" />
                   <span>
                     A whole folder you keep adding to?{" "}
-                    <button type="button" className="link" onClick={() => setPicked("folder")}>
+                    <button type="button" className="link" onClick={() => pickWay("folder")}>
                       Open it as a folder
                     </button>{" "}
                     so the project stays in step.

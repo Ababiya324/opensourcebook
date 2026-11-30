@@ -64,3 +64,47 @@ test("Done and Escape both close it", async () => {
   await userEvent.keyboard("{Escape}");
   expect(onClose).toHaveBeenCalledTimes(2);
 });
+
+test("the Link field says what a link reads as while it is typed, and the source is listed as that", async () => {
+  setup("pending");
+  await userEvent.click(screen.getByRole("button", { name: "Link" }));
+  const field = screen.getByLabelText("Link");
+  expect(field).toHaveAttribute("placeholder", "Web page, GitHub repo, arXiv ID, DOI, podcast, Dropbox, or Zotero link");
+  await userEvent.type(field, "https://github.com/owner/repo");
+  expect(screen.getByText("GitHub repo")).toBeInTheDocument();
+  await userEvent.clear(field);
+  await userEvent.type(field, "arXiv:1706.03762");
+  expect(screen.getByText("arXiv paper")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Add" }));
+  expect(await screen.findByText("arXiv paper · Reading")).toBeInTheDocument();
+});
+
+test("What can I add? opens the four groups, and Escape closes them without closing the dialog", async () => {
+  const { onClose } = setup();
+  expect(screen.getByText("PDFs, docs, books, code, notes, chats, audio & video")).toBeInTheDocument();
+  const toggle = screen.getByRole("button", { name: "What can I add?" });
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByText("Papers & code")).not.toBeInTheDocument();
+  await userEvent.click(toggle);
+  expect(toggle).toHaveAttribute("aria-expanded", "true");
+  for (const group of ["Documents & books", "Notes & chats", "Papers & code", "Web & media"]) expect(screen.getByText(group)).toBeInTheDocument();
+  await userEvent.keyboard("{Escape}");
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  expect(toggle).toHaveFocus();
+  expect(onClose).not.toHaveBeenCalled();
+});
+
+test("the Paper tile takes a DOI as typed, and GitHub takes only GitHub links", async () => {
+  const { calls } = setup("pending");
+  await userEvent.click(screen.getByRole("button", { name: "GitHub" }));
+  await userEvent.type(screen.getByLabelText("GitHub link"), "https://example.com/repo");
+  await userEvent.click(screen.getByRole("button", { name: "Add" }));
+  expect(screen.getByRole("alert")).toHaveTextContent("That is not a GitHub link.");
+
+  await userEvent.click(screen.getByRole("button", { name: "Paper" }));
+  await userEvent.type(screen.getByLabelText("Paper"), "10.1038/nature12373");
+  expect(screen.getByText("DOI")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Add" }));
+  expect(await screen.findByText("DOI · Reading")).toBeInTheDocument();
+  expect(calls.find((c) => c.path === "/v1/sources")?.body).toEqual({ url: "10.1038/nature12373", projectId: "p1" });
+});
