@@ -2,6 +2,11 @@
 
 The newest first. `opensourcebook update` prints the lines here that your copy did not have yet, so each line is written for a person using Open Sourcebook: what they can now do or will notice, in a sentence. How to add one is in `CONTRIBUTING.md`.
 
+## 2026-12-01
+
+- Settings › Updates can start Update and restart from its own row, and a copy that cannot update itself says why with a Check again button.
+- Settings › Voice shows each voice service as a card with what it needs and whether it is set up, and a long voice list shows five at a time and can be narrowed by language.
+
 ## 2026-11-30
 
 - A guide figure's source link opens the source at the figure's page.

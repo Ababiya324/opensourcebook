@@ -13,7 +13,7 @@ test("Voice holds the voice setup form under its own words", async () => {
   renderApp("/settings#voice", redesignRoutes);
   const section = await screen.findByRole("region", { name: "Voice" });
   expect(section).toHaveTextContent("Without one, videos come out with no sound (captions carry the words) and audio can't be made.");
-  expect(await within(section).findByRole("group", { name: "Where the voice comes from" })).toBeInTheDocument();
+  expect(await within(section).findByRole("radiogroup", { name: "Who speaks" })).toBeInTheDocument();
   expect(section).toHaveTextContent(/The voice list comes from your own account\. "On this computer" needs no key/);
 });
 
@@ -21,6 +21,7 @@ test("Voice opens on the service a link asks for with ?voice=", async () => {
   renderApp("/settings?voice=local-b#voice", redesignRoutes);
   const section = await screen.findByRole("region", { name: "Voice" });
   expect(await within(section).findByText(/It isn't installed yet/)).toBeInTheDocument();
+  expect(within(section).getByRole("radio", { name: "On this computer" })).toHaveAttribute("aria-checked", "true");
   expect(within(section).queryByPlaceholderText("Paste your key")).toBeNull();
 });
 

@@ -5,7 +5,6 @@ import { useApi } from "../app/context";
 import { useLoad } from "../app/useLoad";
 import { CopyButton } from "../design/Buttons";
 import { Icon } from "../design/Icon";
-import { Segmented } from "../design/ui";
 import { serviceReady as ready } from "./ready";
 import { SAMPLE_FAILED, useSample } from "./useSample";
 import "./voice.css";
@@ -84,12 +83,10 @@ export function VoiceSetup({ onDone, compact = false, start }: VoiceSetupProps) 
   return (
     <div className={`vs${compact ? " compact" : ""}`}>
       <div className="vs-card">
-        {!compact && <span className="vs-lbl">Where the voice comes from</span>}
-        <Segmented
-          label="Where the voice comes from"
-          options={s.services.map((x) => ({ value: x.id, label: x.label }))}
-          value={shownId ?? ""}
-          onChange={(id) => {
+        <ServiceCards
+          setup={s}
+          shown={shownId}
+          onShow={(id) => {
             setTab(id);
             setError(undefined);
           }}
@@ -106,9 +103,7 @@ export function VoiceSetup({ onDone, compact = false, start }: VoiceSetupProps) 
             onCleared={(next) => setup.set(next)}
             onError={setError}
           />
-        ) : (
-          <p className="vs-d">{service.about}</p>
-        )}
+        ) : null}
         {s.note && <p className="vs-d">{s.note}</p>}
         {error !== undefined && (
           <p className="vs-err" role="alert">
@@ -273,7 +268,7 @@ function LocalSetup({ service: s, checking, onCheck }: { service: VoiceServiceVi
   const [install, setInstall] = useState<{ state: "idle" | "installing" | "failed"; message?: string }>({ state: "idle" });
   const alive = useRef(true);
   useEffect(() => () => void (alive.current = false), []);
-  if (s.installed) return <p className="vs-d">{s.about}</p>;
+  if (s.installed) return null;
 
   async function follow(): Promise<void> {
     for (;;) {
@@ -304,9 +299,7 @@ function LocalSetup({ service: s, checking, onCheck }: { service: VoiceServiceVi
   const installing = install.state === "installing";
   return (
     <div className="vs-local">
-      <p className="vs-d">
-        {s.about} It isn't installed yet.
-      </p>
+      <p className="vs-d">It isn't installed yet.</p>
       <div className="vs-install">
         <button className="mini go" type="button" disabled={installing || checking} onClick={() => void start()}>
           {installing ? "Installing…" : "Install it"}
@@ -338,18 +331,93 @@ function LocalSetup({ service: s, checking, onCheck }: { service: VoiceServiceVi
   );
 }
 
-/** The voices a ready service offers, each with a sample to play and Pick. */
+/** Where a service runs and what it needs, in a few words. */
+function whereLine(s: VoiceServiceView): string {
+  if (s.where === "local") return "Runs on this computer · no key";
+  return s.needsKey ? "Hosted · needs a key" : "Hosted";
+}
+
+/** A service's state in one short word or two, with its tone; none when there is nothing to set up. */
+function statusOf(s: VoiceServiceView): { text: string; tone: "ok" | "warn" | "plain" } | undefined {
+  if (s.where === "local") return s.installed ? { text: "Installed", tone: "ok" } : { text: "Not installed", tone: "plain" };
+  if (!s.needsKey) return undefined;
+  if (!s.keySet) return { text: "Key not set", tone: "plain" };
+  return s.health && !s.health.ok ? { text: "Key has a problem", tone: "warn" } : { text: "Key set", tone: "ok" };
+}
+
+/** "Who speaks": each service the engine lists as a card to pick, with where it runs, what it is and its state. */
+function ServiceCards({ setup, shown, onShow }: { setup: Setup; shown: string | undefined; onShow: (id: string) => void }) {
+  const label = useId();
+  const base = useId();
+  return (
+    <div className="vs-who-speaks">
+      <span className="vs-lbl" id={label}>
+        Who speaks
+      </span>
+      <div className="vs-svcs" role="radiogroup" aria-labelledby={label}>
+        {setup.services.map((x) => {
+          const on = x.id === shown;
+          const status = statusOf(x);
+          const id = `${base}-${x.id}`;
+          return (
+            <button key={x.id} type="button" role="radio" aria-checked={on} className={`vs-svc${on ? " on" : ""}`} aria-labelledby={`${id}-n`} aria-describedby={`${id}-d`} onClick={() => onShow(x.id)}>
+              <span className="vs-svc-h">
+                <span className="vs-radio" aria-hidden="true" />
+                <b id={`${id}-n`}>{x.label}</b>
+              </span>
+              <span id={`${id}-d`} className="vs-svc-d">
+                <span className="vs-svc-where">{whereLine(x)}</span>
+                <span className="vs-svc-about">{x.about}</span>
+                {(status || setup.service === x.id) && (
+                  <span className="vs-pills">
+                    {status && (
+                      <span className={`vs-pill ${status.tone}`}>
+                        {status.tone === "ok" && <span className="dot" aria-hidden="true" />}
+                        {status.text}
+                      </span>
+                    )}
+                    {setup.service === x.id && <span className="vs-pill use">In use</span>}
+                  </span>
+                )}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** How many voices show before "Show all". */
+const FIRST = 5;
+
+/** The voices a ready service offers, each with a sample to play, filtered by language when they differ. */
 function Voices({ service: s, setup, busy, onPick }: { service: VoiceServiceView; setup: Setup; busy: boolean; onPick: (voiceId: string | null) => void }) {
   const client = useApi();
   const voices = useLoad(async (): Promise<VoiceOption[]> => (s.listsVoices ? client.voiceOptions(s.id) : []), [client, s.id, s.keySet, s.installed]);
   const inUse = setup.service === s.id;
   const health = s.health;
   const { playing, failed, play } = useSample(s.id);
+  const [only, setOnly] = useState<string>();
+  const [all, setAll] = useState(false);
+  const rowId = useId();
+
+  const list = voices.data ?? [];
+  const languages = [...new Set(list.map((v) => v.language).filter((l): l is string => Boolean(l)))];
+  const filter = only && languages.includes(only) ? only : undefined;
+  const matching = filter ? list.filter((v) => v.language === filter) : list;
+  const pickedId = inUse ? setup.voice?.id : undefined;
+  let shown = all ? matching : matching.slice(0, FIRST);
+  const picked = matching.find((v) => v.id === pickedId);
+  if (picked && !shown.includes(picked)) shown = [...shown, picked];
 
   return (
     <section className="vs-card vs-voices" aria-label="Pick a voice">
       <div className="vs-vh">
-        <b>Pick a voice</b>
+        <div className="vs-vt">
+          <span className="vs-lbl">Voice</span>
+          {s.listsVoices && s.samples && <span className="vs-d">Press play to hear a sample.</span>}
+        </div>
         {health &&
           (health.ok ? (
             <span className="vs-ok">
@@ -363,6 +431,18 @@ function Voices({ service: s, setup, busy, onPick }: { service: VoiceServiceView
             </span>
           ))}
       </div>
+      {languages.length > 1 && (
+        <div className="vs-chips" role="group" aria-label="Show voices">
+          <button type="button" className="vs-chip" aria-pressed={!filter} onClick={() => setOnly(undefined)}>
+            All {list.length}
+          </button>
+          {languages.map((l) => (
+            <button key={l} type="button" className="vs-chip" aria-pressed={filter === l} onClick={() => setOnly(l)}>
+              {l}
+            </button>
+          ))}
+        </div>
+      )}
       {!s.listsVoices ? (
         <div className="vs-row">
           <span className="vs-who">
@@ -378,46 +458,74 @@ function Voices({ service: s, setup, busy, onPick }: { service: VoiceServiceView
           )}
         </div>
       ) : voices.data === undefined ? (
-        <p className="vs-d vs-pad" role="status">
+        <p className="vs-d" role="status">
           {voices.error !== undefined ? errorText(voices.error) : "Asking for your voices…"}
         </p>
       ) : voices.data.length === 0 ? (
-        <p className="vs-d vs-pad">{s.label} lists no voices for this account.</p>
+        <p className="vs-d">{s.label} lists no voices for this account.</p>
       ) : (
-        <ul className="vs-list" aria-label={`${s.label} voices`}>
-          {voices.data.map((v) => {
-            const picked = inUse && setup.voice?.id === v.id;
-            const about = [v.description, v.language].filter(Boolean).join(" · ");
-            return (
-              <li key={v.id} className={picked ? "on" : ""}>
-                {s.samples && v.sample ? (
-                  <button type="button" className="ib vs-play" aria-label={`${playing === v.id ? "Stop" : "Play"} ${v.label}`} aria-pressed={playing === v.id} onClick={() => play(v.id)}>
-                    <Icon name={playing === v.id ? "pause" : "play"} />
-                  </button>
-                ) : (
-                  <span className="vs-play" aria-hidden="true" />
-                )}
-                <span className="vs-who">
-                  <b>{v.label}</b>
-                  {about && <span>{about}</span>}
-                  {failed === v.id && (
-                    <span className="vs-fail" role="status">
-                      {SAMPLE_FAILED}
-                    </span>
+        <>
+          <ul className="vs-list" role="radiogroup" aria-label={`${s.label} voices`}>
+            {shown.map((v) => {
+              const on = pickedId === v.id;
+              const sounding = playing === v.id;
+              const about = [v.description, v.language].filter(Boolean).join(" · ");
+              return (
+                <li key={v.id} className={`${on ? "on" : ""}${sounding ? " playing" : ""}`}>
+                  {s.samples && v.sample ? (
+                    <button type="button" className="vs-play" aria-label={`${sounding ? "Stop" : "Play"} ${v.label}`} aria-pressed={sounding} onClick={() => play(v.id)}>
+                      <Icon name={sounding ? "pause" : "play"} />
+                    </button>
+                  ) : (
+                    <span className="vs-play none" aria-hidden="true" />
                   )}
-                </span>
-                {picked ? (
-                  <span className="mini on">Picked</span>
-                ) : (
-                  <button className="mini" type="button" disabled={busy} aria-label={`Pick ${v.label}`} onClick={() => onPick(v.id)}>
-                    Pick
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    className="vs-pick"
+                    aria-labelledby={`${rowId}-${v.id}`}
+                    {...(about ? { "aria-describedby": `${rowId}-${v.id}-d` } : {})}
+                    disabled={busy}
+                    onClick={() => !on && onPick(v.id)}
+                  >
+                    <span className="vs-who">
+                      <b id={`${rowId}-${v.id}`}>{v.label}</b>
+                      {about && <span id={`${rowId}-${v.id}-d`}>{about}</span>}
+                    </span>
+                    {sounding && <Wave />}
+                    <span className="vs-tick" aria-hidden="true">
+                      {on && <Icon name="check" />}
+                    </span>
                   </button>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+                  {failed === v.id && (
+                    <p className="vs-fail" role="status">
+                      {SAMPLE_FAILED}
+                    </p>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          {matching.length > FIRST && (
+            <button type="button" className="vs-more" aria-expanded={all} onClick={() => setAll(!all)}>
+              {all ? "Show fewer" : `Show all ${matching.length} voices`}
+              <Icon name={all ? "up" : "down"} />
+            </button>
+          )}
+        </>
       )}
     </section>
+  );
+}
+
+/** A small moving sound wave beside the voice whose sample is playing. */
+function Wave() {
+  return (
+    <span className="vs-wave" aria-hidden="true">
+      {Array.from({ length: 12 }, (_, i) => (
+        <span key={i} />
+      ))}
+    </span>
   );
 }

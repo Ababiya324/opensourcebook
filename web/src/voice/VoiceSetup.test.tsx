@@ -9,13 +9,18 @@ const noKey = { ...sampleVoiceSetup, service: undefined, voice: undefined, from:
 
 test("shows the chosen service, that its key is set by its last four characters only, and its voices with the picked one", async () => {
   renderWithEngine(<VoiceSetup />);
-  const choice = await screen.findByRole("group", { name: "Where the voice comes from" });
-  expect(within(choice).getByRole("button", { name: "Hosted A" })).toHaveAttribute("aria-pressed", "true");
+  const choice = await screen.findByRole("radiogroup", { name: "Who speaks" });
+  const hosted = within(choice).getByRole("radio", { name: "Hosted A" });
+  expect(hosted).toHaveAttribute("aria-checked", "true");
+  expect(hosted).toHaveAccessibleDescription(/Hosted · needs a key.*A voice service with a key\..*Key set.*In use/);
+  expect(within(choice).getByRole("radio", { name: "On this computer" })).toHaveAccessibleDescription(/Runs on this computer · no key.*Not installed/);
   expect(screen.getByText("a1b2")).toBeInTheDocument();
   expect(screen.queryByPlaceholderText("Paste your key")).not.toBeInTheDocument();
-  const voices = await screen.findByRole("list", { name: "Hosted A voices" });
-  expect(within(voices).getAllByRole("listitem")[0]).toHaveTextContent("WarmCalm and clear. · enPicked");
-  expect(within(voices).getByRole("button", { name: "Pick Bright" })).toBeInTheDocument();
+  const voices = await screen.findByRole("radiogroup", { name: "Hosted A voices" });
+  const warm = within(voices).getByRole("radio", { name: "Warm" });
+  expect(warm).toHaveAttribute("aria-checked", "true");
+  expect(warm).toHaveAccessibleDescription("Calm and clear. · en");
+  expect(within(voices).getByRole("radio", { name: "Bright" })).toHaveAttribute("aria-checked", "false");
   // Only a voice with a sample has a play button.
   expect(within(voices).getByRole("button", { name: "Play Warm" })).toBeInTheDocument();
   expect(within(voices).queryByRole("button", { name: "Play Bright" })).not.toBeInTheDocument();
@@ -25,8 +30,8 @@ test("shows the chosen service, that its key is set by its last four characters 
 test("a service that offers no samples shows no play button on any voice, even one that says it has a sample", async () => {
   const quiet = { ...sampleVoiceSetup, services: sampleVoiceSetup.services.map((s) => (s.id === "hosted-a" ? { ...s, samples: false } : s)) };
   renderWithEngine(<VoiceSetup />, { "GET /v1/voice": quiet });
-  const voices = await screen.findByRole("list", { name: "Hosted A voices" });
-  expect(within(voices).getByRole("button", { name: "Pick Bright" })).toBeInTheDocument();
+  const voices = await screen.findByRole("radiogroup", { name: "Hosted A voices" });
+  expect(within(voices).getByRole("radio", { name: "Bright" })).toBeInTheDocument();
   expect(within(voices).queryByRole("button", { name: /^Play / })).not.toBeInTheDocument();
 });
 
@@ -47,7 +52,7 @@ test("sends a typed key once from a password field, empties it, and never shows 
   expect(document.body.textContent).not.toContain(typed);
   expect(document.querySelector("input")?.value ?? "").not.toContain(typed);
   // With a key, the account's voices are listed; picking one sets the service and the voice.
-  await userEvent.click(await screen.findByRole("button", { name: "Pick Bright" }));
+  await userEvent.click(await screen.findByRole("radio", { name: "Bright" }));
   expect(calls.find((c) => c.method === "PUT" && c.path === "/v1/voice")?.body).toEqual({ service: "hosted-a", voice: "v2" });
 });
 
@@ -71,7 +76,7 @@ test("removes a kept key", async () => {
 
 test("a voice on this computer that isn't installed shows its install command, and Check again asks once more", async () => {
   const { calls } = renderWithEngine(<VoiceSetup />);
-  await userEvent.click(await screen.findByRole("button", { name: "On this computer" }));
+  await userEvent.click(await screen.findByRole("radio", { name: "On this computer" }));
   expect(screen.getByText("npm run voice:local")).toBeInTheDocument();
   expect(screen.getByText("services/scenes")).toBeInTheDocument();
   expect(screen.queryByRole("region", { name: "Pick a voice" })).not.toBeInTheDocument();
@@ -85,7 +90,7 @@ test("Install it has the launcher install a voice on this computer, then checks 
     "POST /launcher/voices/:id/install": [202, { voice: "local-b", state: "installing", since: "2026-11-26T00:00:00.000Z" }],
     "GET /launcher/voices/:id": { voice: "local-b", state: "done" },
   });
-  await userEvent.click(await screen.findByRole("button", { name: "On this computer" }));
+  await userEvent.click(await screen.findByRole("radio", { name: "On this computer" }));
   const before = calls.filter((c) => c.path === "/v1/voice").length;
   await userEvent.click(screen.getByRole("button", { name: "Install it" }));
   expect(calls.some((c) => c.method === "POST" && c.path === "/launcher/voices/local-b/install")).toBe(true);
@@ -97,7 +102,7 @@ test("an install that could not finish says why, and the terminal line is still 
     "POST /launcher/voices/:id/install": [202, { voice: "local-b", state: "installing", since: "2026-11-26T00:00:00.000Z" }],
     "GET /launcher/voices/:id": { voice: "local-b", state: "failed", message: "It did not finish. What it said is in voice-local-b.log." },
   });
-  await userEvent.click(await screen.findByRole("button", { name: "On this computer" }));
+  await userEvent.click(await screen.findByRole("radio", { name: "On this computer" }));
   await userEvent.click(screen.getByRole("button", { name: "Install it" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("It did not finish.");
   expect(screen.getByText("npm run voice:local")).toBeInTheDocument();
@@ -109,8 +114,8 @@ test("compact, with nothing chosen, asks to pick a service first and calls onDon
   renderWithEngine(<VoiceSetup compact onDone={onDone} />, { "GET /v1/voice": hostedOnly });
   expect(await screen.findByText("Pick one to see what it needs.")).toBeInTheDocument();
   expect(screen.queryByText(/The voice list comes from your own account/)).not.toBeInTheDocument();
-  await userEvent.click(screen.getByRole("button", { name: "Hosted A" }));
-  await userEvent.click(await screen.findByRole("button", { name: "Pick Warm" }));
+  await userEvent.click(screen.getByRole("radio", { name: "Hosted A" }));
+  await userEvent.click(await screen.findByRole("radio", { name: "Warm" }));
   await vi.waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
 });
 
@@ -142,13 +147,47 @@ test("a voice whose sample cannot be played says so under it, and the next press
   vi.stubGlobal("Audio", FailingAudio);
   try {
     renderWithEngine(<VoiceSetup />);
-    const voices = await screen.findByRole("list", { name: "Hosted A voices" });
+    const voices = await screen.findByRole("radiogroup", { name: "Hosted A voices" });
     await userEvent.click(within(voices).getByRole("button", { name: "Play Warm" }));
     expect(await within(voices).findByText("This voice's sample can't be played right now.")).toBeInTheDocument();
     expect(played[0]).toMatch(/\/v1\/voice\/services\/hosted-a\/voices\/v1\/sample$/);
     expect(within(voices).getByRole("button", { name: "Play Warm" })).toHaveAttribute("aria-pressed", "false");
     await userEvent.click(within(voices).getByRole("button", { name: "Play Warm" }));
     expect(played).toHaveLength(2);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test("a long list shows the first five, filters by language and shows all on request; playing marks the row", async () => {
+  const many = Array.from({ length: 8 }, (_, i) => ({ id: `m${i}`, label: `Voice ${i}`, description: i % 2 ? "Male" : "Female", language: i < 5 ? "American English" : "British English", sample: true }));
+  class QuietAudio {
+    onerror: (() => void) | null = null;
+    onended: (() => void) | null = null;
+    pause() {}
+    play() {
+      return Promise.resolve();
+    }
+  }
+  vi.stubGlobal("Audio", QuietAudio);
+  try {
+    renderWithEngine(<VoiceSetup />, { "GET /v1/voice/services/:service/voices": { voices: many } });
+    const voices = await screen.findByRole("radiogroup", { name: "Hosted A voices" });
+    expect(within(voices).getAllByRole("radio")).toHaveLength(5);
+    const chips = screen.getByRole("group", { name: "Show voices" });
+    expect(within(chips).getByRole("button", { name: "All 8" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(within(chips).getByRole("button", { name: "British English" }));
+    expect(within(voices).getAllByRole("radio").map((r) => r.textContent)).toEqual(["Voice 5Male · British English", "Voice 6Female · British English", "Voice 7Male · British English"]);
+    expect(screen.queryByRole("button", { name: /Show all/ })).not.toBeInTheDocument();
+    await userEvent.click(within(chips).getByRole("button", { name: "All 8" }));
+    const more = screen.getByRole("button", { name: "Show all 8 voices" });
+    expect(more).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(more);
+    expect(within(voices).getAllByRole("radio")).toHaveLength(8);
+    const play = within(voices).getByRole("button", { name: "Play Voice 7" });
+    await userEvent.click(play);
+    expect(within(voices).getByRole("button", { name: "Stop Voice 7" })).toHaveAttribute("aria-pressed", "true");
+    expect(play.closest("li")).toHaveClass("playing");
   } finally {
     vi.unstubAllGlobals();
   }

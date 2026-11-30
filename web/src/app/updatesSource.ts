@@ -61,3 +61,13 @@ export function useUpdates(): Updates {
 export function updateShown(view: UpdateView | undefined): boolean {
   return Boolean(view?.latest) && (view?.state === "available" || view?.state === "updating" || view?.state === "checking");
 }
+
+/**
+ * A reason this copy cannot update, as a short title and the rest: its first sentence when that is short and more
+ * follows, else all of it with no title.
+ */
+export function splitReason(reason: string): { title?: string; rest: string } {
+  const end = reason.search(/[.!?]\s/);
+  if (end < 0 || end > 90) return { rest: reason };
+  return { title: reason.slice(0, end), rest: reason.slice(end + 1).trim() };
+}

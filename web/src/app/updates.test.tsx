@@ -10,7 +10,7 @@ import { Ctx } from "./context";
 import { forgetThisComputer } from "./thisComputer";
 import { TopBar } from "./TopBar";
 import { UpdatesProvider } from "./updates";
-import { desktopUpdates, type UpdatesSource } from "./updatesSource";
+import { desktopUpdates, splitReason, type UpdatesSource } from "./updatesSource";
 
 const current: UpdateView = { kind: "install", version: "0.2.0", current: "0.2.0 of 2026-11-30", state: "current", checkedAt: "2026-11-30T10:00:00.000Z", canUpdate: false };
 const available: UpdateView = {
@@ -50,8 +50,9 @@ afterEach(() => {
 describe("updates inside the app", () => {
   it("Settings shows the version you have; with nothing newer there is no button at the top", async () => {
     show({ source: source(current) });
-    expect(await screen.findByText("0.2.0 of 2026-11-30")).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("You have the newest version.");
+    expect(await screen.findByText("of 2026-11-30")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "This copy" })).toHaveTextContent("0.2.0of 2026-11-30");
+    expect(screen.getByRole("status")).toHaveTextContent(/^You have the newest versionChecked /);
     expect(screen.getByRole("button", { name: "Check for updates" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: "Update available" })).not.toBeInTheDocument();
   });
@@ -62,17 +63,20 @@ describe("updates inside the app", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Check for updates" }));
     expect(check).toHaveBeenCalledOnce();
     expect(await within(topBar()).findByRole("button", { name: "Update available" })).toBeInTheDocument();
-    expect(screen.getByText(/Open Sourcebook 0\.3\.0 is out\./)).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("0.3.0 is out");
+    expect(screen.getByRole("status")).toHaveTextContent("· 2 changes");
+    expect(screen.getByRole("button", { name: "Update and restart" })).toBeEnabled();
   });
 
   it("the button opens what is new, and Update and restart starts the update", async () => {
     const apply = vi.fn(async (): Promise<UpdateView> => ({ ...available, state: "updating", canUpdate: false }));
     show({ source: source(available, { apply }) });
     await userEvent.click(await within(topBar()).findByRole("button", { name: "Update available" }));
-    const dialog = screen.getByRole("dialog", { name: "Open Sourcebook 0.3.0" });
-    expect(within(dialog).getByText("You have 0.2.0 of 2026-11-30.")).toBeInTheDocument();
+    const dialog = screen.getByRole("dialog", { name: "Open Sourcebook 0.3.0 is out" });
+    expect(within(dialog).getByText("You have 0.2.0 of 2026-11-30")).toBeInTheDocument();
+    expect(within(dialog).getByText(/Your projects stay as they are\./)).toBeInTheDocument();
     expect(within(within(dialog).getByRole("list", { name: "What is new" })).getAllByRole("listitem").map((li) => li.textContent)).toEqual(available.latest!.notes);
-    expect(within(dialog).getByRole("link", { name: "Read all of what is new" })).toHaveAttribute("href", available.latest!.link);
+    expect(within(dialog).getByRole("link", { name: "Everything that changed" })).toHaveAttribute("href", available.latest!.link);
     await userEvent.click(within(dialog).getByRole("button", { name: "Update and restart" }));
     expect(apply).toHaveBeenCalledOnce();
     expect(await within(dialog).findByText(/Open Sourcebook stops, updates and opens again by itself/)).toBeInTheDocument();
@@ -80,13 +84,31 @@ describe("updates inside the app", () => {
     expect(within(topBar()).getByRole("button", { name: "Updating…" })).toBeInTheDocument();
   });
 
-  it("a copy that cannot take the update as it is says why, and Update and restart stays off", async () => {
-    const blocked = { ...available, canUpdate: false, blocked: "This copy has changes of its own. Commit or stash them, then update." };
-    show({ source: source(blocked) });
+  it("a copy that cannot take the update as it is says why, offers Check again and no way round it", async () => {
+    const check = vi.fn(async () => blockedView);
+    const blockedView = { ...available, canUpdate: false, blocked: "This copy has changes of its own. Commit or stash them, then update." };
+    show({ source: source(blockedView, { check }) });
     await userEvent.click(await within(topBar()).findByRole("button", { name: "Update available" }));
-    const dialog = screen.getByRole("dialog");
-    expect(within(dialog).getByText(blocked.blocked)).toBeInTheDocument();
-    expect(within(dialog).getByRole("button", { name: "Update and restart" })).toBeDisabled();
+    const dialog = screen.getByRole("dialog", { name: "0.3.0 is out, but this copy can't update itself" });
+    expect(within(dialog).getByText("This copy has changes of its own")).toBeInTheDocument();
+    expect(within(dialog).getByText("Commit or stash them, then update.")).toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Update and restart" })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole("link", { name: "See what is new" })).toHaveAttribute("href", available.latest!.link);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Check again" }));
+    expect(check).toHaveBeenCalledOnce();
+    await userEvent.click(within(dialog).getAllByRole("button", { name: "Close" }).at(-1)!);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    // Settings has no Update and restart for it either, only what is new.
+    expect(screen.queryByRole("button", { name: "Update and restart" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "See what is new" })).toBeInTheDocument();
+  });
+
+  it("Settings starts the update from its own row", async () => {
+    const apply = vi.fn(async (): Promise<UpdateView> => ({ ...available, state: "updating", canUpdate: false }));
+    show({ source: source(available, { apply }) });
+    await userEvent.click(await screen.findByRole("button", { name: "Update and restart" }));
+    expect(apply).toHaveBeenCalledOnce();
+    expect(await screen.findByText("Open Sourcebook opens again by itself when it is done.")).toBeInTheDocument();
   });
 
   it("an update that could not start says why, and one that stopped short says so", async () => {
@@ -108,7 +130,7 @@ describe("updates inside the app", () => {
     const apply = vi.fn(async (): Promise<UpdateView> => (now = { ...available, state: "updating", canUpdate: false }));
     show({ source: source(available, { view: async () => now, apply }), reload });
     await userEvent.click(await within(topBar()).findByRole("button", { name: "Update available" }));
-    await userEvent.click(screen.getByRole("button", { name: "Update and restart" }));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Update and restart" }));
     await within(topBar()).findByRole("button", { name: "Updating…" });
     now = { ...current, version: "0.3.0", current: "0.3.0 of 2026-12-01" };
     await waitFor(() => expect(reload).toHaveBeenCalledOnce(), { timeout: 4_000 });
@@ -148,7 +170,7 @@ describe("updates inside the app", () => {
     expect(desktopUpdates()).toBeDefined();
     const updates = vi.fn(async () => current);
     show({ client: { updates } });
-    expect(await screen.findByText("0.2.0 (abcdef1)")).toBeInTheDocument();
+    expect(await screen.findByText("abcdef1")).toBeInTheDocument();
     expect(updates).not.toHaveBeenCalled();
     act(() => tell?.({ ...desktop, ...available, kind: "desktop", current: "0.2.0 (abcdef1)" }));
     expect(await within(topBar()).findByRole("button", { name: "Update available" })).toBeInTheDocument();
@@ -161,5 +183,12 @@ describe("updates inside the app", () => {
       </MemoryRouter>,
     );
     expect(screen.queryByRole("button", { name: "Update available" })).not.toBeInTheDocument();
+  });
+
+  it("a reason splits into a short title and the rest only when its first sentence is short", () => {
+    expect(splitReason("This copy has changes of its own. Keep or undo them first.")).toEqual({ title: "This copy has changes of its own", rest: "Keep or undo them first." });
+    expect(splitReason("One sentence only.")).toEqual({ rest: "One sentence only." });
+    const long = `${"word ".repeat(30)}ends. More.`;
+    expect(splitReason(long)).toEqual({ rest: long });
   });
 });
