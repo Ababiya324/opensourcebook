@@ -1,8 +1,10 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
 import { Blocks } from "./Blocks";
+import { FigureFrom } from "./FigureFrom";
 import { CardSideContext } from "./cardSide";
-import { mixedOrder, placedMarks, type Block, type Cited } from "./blockData";
+import { creditPage, figureNumber, frontPicture, mixedOrder, pictureCite, placedMarks, type Block, type Cited } from "./blockData";
 
 const draw = (block: Record<string, unknown>) => render(<Blocks blocks={[block as Block]} />);
 
@@ -148,4 +150,47 @@ test("a picture or sound from a web address is never drawn; one Open Sourcebook 
   // The figure without its picture still says what it showed; the link preview opens its page on a click.
   expect(screen.getByText("A cup")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Story" })).toHaveAttribute("href", "https://example.com/story");
+});
+
+test("a figure sits in a box of its own, its number in bold, and its credit under it as a chip", () => {
+  const { container } = draw({ type: "figure", url: "/v1/assets/f1", caption: "Figure 8.4 From signal to response.", credit: "Page 12" });
+  expect(container.querySelector(".bfig-pic img")).toHaveAttribute("alt", "Figure 8.4 From signal to response.");
+  expect(screen.getByText("Figure 8.4", { selector: "b" })).toBeInTheDocument();
+  expect(screen.getByText("From signal to response.")).toBeInTheDocument();
+  expect(container.querySelector(".bfig-from")?.textContent).toBe("Page 12");
+});
+
+test("a caption's own number is set apart only when it starts with one", () => {
+  expect(figureNumber("Figure 8.4. From signal to response.")).toEqual(["Figure 8.4", "From signal to response."]);
+  expect(figureNumber("Fig. 2 A cell")).toEqual(["Fig. 2", "A cell"]);
+  expect(figureNumber("Figure shows a cell")).toEqual([undefined, "Figure shows a cell"]);
+});
+
+test("a picture's source is the cite on its own block, else the card's one source; never a guess", () => {
+  const a = { sourceId: "a", locator: { page: 3 } };
+  const b = { sourceId: "b", block: 0 };
+  expect(pictureCite({ cites: [a, b] }, 0)).toBe(b);
+  expect(pictureCite({ cites: [a, { sourceId: "a", block: 2 }] }, 0)).toBe(a);
+  expect(pictureCite({ cites: [a, { sourceId: "c", block: 2 }] }, 0)).toBeUndefined();
+  expect(pictureCite({ cites: [] }, 0)).toBeUndefined();
+  expect(creditPage("Page 12")).toBe(12);
+  expect(creditPage("Chapter 8, p. 4")).toBe(4);
+  expect(creditPage("Courtesy of the author")).toBeUndefined();
+  expect(frontPicture({ front: [{ type: "text", text: "Q" }, { type: "figure", url: "/v1/assets/x" }] as Block[] })).toBe(1);
+  expect(frontPicture({ front: [{ type: "figure", url: "" }] as Block[] })).toBeUndefined();
+});
+
+test("a picture's chip names its source and page and opens the source there", async () => {
+  const opened: unknown[] = [];
+  const cite = { sourceId: "s1", quote: "each protein in turn" };
+  const { rerender } = render(<MemoryRouter><FigureFrom credit="Page 12" cite={cite} name="Chapter 8" /></MemoryRouter>);
+  expect(screen.getByRole("link", { name: "Chapter 8 · page 12" })).toHaveAttribute("href", "/sources/s1?page=12");
+  rerender(<MemoryRouter><FigureFrom credit="Page 12" cite={cite} name="Chapter 8" onOpen={(c) => opened.push(c)} /></MemoryRouter>);
+  await userEvent.click(screen.getByRole("button", { name: "Chapter 8 · page 12" }));
+  expect(opened).toEqual([{ sourceId: "s1", locator: { page: 12 } }]);
+  // Without a cite on the card it is the credit's own words, and opens nothing.
+  rerender(<MemoryRouter><FigureFrom credit="Page 12" cite={undefined} name={undefined} /></MemoryRouter>);
+  expect(screen.queryByRole("link")).toBeNull();
+  expect(screen.queryByRole("button")).toBeNull();
+  expect(screen.getByText("Page 12")).toBeInTheDocument();
 });

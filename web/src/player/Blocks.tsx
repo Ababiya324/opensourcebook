@@ -1,5 +1,6 @@
 import { useContext, useId, useState, type ReactNode } from "react";
 import type { Json, JsonObject } from "../api/types";
+import { Icon } from "../design/Icon";
 import { linkUrl, mediaUrl, youtubeEmbed } from "./media";
 
 /**
@@ -8,7 +9,7 @@ import { linkUrl, mediaUrl, youtubeEmbed } from "./media";
  * is read defensively: a payload is data, and a block type this client does
  * not know shows a quiet placeholder instead of breaking the page.
  */
-import { ASKS, asBlocks, mixedOrder, type Block } from "./blockData";
+import { ASKS, asBlocks, figureNumber, mixedOrder, type Block } from "./blockData";
 import { CardSideContext } from "./cardSide";
 import { Inline } from "./inline";
 import { blockQuestion } from "./quiz/blockQuestions";
@@ -30,16 +31,21 @@ const CHECKS = [...ASKS];
 /** Blocks whose cite marks sit at the end of their own words; any other block's sit on a line under it. */
 const MARKED_INLINE = new Set(["text", "quote", "callout", "definition", "bullets", "numbered", "checklist", "cloze", ...CHECKS]);
 
-/** `marks(i)` gives the cite marks of block i, drawn at the end of the claim it holds (CiteMarks.tsx). */
-export function Blocks({ blocks, marks }: { blocks: Block[]; marks?: (index: number) => ReactNode }) {
+/**
+ * `marks(i)` gives the cite marks of block i, drawn at the end of the claim it holds (CiteMarks.tsx).
+ * `from(i, credit)` draws where the picture of block i comes from, from its credit; without it the credit is plain words.
+ */
+export function Blocks({ blocks, marks, from }: { blocks: Block[]; marks?: (index: number) => ReactNode; from?: (index: number, credit: string) => ReactNode }) {
   return (
     <div className="blocks">
       {blocks.map((b, i) => {
         const tail = marks?.(i);
-        if (!tail || MARKED_INLINE.has(b.type)) return <BlockView key={i} block={b} tail={tail} />;
+        const credit = str(b.credit);
+        const source = credit && from ? from(i, credit) : undefined;
+        if (!tail || MARKED_INLINE.has(b.type)) return <BlockView key={i} block={b} tail={tail} from={source} />;
         return (
           <div key={i} className="bmarked">
-            <BlockView block={b} />
+            <BlockView block={b} from={source} />
             <p className="bmarks">{tail}</p>
           </div>
         );
@@ -51,6 +57,36 @@ export function Blocks({ blocks, marks }: { blocks: Block[]; marks?: (index: num
 function Img({ url, alt }: { url: string | undefined; alt: string }) {
   const src = mediaUrl(url);
   return src ? <img src={src} alt={alt} loading="lazy" /> : null;
+}
+
+/**
+ * A picture from the source in a box of its own, then its caption, its own
+ * number in bold ("Figure 8.4"), and where it comes from: `from`, or its
+ * credit as plain words.
+ */
+function Figure({ block, from }: { block: Block; from?: ReactNode }) {
+  const title = str(block.title);
+  const caption = str(block.caption) ?? str(block.subtitle);
+  const [number, words] = caption ? figureNumber(caption) : [undefined, undefined];
+  const credit = str(block.credit);
+  return (
+    <figure className="bfig">
+      <div className="bfig-pic">
+        <Img url={str(block.url)} alt={caption ?? title ?? ""} />
+      </div>
+      {(caption || title || credit) && (
+        <figcaption>
+          {(caption || title) && (
+            <span className="bfig-cap">
+              {(title ?? number) && <b>{[title, number].filter(Boolean).join(" ")} </b>}
+              {words}
+            </span>
+          )}
+          {from ?? (credit && <span className="bfig-from"><Icon name="file" />{credit}</span>)}
+        </figcaption>
+      )}
+    </figure>
+  );
 }
 
 function ExtLink({ href, children }: { href: string | undefined; children: ReactNode }) {
@@ -348,7 +384,7 @@ function OrderExercise({ block, tail }: { block: Block; tail?: ReactNode }) {
   );
 }
 
-export function BlockView({ block, tail }: { block: Block; tail?: ReactNode }) {
+export function BlockView({ block, tail, from }: { block: Block; tail?: ReactNode; from?: ReactNode }) {
   const b = block;
   switch (b.type) {
     case "kicker":
@@ -375,20 +411,7 @@ export function BlockView({ block, tail }: { block: Block; tail?: ReactNode }) {
     case "image":
     case "figure":
     case "hero":
-      return mediaUrl(str(b.url)) ? (
-        <figure className="bfig">
-          <Img url={str(b.url)} alt={str(b.caption) ?? str(b.title) ?? ""} />
-          {(str(b.caption) || str(b.title) || str(b.credit)) && (
-            <figcaption>
-              {str(b.title) && <b>{str(b.title)} </b>}
-              {str(b.caption) ?? str(b.subtitle)}
-              {str(b.credit) && <small> · {str(b.credit)}</small>}
-            </figcaption>
-          )}
-        </figure>
-      ) : str(b.caption) ? (
-        <p className="d">{str(b.caption)}</p>
-      ) : null;
+      return mediaUrl(str(b.url)) ? <Figure block={b} from={from} /> : str(b.caption) ? <p className="d">{str(b.caption)}</p> : null;
     case "gallery":
     case "carousel": {
       const images = arr(b.images ?? b.items).map(obj);

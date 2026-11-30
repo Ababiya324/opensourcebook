@@ -72,8 +72,8 @@ test("labelling a picture: each mark named, checked, the card told; a part right
   onCard(label, answers);
   expect(screen.getByRole("img").getAttribute("alt")).toBe("A section through the heart");
   expect(screen.queryByRole("status")).toBeNull();
-  await userEvent.selectOptions(screen.getByLabelText("What A is"), "right atrium");
-  await userEvent.selectOptions(screen.getByLabelText("What B is"), "aorta");
+  await userEvent.click(screen.getByRole("button", { name: "right atrium" }));
+  await userEvent.click(screen.getByRole("button", { name: "aorta" }));
   await userEvent.click(screen.getByRole("button", { name: "Check" }));
   expect(screen.getByRole("status").textContent).toBe("1 of 2 named. The key under the figure names each mark.");
   expect(answers).toEqual([false]);
@@ -84,11 +84,45 @@ test("labelling a picture: each mark named, checked, the card told; a part right
 test("labelling every mark right marks the card got it", async () => {
   const answers: boolean[] = [];
   onCard(label, answers);
-  await userEvent.selectOptions(screen.getByLabelText("What A is"), "right atrium");
-  await userEvent.selectOptions(screen.getByLabelText("What B is"), "left ventricle");
+  await userEvent.click(screen.getByRole("button", { name: "right atrium" }));
+  await userEvent.click(screen.getByRole("button", { name: "left ventricle" }));
   await userEvent.click(screen.getByRole("button", { name: "Check" }));
   expect(screen.getByRole("status").textContent).toMatch(/^Right\./);
   expect(answers).toEqual([true]);
+});
+
+test("labelling a picture works a name then a slot, or a slot then a name, by keyboard too; Check waits for every slot", async () => {
+  const answers: boolean[] = [];
+  onCard(label, answers);
+  const check = screen.getByRole("button", { name: "Check" });
+  expect(check).toBeDisabled();
+  expect(screen.getByText("One name is not on the figure.")).toBeInTheDocument();
+  // The first slot waits for a name from the start.
+  const a = screen.getByRole("button", { name: "What A is: tap a name" });
+  expect(a).toHaveAttribute("aria-pressed", "true");
+  // A slot first, then a name: B, then left ventricle; A, still empty, waits again.
+  await userEvent.click(screen.getByRole("button", { name: "What B is: not named yet" }));
+  await userEvent.click(screen.getByRole("button", { name: "left ventricle" }));
+  expect(screen.getByRole("button", { name: "What B is: left ventricle" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "What A is: tap a name" })).toHaveAttribute("aria-pressed", "true");
+  // Used, the name is struck through but can still move.
+  expect(screen.getByRole("button", { name: "left ventricle" })).toHaveClass("used");
+  expect(check).toBeDisabled();
+  // A name first, then a slot, by keyboard: the waiting slot let go, the name picked by Space, the slot by Enter.
+  await userEvent.click(screen.getByRole("button", { name: "What A is: tap a name" }));
+  screen.getByRole("button", { name: "right atrium" }).focus();
+  await userEvent.keyboard(" ");
+  expect(screen.getByRole("button", { name: "right atrium" })).toHaveAttribute("aria-pressed", "true");
+  screen.getByRole("button", { name: "What A is: not named yet" }).focus();
+  await userEvent.keyboard("{Enter}");
+  expect(screen.getByRole("button", { name: "What A is: right atrium" })).toBeInTheDocument();
+  expect(check).toBeEnabled();
+  await userEvent.click(check);
+  expect(screen.getByRole("status").textContent).toMatch(/^Right\./);
+  expect(answers).toEqual([true]);
+  // Checked: the names are gone and the slots say right.
+  expect(screen.queryByRole("group", { name: "Names" })).toBeNull();
+  expect(document.querySelectorAll(".qslot.right")).toHaveLength(2);
 });
 
 test("drawing a line: two points placed, checked, any two points on the right line are right", async () => {

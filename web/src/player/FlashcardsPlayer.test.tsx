@@ -130,3 +130,55 @@ test("the player draws no edges of a plan, no hints and no bar of its own: those
   expect(screen.queryByText(/in the plan/)).not.toBeInTheDocument();
   expect(document.querySelector(".bhint, .fcbar, .fcrail")).toBeNull();
 });
+
+test("a card about a picture: the picture leads, its chip opens the source at its page, and turned over it shrinks beside the question", async () => {
+  const picture = {
+    id: "p1", kind: "picture",
+    front: [{ type: "figure", url: "/v1/assets/f84", caption: "Figure 8.4 From signal to response.", credit: "Page 12" }, { type: "text", text: "What happens to the signal between the receptor and the response?" }],
+    back: [{ type: "text", text: "A relay: proteins pass it on." }, { type: "text", text: "That chain is why one signal can reach the nucleus." }],
+    cites: [{ sourceId: "s1", locator: { page: 12 }, quote: "each protein in turn activates the next", block: 3 }],
+  };
+  const r = routes();
+  renderApp("/outputs/o1", {
+    ...r,
+    "GET /v1/outputs/:id": ({ params }: { params: Record<string, string> }) => ({ output: { ...output(params.id!, { projectId: "p1", planId: "pl1", itemId: "i1" }), payload: { schemaVersion: 3, id: params.id, title: "Pictures", tags: [], cards: [picture] } } }),
+  });
+  const card = await screen.findByLabelText("Card 1 of 1");
+  expect(within(card).getByText("Figure 8.4", { selector: "b" })).toBeInTheDocument();
+  expect(await within(card).findByRole("link", { name: "Week 3 · page 12" })).toHaveAttribute("href", "/sources/s1?page=12");
+  expect(within(card).getByText("Think of your answer, then turn the card over")).toBeInTheDocument();
+  expect(within(card).queryByText("A relay: proteins pass it on.")).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Turn over" }));
+  const back = screen.getByLabelText("Card 1 of 1, turned over");
+  expect(back).toHaveClass("pic");
+  expect(within(back).getByText("Answer")).toBeInTheDocument();
+  // The question stays as a reminder beside the picture; the answer and why follow, the why with its cite in words.
+  expect(within(back).getByText("What happens to the signal between the receptor and the response?")).toBeInTheDocument();
+  expect(within(back).getByRole("img")).toHaveAttribute("src", "/api/v1/assets/f84");
+  expect(within(back).getByText("A relay: proteins pass it on.")).toBeInTheDocument();
+  expect(within(back).getByText("each protein in turn activates the next", { selector: "q" })).toBeInTheDocument();
+  expect(within(back).queryByText("Think of your answer, then turn the card over")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Got it" })).toHaveClass("fcgot");
+  expect(screen.getByRole("button", { name: "Not yet" })).toBeInTheDocument();
+});
+
+test("on a card that asks, Space and Enter press the button they are on and do not move on", async () => {
+  const ask = {
+    id: "l1", kind: "ask",
+    front: [{ type: "labelPicture", prompt: "Name each part marked.", url: "/v1/assets/f84", marks: [{ mark: "A", answer: "Receptor" }], extra: ["Nucleus"] }],
+    cites: [],
+  };
+  renderApp("/outputs/o1", {
+    ...routes(),
+    "GET /v1/outputs/:id": ({ params }: { params: Record<string, string> }) => ({ output: { ...output(params.id!, { projectId: "p1", planId: "pl1", itemId: "i1" }), payload: { schemaVersion: 3, id: params.id, title: "Parts", tags: [], cards: [ask, cards[0]] } } }),
+  });
+  const card = await screen.findByLabelText("Card 1 of 2");
+  within(card).getByRole("button", { name: "Receptor" }).focus();
+  await userEvent.keyboard(" ");
+  expect(screen.getByLabelText("Card 1 of 2")).toBeInTheDocument();
+  expect(within(card).getByRole("button", { name: "What A is: Receptor" })).toBeInTheDocument();
+  within(card).getByRole("button", { name: "Check" }).focus();
+  await userEvent.keyboard("{Enter}");
+  expect(within(card).getByRole("status").textContent).toMatch(/^Right\./);
+  expect(screen.getByLabelText("Card 1 of 2")).toBeInTheDocument();
+});

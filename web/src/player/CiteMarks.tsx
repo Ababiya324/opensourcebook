@@ -71,3 +71,32 @@ export function CiteMarks({ marks, names, onOpen }: { marks: Array<{ cite: Cite;
     </span>
   );
 }
+
+/**
+ * A card's cites in words under what they support, each by its number: the
+ * source, its page, and the words it quotes. The number opens the spot as a
+ * mark does.
+ */
+export function CiteNotes({ marks, names, onOpen }: { marks: Array<{ cite: Cite; n: number }>; names: Map<string, string>; onOpen?: OpenCite | undefined }) {
+  const seen = [...new Map(marks.map((m) => [m.n, m])).values()];
+  if (seen.length === 0) return null;
+  return (
+    <ul className="pcitenotes" data-copy="skip">
+      {seen.map(({ cite, n }) => {
+        const name = names.get(cite.sourceId) ?? "a source";
+        const page = cite.locator?.page;
+        const quote = cite.quote ? quoteWords(cite.quote) : "";
+        return (
+          <li key={n}>
+            <CiteMark n={n} cite={cite} name={name} onOpen={onOpen} />
+            <span>
+              {name}
+              {page !== undefined && `, page ${page}`}
+              {quote && <>: <q>{quote}</q></>}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

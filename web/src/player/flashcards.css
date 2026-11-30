@@ -1,24 +1,48 @@
 /* A set of flashcards: one card per screen (stage.css), turned over, marked got it or not yet.
    The words of the card are the screen's main thing: the front large in the book face,
-   the back under a dashed rule. In a review the card sits in a box of its own. */
+   the back under a dashed rule. Every card is one phone screen, in a box of its own on the stage.
+   A card about a picture leads with the picture; turned over, the picture shrinks beside the
+   question and the answer takes the screen, then why in the reading face. */
 .fcnone { margin: 0; color: var(--mutedText); }
 .fcreview { padding: 3px 10px; border-radius: var(--r-pill); background: var(--primarySoft); color: var(--primaryText); font-weight: 700; }
 
 .fcstage { display: flex; flex: 1; min-height: 0; }
-.fccard { position: relative; display: flex; flex-direction: column; gap: var(--space-16); flex: 1; min-width: 0; color: var(--text); }
+.fccard { position: relative; display: flex; flex-direction: column; gap: var(--space-16); flex: 1; min-width: 0; padding: var(--space-20); border-radius: var(--r-24); background: var(--surface); box-shadow: 0 0 0 1px var(--border), 0 4px 14px rgb(15 23 42 / .06); color: var(--text); }
 .fccard.turns { cursor: pointer; }
-.fccard.boxed { padding: var(--space-20); border: 1px solid var(--border); border-radius: 16px; background: var(--surface); }
 .fccard.back .fcback { animation: fcin var(--dur-quick) var(--ease-out); }
 @keyframes fcin { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .fccard.back .fcback { animation: none; } }
 
 .fchead { display: flex; align-items: center; gap: var(--space-8); min-width: 0; }
+/* What kind of card it is, in the format's words, as a small line over it. */
+.fckind { flex: none; color: var(--mutedText); font-size: 11px; line-height: 14px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .fcsec { min-width: 0; color: var(--mutedText); font-size: var(--fs-label); font-weight: 700; letter-spacing: .04em; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .fcface { font-family: var(--font-serif); font-size: 26px; line-height: 36px; }
 .fcback { padding-top: var(--space-16); border-top: 1px dashed var(--borderStrong); font-size: 17px; line-height: 26px; }
 .fcface .blocks, .fcback .blocks { font-size: inherit; line-height: inherit; }
 .fcface .blocks .bq, .fcface .blocks .bopts { font-family: var(--font); }
+/* A card about a picture. Its front: the picture, then the question in the app's face. */
+.fccard.pic .fcface { font-family: var(--font); font-size: 19px; line-height: 27px; font-weight: 600; letter-spacing: -0.01em; }
+.fccard.pic .fcface .bfig { font-weight: 400; letter-spacing: 0; }
+.fchint { margin: auto 0 0; align-self: center; color: var(--mutedText); font-size: var(--fs-caption); line-height: var(--lh-caption); text-align: center; }
+/* Turned over: the picture small beside the question, as a reminder; the answer large; why in the reading face. */
+.fccard.pic.back .fcface { padding: 10px; border-radius: 14px; background: var(--bg); color: var(--mutedText); font-size: 12px; line-height: 17px; font-weight: 500; letter-spacing: 0; }
+.fccard.pic.back .fcface .blocks { display: grid; grid-template-columns: 120px minmax(0, 1fr); column-gap: var(--space-12); row-gap: var(--space-4); align-items: center; }
+.fccard.pic.back .fcface .blocks > * { grid-column: 2; }
+.fccard.pic.back .fcface .blocks > :is(.bfig, .bmarked:has(> .bfig)) { grid-column: 1; grid-row: 1 / span 6; }
+.fccard.pic.back .fcface .bfig-pic { border-radius: 10px; }
+.fccard.pic.back .fcface figcaption, .fccard.pic.back .fcface .bmarks { display: none; }
+.fccard.pic .fcback { padding-top: 0; border-top: 0; font-family: var(--font-serif); font-size: 16px; line-height: 25px; color: var(--text); }
+.fccard.pic .fcback .blocks { gap: var(--space-12); }
+.fccard.pic .fcback .blocks > :first-child { font-family: var(--font); font-size: 21px; line-height: 29px; font-weight: 700; letter-spacing: -0.015em; }
+.pcitenotes { display: flex; flex-direction: column; gap: var(--space-4); margin: auto 0 0; padding: 0; list-style: none; color: var(--mutedText); font-size: var(--fs-caption); line-height: var(--lh-caption); }
+.pcitenotes li { display: flex; align-items: baseline; gap: var(--space-8); }
+.pcitenotes q { font-family: var(--font-serif); }
+
+/* Got it: the set's way on, in green; dark words on the lighter green of the dark theme. */
+.pstage-foot .pbtn.fcgot { background: var(--successText); color: var(--surface); }
+
 .fclast { margin: auto 0 0; color: var(--mutedText); font-size: var(--fs-label); line-height: var(--lh-label); }
 
 /* A cloze's gap: a line in the set's own colour; once turned over, the words it hid. */
@@ -39,4 +63,5 @@
 
 @container (max-width: 420px) {
   .fcface { font-size: 24px; line-height: 33px; }
+  .fccard { padding: var(--space-16); }
 }

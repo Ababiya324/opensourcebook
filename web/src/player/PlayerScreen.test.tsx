@@ -312,8 +312,8 @@ test("label a picture: the source's picture through the engine, a name picked fo
   });
   const card = await screen.findByLabelText("Question 1 of 1");
   expect(within(card).getByRole("img", { name: "A plant cell" })).toHaveAttribute("src", "/api/v1/assets/abc");
-  await userEvent.selectOptions(within(card).getByLabelText("What A is"), "nucleus");
-  await userEvent.selectOptions(within(card).getByLabelText("What B is"), "wall");
+  await userEvent.click(within(card).getByRole("button", { name: "nucleus" }));
+  await userEvent.click(within(card).getByRole("button", { name: "wall" }));
   await userEvent.click(within(card).getByRole("button", { name: "Check" }));
   expect(document.querySelector(".fb2")?.textContent).toMatch(/^Right\./);
 });

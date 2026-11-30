@@ -159,3 +159,34 @@ export function numberCites(cites: readonly Cite[]): Array<{ cite: Cite; n: numb
   }
   return [...seen.values()];
 }
+
+/**
+ * The cite a card gives a picture on it: one placed on the picture's own
+ * block, else the card's one source when every cite of the card is from it.
+ * Undefined when the card does not say, so the picture's source is not guessed.
+ */
+export function pictureCite(card: Pick<Card, "cites">, block: number): Cite | undefined {
+  const own = card.cites.find((c) => c.block === block);
+  if (own) return own;
+  return new Set(card.cites.map((c) => c.sourceId)).size === 1 ? card.cites[0] : undefined;
+}
+
+/** The page a picture's credit names ("Page 3", "p. 12"), when it names one. */
+export function creditPage(credit: string): number | undefined {
+  const m = /\b(?:page|pp?\.)\s*(\d+)/i.exec(credit);
+  return m ? Number(m[1]) : undefined;
+}
+
+/** The first picture on a card's front, by its block: the picture a card about a picture asks about. */
+export function frontPicture(card: Pick<Card, "front">): number | undefined {
+  const i = card.front.findIndex((b) => PICTURES.has(b.type) && typeof b.url === "string" && b.url.trim() !== "");
+  return i >= 0 ? i : undefined;
+}
+
+const PICTURES = new Set(["figure", "image", "hero"]);
+
+/** A caption's own number ("Figure 8.4", "Fig. 2"), set apart from the words after it; none when it starts otherwise. */
+export function figureNumber(caption: string): [string | undefined, string] {
+  const m = /^((?:figure|fig\.?)\s*[A-Z]?\d\w*(?:[.-]\w+)*)[.:]?\s+(\S.*)$/is.exec(caption.trim());
+  return m ? [m[1]!, m[2]!] : [undefined, caption];
+}

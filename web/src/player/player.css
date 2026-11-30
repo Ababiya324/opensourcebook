@@ -65,8 +65,17 @@ kbd { display: inline-block; padding: 0 var(--space-4); border: 1px solid var(--
 .bquote { margin: 0; padding-left: var(--space-16); border-left: 3px solid var(--primarySoft); font-style: italic; }
 .bquote cite { display: block; margin-top: var(--space-4); font-style: normal; color: var(--muted); font-size: var(--fs-caption); }
 .bspace { height: var(--space-8); }
-.bfig { margin: 0; }
-.bfig figcaption, .chart figcaption, .baud figcaption { color: var(--mutedText); font-size: var(--fs-caption); line-height: var(--lh-caption); margin-top: var(--space-4); }
+/* A picture from the source: in a box of its own, its caption under it with its number in bold, then a chip of where it comes from. */
+.bfig { display: flex; flex-direction: column; gap: var(--space-8); margin: 0; font-family: var(--font); }
+.bfig-pic { overflow: hidden; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+.blocks .bfig-pic img { width: 100%; max-height: 420px; object-fit: contain; border-radius: 0; }
+.bfig figcaption { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 0; color: var(--mutedText); font-size: var(--fs-caption); line-height: var(--lh-caption); }
+.bfig-cap b { color: var(--text); font-weight: 700; }
+.bfig-from { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 3px 10px; border: 0; border-radius: var(--r-pill); background: var(--fill); color: var(--text); font: inherit; font-size: var(--fs-caption); font-weight: 600; line-height: var(--lh-caption); text-decoration: none; }
+.bfig-from .ico { flex: none; width: 12px; height: 12px; }
+.bfig-from.go { cursor: pointer; }
+.bfig-from.go:hover, .bfig-from.go:focus-visible { background: var(--primarySoft); color: var(--primaryText); }
+.chart figcaption, .baud figcaption { color: var(--mutedText); font-size: var(--fs-caption); line-height: var(--lh-caption); margin-top: var(--space-4); }
 .bgal { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--space-8); }
 .bvid { position: relative; aspect-ratio: 16 / 9; }
 .bvid iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; border-radius: var(--r-8); }
@@ -198,6 +207,33 @@ kbd { display: inline-block; padding: 0 var(--space-4); border: 1px solid var(--
 .qkind .order li.wrong, .qkind .match label.wrong { background: var(--dangerSoft); }
 .qkind .order .mv button { min-width: 32px; min-height: 32px; border: 1px solid var(--border); border-radius: var(--r-8); background: var(--surface); color: var(--text); }
 .qkind .match .mark { font-weight: 700; }
+/* Label a picture: the picture in its box, a slot under it for each mark, the names to put in them below. */
+.qpic-box { overflow: hidden; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+.qpic .qpic-box img { display: block; width: 100%; max-height: 320px; object-fit: contain; border-radius: 0; background: none; }
+.qslots { display: flex; flex-direction: column; gap: var(--space-8); margin: 0; padding: 0; list-style: none; }
+.qslot { display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: center; column-gap: 10px; row-gap: 2px; }
+.qslot small { grid-column: 2; color: var(--danger); font-size: var(--fs-label); line-height: var(--lh-label); }
+.qbadge { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--inverse); color: var(--onInverse); font-size: 12px; font-weight: 700; }
+.qslot.active .qbadge { background: var(--primary); color: var(--onPrimary); }
+.qslot.right .qbadge { background: var(--successText); color: var(--surface); }
+.qslot.wrong .qbadge { background: var(--danger); color: var(--surface); }
+.qslot-in { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); min-width: 0; height: 40px; padding: 0 12px; border: 1px dashed var(--borderStrong); border-radius: 10px; background: transparent; color: var(--text); font: inherit; font-size: 14px; font-weight: 600; text-align: left; cursor: pointer; }
+.qslot-in > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qslot-in .ico { flex: none; width: 14px; height: 14px; }
+.qslot.filled .qslot-in { border-style: solid; border-color: var(--border); background: var(--fill); }
+.qslot.active .qslot-in { border: 1.5px dashed var(--primary); background: var(--primaryGhost); color: var(--primaryText); }
+.qslot.right .qslot-in { border: 0; background: var(--successSoft); color: var(--successText); }
+.qslot.wrong .qslot-in { border: 0; background: var(--dangerSoft); color: var(--danger); text-decoration: line-through; }
+.qslot-in:disabled { cursor: default; }
+.qslot-in:focus-visible, .qname:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.qbank { display: flex; flex-wrap: wrap; gap: var(--space-8); }
+.qname { padding: 8px 14px; border: 0; border-radius: var(--r-pill); background: var(--surface); box-shadow: inset 0 0 0 1px var(--borderStrong); color: var(--text); font: inherit; font-size: 14px; font-weight: 600; line-height: 20px; cursor: pointer; }
+.qname[aria-pressed="true"] { background: var(--primarySoft); box-shadow: inset 0 0 0 1.5px var(--primary); color: var(--primaryText); }
+.qname.used { background: var(--fill); box-shadow: none; color: var(--mutedText); text-decoration: line-through; opacity: .75; }
+.qnote { margin: 0; color: var(--mutedText); font-size: var(--fs-caption); line-height: var(--lh-caption); }
+.qlabel > .qcheck { align-self: stretch; }
+/* Not yet possible (a slot still empty): a quiet button whose words still read, in either theme. */
+.qlabel > .qcheck:disabled { opacity: 1; background: var(--fill); color: var(--mutedText); }
 .qpic { margin: 0; }
 .qpic img { display: block; max-width: 100%; max-height: 320px; margin: 0 auto; border-radius: var(--r-8); background: var(--fill); }
 .qpic figcaption { margin-top: var(--space-4); font-size: var(--fs-caption); color: var(--mutedText); text-align: center; }
