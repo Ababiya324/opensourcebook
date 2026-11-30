@@ -37,6 +37,7 @@ Inside the engine the same rule holds for what Open Sourcebook makes:
 | **Kind of card** in flashcards | `engine/src/cards/kinds.ts` | One entry. The player draws a card from its sides, with nothing per kind |
 | **Kind of quiz question** | `engine/src/engines/quiz/kind/<name>.ts`, listed in `default-kinds.ts` (the registry and the first two kinds are in `kinds.ts`) | One file and one line in the list; on the web, one piece in `web/src/player/quiz/` with one entry in its `pieces.tsx`, and its grading as one entry in `quizGrade.ts` (both graders are tested on `kind-cases.json`) |
 | **Kind of block** in a chat reply | `engine/src/chat/blocks.ts`, drawn in `web/src/project/pieces.ts` | One entry on each side |
+| **Source viewer** (a source shown as itself in the reader: its PDF, picture, player or table) | `web/src/sources/viewers/<Name>Viewer.tsx`, listed in `index.ts` | One file and one entry in `SOURCE_VIEWERS`: what it matches, and whether it sits above the text or beside it behind a switch. The reader asks the list and never names a format |
 | **Voice** | `services/scenes/src/voice.ts` and the voice files beside it | One file. A voice must give a time for every word |
 | **Source reader** (a paper by its DOI, a GitHub repo, a notebook, a podcast feed) | `engine/src/extract/readers/<name>.ts`, listed in `readers/index.ts` | One file and one line in the list. It says what it takes (a typed name, an address, what an address serves, or a file) and reads it; every address it opens goes through the fetch it is handed |
 

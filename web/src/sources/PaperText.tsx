@@ -6,7 +6,7 @@ import { paperBlocks, type PaperBlock } from "./paperBlocks";
  * headings as headings, a quiet line where a page ends, and the cited spot
  * marked at its exact words (`mark` gets the first piece of it, to scroll to).
  */
-export function PaperText({ text, marked, mark, title, cite }: { text: string; marked: [number, number] | undefined; mark: Ref<HTMLElement>; /** The reader's own title: a first heading that says the same is not said twice. */ title?: string; /** The cite number the marked spot was opened from, drawn beside it. */ cite?: number }) {
+export function PaperText({ text, marked, mark, title, cite, decorate }: { text: string; marked: [number, number] | undefined; mark: Ref<HTMLElement>; /** The reader's own title: a first heading that says the same is not said twice. */ title?: string; /** The cite number the marked spot was opened from, drawn beside it. */ cite?: number; /** Draws a piece of the text in its own way (a transcript's times as buttons); plain words without it. */ decorate?: (from: number, to: number) => ReactNode }) {
   const blocks = useMemo(() => {
     let page = 1;
     const all = paperBlocks(text).map((b) => ({ ...b, page: b.kind === "page" ? ++page : page }));
@@ -15,19 +15,20 @@ export function PaperText({ text, marked, mark, title, cite }: { text: string; m
   }, [text, title]);
   const on = (b: PaperBlock) => marked !== undefined && marked[1] > b.start && marked[0] < b.end;
   const firstOn = blocks.find(on);
+  const piece = (from: number, to: number): ReactNode => (decorate ? decorate(from, to) : text.slice(from, to));
   /** A block's words, with the part inside the marked span in a mark. */
   const words = (b: PaperBlock): ReactNode => {
-    if (!marked || !on(b)) return text.slice(b.start, b.end);
+    if (!marked || !on(b)) return piece(b.start, b.end);
     const from = Math.max(b.start, marked[0]);
     const to = Math.min(b.end, marked[1]);
     const ref = b === firstOn ? { ref: mark, ...(cite !== undefined ? { "data-cite": cite } : {}) } : {};
     return (
       <>
-        {text.slice(b.start, from)}
+        {piece(b.start, from)}
         <mark className="spot" {...ref}>
-          {text.slice(from, to)}
+          {piece(from, to)}
         </mark>
-        {text.slice(to, b.end)}
+        {piece(to, b.end)}
       </>
     );
   };

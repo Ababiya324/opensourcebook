@@ -626,6 +626,22 @@ export class ApiClient {
   sourceFileUrl(id: string): string {
     return `${this.baseUrl}/v1/sources/${enc(id)}/file`;
   }
+  /**
+   * The type a source's own file was stored as (`image/png`), from the
+   * file's answer alone: its bytes are left unread. Undefined when it has no
+   * file or it can't be reached.
+   */
+  async sourceFileType(id: string): Promise<string | undefined> {
+    const stop = new AbortController();
+    try {
+      const response = await this.fetchImpl(this.sourceFileUrl(id), { signal: stop.signal });
+      return (response.ok && response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase()) || undefined;
+    } catch {
+      return undefined;
+    } finally {
+      stop.abort();
+    }
+  }
 
   assetUrl(id: string): string {
     return `${this.baseUrl}/v1/assets/${enc(id)}`;

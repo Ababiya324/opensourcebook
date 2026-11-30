@@ -37,6 +37,8 @@ export function fakeEngine(routes: Record<string, Handler>) {
       const req = { method, path, params, query: url.searchParams, body };
       calls.push(req);
       const answer = typeof route.handler === "function" ? (route.handler as (r: FakeRequest) => Answer)(req) : route.handler;
+      // A file's own bytes (a source's file) are answered as given.
+      if (answer instanceof Response) return answer.clone();
       const [status, payload] = Array.isArray(answer) && typeof answer[0] === "number" && answer.length === 2 ? (answer as [number, unknown]) : [200, answer];
       return new Response(JSON.stringify(payload), { status, headers: { "content-type": "application/json" } });
     }

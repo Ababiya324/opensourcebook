@@ -3,6 +3,7 @@
   "label": "Blueprint",
   "offered": true,
   "description": "A technical drawing in motion: razor-sharp white and cyan linework on a Prussian blue grid, cobalt depth, amber dimensions and enlarged detail views. Parts lift apart on witness lines, seat with quiet clicks, and turn under a measured camera before a final architectural overview. Condensed headings and monospaced technical annotations keep the sheet precise. Suits machines, structures, physics, circuits, computing and how systems fit together.",
+  "preview": "@0\ntext t \"A sample\" role=title\niso m w=400 d=300 layers=[{\"name\":\"cap\",\"h\":40},{\"name\":\"body\",\"h\":150},{\"name\":\"base\",\"h\":40}]\n@3 keep\ndo explode m axis=z spread=110 trace=1\n@7 keep\ndo reassemble m\ndo dimension m.body side=right label=\"150 mm\"\n",
   "palette": {
     "paper": "#0b2d50",
     "ink": "#eef8ff",

@@ -13,7 +13,7 @@ import { ChatPanel } from "./ChatPanel";
 import { SourceReader } from "./SourceReader";
 import { SourcesPanel } from "./SourcesPanel";
 import { StudioPanel } from "./StudioPanel";
-import type { Spot } from "./spot";
+import { SPOT_PARAMS, readSpot, writeSpot } from "./spot";
 import { RightViewHost } from "./RightColumn";
 import { RightPanelProvider, useRightPanel, useRightViewRenderer, type RightPanelContext } from "./rightPanel";
 import { studioRows, unstartedOutsideChats } from "./studio";
@@ -94,35 +94,26 @@ function ProjectView({ id }: { id: string }) {
   const hold = panel.hold;
   useEffect(() => hold(Boolean(playing)), [playing, hold]);
   const playingAt = useCallback(() => (playing ? moments.current.get(playing) : undefined), [playing]);
-  const spot = spotParam(params.get("at"), params.get("quote"), params.get("n"));
+  const spot = readSpot(params);
 
   function setParam(name: "source" | "plan" | "play" | "chat", value: string | null, push = false) {
     const next = new URLSearchParams(params);
     if (value) next.set(name, value);
     else next.delete(name);
-    if (name === "source") {
-      next.delete("at");
-      next.delete("quote");
-    }
+    if (name === "source") for (const spotName of SPOT_PARAMS) next.delete(spotName);
     setParams(next, { replace: !push });
   }
   /** The Sources panel follows the chat's ticked sources: undefined ticks every source. */
   function tick(ids: string[] | undefined) {
     setChatTicks({ ...(ids ? { ids } : {}) });
   }
-  /** Opens a cited source at its spot: the passage's character span, and the quote within it. */
+  /** Opens a cited source at its spot: the passage's character span, the quote within it, and the page or moment it names. */
   function openCite(cite: Cite, n?: number) {
     // On a phone the source opens in its own tab, so the spot is seen.
     setTab("sources");
     const next = new URLSearchParams(params);
     next.set("source", cite.sourceId);
-    const at = cite.locator;
-    if (at?.charStart !== undefined && at.charEnd !== undefined) next.set("at", `${at.charStart}-${at.charEnd}`);
-    else next.delete("at");
-    if (cite.quote) next.set("quote", cite.quote);
-    else next.delete("quote");
-    if (n !== undefined) next.set("n", String(n));
-    else next.delete("n");
+    writeSpot(next, cite.locator, cite.quote, n);
     setParams(next, { replace: true });
   }
   const focusPlan = useCallback(
@@ -171,7 +162,7 @@ function ProjectView({ id }: { id: string }) {
     // Playing closes an open source, so Play always shows what it plays.
     const next = new URLSearchParams(params);
     next.set("play", outputId);
-    for (const name of ["source", "at", "quote"]) next.delete(name);
+    for (const name of ["source", ...SPOT_PARAMS]) next.delete(name);
     setParams(next, { replace: true });
   };
   // The item playing in the right column, so @ can suggest it first.
@@ -203,7 +194,7 @@ function ProjectView({ id }: { id: string }) {
       </div>
       <main className={`app3 tab-${tab}${reading ? " reading" : ""}${playing && !panel.view ? " playing" : ""}${panel.view ? " rv-open" : ""}`}>
         {reading ? (
-          <SourceReader sourceId={reading} views={plans.views ?? []} onClose={() => setParam("source", null)} onRenamed={() => void sources.reload()} {...(spot ? { spot } : {})} />
+          <SourceReader sourceId={reading} views={plans.views ?? []} onClose={() => setParam("source", null)} onRenamed={() => void sources.reload()} sources={list} onOpenSource={(sid) => setParam("source", sid)} {...(spot ? { spot } : {})} />
         ) : (
           <SourcesPanel
             project={p}
@@ -248,14 +239,6 @@ function ProjectView({ id }: { id: string }) {
       </main>
     </div>
   );
-}
-
-function spotParam(at: string | null, quote: string | null, n: string | null): Spot | undefined {
-  const m = at ? /^(\d+)-(\d+)$/.exec(at) : null;
-  const num = n && /^\d+$/.test(n) ? { n: Number(n) } : {};
-  // A cite that names only its words (a bit's cite) is found anywhere in the source.
-  if (!m) return quote ? { charStart: 0, charEnd: Number.MAX_SAFE_INTEGER, quote, ...num } : undefined;
-  return { charStart: Number(m[1]), charEnd: Number(m[2]), ...(quote ? { quote } : {}), ...num };
 }
 
 function TopBar({ project, onChange, outside, onOpenPlan }: { project: Project; onChange: (p: Project) => void; /** Plans never started that no chat made. */ outside: PlanView[]; onOpenPlan: (planId: string) => void }) {

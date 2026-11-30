@@ -212,8 +212,35 @@ export interface SourceExtraction {
   title?: string;
   text?: string;
   limitations?: string[];
+  /** Real files the engine kept for a source read from a link; absent from an engine that keeps none. */
+  files?: SourceFile[];
+  /** Pictures, sounds and videos kept from the source (a podcast episode's audio); absent when none were. */
+  assets?: SourceAsset[];
   createdAt: string;
   updatedAt: string;
+}
+
+/**
+ * A real file kept for a source read from a link (engine/docs/api.md, "Real
+ * files for a source read from a link"): the file a link downloads
+ * (`original`), a page as it was served (`page`), or the text read from it as
+ * Markdown (`text`). `url` is its `/v1/assets/<id>` path.
+ */
+export interface SourceFile {
+  name: string;
+  url: string;
+  contentType: string;
+  byteLength: number;
+  role: "original" | "page" | "text";
+}
+
+/** A picture, sound or video kept from a source; `url` is its `/v1/assets/<id>` path, or the address it came from when it was not kept. */
+export interface SourceAsset {
+  id: string;
+  kind: string;
+  url: string;
+  caption?: string;
+  contentType?: string;
 }
 
 /** `POST /v1/sources` and `GET /v1/sources/:id`. The source here is the stored row, without `status`. */

@@ -7,6 +7,7 @@ import { localDay } from "../plan/days";
 import "../make/register";
 import { unplugPlanPanel } from "../plan/register";
 import { registerRightView } from "./rightPanel";
+import { citeLink } from "../player/progress";
 
 // The views the app's entry plugs in: the make sheet and Plan a whole subject. A plan opens as its card in the chat
 // here; a test that needs a plan opened on the right plugs in its own stand-in.
@@ -1247,6 +1248,54 @@ test("Open the file opens a link source's link, an uploaded source's own file, a
   const pasted = await screen.findByRole("region", { name: "Source" });
   await within(pasted).findByText("A limit describes…");
   expect(within(pasted).queryByRole("link", { name: "Open the file" })).not.toBeInTheDocument();
+});
+
+test("an old cite link that names a page opens the source in its project, on its PDF at that page; cited words open its text", async () => {
+  const pdf = { source: { ...source, uploadId: "u1" }, extraction: { contentHash: "h", kind: "pdf", status: "ready", text: "A limit describes…", createdAt: now, updatedAt: now }, chunkCount: 1 };
+  renderApp("/sources/s1?page=4", routes(planView(), { "GET /v1/sources/:id": pdf }));
+  const reader = await screen.findByRole("region", { name: "Source" });
+  expect(await within(reader).findByTitle("Week 3, PDF")).toHaveAttribute("src", "/api/v1/sources/s1/file#page=4");
+  cleanup();
+
+  renderApp("/projects/p1?source=s1&at=0-7&page=4", routes(planView(), { "GET /v1/sources/:id": pdf }));
+  const cited = await screen.findByRole("region", { name: "Source" });
+  expect(await within(cited).findByText("A limit")).toHaveClass("spot");
+  await userEvent.click(within(cited).getByRole("button", { name: "PDF" }));
+  expect(within(cited).getByTitle("Week 3, PDF")).toHaveAttribute("src", "/api/v1/sources/s1/file#page=4");
+});
+
+test("a guide's cite of a page, and a figure's link to its source and page, open the PDF at that page", async () => {
+  const pdf = { source: { ...source, uploadId: "u1" }, extraction: { contentHash: "h", kind: "pdf", status: "ready", text: "A limit describes…", createdAt: now, updatedAt: now }, chunkCount: 1 };
+  const current = { ...planView({ status: "done", kickedOffAt: now }, [item("a", 1, 0, { status: "done", outputId: "o1", title: "Limits" })]), counts: { total: 1, done: 0 } };
+  const guide = {
+    id: "o1", type: "guide", title: "Limits", projectId: "p1", planId: "pl1", itemId: "a", citations: [], createdAt: now, updatedAt: now,
+    payload: { schemaVersion: 1, title: "Limits on one page", sections: [{ id: "s1", title: "What a limit is", points: [{ id: "p1", term: "Limit", text: "Where a function heads.", background: false, cites: [{ sourceId: "s1", locator: { page: 3 } }] }] }] },
+  };
+  renderApp(`${OPENED}&play=o1`, routes(() => current, { "GET /v1/outputs/:id": { output: guide }, "GET /v1/sources/:id": pdf }));
+  const playing = await screen.findByRole("complementary", { name: "Playing" });
+  await userEvent.click(await within(playing).findByRole("button", { name: /^Source 1:/ }));
+  const reader = await screen.findByRole("region", { name: "Source" });
+  expect(await within(reader).findByTitle("Week 3, PDF")).toHaveAttribute("src", "/api/v1/sources/s1/file#page=3");
+  expect(within(reader).getByRole("button", { name: "PDF" })).toHaveAttribute("aria-pressed", "true");
+  cleanup();
+
+  // A figure links to its source by `citeLink(sourceId, undefined, { page })`.
+  expect(citeLink("s1", undefined, { page: 3 })).toBe("/sources/s1?page=3");
+  renderApp(citeLink("s1", undefined, { page: 3 }), routes(planView(), { "GET /v1/sources/:id": pdf }));
+  const linked = await screen.findByRole("region", { name: "Source" });
+  expect(await within(linked).findByTitle("Week 3, PDF")).toHaveAttribute("src", "/api/v1/sources/s1/file#page=3");
+});
+
+test("a note's [[link]] to another source of the project opens that source in the reader", async () => {
+  const other = { ...source, id: "s2", kind: "text", title: "Week 4" };
+  const note = (id: string) =>
+    id === "s2"
+      ? { source: other, extraction: { contentHash: "h2", kind: "text", status: "ready", text: "One-sided limits.", createdAt: now, updatedAt: now }, chunkCount: 1 }
+      : { source: { ...source, kind: "text" }, extraction: { contentHash: "h", kind: "text", status: "ready", text: "More in [[Week 4]].", createdAt: now, updatedAt: now }, chunkCount: 1 };
+  renderApp("/projects/p1?source=s1", routes(planView(), { "GET /v1/projects/:id/sources": { sources: [source, other] }, "GET /v1/sources/:id": (req: FakeRequest) => note(req.params.id!) }));
+  const reader = await screen.findByRole("region", { name: "Source" });
+  await userEvent.click(await within(reader).findByRole("button", { name: "Week 4" }));
+  expect(await within(await screen.findByRole("region", { name: "Source" })).findByText("One-sided limits.")).toBeInTheDocument();
 });
 
 test("the reader's title renames the source", async () => {

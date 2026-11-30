@@ -24,12 +24,21 @@ test("the policy loads scripts, pictures and media only from the app, and the ap
   expect(policy.get("img-src")).toBe("'self' data: blob:");
   expect(policy.get("media-src")).toBe("'self' blob:");
   expect(policy.get("connect-src")).toBe("'self'");
-  expect(policy.get("frame-src")).toBe("https://www.youtube-nocookie.com");
+  // Frames: the app's own (a source's PDF) and the privacy-enhanced YouTube player, nothing else.
+  expect(policy.get("frame-src")).toBe("'self' https://www.youtube-nocookie.com");
   expect(policy.get("frame-ancestors")).toBe("'none'");
   expect(policy.get("base-uri")).toBe("'none'");
   expect(policy.get("object-src")).toBe("'none'");
   expect(contentSecurityPolicy()).not.toMatch(/unsafe-eval|https?:\/\/(?!www\.youtube-nocookie\.com)|\*/);
   expect(policy.get("script-src")).not.toContain("unsafe-inline");
+});
+
+test("only a source's own file, framed by the app, allows a same-origin plugin (Chrome's PDF view); nothing else changes", () => {
+  const own = directives(contentSecurityPolicy({ framedBy: "self" }));
+  const app = directives(contentSecurityPolicy());
+  expect(own.get("object-src")).toBe("'self'");
+  expect(own.get("frame-ancestors")).toBe("'self'");
+  for (const [name, value] of app) if (name !== "object-src" && name !== "frame-ancestors") expect(own.get(name), name).toBe(value);
 });
 
 test("the hash it allows is the one inline script in index.html, exactly as written", async () => {

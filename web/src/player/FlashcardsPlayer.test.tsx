@@ -52,7 +52,8 @@ test("a set plays one card at a time: turned over, marked got it or not yet, a m
   await userEvent.click(within(card).getByText("When does a limit exist?"));
   const back = screen.getByLabelText("Card 1 of 3, turned over");
   expect(within(back).getByText("When both sides agree.")).toBeInTheDocument();
-  expect(await within(back).findByRole("link", { name: /Week 3/ })).toHaveAttribute("href", "/sources/s1");
+  // The cite names page 4, so its source opens there.
+  expect(await within(back).findByRole("link", { name: /Week 3/ })).toHaveAttribute("href", "/sources/s1?page=4");
   // Missed: kept as due again soon, with when it was marked, and the card comes back later in this sitting.
   await userEvent.click(screen.getByRole("button", { name: "Not yet" }));
   await expect.poll(() => (calls.findLast((c) => c.path === "/v1/plans/pl1/items/i1/progress")?.body as { progress: { cards: Record<string, { box: number; last?: number }> } } | undefined)?.progress.cards.c1).toMatchObject({ box: 0, last: expect.any(Number) });

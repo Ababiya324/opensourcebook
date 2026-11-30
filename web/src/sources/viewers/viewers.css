@@ -1,0 +1,66 @@
+/*
+ * The source viewers (SourceViews.tsx): a source shown as itself beside its
+ * text. They sit on the reader's paper colours, so a source reads like a
+ * page in both themes.
+ */
+
+/* The switch between a source's own view and its text. */
+.vw-switch { display: flex; margin-bottom: var(--space-12); }
+.vw-switch .seg button { padding: 5px 14px; font-size: var(--fs-caption); line-height: var(--lh-caption); }
+
+/* A view drawn in the text's place fills the reader. */
+.reader .sc > .vw-view { flex: 1 0 auto; }
+.vw-view { display: flex; flex-direction: column; min-height: min(72vh, 760px); }
+
+/* A view drawn above the text. */
+.vw-above { margin-bottom: var(--space-12); }
+
+/* An uploaded PDF in the browser's own PDF view. */
+.vw-pdf { flex: 1; width: 100%; min-height: inherit; border: 0; border-radius: var(--r-12); background: var(--paper); box-shadow: inset 0 0 0 1px var(--paperRule); }
+
+/* A picture, at most a good part of the reader's height; a click opens it full size. */
+.vw-image { display: grid; place-items: center; padding: var(--space-12); border-radius: var(--r-12); background: var(--paper); box-shadow: inset 0 0 0 1px var(--paperRule); cursor: zoom-in; }
+.vw-image img { display: block; max-width: 100%; max-height: min(56vh, 520px); width: auto; height: auto; object-fit: contain; border-radius: var(--r-8); }
+.vw-image:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* A recording's own player. */
+.vw-media.video video { display: block; width: 100%; max-height: min(56vh, 520px); border-radius: var(--r-12); background: var(--feed-bg); }
+.vw-media.audio { padding: var(--space-12); border-radius: var(--r-12); background: var(--paper); box-shadow: inset 0 0 0 1px var(--paperRule); }
+.vw-media.audio audio { display: block; width: 100%; }
+
+/* A YouTube video, 16:9 at the reader's width. */
+.vw-youtube { position: relative; aspect-ratio: 16 / 9; border-radius: var(--r-12); overflow: hidden; background: var(--feed-bg); }
+.vw-youtube iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+
+/* A time in a transcript, which moves the player above it. */
+.paper .vw-time {
+  display: inline; padding: 0 4px; border: 0; border-radius: 5px; background: var(--paperCiteBg); color: var(--paperCite);
+  font: inherit; font-family: var(--font); font-size: .82em; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer;
+}
+.paper .vw-time:hover { text-decoration: underline; }
+.paper .vw-time:focus-visible { outline: 2px solid var(--paperCite); outline-offset: 1px; }
+
+/* A table source: its sheets as tabs, its rows in a grid that scrolls both ways. */
+.vw-table { display: flex; flex-direction: column; flex: 1; min-height: 0; border-radius: var(--r-12); background: var(--paper); color: var(--paperInk); box-shadow: inset 0 0 0 1px var(--paperRule); overflow: hidden; }
+.vw-sheets { display: flex; gap: 2px; padding: 6px 6px 0; overflow-x: auto; border-bottom: 1px solid var(--paperRule); scrollbar-width: thin; }
+.vw-sheets button {
+  flex: none; padding: 6px 12px; border: 0; border-radius: var(--r-8) var(--r-8) 0 0; background: none; color: var(--paperMuted);
+  font: inherit; font-size: var(--fs-label); line-height: var(--lh-label); font-weight: 600; white-space: nowrap; cursor: pointer;
+}
+.vw-sheets button:hover { color: var(--paperInk); }
+.vw-sheets button[aria-selected="true"] { color: var(--paperCite); box-shadow: inset 0 -2px 0 var(--paperCite); }
+.vw-grid { flex: 1; min-height: 0; max-height: min(72vh, 760px); overflow: auto; }
+.vw-grid:focus-visible { outline: 2px solid var(--paperCite); outline-offset: -2px; }
+.vw-grid table { border-collapse: separate; border-spacing: 0; min-width: 100%; font-size: 13px; line-height: 18px; font-variant-numeric: tabular-nums; }
+.vw-grid th, .vw-grid td { padding: 6px 10px; border-bottom: 1px solid var(--paperRule); border-right: 1px solid var(--paperRule); text-align: left; vertical-align: top; white-space: pre-wrap; max-width: 320px; overflow-wrap: anywhere; }
+.vw-grid th:last-child, .vw-grid td:last-child { border-right: 0; }
+.vw-grid th { position: sticky; top: 0; z-index: 1; background: var(--paper); color: var(--paperInk); font-weight: 700; box-shadow: 0 1px 0 var(--paperRule); }
+.vw-grid td.num { text-align: right; }
+.vw-grid tbody tr:hover td { background: var(--paperMark); }
+.vw-count { margin: 0; padding: 8px 12px; border-top: 1px solid var(--paperRule); color: var(--paperMuted); font-size: var(--fs-label); line-height: var(--lh-label); }
+
+@media (max-width: 640px) {
+  .vw-view { min-height: 60vh; }
+  .vw-grid { max-height: 60vh; }
+  .vw-grid th, .vw-grid td { padding: 6px 8px; max-width: 220px; }
+}

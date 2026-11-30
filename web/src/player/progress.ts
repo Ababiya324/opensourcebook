@@ -1,10 +1,10 @@
 import type { Json } from "../api/types";
+import { writeSpot, type SpotLocator } from "../project/spot";
 
-/** Where a cite opens: its source at the cited passage (`at`), with its words marked when it names them. */
-export function citeLink(sourceId: string, quote?: string, locator?: { charStart?: number; charEnd?: number }): string {
+/** Where a cite opens: its source at the cited passage (`at`), with its words marked when it names them, and at the page or moment it names. */
+export function citeLink(sourceId: string, quote?: string, locator?: SpotLocator): string {
   const params = new URLSearchParams();
-  if (locator?.charStart !== undefined && locator.charEnd !== undefined) params.set("at", `${locator.charStart}-${locator.charEnd}`);
-  if (quote) params.set("quote", quote);
+  writeSpot(params, locator, quote);
   return `/sources/${encodeURIComponent(sourceId)}${params.size ? `?${params}` : ""}`;
 }
 

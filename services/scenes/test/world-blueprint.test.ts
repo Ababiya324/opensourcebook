@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, statSync } from "node:fs";
-import { resolve } from "node:path";
-import { test } from "node:test";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { after, test } from "node:test";
 import { compile } from "../engine/core/compile.ts";
 import { evaluate } from "../engine/core/evaluate.ts";
 import type { CompileContext, NodeSpec, Resolved, SceneDoc } from "../engine/core/types.ts";
@@ -15,8 +16,14 @@ import { cameraStyleOf, pointingOf, resolveWorld, worldOf } from "../engine/styl
 import { defaultWorldSound, EFFECT_GAP, KIT, placements, SPARSE_BED_LEVEL, worldSoundNote } from "../src/sound.ts";
 
 import { isometricKit } from "../engine/kits/isometric.ts";
+import { closeRenderer } from "../pipeline/stages/scene.ts";
 import { useChrome } from "../src/chrome.ts";
+import { NARRATION } from "../src/preview.ts";
+import { buildScene, type SceneContext } from "../src/scene.ts";
+import { styleFile } from "../src/styles.ts";
+import { estimate } from "../src/voice.ts";
 useChrome();
+after(closeRenderer);
 
 const theme = themeFrom("blueprint");
 const world = theme.design.world!;
@@ -243,6 +250,27 @@ test("callout label boxes stay clear of every visible part edge in exploded, pul
   }
 });
 // Opt in while tuning the world; ordinary tests need no browser or image artifacts.
+test("blueprint's own preview scene, right after its description, builds cleanly in blueprint: a title, an assembly and a dimension", async () => {
+  const file = styleFile("blueprint") as { preview?: unknown };
+  assert.deepEqual(Object.keys(file).slice(0, 5), ["name", "label", "offered", "description", "preview"]);
+  const preview = file.preview;
+  assert.equal(typeof preview, "string");
+  assert.match(preview as string, /^@0\ntext t "A sample" role=title\n/);
+  assert.match(preview as string, /^iso m /m);
+  assert.match(preview as string, /^do dimension m\.body /m);
+  const folder = mkdtempSync(join(tmpdir(), "blueprint-preview-"));
+  try {
+    const c: SceneContext = { title: "Sample", idea: "", brief: "", style: "blueprint", frame: { width: 1080, height: 1920 }, scene: { id: "s1", narration: NARRATION, onScreenText: [], visual: "A sample", cites: [] }, timing: estimate(NARRATION) };
+    const built = await buildScene(c, preview as string, folder);
+    assert.ok(built.scene, built.problems.join("; "));
+    assert.deepEqual(built.problems, []);
+    assert.deepEqual(built.serious, []);
+    assert.deepEqual(built.warnings, []);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
 test("drafting scenes render inspection stills", { skip: !process.env.OPENSOURCEBOOK_WORLD_STILLS }, async () => {
   const { renderStill, selectComposition } = await import("@remotion/renderer");
   const { bundled, releaseBundles } = await import("../engine/render/bundle.ts");

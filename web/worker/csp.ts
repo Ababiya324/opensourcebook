@@ -10,22 +10,33 @@
  * through the proxy), embedded data or blobs: a maker's card can never make
  * the page load something from another server (engine/src/cards/pictures.ts).
  * The one other server the app shows is the privacy-enhanced YouTube player
- * in a frame. Styles allow inline because KaTeX draws maths with style
- * attributes; fonts (Inter, KaTeX's) are the app's own files.
+ * in a frame; the only other frame is the app's own (a source's PDF in the
+ * reader, src/sources/viewers/). That file's own response allows a
+ * same-origin plugin (`object-src 'self'`), which is how Chrome draws a PDF
+ * in a frame; every other response allows none. Styles allow inline because KaTeX draws
+ * maths with style attributes; fonts (Inter, KaTeX's) are the app's own files.
  */
 
 /** sha256 of index.html's inline theme script, exactly as written; src/csp.test.ts checks it. */
 export const THEME_SCRIPT_HASH = "sha256-rxvgrlNwZqXXT9qhqcgH1Bk5kbmlNTfvdCsB1CjJR9o=";
 
-/** The privacy-enhanced YouTube player a video block embeds (src/player/media.ts). */
+/** The privacy-enhanced YouTube player a video block and a YouTube source embed (src/player/media.ts). */
 const YOUTUBE_PLAYER = "https://www.youtube-nocookie.com";
+
+/** A source's own file (a PDF), which the reader shows in a frame on the app's own page. */
+const SOURCE_FILE = /^\/api\/v1\/sources\/[^/]+\/file$/;
+
+/** Who may show a response in a frame: the app itself for a source's own file, no one for anything else. */
+export function framedBy(path: string): "self" | "none" {
+  return SOURCE_FILE.test(path) ? "self" : "none";
+}
 
 /**
  * The policy. In `vite dev` the dev server's own inline module (React's
  * fast refresh) carries `nonce`, and its live-reload socket is the same
  * host and port, which `'self'` covers.
  */
-export function contentSecurityPolicy(options: { nonce?: string } = {}): string {
+export function contentSecurityPolicy(options: { nonce?: string; framedBy?: "self" | "none" } = {}): string {
   const scripts = ["'self'", `'${THEME_SCRIPT_HASH}'`, ...(options.nonce ? [`'nonce-${options.nonce}'`] : [])];
   return [
     "default-src 'self'",
@@ -35,17 +46,17 @@ export function contentSecurityPolicy(options: { nonce?: string } = {}): string 
     "media-src 'self' blob:",
     "font-src 'self' data:",
     "connect-src 'self'",
-    `frame-src ${YOUTUBE_PLAYER}`,
+    `frame-src 'self' ${YOUTUBE_PLAYER}`,
     "worker-src 'none'",
-    "object-src 'none'",
+    `object-src ${options.framedBy === "self" ? "'self'" : "'none'"}`,
     "base-uri 'none'",
     "form-action 'self'",
-    "frame-ancestors 'none'",
+    `frame-ancestors '${options.framedBy ?? "none"}'`,
   ].join("; ");
 }
 
 /** Every header the app's responses carry; a response that already says its own policy (a kept asset's sandbox) keeps it. */
-export function securityHeaders(options: { nonce?: string } = {}): Record<string, string> {
+export function securityHeaders(options: { nonce?: string; framedBy?: "self" | "none" } = {}): Record<string, string> {
   return {
     "content-security-policy": contentSecurityPolicy(options),
     "x-content-type-options": "nosniff",
@@ -54,9 +65,9 @@ export function securityHeaders(options: { nonce?: string } = {}): Record<string
   };
 }
 
-/** A response with the app's headers added, keeping any it already has. */
-export function withSecurityHeaders(response: Response): Response {
+/** A response with the app's headers added, keeping any it already has; `path` is what was asked for, which says who may frame it. */
+export function withSecurityHeaders(response: Response, path = ""): Response {
   const headers = new Headers(response.headers);
-  for (const [name, value] of Object.entries(securityHeaders())) if (!headers.has(name)) headers.set(name, value);
+  for (const [name, value] of Object.entries(securityHeaders({ framedBy: framedBy(path) }))) if (!headers.has(name)) headers.set(name, value);
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
