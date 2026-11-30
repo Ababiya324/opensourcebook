@@ -65,6 +65,87 @@
 .plp-go { display: inline-flex; align-items: center; gap: var(--space-8); margin-left: auto; }
 .plp-notime { font-size: var(--fs-label); line-height: 16px; color: var(--mutedText); white-space: nowrap; }
 
+/* Before Start: one style for every video, as pictures, in a soft box above the items. */
+.plp-style { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 16px; background: var(--bg); }
+.plp-style > p { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px var(--space-8); }
+.plp-style > p b { font-size: var(--fs-caption); line-height: var(--lh-caption); font-weight: 700; color: var(--text); }
+.plp-style > p span { font-size: var(--fs-label); line-height: var(--lh-label); color: var(--mutedText); }
+
+/* A small word in a pill: an item's style, or where an opened item stands. */
+.plp-pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: var(--r-pill); background: var(--fill); color: var(--mutedText); font-size: var(--fs-label); line-height: var(--lh-label); font-weight: 600; white-space: nowrap; }
+.plp-pill.plan { background: var(--primarySoft); color: var(--primaryText); }
+.plp-pill.stopped { background: var(--accentSoft); color: var(--accentText); }
+.plp-pill .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.plp-stylepill { flex: none; display: inline-flex; align-items: center; gap: 6px; max-width: 45%; }
+.plp-stylepill .plp-pill { overflow: hidden; text-overflow: ellipsis; }
+.plp-own { font-size: 11px; line-height: 14px; color: var(--muted); }
+
+.plp-addbtn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 10px var(--space-12); border: 1px dashed var(--borderStrong); border-radius: var(--r-12); background: none; color: var(--mutedText); font: inherit; font-size: var(--fs-caption); line-height: var(--lh-caption); font-weight: 600; cursor: pointer; }
+.plp-addbtn:hover { color: var(--text); border-color: var(--primary); }
+.plp-addbtn .ico { width: 14px; height: 14px; }
+.plp-nothing { flex: 1; min-width: 0; font-size: var(--fs-label); line-height: 16px; color: var(--mutedText); }
+.plp-ghost { padding: 7px var(--space-16); border: 0; border-radius: var(--r-pill); background: none; color: var(--mutedText); font: inherit; font-size: var(--fs-caption); line-height: var(--lh-caption); font-weight: 600; cursor: pointer; }
+.plp-ghost:hover { background: var(--fill); color: var(--text); }
+.plp-ghost[disabled] { opacity: .45; cursor: not-allowed; }
+
+/* A stopped item opened in place: what it asks for, changed and made again. */
+.plp-req { display: flex; flex-direction: column; gap: 14px; padding: var(--space-16); border: 1px solid var(--primary); border-radius: 16px; background: var(--surface); box-shadow: 0 0 0 3px var(--primarySoft); min-width: 0; }
+.plp-req-head { display: flex; align-items: center; gap: 10px; }
+.plp-req-head > b { flex: 1; min-width: 0; font-size: var(--fs-caption); line-height: var(--lh-caption); font-weight: 700; }
+.plp-req .plp-f .ipt { width: 100%; font-size: var(--fs-caption); }
+.plp-req .plp-f textarea.ipt { resize: vertical; min-height: 64px; }
+.plp-req .plp-f > label:first-child, .plp-req .plp-f > label { font-size: var(--fs-label); line-height: var(--lh-label); font-weight: 600; color: var(--mutedText); }
+.plp-req .ss-field > .seg { width: 100%; }
+.plp-req .ss-field > .seg button { flex: 1; }
+.plp-req-len .autocustom { display: flex; width: 100%; }
+.plp-req-len .autocustom-mode { flex: 1 1 220px; width: auto; }
+.plp-req-len .autocustom-mode .seg button { flex: 1; }
+.plp-req-rule { width: 100%; height: 1px; margin: 0; border: 0; background: var(--border); }
+.plp-sw { display: flex; align-items: center; gap: var(--space-12); }
+.plp-sw > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.plp-sw b { font-size: var(--fs-caption); line-height: var(--lh-caption); font-weight: 600; }
+.plp-sw span { font-size: var(--fs-label); line-height: var(--lh-label); color: var(--mutedText); }
+.plp-lock { margin: 0; display: flex; align-items: center; gap: 6px; font-size: var(--fs-label); line-height: var(--lh-label); color: var(--muted); }
+.plp-lock .ico { flex: none; width: 12px; height: 12px; }
+
+/* The shape row: a shape still to come stays in view, muted, and says so only when pointed at. */
+.plp-shape { position: relative; }
+.plp-soon-wrap { position: relative; flex: 1; display: flex; }
+.plp-shape .plp-soon { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; color: var(--muted); opacity: .7; cursor: default; }
+.plp-shape .plp-soon[aria-pressed="true"] { box-shadow: none; background: none; font-weight: 500; }
+.plp-soon small { font-size: 10px; line-height: 12px; font-weight: 600; color: var(--muted); }
+.plp-soon-note {
+  position: absolute; z-index: 5; bottom: 100%; left: 50%; transform: translateX(-50%); width: max-content; max-width: 240px; margin-bottom: 6px;
+  padding: var(--space-8) 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); box-shadow: var(--shadow-card);
+  font-size: var(--fs-label); line-height: var(--lh-label); color: var(--mutedText); font-weight: 400; text-align: left;
+}
+/* The gap under the note is still part of it, so the pointer can move up onto the link. */
+.plp-soon-note::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 8px; }
+.plp-soon-note a { color: var(--primaryText); font-weight: 600; }
+
+/* A video waiting for its scene list to be approved. */
+.plp-approve { display: flex; flex-direction: column; gap: 14px; padding: var(--space-16); border-radius: 16px; background: var(--accentSoft); box-shadow: inset 0 0 0 1px var(--accentBorder); min-width: 0; }
+.plp-approve-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.plp-approve-say { color: var(--accentText) !important; font-weight: 600; }
+.plp-approve-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-8); }
+.plp-approve-foot > span { flex: 1 1 180px; min-width: 0; font-size: var(--fs-label); line-height: var(--lh-label); color: var(--mutedText); }
+
+/* A scene list to read, in the reading font. */
+.plp-scenes { padding: 4px 14px; border-radius: var(--r-12); background: var(--surface); }
+.plp-scenes p { margin: 10px 0; font-family: var(--font-serif); font-size: 14px; line-height: 21px; color: var(--ink); }
+.plp-scenes .plp-scenes-lead { font-family: var(--font); font-size: var(--fs-label); line-height: var(--lh-label); color: var(--mutedText); }
+.plp-scenes ol { margin: 0; padding: 0; list-style: none; }
+.plp-scenes li { display: flex; gap: var(--space-12); padding: 10px 0; }
+.plp-scenes li + li { border-top: 1px solid var(--border); }
+.plp-scene-n { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: var(--fill); color: var(--mutedText); font-size: 11px; font-weight: 700; }
+.plp-scene-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.plp-scene-tx b { font-size: var(--fs-caption); line-height: var(--lh-caption); font-weight: 700; color: var(--text); }
+.plp-scene-tx span { font-family: var(--font-serif); font-size: 14px; line-height: 21px; color: var(--ink); }
+.plp-scenes-so-far { display: flex; flex-direction: column; gap: var(--space-8); }
+.plp-scenes-so-far summary { cursor: pointer; font-size: var(--fs-label); line-height: var(--lh-label); font-weight: 600; color: var(--primaryText); }
+.plp-scenes-so-far .plp-scenes { margin-top: var(--space-8); background: var(--bg); }
+.plp-scenes-so-far .plp-note { margin-top: var(--space-8); }
+
 /* The sheet that asks for a plan */
 .plp-mark { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: var(--r-8); background: var(--primarySoft); color: var(--primaryText); }
 .plp-mark .ico { width: 15px; height: 15px; }
@@ -83,5 +164,9 @@
   .plp-ft { flex-wrap: wrap; }
   .plp-go { flex-basis: 100%; order: 3; }
   .plp-go .pbtn { flex: 1; padding: 13px var(--space-16); font-size: 15px; line-height: 20px; }
+  .plp-nothing { flex-basis: 100%; }
+  .plp-req { padding: var(--space-12); }
+  .plp-req .plp-f textarea.ipt, .plp-req .plp-f .ipt { font-size: 16px; }
+  .plp-stylepill { max-width: 38%; }
   .plp-f textarea.ipt, .plp-f .ipt { font-size: 16px; }
 }

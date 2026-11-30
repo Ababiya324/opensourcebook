@@ -26,7 +26,7 @@ export function ShapeSettings({ format, settings, onChange }: ShapeSettingsProps
   return (
     <div className="ss">
       {fields.map((field) => (
-        <Field key={field.key} format={format} field={field} value={fieldValue(format, settings, field.key)} onChange={(v) => set(field.key, v)} />
+        <ShapeField key={field.key} format={format} field={field} value={fieldValue(format, settings, field.key)} onChange={(v) => set(field.key, v)} />
       ))}
     </div>
   );
@@ -75,7 +75,8 @@ function isWide(field: SettingField): boolean {
   return true;
 }
 
-function Field({ format, field, value, onChange }: { format: FormatDescriptor; field: SettingField; value: Json | undefined; onChange: (v: Json | undefined) => void }) {
+/** One setting with its label and help, drawn by its kind; a form that draws some fields its own way uses this for the rest. */
+export function ShapeField({ format, field, value, onChange }: { format: FormatDescriptor; field: SettingField; value: Json | undefined; onChange: (v: Json | undefined) => void }) {
   const id = useId();
   const labelId = `${id}-label`;
   let control: React.ReactNode;

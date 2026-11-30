@@ -7,7 +7,7 @@ import type { JsonObject, Output } from "../api/types";
 import { Ctx } from "../app/context";
 import { now } from "../test/fakeEngine";
 import { GuidePlayer } from "./GuidePlayer";
-import { asGuide, draftOf, editBody } from "./guideData";
+import { asGuide, captionParts, draftOf, editBody } from "./guideData";
 import type { PlayerProps } from "./players";
 
 const payload: JsonObject = {
@@ -74,8 +74,12 @@ describe("GuidePlayer", () => {
     draw({ output: output(withFigure), onOpenCite });
     const picture = screen.getByRole("img", { name: "Figure 3. The stages of mitosis" });
     expect(picture).toHaveAttribute("src", "/api/v1/assets/fig-1");
-    expect(screen.getByText("Figure 3. The stages of mitosis", { selector: ".gfigcap" })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Cell notes, page 4" }));
+    const caption = document.querySelector(".gfigcap") as HTMLElement;
+    expect(caption).toHaveTextContent(/^Figure 3\. The stages of mitosis$/);
+    expect(within(caption).getByText("Figure 3.", { selector: "b" })).toBeInTheDocument();
+    const chip = screen.getByRole("button", { name: "Open Cell notes · page 4" });
+    expect(chip).toHaveTextContent("Cell notes · page 4");
+    await userEvent.click(chip);
     expect(onOpenCite).toHaveBeenCalledWith({ sourceId: "s1", locator: { page: 4 } });
   });
 
@@ -83,8 +87,14 @@ describe("GuidePlayer", () => {
     const figure = { url: "/v1/assets/fig-1", sourceId: "s1", ...(page !== undefined ? { page } : {}) };
     const withFigure: JsonObject = { ...payload, sections: [{ id: "s1", title: "Stages", points: [{ id: "p1", text: "Chromatids part.", background: false, cites: [], figure }] }] };
     draw({ output: output(withFigure) });
-    expect(screen.getByRole("link", { name: page !== undefined ? `Cell notes, page ${page}` : "Cell notes" }))
+    expect(screen.getByRole("link", { name: page !== undefined ? `Open Cell notes · page ${page}` : "Open Cell notes" }))
       .toHaveAttribute("href", page !== undefined ? `/sources/s1?page=${page}` : "/sources/s1");
+  });
+
+  it("sets a caption's own figure number apart, and leaves a caption without one whole", () => {
+    expect(captionParts("Figure 8.4 A signal binds its receptor.")).toEqual({ label: "Figure 8.4", text: "A signal binds its receptor." });
+    expect(captionParts("Fig. 2: Parts")).toEqual({ label: "Fig. 2:", text: "Parts" });
+    expect(captionParts("The stages of mitosis")).toEqual({ text: "The stages of mitosis" });
   });
 
   it("reads a figure only when it is a kept picture with its source", () => {

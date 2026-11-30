@@ -51,6 +51,15 @@ export function figureSpot(figure: Pick<GuideFigure, "page" | "timestampMs">): s
   return `at ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
+/**
+ * A caption's own figure number set apart, as the source prints it: "Figure 8.4"
+ * and the words after it. A caption without one is all words.
+ */
+export function captionParts(caption: string): { label?: string; text: string } {
+  const m = /^((?:fig(?:ure)?\.?)\s*[a-z]?\d+(?:[.\-–]\d+)*[a-z]?[.:]?)\s+(\S.*)$/is.exec(caption.trim());
+  return m ? { label: m[1]!, text: m[2]! } : { text: caption.trim() };
+}
+
 const arr = (v: Json | undefined): Json[] => (Array.isArray(v) ? v : []);
 const isObj = (v: Json | undefined): v is JsonObject => !!v && typeof v === "object" && !Array.isArray(v);
 const str = (v: Json | undefined): string => (typeof v === "string" ? v : "");

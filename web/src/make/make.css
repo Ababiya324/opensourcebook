@@ -98,6 +98,23 @@
 .st-row b { flex: 1; min-width: 0; font-size: var(--fs-caption); line-height: var(--lh-caption); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-change { flex: none; font-size: var(--fs-label); line-height: var(--lh-label); color: var(--mutedText); }
 
+/* A row of small style pictures that picks at once (a plan's style for all videos, a stopped video's request). The picked one is ringed. */
+.st-strip { display: flex; flex-wrap: wrap; gap: 6px; }
+.st-tile {
+  display: flex; flex-direction: column; align-items: center; gap: 6px; width: 80px; padding: var(--space-4); border: 0; border-radius: var(--r-12);
+  background: none; color: var(--mutedText); font: inherit; font-size: 11px; line-height: 14px; font-weight: 600; text-align: center; cursor: pointer;
+}
+.st-tile:hover { color: var(--text); }
+.st-tile:hover .st-tile-thumb { box-shadow: 0 0 0 1px var(--borderStrong); }
+.st-tile.on { color: var(--text); box-shadow: 0 0 0 2px var(--primary); }
+.st-tile:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.st-tile[disabled] { opacity: .55; cursor: default; }
+.st-tile > span:last-child { max-width: 100%; overflow-wrap: anywhere; }
+.st-tile-thumb { position: relative; display: block; flex: none; width: 72px; height: 46px; border-radius: var(--r-8); overflow: hidden; background: var(--fill); }
+.st-tile-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.st-tile-thumb.none { display: grid; place-items: center; color: var(--primary); }
+.st-tile-thumb.none .ico { width: 18px; height: 18px; }
+
 @media (max-width: 640px) {
   .picker-layer { place-items: end stretch; padding: 0; }
   .picker.style-picker { align-self: end; height: calc(100vh - 64px); margin-top: 0; }

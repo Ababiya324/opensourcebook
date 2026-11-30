@@ -10,7 +10,8 @@ import { findFormat } from "../design/formatLook";
 import { rowPick } from "../make/madeBy";
 import { timeResult, totalWords, type LoadedTimes, type MakeTimeResult, type TimeWords } from "../make/makeTime";
 import { agentField, defaultEffortId, defaultModelId, timeKey, turnKindOf, type MakerPick } from "../make/makerKey";
-import { minutesOf } from "./planModel";
+import { styleList } from "../make/styles";
+import { fieldValue, minutesOf } from "./planModel";
 import { timeBucket } from "./timing";
 
 /** Where a plan is, as the panel draws it. */
@@ -162,4 +163,18 @@ export function allDefaults(items: readonly Item[], formats: readonly FormatDesc
     if (!item.enabled || !format) return true;
     return (["maker", "reviewer"] as const).every((role) => !agentField(format, role) || rowPick(format, item.settings, role, picks).from !== "own");
   });
+}
+
+/**
+ * A planned item's style in words, for the small pill on its row: the style's
+ * own label, and whether it is the item's own pick rather than the plan's
+ * style for all of its shape. Undefined for a shape without picture styles.
+ */
+export function itemStyle(item: Pick<Item, "type" | "settings">, formats: readonly FormatDescriptor[], planStyle: string | undefined): { label: string; own: boolean } | undefined {
+  const list = styleList(formats, item.type);
+  if (!list) return undefined;
+  const value = fieldValue(list.format, item.settings, list.field.key);
+  const option = list.options.find((o) => o.value === value);
+  if (!option) return undefined;
+  return { label: option.label, own: planStyle !== undefined && option.value !== planStyle };
 }

@@ -6,7 +6,7 @@ import { Icon } from "../design/Icon";
 import { numberCites, type Cite } from "./blockData";
 import { ChromeTools } from "./chrome";
 import { CiteMarks } from "./CiteMarks";
-import { asGuide, draftOf, editBody, newKey, type Draft, type DraftPoint, type DraftSection, type Guide, figureSpot, type GuideFigure, type GuidePoint } from "./guideData";
+import { asGuide, draftOf, editBody, newKey, type Draft, type DraftPoint, type DraftSection, type Guide, captionParts, figureSpot, type GuideFigure, type GuidePoint } from "./guideData";
 import { Inline } from "./inline";
 import { useStageTint } from "./look";
 import { mediaUrl } from "./media";
@@ -207,27 +207,42 @@ function Point({ point, names, numberOf, onOpenCite, onHere }: { point: GuidePoi
  */
 function Figure({ figure, name, onOpenCite }: { figure: GuideFigure; name: string; onOpenCite: PlayerProps["onOpenCite"] }) {
   const spot = figureSpot(figure);
-  const from = `${name}${spot ? `, ${spot}` : ""}`;
+  const from = `${name}${spot ? ` · ${spot}` : ""}`;
   const cite: Cite = { sourceId: figure.sourceId, ...(figure.page !== undefined ? { locator: { page: figure.page } } : {}) };
+  const caption = figure.caption ? captionParts(figure.caption) : undefined;
+  const chip = (
+    <>
+      <Icon name="page" />
+      <span>{from}</span>
+      <Icon name="share" />
+    </>
+  );
   return (
     <figure className="gfig">
       <img src={mediaUrl(figure.url)} alt={figure.caption ?? `A figure from ${from}`} loading="lazy" {...(figure.width && figure.height ? { width: figure.width, height: figure.height } : {})} />
       <figcaption>
-        {figure.caption && <span className="gfigcap">{figure.caption}</span>}
+        {caption && (
+          <span className="gfigcap">
+            {caption.label && <b>{caption.label}</b>}
+            {caption.label && " "}
+            {caption.text}
+          </span>
+        )}
         {onOpenCite ? (
           <button
             type="button"
             className="gfigfrom"
+            aria-label={`Open ${from}`}
             onClick={(e) => {
               e.stopPropagation();
               onOpenCite(cite);
             }}
           >
-            {from}
+            {chip}
           </button>
         ) : (
-          <Link className="gfigfrom" to={citeLink(figure.sourceId, undefined, figure.page !== undefined ? { page: figure.page } : undefined)} onClick={(e) => e.stopPropagation()}>
-            {from}
+          <Link className="gfigfrom" aria-label={`Open ${from}`} to={citeLink(figure.sourceId, undefined, figure.page !== undefined ? { page: figure.page } : undefined)} onClick={(e) => e.stopPropagation()}>
+            {chip}
           </Link>
         )}
       </figcaption>

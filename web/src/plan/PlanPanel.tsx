@@ -16,7 +16,7 @@ import { MakerPicker } from "../make/MakerPicker";
 import { pickIdOf } from "../make/madeBy";
 import type { LoadedTimes } from "../make/makeTime";
 import { agentField, turnKindOf } from "../make/makerKey";
-import { StylePicker } from "../make/StylePicker";
+import { StyleStrip } from "../make/StyleStrip";
 import { styleList } from "../make/styles";
 import { ShapeSettings } from "../make/ShapeSettings";
 import { madeVerb } from "../player/verbs";
@@ -25,8 +25,10 @@ import { AddItem } from "./ItemForm";
 import { draftOf, itemKey, toPatch, type Draft } from "./itemDraft";
 import { usePlan } from "./PlanContext";
 import { PlanProvider } from "./PlanProvider";
-import { allDefaults, itemMaker, itemTimeWords, leftToMake, makersByShape, phaseOf, pickWords, planTimeWords, statusWords, watchMinutes, type ItemMaker, type Phase } from "./panelModel";
+import { allDefaults, itemMaker, itemStyle, itemTimeWords, leftToMake, makersByShape, phaseOf, pickWords, planTimeWords, statusWords, watchMinutes, type ItemMaker, type Phase } from "./panelModel";
 import { buildStages, conditionText, durationText, issueFix, newStageLevel, plannedLine, plannedLineByAgent, playLabel, splitIssues, timeLeft, withBranches, type Row, type StageGroup } from "./planModel";
+import { SceneList } from "./SceneList";
+import { StoppedRequest } from "./StoppedRequest";
 import { usePlanStart } from "./usePlanStart";
 import { waitingLine } from "./waiting";
 import "./planPanel.css";
@@ -160,10 +162,17 @@ function PanelView({ onClose, onPlay }: { onClose: () => void; onPlay: (outputId
         </div>
       </header>
       <div className="plp-body">
+        {phase === "draft" && <PlanStyle />}
         {view.items.length === 0 && <p className="plp-note">Nothing in this plan yet.</p>}
         {stages.map((stage) => (
           <StageBlock key={stage.level} stage={stage} count={stages.length} phase={phase} makers={makers} open={open} setOpen={setOpen} onPlay={onPlay} />
         ))}
+        {phase === "draft" && open?.kind !== "add" && (
+          <button type="button" className="plp-addbtn" onClick={() => setOpen({ kind: "add" })}>
+            <Icon name="plus" />
+            Add an item
+          </button>
+        )}
         {open?.kind === "add" && (
           <div className="plp-add">
             <AddItem level={stages.at(-1)?.level ?? newStageLevel(view.items)} onDone={(id) => setOpen(id ? { kind: "item", id } : null)} />
@@ -175,7 +184,7 @@ function PanelView({ onClose, onPlay }: { onClose: () => void; onPlay: (outputId
           </p>
         )}
       </div>
-      {phase === "draft" && <DraftFoot makers={makers} adding={open?.kind === "add"} onAdd={() => setOpen({ kind: "add" })} />}
+      {phase === "draft" && <DraftFoot makers={makers} />}
       {open?.kind === "maker" && <ChangeMaker {...(open.id ? { itemId: open.id } : {})} onSaid={setSaid} onClose={() => setOpen(null)} />}
     </section>
   );
@@ -209,7 +218,6 @@ function Summary({ phase, makers, onChangeAll }: { phase: Phase; makers: Map<str
           )}
         </p>
         <Defaults makers={makers} onChangeAll={onChangeAll} />
-        <PlanStyle />
       </>
     );
   }
@@ -275,18 +283,28 @@ function Summary({ phase, makers, onChangeAll }: { phase: Phase; makers: Map<str
   return <p className="plp-line">Discarded before Start. Nothing was made from it.</p>;
 }
 
+/** Before Start: one style for every video, picked from the styles' own pictures; each video can still pick its own. */
 function PlanStyle() {
   const { view, formats, edit, busy } = usePlan();
   const client = useApi();
-  const [open, setOpen] = useState(false);
-  if (!view.items.some((item) => item.type === "video") || !styleList(formats, "video")) return null;
-  return <>
-    <OutlineButton disabled={busy} onClick={() => setOpen(true)}>Style for all videos</OutlineButton>
-    {open && <StylePicker title="Pick a style for all videos" format="video" value={view.plan.videoStyle ?? null} onClose={() => setOpen(false)} onChange={(videoStyle) => {
-      setOpen(false);
-      void edit(() => client.updatePlan(view.plan.id, { videoStyle }));
-    }} />}
-  </>;
+  const list = styleList(formats, "video");
+  if (!list || !view.items.some((item) => item.type === list.format.id)) return null;
+  const plural = list.format.plural ?? `${list.format.label}s`;
+  return (
+    <section className="plp-style" aria-label={`Style for all ${plural}`}>
+      <p>
+        <b>Style for all {plural}</b>
+        <span>Each {list.format.singular ?? list.format.label} can still pick its own.</span>
+      </p>
+      <StyleStrip
+        format={list.format.id}
+        label={`Style for all ${plural}`}
+        value={view.plan.videoStyle ?? null}
+        disabled={busy}
+        onChange={(videoStyle) => void edit(() => client.updatePlan(view.plan.id, { videoStyle }))}
+      />
+    </section>
+  );
 }
 
 /** Who makes the ticked items, by shape, with Change for all. */
@@ -351,13 +369,11 @@ function StageBlock({ stage, count, phase, makers, open, setOpen, onPlay }: { st
             {phase === "draft" ? (
               <DraftRow row={row} maker={maker} open={open?.kind === "item" && open.id === row.item.id} onOpen={(on) => setOpen(on ? { kind: "item", id: row.item.id } : null)} />
             ) : (
-              <>
-                <StartedRow row={row} phase={phase} maker={maker} onPlay={onPlay} onChangeMaker={() => setOpen({ kind: "maker", id: row.item.id })} />
-                {row.item.status === "cancelled" && !row.item.outputId && <>
-                  <OutlineButton onClick={() => setOpen(open?.kind === "item" && open.id === row.item.id ? null : { kind: "item", id: row.item.id })}>Change request</OutlineButton>
-                  {open?.kind === "item" && open.id === row.item.id && <ItemEditor key={itemKey(row.item)} item={row.item} onClose={() => setOpen(null)} />}
-                </>}
-              </>
+              open?.kind === "item" && open.id === row.item.id && row.item.status === "cancelled" && !row.item.outputId ? (
+                <StoppedRequest key={itemKey(row.item)} item={row.item} onClose={() => setOpen(null)} />
+              ) : (
+                <StartedRow row={row} phase={phase} maker={maker} onPlay={onPlay} onChangeMaker={() => setOpen({ kind: "maker", id: row.item.id })} onChangeRequest={() => setOpen({ kind: "item", id: row.item.id })} />
+              )
             )}
           </div>
         );
@@ -391,6 +407,7 @@ function DraftRow({ row, maker, open, onOpen }: { row: Row; maker: ItemMaker; op
   const label = lookFor(formats, item.type).label;
   const what = maker.format && agentField(maker.format, "maker") ? plannedLineByAgent(item, label) : plannedLine(item, label);
   const line = [what, ...branchWords(row), ...makerWords(maker, providers?.providers ?? [])].join(" · ");
+  const style = itemStyle(item, formats, view.plan.videoStyle);
   return (
     <div className={`plp-item${open ? " open" : ""}${item.enabled ? "" : " off"}`}>
       <div className="plp-it">
@@ -411,6 +428,14 @@ function DraftRow({ row, maker, open, onOpen }: { row: Row; maker: ItemMaker; op
           <b>{item.title}</b>
           <span>{line}</span>
         </div>
+        {style && (
+          <span className="plp-stylepill">
+            <span className={`plp-pill${style.own ? "" : " plan"}`} aria-label={`Style: ${style.label}${style.own ? ", its own" : ""}`}>
+              {style.label}
+            </span>
+            {style.own && <span className="plp-own" aria-hidden="true">own</span>}
+          </span>
+        )}
         {open ? (
           <button className="ib" type="button" aria-label={`Close ${item.title}`} aria-expanded onClick={() => onOpen(false)}>
             <Icon name="up" />
@@ -478,7 +503,6 @@ function ItemEditor({ item, onClose }: { item: Item; onClose: () => void }) {
           </select>
         </label>
       </div>
-      {item.job?.sceneList && <p style={{ whiteSpace: "pre-wrap" }}>{item.job.sceneList}</p>}
       <label className="plp-f">
         <span>What it covers</span>
         <textarea className="ipt" rows={3} maxLength={20000} value={draft.prompt} onChange={(e) => set({ prompt: e.target.value })} />
@@ -527,7 +551,7 @@ function ItemEditor({ item, onClose }: { item: Item; onClose: () => void }) {
 }
 
 /** An item once the plan has started: made, being made, waiting, failed or not made. */
-function StartedRow({ row, phase, maker, onPlay, onChangeMaker }: { row: Row; phase: Phase; maker: ItemMaker; onPlay: (outputId: string) => void; onChangeMaker: () => void }) {
+function StartedRow({ row, phase, maker, onPlay, onChangeMaker, onChangeRequest }: { row: Row; phase: Phase; maker: ItemMaker; onPlay: (outputId: string) => void; onChangeMaker: () => void; onChangeRequest: () => void }) {
   const { view, formats, edit, act, busy } = usePlan();
   const { providers } = useAppData();
   const client = useApi();
@@ -537,6 +561,11 @@ function StartedRow({ row, phase, maker, onPlay, onChangeMaker }: { row: Row; ph
   // An item the person's agent makes says its maker by model and effort, or not at all once made; never "Your agent".
   const what = maker.format && agentField(maker.format, "maker") ? plannedLineByAgent(item, label) : plannedLine(item, label);
   const retry = (choice?: string) => void edit(() => client.retryItem(view.plan.id, item.id, choice));
+  const changeRequest = (
+    <OutlineButton aria-label={`Change request for ${item.title}`} disabled={busy} onClick={onChangeRequest}>
+      Change request
+    </OutlineButton>
+  );
 
   if (item.outputId) {
     const verb = madeVerb(formats, item.type);
@@ -601,11 +630,45 @@ function StartedRow({ row, phase, maker, onPlay, onChangeMaker }: { row: Row; ph
         text="Stopped"
         lead={tile}
         action={
-          <OutlineButton icon="play" disabled={busy} onClick={() => retry()}>
-            Go on
-          </OutlineButton>
+          <>
+            {changeRequest}
+            <OutlineButton icon="play" disabled={busy} onClick={() => retry()}>
+              Go on
+            </OutlineButton>
+          </>
         }
       />
+    );
+  }
+  if (phase === "running" && item.enabled && item.status !== "skipped" && item.job?.waiting?.reason === "approval") {
+    const job = item.job;
+    return (
+      <section className="plp-approve" aria-label={`Scene list for ${item.title}`}>
+        <div className="plp-approve-head">
+          {tile}
+          <div className="plp-nm">
+            <b>{item.title}</b>
+            <span className="plp-approve-say">The scene list is ready. Nothing is drawn yet.</span>
+          </div>
+        </div>
+        {job.sceneList ? <SceneList text={job.sceneList} /> : <p className="plp-line">{job.waiting?.words}</p>}
+        <div className="plp-approve-foot">
+          <span>Something off? Stop it and add scene list notes.</span>
+          <OutlineButton
+            disabled={busy}
+            onClick={() =>
+              void edit(() => client.stopItem(view.plan.id, item.id)).then((ok) => {
+                if (ok) onChangeRequest();
+              })
+            }
+          >
+            Stop and change
+          </OutlineButton>
+          <PrimaryButton icon="check" disabled={busy} onClick={() => retry(job.choice?.id ?? "approve-scenes")}>
+            {job.choice?.label ?? "Approve scene list"}
+          </PrimaryButton>
+        </div>
+      </section>
     );
   }
   if (phase === "running" && item.enabled && item.status !== "skipped") {
@@ -630,7 +693,13 @@ function StartedRow({ row, phase, maker, onPlay, onChangeMaker }: { row: Row; ph
           {...(item.status === "queued" || item.status === "running" ? { onStop: () => void edit(() => client.stopItem(view.plan.id, item.id)) } : {})}
           {...(live && job && job.progress > 0 ? { progress: job.progress, progressLabel: `${item.title}: ${Math.round(job.progress * 100)}%` } : {})}
         />
-        {job?.sceneList && <section className="plp-ed" aria-label="Scene list"><h3>Scene list</h3><p style={{ whiteSpace: "pre-wrap" }}>{job.sceneList}</p><p>To change it, stop this item, then change its request or scene list notes.</p></section>}
+        {job?.sceneList && (
+          <details className="plp-scenes-so-far">
+            <summary>Scene list</summary>
+            <SceneList text={job.sceneList} />
+            <p className="plp-note">To change it, stop this item, then change its request or scene list notes.</p>
+          </details>
+        )}
         {job?.choice && (
           <div className="plp-choice">
             <OutlineButton disabled={busy} onClick={() => retry(job.choice!.id)}>
@@ -653,6 +722,7 @@ function StartedRow({ row, phase, maker, onPlay, onChangeMaker }: { row: Row; ph
           <b>{item.title}</b>
           <span>{[what, ...words].join(" · ")}</span>
         </div>
+        {item.status === "cancelled" && item.enabled && changeRequest}
         {canChange && (
           <OutlineButton aria-label={`Change who makes ${item.title}`} disabled={busy} onClick={onChangeMaker}>
             Change
@@ -663,8 +733,8 @@ function StartedRow({ row, phase, maker, onPlay, onChangeMaker }: { row: Row; ph
   );
 }
 
-/** Discard, Add an item, and one Start with the time to make the ticked items. */
-function DraftFoot({ makers, adding, onAdd }: { makers: Map<string, ItemMaker>; adding: boolean; onAdd: () => void }) {
+/** Nothing is made until Start: Discard, and one Start with the time to make the ticked items. */
+function DraftFoot({ makers }: { makers: Map<string, ItemMaker> }) {
   const { view, edit, busy, error } = usePlan();
   const client = useApi();
   const [discarding, setDiscarding] = useState(false);
@@ -684,19 +754,14 @@ function DraftFoot({ makers, adding, onAdd }: { makers: Map<string, ItemMaker>; 
       )}
       <ErrorNotice error={error} />
       <div className="plp-ft">
-        <OutlineButton disabled={busy} onClick={() => setDiscarding(true)}>
+        <span className="plp-nothing">Nothing is made until you start.</span>
+        <button type="button" className="plp-ghost" disabled={busy} onClick={() => setDiscarding(true)}>
           Discard
-        </OutlineButton>
-        <span className="sp" />
-        {!adding && (
-          <OutlineButton icon="plus" disabled={busy} onClick={onAdd}>
-            Add an item
-          </OutlineButton>
-        )}
-        {/* The time sits on Start's own line, the way "Start · about 22 min" reads; with none yet, a quiet note to its right. */}
+        </button>
+        {/* The time sits on Start's own line, the way "Start plan · about 22 min" reads; with none yet, a quiet note to its right. */}
         <span className="plp-go">
           <PrimaryButton icon="play" disabled={busy || ticked.length === 0} onClick={() => void start()}>
-            {time && !time.muted ? `Start · ${time.text}` : "Start"}
+            {time && !time.muted ? `Start plan · ${time.text}` : "Start plan"}
           </PrimaryButton>
           {time?.muted && (
             <span className="plp-notime" title="Some of it has not been made here with these picks.">
