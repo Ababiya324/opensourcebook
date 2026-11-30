@@ -17,7 +17,7 @@
  *   POST /v1/sources           GET|PATCH|DELETE /v1/sources/:id   POST /v1/sources/:id/retry
  *   Studio API (docs/api.md):
  *   POST|GET /v1/projects      GET|PATCH|DELETE /v1/projects/:id   POST /v1/projects/:id/(archive|unarchive)
- *   GET /v1/projects/:id/sources   GET /v1/inbox   POST /v1/sources/:id/file   GET /v1/sources/:id/file (its own uploaded file)
+ *   GET /v1/projects/:id/sources   GET /v1/projects/:id/pictures   GET /v1/inbox   POST /v1/sources/:id/file   GET /v1/sources/:id/file (its own uploaded file)
  *   POST /v1/projects/:id/make   POST /v1/projects/:id/make/settle   (one thing at once, no chat)
  *   GET|POST /v1/projects/:id/plans   GET|PATCH|DELETE /v1/plans/:id   PUT /v1/plans/:id/stages/:level
  *   POST /v1/plans/:id/items   PATCH|DELETE /v1/plans/:id/items/:itemId   POST /v1/plans/:id/reorder
@@ -92,6 +92,7 @@ import {
   importProjectBundle,
   listInbox,
   listProjectSources,
+  listProjectPictures,
   listProjects,
   updateProject,
 } from "./routes/projects";
@@ -196,13 +197,14 @@ async function route(request: Request, deps: EngineDeps | undefined, ctx: Worker
   if (path === "/v1/library" && method === "PUT") return setLibrary(request, deps);
   const making = /^\/v1\/projects\/([^/]+)\/make(\/settle)?$/.exec(path);
   if (making && method === "POST") return makeInProject(request, decodeURIComponent(making[1]!), deps, Boolean(making[2]));
-  const project = /^\/v1\/projects\/([^/]+)(?:\/(archive|unarchive|sources|plans|outputs|usage|chats|export))?$/.exec(path);
+  const project = /^\/v1\/projects\/([^/]+)(?:\/(archive|unarchive|sources|pictures|plans|outputs|usage|chats|export))?$/.exec(path);
   if (project) {
     const id = decodeURIComponent(project[1]);
     if (!project[2] && method === "GET") return getProject(request, id, deps);
     if (!project[2] && method === "PATCH") return updateProject(request, id, deps);
     if (!project[2] && method === "DELETE") return deleteProject(request, id, deps);
     if (project[2] === "sources" && method === "GET") return listProjectSources(request, id, deps);
+    if (project[2] === "pictures" && method === "GET") return listProjectPictures(request, id, deps);
     if (project[2] === "plans" && method === "GET") return listProjectPlans(request, id, deps);
     if (project[2] === "plans" && method === "POST") return createPlan(request, id, deps);
     if (project[2] === "outputs" && method === "GET") return listProjectOutputs(request, id, deps);

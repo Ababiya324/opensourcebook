@@ -80,6 +80,24 @@ test("a card shows what its format put in its glimpse: a frame of the video, els
   expect(quiz.querySelector('.ftile[data-format="quiz"]')).not.toBeNull();
 });
 
+test("a video's card loads it at the moment its glimpse names, a finished scene, not its first second", async () => {
+  renderApp("/library", {
+    ...routes,
+    "GET /v1/outputs": { outputs: [{ ...out("o1", "video"), glimpse: { media: { kind: "video", url: "/v1/assets/v1", atMs: 44_500 } } }] },
+  });
+  const video = (await screen.findByText("Output o1")).closest("a")!;
+  expect(video.querySelector(".still video")?.getAttribute("src")).toBe("/api/v1/assets/v1#t=44.5");
+  // Its picture is drawn on a canvas once the frame is there; until then the box is a plain panel.
+  expect(video.querySelector(".still canvas")).not.toBeNull();
+});
+
+test("a card with only words shows its format's mark large behind them", async () => {
+  renderApp("/library", { ...routes, "GET /v1/outputs": { outputs: [{ ...out("o2", "quiz"), glimpse: { text: "What is photosynthesis?" } }] } });
+  const quiz = (await screen.findByText("Output o2")).closest("a")!;
+  expect(quiz.querySelector(".face.drawn .mark")).not.toBeNull();
+  expect(quiz.querySelector(".face.drawn .said")?.textContent).toBe("What is photosynthesis?");
+});
+
 test("the list shows the same face as a small thumbnail", async () => {
   renderApp("/library?view=list", { ...routes, "GET /v1/outputs": { outputs: [{ ...out("o1", "byte", "p1"), glimpse: { text: "Three names, one idea" } }] } });
   const row = (await screen.findByText("Output o1")).closest("a")!;

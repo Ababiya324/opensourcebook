@@ -633,8 +633,8 @@ export interface AnchorWords {
 export interface Glimpse {
   /** A line of what it says first, plain words. */
   text?: string;
-  /** A picture, or a video whose frame the list shows. */
-  media?: { kind: "image" | "video"; url: string };
+  /** A picture, or a video whose frame the list shows; `atMs` is the moment of a video to show, when its format knows one. */
+  media?: { kind: "image" | "video"; url: string; atMs?: number };
 }
 
 /** How big a made output is (`FormatDefinition.size`): a list shows `${count} ${unit}`. */

@@ -1,32 +1,46 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { useNavigate } from "react-router";
-import type { Glimpse } from "../api/types";
+import type { Glimpse, ProjectPicture } from "../api/types";
 import { useApi, useFormats } from "../app/context";
 import { ErrorNotice } from "../app/Status";
 import { useLoad } from "../app/useLoad";
 import type { FormatLike } from "../design/formatLook";
 import { GlimpseFace } from "../design/GlimpseFace";
 import { Icon } from "../design/Icon";
+import { projectSlot } from "./projectFace";
+import { SourcePicture } from "../design/SourcePicture";
 import { EXAMPLES, exampleCounts, openExample, type Example, type ExampleBundle } from "./examples";
 
-/** Shared picture area for project and example grid cards: what was made newest, with the Example tag on top when it is one. */
+/**
+ * Shared picture area for project and example grid cards: the face of its best thing made (projectFace.ts), with the
+ * Example tag on top when it is one. A project with nothing made yet shows a good picture from its own sources when
+ * one has one, on a soft panel of a colour of its own that stays when none does.
+ */
 export function ProjectCardFace({
-  newest,
+  best,
+  pictures,
+  seed,
   formats,
   example,
 }: {
-  newest?: { type: string; glimpse?: Glimpse | undefined };
+  best?: { type: string; glimpse?: Glimpse | undefined };
+  /** The pictures its sources kept, for when nothing is made yet. */
+  pictures?: readonly ProjectPicture[];
+  /** Something stable of the project's own (its id), for its colour when nothing is made yet. */
+  seed: string;
   formats: readonly FormatLike[];
   /** Marks a finished example the person has not opened yet. */
   example?: boolean;
 }) {
+  const slot = projectSlot(seed);
+  const tint = { "--fmt-bg": `var(--fmt-${slot}-bg)`, "--fmt-fg": `var(--fmt-${slot}-fg)` } as CSSProperties;
   return (
     <div className="pface">
-      {newest ? (
-        <GlimpseFace type={newest.type} glimpse={newest.glimpse} formats={formats} />
+      {best ? (
+        <GlimpseFace type={best.type} glimpse={best.glimpse} formats={formats} />
       ) : (
-        <span className="face empty-face" aria-hidden="true">
-          <Icon name="doc" />
+        <span className="face empty-face" style={tint} aria-hidden="true">
+          {pictures?.length ? <SourcePicture pictures={pictures} /> : null}
         </span>
       )}
       {example && (
@@ -99,7 +113,12 @@ function ExampleOf({ example, preloaded, filter }: { example: Example; preloaded
   return (
     <div className="pcw">
       <div className="card pc pc-example">
-        <ProjectCardFace formats={formats} example {...(first ? { newest: { type: first.type, glimpse: { text: first.title } } } : {})} />
+        <ProjectCardFace
+          formats={formats}
+          example
+          seed={example.name}
+          {...(first ? { best: { type: first.type, glimpse: { text: first.title } } } : {})}
+        />
         <div className="pbody">
           <h3 title={data.project.title}>
             <button type="button" className="pc-open" disabled={busy} onClick={() => void open()}>

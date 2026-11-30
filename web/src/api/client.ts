@@ -71,6 +71,7 @@ import type {
   RestoreChoice,
   RestoreDone,
   RestoreView,
+  ProjectPicture,
 } from "./types";
 
 type Query = Record<string, string | number | undefined>;
@@ -194,6 +195,10 @@ export class ApiClient {
   /** What a project holds, counted exactly as deleting it would count what went. */
   async projectCounts(id: string): Promise<ProjectCounts> {
     return (await this.request<{ counts: ProjectCounts }>("GET", `/v1/projects/${enc(id)}`, { query: { counts: 1 } })).counts;
+  }
+  /** The pictures a project's sources kept, each page's preview first (engine/docs/api.md, "Sources in a project"). */
+  async projectPictures(id: string): Promise<ProjectPicture[]> {
+    return (await this.request<{ pictures: ProjectPicture[] }>("GET", `/v1/projects/${enc(id)}/pictures`)).pictures;
   }
   async updateProject(id: string, patch: ProjectInput): Promise<Project> {
     return (await this.request<{ project: Project }>("PATCH", `/v1/projects/${enc(id)}`, { json: patch })).project;

@@ -282,12 +282,27 @@ h2 { margin: 0; font-size: var(--fs-body); line-height: var(--lh-body); letter-s
 
 /* A made thing's face: a frame of its video, its picture, or the first words it says */
 .face { position: relative; display: block; aspect-ratio: 16 / 10; border-radius: 14px; overflow: hidden; background: var(--fmt-bg); color: var(--fmt-fg); }
-.face video, .face img { display: block; width: 100%; height: 100%; object-fit: cover; background: #0f172a; }
-.face .said { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; padding: 16px 16px 0; font-family: var(--font-serif); font-size: 15px; line-height: 1.45; color: var(--text); }
+.face video, .face img, .face canvas { display: block; width: 100%; height: 100%; object-fit: cover; }
+.face.pic, .face img { background: var(--fill); }
+/* A video's still (VideoStill.tsx): a soft panel while its frame loads, then the drawn frame; the video only if it cannot be drawn. */
+.face .still { position: absolute; inset: 0; display: block; background: var(--fill); }
+.face .still video { position: absolute; inset: 0; opacity: 0; object-fit: contain; background: #0f172a; }
+.face .still.video video { opacity: 1; }
+.face .still canvas { opacity: 0; transition: opacity .25s ease; }
+.face .still.drawn canvas { opacity: 1; }
+/* While a frame loads, a soft light passes over the panel. */
+.face .still.loading { background: linear-gradient(100deg, var(--fill) 30%, color-mix(in srgb, var(--surface) 70%, var(--fill)) 50%, var(--fill) 70%) 0 0 / 300% 100%; animation: still-wait 1.4s ease-in-out infinite; }
+@keyframes still-wait { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .face .still.loading { animation: none; } }
+/* A face with no picture: its format's colour, a soft light from the top, its mark large in a corner, its first words. */
+.face.drawn { background: radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--surface) 55%, transparent), transparent 60%), var(--fmt-bg); }
+.face.drawn .mark { position: absolute; right: -6%; bottom: -14%; width: 52%; height: auto; aspect-ratio: 1; color: var(--fmt-fg); opacity: .14; stroke-width: 1.4; pointer-events: none; }
+.face .said { position: relative; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; padding: 16px 16px 0; font-family: var(--font-serif); font-size: 15px; line-height: 1.45; color: var(--text); }
 .face .ftile { position: absolute; left: 10px; bottom: 10px; }
 /* The same face as a small thumbnail in a list row: the picture, or the first words small. */
 .face.thumb { flex: none; width: 64px; aspect-ratio: 4 / 3; border-radius: 10px; }
 .face.thumb .said { -webkit-line-clamp: 3; padding: 7px 7px 0; font-size: 9.5px; line-height: 1.3; }
+.face.thumb .mark { width: 60%; right: -8%; bottom: -16%; }
 .face.thumb .ftile { left: 4px; bottom: 4px; transform: scale(.75); transform-origin: left bottom; }
 
 /* Words for a screen reader only: in the page, not on screen. */

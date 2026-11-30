@@ -5,7 +5,8 @@
 import { describe, expect, it } from "vitest";
 import { ownerIdForToken } from "../src/http";
 import { handleRequest } from "../src/index";
-import { CLIENT_TOKEN, authed, bodyOf, createTestEngine } from "./support/engine-harness";
+import type { SourceEnvelope } from "../src/types";
+import { CLIENT_TOKEN, FakeExtractor, authed, bodyOf, createTestEngine } from "./support/engine-harness";
 
 function setup() {
   const engine = createTestEngine();
@@ -183,5 +184,33 @@ describe("sources, the Inbox and filing", () => {
     expect((await bodyOf(refused)).error).toBe("project_archived");
     const added = await t.call("/v1/sources", "POST", { text: "Another.", projectId: project.id });
     expect(added.status).toBe(409);
+  });
+});
+
+describe("GET /v1/projects/:id/pictures", () => {
+  it("gives the pictures its sources kept, each page's preview first, each once, no sound or video", async () => {
+    const byURL: Record<string, Partial<SourceEnvelope>> = {
+      "https://example.test/a": {
+        assets: [
+          { id: "a1", kind: "image", url: "/v1/assets/a1", caption: "A loaf", width: 960, height: 1280 },
+          { id: "a2", kind: "thumbnail", url: "/v1/assets/a2" },
+          { id: "a3", kind: "audio", url: "/v1/assets/a3" },
+        ],
+      },
+      "https://example.test/b": { assets: [{ id: "a2", kind: "thumbnail", url: "/v1/assets/a2" }, { id: "b1", kind: "figure", url: "/v1/assets/b1" }] },
+    };
+    const engine = createTestEngine({ extractor: new FakeExtractor(byURL) });
+    const call = async (path: string, method = "GET", body?: unknown) => handleRequest(authed(path, { method, ...(body === undefined ? {} : { body }) }), engine.deps);
+    const project = (await bodyOf(await call("/v1/projects", "POST", { title: "Bread" }))).project;
+    for (const url of Object.keys(byURL)) {
+      await call("/v1/sources", "POST", { projectId: project.id, url });
+      engine.clock.advance(1000);
+    }
+    const { pictures } = await bodyOf(await call(`/v1/projects/${project.id}/pictures`));
+    expect(pictures.map((p: any) => p.url)).toEqual(["/v1/assets/a2", "/v1/assets/a1", "/v1/assets/b1"]);
+    expect(pictures[1]).toMatchObject({ kind: "image", width: 960, height: 1280, caption: "A loaf", sourceId: expect.any(String) });
+    const empty = (await bodyOf(await call("/v1/projects", "POST", { title: "Empty" }))).project;
+    expect((await bodyOf(await call(`/v1/projects/${empty.id}/pictures`))).pictures).toEqual([]);
+    expect((await call("/v1/projects/nope/pictures")).status).toBe(404);
   });
 });

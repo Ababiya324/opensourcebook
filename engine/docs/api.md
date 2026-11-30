@@ -562,6 +562,7 @@ keeps why a failed call failed (`error`: `timeout`, `http`, `network` or
 | Route | Request | Response | Errors |
 |---|---|---|---|
 | `GET /v1/projects/:id/sources` | *paged* | `200 { sources, nextCursor? }` oldest first | `404` |
+| `GET /v1/projects/:id/pictures` (Nov 30, 2026) | | `200 { pictures }` | `404` |
 | `GET /v1/inbox` | *paged* | `200 { sources, nextCursor? }` newest first | |
 | `POST /v1/sources/:id/file` | `{ projectId: string \| null }` | `200 { source }` | `400 invalid_request`, `404`, `404 project_not_found`, `409 project_archived` |
 | `GET /v1/sources/:id/file` (Nov 23, 2026) | | `200` the uploaded file's bytes | `404` |
@@ -569,6 +570,12 @@ keeps why a failed call failed (`error`: `timeout`, `http`, `network` or
 | `DELETE /v1/sources/:id` | | `200 { sourceId, deleted, changedPlanIds }` | `404` |
 | `POST /v1/sources/:id/retry` | none | `200 { source, extraction, chunkCount }` (as `GET /v1/sources/:id`) | `404`, `409 source_not_failed`, `409 source_busy` |
 
+- A project's pictures are the pictures its sources kept when they were
+  read, for a client to choose one to show for the project: each
+  `{ url, kind, sourceId, width?, height?, caption? }`, a page's own preview
+  picture (`kind: "thumbnail"`) first, then the rest in the order the
+  sources were added, each picture once, at most 12. Sound and video files
+  are left out.
 - Adding a source is the existing `POST /v1/sources` (README); with a
   `projectId` it goes into that project, without one into the Inbox.
 - Filing moves a source into a project, or back to the Inbox with `null`. It
@@ -1006,8 +1013,10 @@ record of spend. A project with a running plan or a reply being written is
 - `glimpse` (Nov 16, 2026), on listed and full outputs when the format has
   one: what a list shows besides the title, as `{ text?, media? }`. `text`
   is a plain line of what it says first (a set's first card, a quiz's first
-  question, a video's idea); `media` is `{ kind: "image" | "video", url }`,
-  for a video its file, so a list can show a frame. Each format writes its
+  question, a video's idea); `media` is `{ kind: "image" | "video", url, atMs? }`,
+  for a video its file, so a list can show a frame. `atMs` (Nov 30, 2026) is
+  the moment of a video to show: the end of its longest inner scene, drawn in
+  full, never its opening or end card. Each format writes its
   own (`FormatDefinition.glimpse`); a client shows what is there.
 - `size` (Nov 23, 2026), on listed and full outputs when the format says
   it: how big the thing made is, `{ count: number, unit: string }`, for a

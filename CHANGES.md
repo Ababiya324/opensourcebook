@@ -4,6 +4,7 @@ The newest first. `opensourcebook update` prints the lines here that your copy d
 
 ## 2026-12-01
 
+- Project cards and the Library now show a finished scene of each video, drawn in full, instead of its first second; a tall video fills more of a wide card, and pictures appear faster and at once when you come back. A project shows its best thing made, a video before a newer quiz; one with nothing made yet shows a good picture from its own sources, or a plain soft panel when they have none. Quizzes, flashcards, guides and audio show their first words over their mark.
 - Settings › Updates can start Update and restart from its own row, and a copy that cannot update itself says why with a Check again button.
 - Settings › Voice shows each voice service as a card with what it needs and whether it is set up, and a long voice list shows five at a time and can be narrowed by language.
 

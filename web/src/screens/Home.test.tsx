@@ -111,6 +111,75 @@ test("every project card has the same fixed footer (sources and things made) and
   expect(calls.some((c) => c.path === "/v1/outputs")).toBe(false);
 });
 
+test("a card's picture is its project's best thing made, a video over a newer quiz, and a project with nothing made shows its initial", async () => {
+  const made = (id: string, type: string, glimpse: object) => ({ id, type, title: id, schemaVersion: 1, createdAt: now, updatedAt: now, glimpse });
+  const calls: URLSearchParams[] = [];
+  renderApp("/", {
+    ...routes,
+    "GET /v1/projects/:id/outputs": ({ params, query }: { params: Record<string, string>; query: URLSearchParams }) => {
+      calls.push(query);
+      return {
+        outputs:
+          params.id === "p1"
+            ? [made("q1", "quiz", { text: "What is a limit?" }), made("v1", "video", { text: "Limits", media: { kind: "video", url: "/v1/assets/v1", atMs: 12_000 } })]
+            : [],
+      };
+    },
+  });
+  const calc = (await screen.findByText("Calculus I")).closest("a")!;
+  expect(calc.querySelector(".pface .still video")?.getAttribute("src")).toBe("/api/v1/assets/v1#t=12");
+  expect(calc.querySelector('.pface .ftile[data-format="video"]')).not.toBeNull();
+  // It looks past the newest one to find that picture.
+  expect(Number(calls[0]?.get("limit"))).toBeGreaterThan(1);
+  const empty = (await screen.findByText("Untitled")).closest("a")!;
+  // Nothing made and no source pictures: a plain panel, no letter and no words.
+  expect(empty.querySelector(".pface .empty-face")?.textContent).toBe("");
+});
+
+test("a project with nothing made shows a good picture its sources kept, passing over icons and small charts", async () => {
+  const sizes: Record<string, [number, number]> = { "/api/v1/assets/icon": [16, 16], "/api/v1/assets/chart": [320, 165], "/api/v1/assets/photo": [960, 1280] };
+  const RealImage = globalThis.Image;
+  class SizedImage {
+    naturalWidth = 0;
+    naturalHeight = 0;
+    onload: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    set src(url: string) {
+      const size = sizes[url];
+      setTimeout(() => {
+        if (!size) return this.onerror?.();
+        [this.naturalWidth, this.naturalHeight] = size;
+        this.onload?.();
+      });
+    }
+  }
+  globalThis.Image = SizedImage as unknown as typeof Image;
+  try {
+    renderApp("/", {
+      ...routes,
+      "GET /v1/projects/:id/outputs": { outputs: [] },
+      "GET /v1/projects/:id/pictures": ({ params }: { params: Record<string, string> }) => ({
+        pictures:
+          params.id === "p1"
+            ? [
+                { url: "/v1/assets/icon", kind: "thumbnail", sourceId: "s1" },
+                { url: "/v1/assets/tiny", kind: "image", sourceId: "s1", width: 100, height: 80 },
+                { url: "/v1/assets/chart", kind: "figure", sourceId: "s1" },
+                { url: "/v1/assets/photo", kind: "image", sourceId: "s2" },
+              ]
+            : [{ url: "/v1/assets/icon", kind: "thumbnail", sourceId: "s3" }],
+      }),
+    });
+    const calc = (await screen.findByText("Calculus I")).closest("a")!;
+    await vi.waitFor(() => expect(calc.querySelector(".empty-face img")?.getAttribute("src")).toBe("/api/v1/assets/photo"));
+    const untitled = screen.getByText("Untitled").closest("a")!;
+    await new Promise((r) => setTimeout(r, 20));
+    expect(untitled.querySelector(".empty-face img")).toBeNull();
+  } finally {
+    globalThis.Image = RealImage;
+  }
+});
+
 test("top-bar search filters projects by title and clears cleanly", async () => {
   renderApp("/", routes);
   await screen.findByText("Calculus I");

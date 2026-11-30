@@ -10,6 +10,7 @@
  *   POST  /v1/projects/:id/unarchive    → 200 { project }
  *   DELETE /v1/projects/:id             → 200 { projectId, deleted: { chats, plans, outputs, sources } }
  *   GET   /v1/projects/:id/sources      → 200 { sources, nextCursor? }    paged, oldest first
+ *   GET   /v1/projects/:id/pictures     → 200 { pictures }                 the pictures its sources kept, previews first
  *   GET   /v1/inbox                     → 200 { sources, nextCursor? }    paged, newest first
  *   POST  /v1/sources/:id/file          → 200 { source }                   { projectId: string | null }
  *   GET   /v1/projects/:id/export       → 200 { bundle }                   the project as one file (studio/bundle.ts)
@@ -123,6 +124,52 @@ export async function listProjectSources(request: Request, id: string, deps: Eng
   const paging = pageParams(new URL(request.url));
   if ("response" in paging) return paging.response;
   return json(pageBody("sources", await deps.repos.sources.pageByProject(id, paging), sourceView));
+}
+
+/** How many of a project's sources, and how many pictures from them, a list of its pictures looks at and gives. */
+const PICTURE_SOURCES = 50;
+const MAX_PICTURES = 12;
+
+/** A picture a project's source kept, as a list of its pictures gives it. */
+export interface ProjectPicture {
+  url: string;
+  kind: string;
+  sourceId: string;
+  width?: number;
+  height?: number;
+  caption?: string;
+}
+
+/**
+ * The pictures a project's sources kept when they were read, for a client to choose one to show for the project:
+ * each page's own preview picture first, then the rest in the order the sources were added, each once. Sound and
+ * video files are left out; a source not read yet gives none.
+ */
+export async function listProjectPictures(request: Request, id: string, deps: EngineDeps): Promise<Response> {
+  const owned = await ownedProject(request, id, deps);
+  if ("response" in owned) return owned.response;
+  const sources = (await deps.repos.sources.pageByProject(id, { limit: PICTURE_SOURCES })).rows;
+  const previews: ProjectPicture[] = [];
+  const rest: ProjectPicture[] = [];
+  const seen = new Set<string>();
+  for (const source of sources) {
+    const extraction = await deps.repos.sources.getExtraction(source.contentHash);
+    if (extraction?.status !== "ready") continue;
+    for (const asset of extraction.envelope?.assets ?? []) {
+      if (asset.kind === "audio" || asset.kind === "video" || !asset.url || seen.has(asset.url)) continue;
+      seen.add(asset.url);
+      const picture: ProjectPicture = {
+        url: asset.url,
+        kind: asset.kind,
+        sourceId: source.id,
+        ...(asset.width ? { width: asset.width } : {}),
+        ...(asset.height ? { height: asset.height } : {}),
+        ...(asset.caption ? { caption: asset.caption } : {}),
+      };
+      (asset.kind === "thumbnail" ? previews : rest).push(picture);
+    }
+  }
+  return json({ pictures: [...previews, ...rest].slice(0, MAX_PICTURES) });
 }
 
 export async function listInbox(request: Request, deps: EngineDeps): Promise<Response> {

@@ -38,7 +38,7 @@ import {
   settleReviewerPick,
 } from "../agent-fields";
 import { videoAnchor } from "./anchor";
-import { ASPECT_NAMES, VIDEO_LIMITS, type AspectName, type Video } from "../../video/contract";
+import { ASPECT_NAMES, VIDEO_LIMITS, type AspectName, type Video, type VideoRender } from "../../video/contract";
 import { OPEN_MAKER_LABEL, openMakerWords } from "../makers";
 import { OPEN_PICK, VideoMakerRegistry, VideoMakersEngine, type MadeBlueprint, type VideoMaker } from "./makers";
 
@@ -405,10 +405,33 @@ function issue(path: string, code: string, message: string): ValidationIssue {
   return { path, code, message, severity: "error" };
 }
 
-/** A video's glimpse: the one idea it carries, and its file, so a list can show a frame from it. */
+/**
+ * A video's glimpse: the one idea it carries, and its file with the moment a list should show, so its picture is a
+ * finished scene rather than a blank start, a half-drawn diagram or the end card.
+ */
 export function videoGlimpse(video: Video): Glimpse | undefined {
   const text = plainLine(video?.idea);
   const url = video?.render?.url;
-  const media = typeof url === "string" && url ? { kind: "video" as const, url } : undefined;
+  const atMs = typeof url === "string" && url ? strongMomentMs(video.render) : undefined;
+  const media = typeof url === "string" && url ? { kind: "video" as const, url, ...(atMs !== undefined ? { atMs } : {}) } : undefined;
   return text || media ? { ...(text ? { text } : {}), ...(media ? { media } : {}) } : undefined;
+}
+
+/** How long before a scene ends its picture is taken: drawn in full, before the next scene comes in. */
+const BEFORE_SCENE_END_MS = 500;
+
+/**
+ * The moment of a rendered video that shows it best: the end of its longest inner scene, when that scene is drawn in
+ * full. The first scene often opens on a title and the last closes it, so they are passed over when there are inner
+ * ones; the end card after the last scene is never picked. Undefined when the render says nothing of its scenes.
+ */
+export function strongMomentMs(render: Pick<VideoRender, "scenes" | "durationMs"> | undefined): number | undefined {
+  const spans = (Array.isArray(render?.scenes) ? render.scenes : []).filter(
+    (s) => Number.isFinite(s?.startMs) && Number.isFinite(s?.endMs) && s.endMs > s.startMs,
+  );
+  if (!spans.length) return undefined;
+  const inner = spans.length >= 3 ? spans.slice(1, -1) : spans;
+  const best = inner.reduce((a, b) => (b.endMs - b.startMs > a.endMs - a.startMs ? b : a));
+  const span = best.endMs - best.startMs;
+  return Math.round(best.endMs - Math.min(BEFORE_SCENE_END_MS, span / 4));
 }
