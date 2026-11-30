@@ -5,8 +5,9 @@
  * audio, which is what a video gets without a key, its captions carrying the words; and macOS `say`, a robotic voice
  * that only a person's own quick test turns on (`SCENES_VOICE=say`) and nothing chooses by itself. `say` has no word
  * times of its own, so each sentence is spoken and measured and its words share that time by the estimator's
- * weights. Kokoro (`kokoro.ts`) is a voice that runs on this computer with no key, once a person installs it and turns
- * it on (`SCENES_VOICE=kokoro`); it is timed the same way as `say`. Speechify (`speechify.ts`), a hosted voice with a
+ * weights, held to the pauses heard in it. Kokoro (`kokoro.ts`) is a voice that runs on this computer with no key, once
+ * a person installs it and turns it on (`SCENES_VOICE=kokoro`); it is spoken sentence by sentence like `say`, but its
+ * words take their times from the model's own sound lengths. Speechify (`speechify.ts`), a hosted voice with a
  * free monthly allowance, gives real word times like ElevenLabs, with its own key. `voices.ts` is the one list of them
  * that everything else reads.
  */
@@ -144,33 +145,145 @@ async function seconds(file: string): Promise<number> {
   return Number(stdout.trim());
 }
 
-/** The speech in a file, without the silence `say` leaves at its start and end: where it starts and how long it is. */
-async function speech(file: string): Promise<{ start: number; seconds: number }> {
-  const total = await seconds(file);
-  const { stderr } = await run("ffmpeg", ["-v", "info", "-i", file, "-af", "silencedetect=noise=-45dB:d=0.08", "-f", "null", "-"]);
-  const starts = [...stderr.matchAll(/silence_start: ([\d.]+)/g)].map((m) => Number(m[1]));
-  const ends = [...stderr.matchAll(/silence_end: ([\d.]+)/g)].map((m) => Number(m[1]));
+/** A stretch of quiet, in seconds. */
+export interface Pause {
+  start: number;
+  end: number;
+}
+
+/** The speech in a sound, from where ffmpeg heard quiet: where it starts, how long it is, and the pauses inside it (all in the file's own seconds). */
+export interface Speech {
+  start: number;
+  seconds: number;
+  pauses: Pause[];
+}
+
+/**
+ * Where the speech is in a file of `total` seconds, from ffmpeg's `silencedetect` lines: the quiet at the start and
+ * end is cut, and the quiet between them is kept as pauses.
+ */
+export function speechOf(log: string, total: number): Speech {
+  const starts = [...log.matchAll(/silence_start: (-?[\d.]+)/g)].map((m) => Math.max(0, Number(m[1])));
+  const ends = [...log.matchAll(/silence_end: ([\d.]+)/g)].map((m) => Number(m[1]));
   const lead = starts[0] !== undefined && starts[0] < 0.02 && ends[0] !== undefined ? ends[0] : 0;
   const lastStart = starts.at(-1);
   const tailFrom = lastStart !== undefined && lastStart > lead && (ends.length < starts.length || (ends.at(-1) ?? 0) >= total - 0.02) ? lastStart : total;
-  return { start: lead, seconds: Math.max(0.1, tailFrom - lead) };
+  const pauses = starts.flatMap((start, i) => (ends[i] !== undefined && start > lead && ends[i]! < tailFrom ? [{ start, end: ends[i]! }] : []));
+  return { start: lead, seconds: Math.max(0.1, tailFrom - lead), pauses };
 }
 
-/** A sentence spoken to its own file, with its words. */
+/** The speech in a file, without the silence a voice leaves at its start and end, and the pauses inside it. */
+async function speech(file: string): Promise<Speech> {
+  const total = await seconds(file);
+  const { stderr } = await run("ffmpeg", ["-v", "info", "-i", file, "-af", "silencedetect=noise=-45dB:d=0.08", "-f", "null", "-"]);
+  return speechOf(stderr, total);
+}
+
+/** Where a sentence may pause: after a word that ends a clause, or before a dash. */
+const CLAUSE_END = /[,;:.!?—–…]["')\]]*$/;
+const breaksAfter = (words: string[], k: number) => CLAUSE_END.test(words[k]!) || /^[—–-]+$/.test(words[k + 1] ?? "");
+/** The shortest quiet taken as a spoken pause rather than a gap between sounds. */
+const PAUSE = 0.12;
+
+/**
+ * A stretch of speech shared by its words when the voice gave no word times: the estimator's weights, held to the
+ * pauses heard in the audio. The longest pauses are matched first, each to the clause end the estimate puts nearest
+ * it (near enough, and in the same order as the pauses already matched); the words before it end where it starts and
+ * the words after it start where it ends. A pause with no clause end near it, as the short quiet of some consonants,
+ * is left alone. All times are seconds from the speech's start.
+ */
+export function spreadAtPauses(words: string[], seconds: number, pauses: Pause[]): Word[] {
+  const est = spread(words, 0, seconds);
+  const at = (k: number) => (est[k]!.end + est[k + 1]!.start) / 2;
+  const ends = words.slice(0, -1).flatMap((_, k) => (breaksAfter(words, k) ? [k] : []));
+  const tolerance = Math.max(0.5, seconds * 0.12);
+  const cuts: { k: number; pause: Pause }[] = [];
+  const heard = pauses.filter((p) => p.end - p.start >= PAUSE && p.start > 0 && p.end < seconds).sort((a, b) => b.end - b.start - (a.end - a.start));
+  for (const pause of heard) {
+    const mid = (pause.start + pause.end) / 2;
+    const fits = ends.filter((k) => Math.abs(at(k) - mid) <= tolerance && cuts.every((c) => c.k !== k && k < c.k === pause.start < c.pause.start));
+    const best = fits.sort((a, b) => Math.abs(at(a) - mid) - Math.abs(at(b) - mid))[0];
+    if (best !== undefined) cuts.push({ k: best, pause });
+  }
+  cuts.sort((a, b) => a.k - b.k);
+  const out: Word[] = [];
+  let from = 0;
+  let t = 0;
+  for (const { k, pause } of [...cuts, { k: words.length - 1, pause: { start: seconds, end: seconds } }]) {
+    out.push(...spread(words.slice(from, k + 1), t, Math.max(0.01, pause.start - t)));
+    from = k + 1;
+    t = pause.end;
+  }
+  return out;
+}
+
+/** How near a word's edge must be to a pause, or to the speech's own start and end, to be moved onto it. */
+const SNAP = 0.25;
+
+/**
+ * Word times from a voice, made to agree with the audio of `seconds` of speech and the pauses heard in it. A word
+ * edge near a pause is moved onto it: a word that runs into a pause ends where the pause starts, a word that starts
+ * inside one starts where it ends, and a word that ends (or starts) a little before (after) one is held to it, since
+ * the sound is heard up to the quiet. A pause inside a word, as between letters said one by one, is left alone. The
+ * first word starts with the speech when it is near, and the last ends with it. All in the same seconds.
+ */
+export function fitToPauses(words: Word[], pauses: Pause[], seconds: number): Word[] {
+  const out = words.map((w) => ({ ...w }));
+  if (!out.length) return out;
+  for (const p of pauses) {
+    if (p.end - p.start < PAUSE) continue;
+    const k = out.findLastIndex((w) => w.start < p.start);
+    const before = out[k];
+    const after = out[k + 1];
+    if (before) {
+      if (before.end > p.start && p.end >= before.end - 0.06 && p.start - before.start >= 0.05) before.end = p.start;
+      else if (before.end <= p.start && p.start - before.end <= SNAP) before.end = p.start;
+    }
+    if (after) {
+      if (after.start < p.end && after.end - p.end >= 0.05) after.start = p.end;
+      else if (after.start >= p.end && after.start - p.end <= SNAP) after.start = p.end;
+    }
+  }
+  if (out[0]!.start > 0 && out[0]!.start <= SNAP) out[0]!.start = 0;
+  if (out.at(-1)!.end < seconds && seconds - out.at(-1)!.end <= SNAP) out.at(-1)!.end = seconds;
+  return out;
+}
+
+/** A sentence spoken to its own file, with its words and, when the voice gave them, their times in that file. */
 export interface SpokenSentence {
   file: string;
   words: string[];
+  /** Each word's time in seconds from the file's start, one per word, from the voice itself. */
+  times?: Word[];
+}
+
+/**
+ * A sentence's words placed in the scene: its speech starts at `at`. With the voice's own times they are moved with
+ * the cut speech and fitted to its pauses (`fitToPauses`); without, the speech is shared by the estimator's weights, held to its pauses.
+ */
+export function timeSentence(sentence: SpokenSentence, speech: Speech, at: number): Word[] {
+  const relPauses = speech.pauses.map((p) => ({ start: p.start - speech.start, end: p.end - speech.start }));
+  const rel = sentence.times && sentence.times.length === sentence.words.length ? fitToPauses(sentence.times.map((w) => ({ ...w, start: w.start - speech.start, end: w.end - speech.start })), relPauses, speech.seconds) : spreadAtPauses(sentence.words, speech.seconds, relPauses);
+  const out: Word[] = [];
+  let last = 0;
+  for (const [i, w] of rel.entries()) {
+    const start = Math.min(Math.max(w.start, last), speech.seconds - 0.02);
+    const end = Math.min(Math.max(w.end, start + 0.02), speech.seconds);
+    out.push({ text: sentence.words[i]!, start: +(at + start).toFixed(3), end: +(at + end).toFixed(3) });
+    last = end;
+  }
+  return out;
 }
 
 /**
  * One scene from its sentences, each already spoken to its own file: each sentence's speech is measured and cut from
  * the quiet around it, and the scene's WAV is LEAD of silence, the sentences with a short breath between them, then
- * TAIL. A sentence's words share its measured time by the estimator's weights. Used by every voice with no word times
- * of its own.
+ * TAIL. A sentence's words take the times the voice gave for them, or else share its measured time by the
+ * estimator's weights, held to the pauses heard in it (`timeSentence`). Used by every voice that speaks sentence by sentence.
  */
 export async function joinSentences(id: string, spoken: SpokenSentence[], folder: string, signal?: AbortSignal): Promise<Spoken> {
   const breath = 0.18;
-  const parts: (SpokenSentence & { start: number; seconds: number })[] = [];
+  const parts: (SpokenSentence & Speech)[] = [];
   for (const p of spoken) parts.push({ ...p, ...(await speech(p.file)) });
   const wav = join(folder, `${id}.wav`);
   const inputs = parts.flatMap((p) => ["-i", p.file]);
@@ -180,7 +293,7 @@ export async function joinSentences(id: string, spoken: SpokenSentence[], folder
   const words: Word[] = [];
   let t = LEAD;
   for (const p of parts) {
-    words.push(...spread(p.words, t, p.seconds));
+    words.push(...timeSentence(p, p, t));
     t += p.seconds + breath;
   }
   return { id, audio: wav, words, seconds: +(await seconds(wav)).toFixed(3) };

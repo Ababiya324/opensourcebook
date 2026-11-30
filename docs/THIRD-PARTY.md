@@ -61,7 +61,7 @@ Kokoro, the voice that runs on the computer (`services/scenes/voices/kokoro/`), 
 | Program | Package | Licence | Used for |
 |---|---|---|---|
 | scenes (Kokoro, optional) | `kokoro-js` | Apache-2.0 | Running the voice |
-| scenes (Kokoro, optional) | Kokoro-82M model (`onnx-community/Kokoro-82M-v1.0-ONNX`, downloaded from Hugging Face at install) and its voices | Apache-2.0 | The voice itself |
+| scenes (Kokoro, optional) | Kokoro-82M model (`onnx-community/Kokoro-82M-v1.0-ONNX-timestamped`, downloaded from Hugging Face at install) and its voices | Apache-2.0 | The voice itself and its per-sound durations |
 | scenes (Kokoro, optional) | `@huggingface/transformers` | Apache-2.0 | Loading the model |
 | scenes (Kokoro, optional) | `onnxruntime-node`, `onnxruntime-web` | MIT | Running the model |
 | scenes (Kokoro, optional) | `phonemizer` | published as Apache-2.0, but it is eSpeak NG compiled to WebAssembly, and eSpeak NG is GPL-3.0-or-later | Turning words into sounds before the model reads them |
