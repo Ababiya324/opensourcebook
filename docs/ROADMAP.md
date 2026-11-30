@@ -42,7 +42,6 @@ All twelve steps are built (style worlds for 4 styles so far), each behind its o
 
 **More for videos**
 
-- ⬜ Landscape videos ([#47](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/47))
 - ⬜ Long quotes with something moving on screen ([#29](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/29))
 - ⬜ Code blocks in any language, with syntax colours, shown without running ([#59](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/59)); more looks for tables and cards
 - ⬜ Code that runs on screen in more languages: today a small subset of JavaScript runs, line by line with its variables and output; Python, C and Java next. How running code looks in the new style worlds isn't checked yet
@@ -70,6 +69,7 @@ All twelve steps are built (style worlds for 4 styles so far), each behind its o
 
 ## 🔧 0.3.x: Loose ends
 
+- ⬜ Landscape videos ([#47](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/47))
 - 🟡 Setup with no terminal: Install button, the free voice by default, a guided voice key, ffmpeg included ([#62](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/62))
 - ⬜ Use Open Sourcebook from any app that supports MCP ([#63](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/63))
 - ⬜ Safer folder sync: ask before removing many files, a Trash, files that cloud drives keep online only
