@@ -307,12 +307,12 @@ figcaption .from { color: var(--muted); }
 </div>
 <div class="more">
 <button class="link-button copy-prompt" type="button" aria-live="polite">Or copy a prompt for your agent</button>
-<button class="link-button help-toggle" type="button" aria-expanded="false" aria-controls="first-open">It isn't signed yet: how to open it</button>
+<button class="link-button help-toggle" type="button" aria-expanded="false" aria-controls="first-open"><span data-os="mac">Mac says it can’t verify the app? Here’s how to open it</span><span data-os="win">Windows says it protected your PC? Here’s what to do</span><span data-os="linux">How to open it on Linux</span></button>
 </div>
 <div class="help" id="first-open">
-<p data-os="mac"><b>Mac:</b> if macOS says “Apple could not verify…” when you first open it, click <b>Done</b>, then open <b>System Settings → Privacy &amp; Security</b> and click <b>Open Anyway</b>.</p>
-<p data-os="win"><b>Windows (beta):</b> if Windows says “Windows protected your PC”, click <b>More info → Run anyway</b>.</p>
-<p data-os="linux"><b>Linux (beta):</b> make the .AppImage executable with <code>chmod +x Open-Sourcebook-linux-x64.AppImage</code>, then open it.</p>
+<p data-os="mac"><b>Mac:</b> the first time you open it, macOS may say “Apple could not verify…”. Click <b>Done</b>, then open <b>System Settings → Privacy &amp; Security</b> and click <b>Open Anyway</b>. You only do this once.</p>
+<p data-os="win"><b>Windows (beta):</b> the first time you open it, Windows may say “Windows protected your PC”. Click <b>More info</b>, then <b>Run anyway</b>. You only do this once.</p>
+<p data-os="linux"><b>Linux (beta):</b> make the file executable first, with <code>chmod +x Open-Sourcebook-linux-x64.AppImage</code> in a terminal, then open it.</p>
 </div>
 </section>
 
