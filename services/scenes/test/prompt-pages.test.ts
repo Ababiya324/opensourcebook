@@ -34,6 +34,18 @@ for (const field of ["prompt", "systemPrompt"] as const) {
   });
 }
 
+test("a field stays inline up to 128,000 JSON-encoded bytes, room for the bundled guidance and a project's own", () => {
+  assert.equal(INLINE_PROMPT_BYTES, 128_000, "docs/PROMPT-TRANSPORT.md names this threshold");
+  const folder = mkdtempSync(join(tmpdir(), "osb-pages-"));
+  try {
+    // Well above the former 64,000-byte threshold, still inline.
+    const input = { systemPrompt: "guidance ".repeat(12_000), prompt: "request" };
+    assert.ok(Buffer.byteLength(JSON.stringify(input.systemPrompt)) > 100_000);
+    assert.deepEqual(pagePrompts(folder, input), input);
+    assert.equal(readPromptPage(folder, "make-a-video", "references/turn-system-1.md"), undefined);
+  } finally { rmSync(folder, { recursive: true, force: true }); }
+});
+
 test("inline text is kept byte for byte through the exact escaped size boundary", () => {
   const folder = mkdtempSync(join(tmpdir(), "osb-pages-"));
   try {

@@ -1,8 +1,8 @@
 /**
  * What the agent is told for one video: what the work is, the few things Open Sourcebook itself needs, the skills (`skills/`), and,
- * whole, the skills' pages that bear on every video and fit in its budget (src/knowledge.ts): what viewers notice and how an
- * Open Sourcebook video is made, with the shelf's pieces by name. It is added to the agent's own instructions rather
- * than replacing them, so the agent works as it always does. The rest of the skills (teaching, the scene language,
+ * whole, the skills' pages that bear on every video and fit in its budget (src/knowledge.ts): what viewers notice, how an
+ * Open Sourcebook video is made, with the shelf's pieces by name, and how to explain. It is added to the agent's own instructions rather
+ * than replacing them, so the agent works as it always does. The rest of the skills (teaching's references, the scene language,
  * depicting, the cookbook, media and the worked references) are files it opens when it wants them. Then the turn's prompt: the video asked for and its passages.
  */
 import { languagePrompt, leansText } from "../engine/language/author.ts";
@@ -76,7 +76,7 @@ export function systemPrompt(workspace?: "files" | "full" | boolean, extra: read
     : "Read them with read_skill: a skill's SKILL.md first, and what it points to when you want more.";
   const skillsPart = knowledge
     ? `# Skills
-Given whole after these instructions: what viewers notice and the make-a-video skill, with the pieces on the shelf. The teaching skill and the scene language are files to open, and are pointed to there. The skills:
+Given whole after these instructions: what viewers notice, the make-a-video skill with the pieces on the shelf, and the teaching skill. The teaching skill's references and the scene language are files to open, and are pointed to there. The skills:
 ${skillIndex(extra)}
 Their other files are there to open when one would help, ${access ? "in skills/ in your folder (read_skill reads them too)" : "with read_skill"}:
 ${notGiven(knowledge.video, knowledge).map((f) => `- ${f}`).join("\n")}`

@@ -6,7 +6,7 @@
  * - `about_video` before Beat 1 surfaces the active style's world capabilities and on-demand
  *   references (`visual-composition.md`, `banned-defaults.json`, and `find_piece` on demand).
  * - `skills/make-a-video/references/banned-defaults.json` stays on-demand and keeps the system
- *   prompt comfortably under the Windows Codex `PROMPT_BYTES` cap.
+ *   prompt within its `PROMPT_BYTES` compactness target and inline, never moved to pages.
  */
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -18,6 +18,7 @@ import { worldText } from "../engine/style/world.ts";
 import { closeRenderer } from "../pipeline/stages/scene.ts";
 import { useChrome } from "../src/chrome.ts";
 import { PROMPT_BYTES, givenPages } from "../src/knowledge.ts";
+import { INLINE_PROMPT_BYTES } from "../src/prompt-pages.ts";
 import { forVideo, notGiven, systemPrompt } from "../src/prompt.ts";
 import { DEFAULT_LIMITS } from "../src/script.ts";
 import { shelf as shelfPieces } from "../src/shelf.ts";
@@ -230,7 +231,7 @@ test("banned-defaults.json is valid structured on-demand craft knowledge and sta
   assert.ok(existsSync(onDisk), "writeSkills copies banned-defaults.json into agent skills folder");
   assert.equal(readFileSync(onDisk, "utf8"), raw);
 
-  // The reference stays on demand; check raw and escaped transport budgets, including job-folder guidance.
+  // The reference stays on demand; the prompt, job-folder guidance included, stays compact and travels inline.
   for (const [st, ws, beside] of [
     ["auto", undefined, false],
     ["auto", "files", false],
@@ -242,12 +243,8 @@ test("banned-defaults.json is valid structured on-demand craft knowledge and sta
     const prompt = systemPrompt(ws, [], { video: v, style: resolved, open: st === "auto" }, beside);
     const bytes = Buffer.byteLength(prompt);
     assert.ok(bytes <= PROMPT_BYTES, `systemPrompt (${bytes} B) must stay <= ${PROMPT_BYTES} B`);
-    const setting = `developer_instructions=${JSON.stringify(prompt)}`;
-    const quoted = `"${setting.replace(/(\\*)"/g, '$1$1\\"')}"`.length;
-    assert.ok(quoted + 2_000 <= 32_767, `escaped prompt plus command overhead is ${quoted + 2_000} characters`);
-    // Headroom under the hard budget above. Every offered style is now a world with a toolkit, which has its own size
-    // check (style-toolkit.test.ts), so the headroom is measured on the real prompt of an offered style.
-    if (!beside) assert.ok(bytes <= 26_000, `systemPrompt (${bytes} B) should stay <= 26,000 B to preserve headroom`);
+    // Prompts travel on stdin or in files (docs/PROMPT-TRANSPORT.md); the bundled guidance alone is never paged.
+    assert.ok(Buffer.byteLength(JSON.stringify(prompt)) <= INLINE_PROMPT_BYTES, `systemPrompt (${bytes} B) stays inline`);
     assert.ok(!prompt.includes("generic-bullet-cards"), "banned-defaults.json body is not inlined");
     assert.ok(!prompt.includes(`<page file="skills/${rel}">`), "banned-defaults.json is not a given page");
     assert.ok(prompt.includes(`- ${rel}\n`), "banned-defaults.json is discoverable as an on-demand file");

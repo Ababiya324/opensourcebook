@@ -36,6 +36,18 @@ test("plainHtml and decodeHtmlEntities decode named, numeric and hex entities an
   assert.equal(decodeHtmlEntities(`&#999999999; &#x110000; &#0; &unknownentity;`), `&#999999999; &#x110000; &#0; &unknownentity;`);
 });
 
+test("plainHtml leaves out what the snippet hides, so Wikimedia Commons' hidden copy of the author is not doubled", () => {
+  // As the Commons API gives the Artist of a file by an unknown author.
+  assert.equal(plainHtml(`Unknown author<span style="display: none;">Unknown author</span>`), "Unknown author");
+  assert.equal(plainHtml(`<div class="fn value">\nUnknown author<span style="display: none;">Unknown author</span></div>`), "Unknown author");
+  assert.equal(creditLine({ source: "Wikimedia Commons", license: "Public domain", author: plainHtml(`Unknown author<span style="display: none;">Unknown author</span>`) }), "Unknown author, Wikimedia Commons (Public domain)");
+  // Nested tags of the same name, either quote style, a hidden void element, and what follows all stay right.
+  assert.equal(plainHtml(`<span>Ann <span style='display:none'><span>x</span> y</span>Lee</span> &amp; co`), "Ann Lee & co");
+  assert.equal(plainHtml(`Ann<img style="display:none" src="a.png"> Lee`), "Ann Lee");
+  assert.equal(plainHtml(`<span style="color: red">Shown</span>`), "Shown");
+  assert.equal(plainHtml(`Shown<span style="display:none">never closed`), "Shown");
+});
+
 test("archive search decodes HTML entities and tags in metadata at ingestion and save_image keeps clean credits", async () => {
   const jpgPath = join(folder, "sample.jpg");
   execFileSync("ffmpeg", ["-y", "-v", "error", "-f", "lavfi", "-i", "color=gray:size=800x600", "-frames:v", "1", jpgPath], { timeout: 30_000 });

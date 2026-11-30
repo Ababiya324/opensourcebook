@@ -95,7 +95,7 @@ test("editorialKit docs are compact, self-describing, and fit comfortably within
 
   const guide = languagePrompt({ ctx: makeCtx(themeFrom("documentary")) });
   for (const kind of kinds) assert.ok(guide.includes(`\`${kind}\`:`), `guide should teach ${kind}`);
-  // The language reference is opened on demand; the inline system prompt has its own 28 KB guard.
+  // The language reference is opened on demand; the inline system prompt has its own size guard (PROMPT_BYTES).
   const base = languagePrompt({ ctx: { ...makeCtx(themeFrom("documentary")), kits: [] } });
   assert.ok(Buffer.byteLength(guide) - Buffer.byteLength(base) < 1600);
 });

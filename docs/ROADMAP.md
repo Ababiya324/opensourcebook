@@ -32,12 +32,12 @@ All twelve steps are built (style worlds for 4 styles so far), each behind its o
 | ✅ | Figures rebuilt as shapes that can be drawn and moved |
 | ✅ | Craft checks that report problems in each scene |
 
-**Follow-ups in review** ([#87](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/pull/87)): deeper blueprint drawings, one growing board for whiteboard videos, transitions picked on their own (carry, morph, match cut, wipe, iris and more), the agent inventing visuals for each video, parts that move like mechanisms, and the agent looking at each beat's frames before moving on.
+✅ **Follow-ups, merged** ([#87](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/pull/87)): deeper blueprint drawings, one growing board for whiteboard videos, transitions picked on their own (carry, morph, match cut, wipe, iris and more), the agent inventing visuals for each video, parts that move like mechanisms, and the agent looking at each beat's frames before moving on.
 
 **Next for videos**
 
 - ⬜ Make test videos and fix what they show, one round at a time, then compare with the old videos side by side
-- ⬜ Offer only the 4 styles with a world (blueprint, documentary, flat, whiteboard); hide the other 10 until each has its own world
+- ✅ Offer only the 4 styles with a world (blueprint, documentary, flat, whiteboard); the other 10 are hidden until each has its own world ([#87](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/pull/87))
 - ⬜ Real figures from your PDFs in videos and guides ([#70](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/70))
 
 **More for videos**

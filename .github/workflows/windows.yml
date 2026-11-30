@@ -6,9 +6,11 @@ name: windows
 # pull request on its own. What still needs a real Windows computer: a signed-in agent making something (a chat
 # answer, a quiz, a video), sound, the browser opening by itself, and the terminal's QR code.
 
+# A pull request runs it once, on pull_request; a push runs it only on main, so a pull request's branch is not run twice.
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     paths:
       - "cli/**"
       - "common/**"
@@ -136,7 +138,9 @@ jobs:
       - run: npm run browser
       - run: npm run test:engine
         timeout-minutes: 10
-      - run: npm run test:service
+      # One test file at a time: files that each start Chrome or a render at once run Windows out of sockets
+      # (net::ERR_NO_BUFFER_SPACE).
+      - run: node --experimental-strip-types --no-warnings --test --test-concurrency=1 test/*.test.ts
         timeout-minutes: 45
 
   # The one command on a fresh Windows checkout with no agent and no keys, then each program asked if it is up, then

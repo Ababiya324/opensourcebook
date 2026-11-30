@@ -3,11 +3,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { useChrome } from "../src/chrome.ts";
 import { featureEnabled } from "../src/features.ts";
-import { DESIGN_FROM_IDEA_PAGE, GIVEN_PAGES, OPENED, firstPartOf, givenPages, knowledgeFromEnv, knowledgeText, partsOf, replaceSection, shelfNames } from "../src/knowledge.ts";
+import { DESIGN_FROM_IDEA_PAGE, GIVEN_PAGES, OPENED, PROMPT_BYTES, firstPartOf, givenPages, knowledgeFromEnv, knowledgeText, partsOf, replaceSection, shelfNames } from "../src/knowledge.ts";
 import { forVideo, notGiven, systemPrompt, turnPrompt } from "../src/prompt.ts";
+import { INLINE_PROMPT_BYTES } from "../src/prompt-pages.ts";
 import { shelf } from "../src/shelf.ts";
 import { examples, readSkill } from "../src/skills.ts";
-import { listStyles } from "../src/styles.ts";
+import { allStyles, listStyles } from "../src/styles.ts";
 
 useChrome();
 
@@ -28,7 +29,7 @@ function paragraphs(path: string, text: string): string[] {
 
 test("every page listed as given is in the built system prompt, whole, each with the file it is", () => {
   const { video, prompt } = built();
-  const expected = ["make-a-video/references/what-viewers-notice.md", "make-a-video/SKILL.md"];
+  const expected = ["make-a-video/references/what-viewers-notice.md", "make-a-video/SKILL.md", "teaching/SKILL.md"];
   assert.deepEqual(GIVEN_PAGES, expected);
   assert.deepEqual(givenPages(), expected);
   for (const path of GIVEN_PAGES) {
@@ -55,7 +56,7 @@ test("the design-from-idea pointer and building-blocks shelf framing respond cle
   assert.ok(notGiven(video).includes(DESIGN_FROM_IDEA_PAGE), "a file to open, listed with the rest");
 });
 
-test("the pages come in the order that serves the agent: viewers, the tools, then where the rest is", () => {
+test("the pages come in the order that serves the agent: viewers, the tools, how to explain, then where the rest is", () => {
   const { prompt } = built();
   const at = (path: string) => prompt.indexOf(`<page file="skills/${path}">`);
   const order = GIVEN_PAGES.map(at);
@@ -63,7 +64,8 @@ test("the pages come in the order that serves the agent: viewers, the tools, the
   assert.ok(prompt.indexOf("# What Open Sourcebook needs") < at(GIVEN_PAGES[0]!), "the starting instructions come first");
   assert.ok(prompt.indexOf("## The pieces on the shelf") > at("make-a-video/SKILL.md"));
   assert.ok(prompt.indexOf("## The pieces on the shelf") < prompt.indexOf("## How to explain"));
-  assert.ok(prompt.indexOf("## How to explain") < prompt.indexOf("## Reference: the scene language"));
+  assert.ok(prompt.indexOf("## How to explain") < at("teaching/SKILL.md"));
+  assert.ok(at("teaching/SKILL.md") < prompt.indexOf("## Reference: the scene language"));
   assert.match(prompt, /## Reference: the scene language\n\nThe scene language is a file to open and not given here/);
   // What Open Sourcebook needs is said once, at the top; the video page says where it is.
   assert.equal(prompt.split("Say nothing the sources do not support").length, 2);
@@ -87,7 +89,8 @@ test("the files left to open are pointed to by both ways to open them, and the s
     assert.ok(!prompt.includes(`<page file="skills/${path}">`), `${path} is not given whole`);
     assert.ok(prompt.includes(`- ${path}\n`), `${path} is not listed to open`);
   }
-  assert.match(prompt, /read_skill teaching, or skills\/teaching\/SKILL\.md/);
+  assert.ok(!prompt.includes("read_skill teaching, or skills/teaching/SKILL.md"), "the teaching page is given, not pointed to");
+  for (const path of OPENED.explaining) assert.ok(prompt.includes(`read_skill teaching ${path.slice("teaching/".length)}, or skills/${path}`), `${path} is pointed to with both ways to open it`);
   assert.match(prompt, /read_skill make-a-video references\/scene-language\.md, or skills\/make-a-video\/references\/scene-language\.md/);
 });
 
@@ -109,6 +112,7 @@ test("the shelf comes by its pieces' names and their count, not a line each; fin
 test("the rest of the skills stay files to open, listed by path, and are not given whole", () => {
   const { video, prompt } = built();
   const rest = notGiven(video);
+  assert.ok(!rest.includes("teaching/SKILL.md"), "the teaching page is given, not left as a file");
   for (const f of [...OPENED.designing, ...OPENED.explaining, ...OPENED.reference, "make-a-video/references/depicting.md", "make-a-video/references/examples.md", "make-a-video/references/a-session.md", "make-a-video/references/simulation.md", "make-a-video/references/whiteboard.md", "make-a-video/references/worked-math.md", "media/SKILL.md"]) {
     assert.ok(rest.includes(f), `${f} should be left as a file`);
     assert.ok(prompt.includes(`- ${f}\n`), `${f} is not listed to open`);
@@ -141,4 +145,19 @@ test("a set style reaches the first message with its description, its own line o
   const open = turnPrompt(request("auto"), listStyles());
   assert.match(open, /Style: yours to pick/);
   for (const s of listStyles()) assert.ok(open.includes(`- ${s.id} (${s.label}): ${s.description}`));
+});
+
+test("every style's system prompt, with the teaching page given whole, stays within the compactness target", () => {
+  let largest = 0, largestEncoded = 0;
+  for (const style of [...allStyles().map((s) => s.id), "auto"]) {
+    for (const workspace of ["files", "full", undefined] as const) {
+      const { prompt } = built(style, workspace);
+      assert.ok(prompt.includes('<page file="skills/teaching/SKILL.md">'), `${style}: the teaching page is given`);
+      largest = Math.max(largest, Buffer.byteLength(prompt));
+      largestEncoded = Math.max(largestEncoded, Buffer.byteLength(JSON.stringify(prompt)));
+    }
+  }
+  assert.ok(largest <= PROMPT_BYTES, `${largest} bytes is over ${PROMPT_BYTES}`);
+  // The bundled guidance alone travels inline with room to spare for a project's own skills, never moved to pages.
+  assert.ok(largestEncoded * 2 < INLINE_PROMPT_BYTES, `${largestEncoded} encoded bytes leaves too little room under ${INLINE_PROMPT_BYTES}`);
 });

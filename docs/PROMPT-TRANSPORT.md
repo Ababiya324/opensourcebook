@@ -27,14 +27,14 @@ OpenCode's environment contains only its small configuration and the prompt file
 
 Previously Codex put the entire system prompt in one JSON-escaped TOML developer setting, then escaped that setting again for Windows argv. A 28,000-byte base-prompt assertion could not bound project descriptions, their file index, the shelf, dynamic banned defaults, or later advice. Turn text already went on stdin. Codex now has one fixed developer instruction identifying the `systemPrompt` and `prompt` fields of a JSON first message on stdin. Its own base instructions remain in place; the growing guidance is carried in the first message rather than inserted directly as developer-role text.
 
-The connector also has a 2,000,000-byte HTTP body limit. Each assembled field stays inline up to 64,000 JSON-encoded bytes. Above that:
+The connector also has a 2,000,000-byte HTTP body limit. Each assembled field stays inline up to 128,000 JSON-encoded bytes, which leaves the bundled guidance (under 48,000 bytes in every style) room for a project's own skills before anything is paged. Above that:
 
 1. The request moves to numbered `references/turn-request-N.md` pages.
 2. Oversized system guidance moves to numbered `references/turn-system-N.md` pages.
 
 Each replacement says what moved, its byte size, how many pages there are, and exactly how to open them with `read_skill` in `make-a-video`. No summary replaces the original words. Pages contain at most 16,000 UTF-16 units without splitting a surrogate pair; joining them reproduces the text exactly. They live in the job's `prompt-pages.json`, are accessible even without workspace file tools, and are replaced for each writing turn. Only the generated namespace can read them; this does not open arbitrary job files. Project skills' original files and full source passages remain available through the existing tools too.
 
-The 28,000-byte bundled-knowledge target remains a compactness check, not a promise about a growing request. The ingress limit on `POST /videos` is 8,000,000 bytes. Several text fields and the accumulated banned list have no individual bound, so there is no finite mathematical maximum for every assembled turn. The test deliberately combines validation's maxima even when their combined source text exceeds the ingress HTTP budget.
+The 48,000-byte bundled-knowledge target (what viewers notice, the make-a-video skill and the teaching skill given whole, with the style's toolkit; 45,321 bytes at most across every style and workspace mode, measured by `services/scenes/test/knowledge.test.ts`) remains a compactness check, not a promise about a growing request. The ingress limit on `POST /videos` is 8,000,000 bytes. Several text fields and the accumulated banned list have no individual bound, so there is no finite mathematical maximum for every assembled turn. The test deliberately combines validation's maxima even when their combined source text exceeds the ingress HTTP budget.
 
 ## Measured stress fixture
 
@@ -42,12 +42,12 @@ The 28,000-byte bundled-knowledge target remains a compactness check, not a prom
 
 | Measurement | Before | After |
 | --- | --- | --- |
-| Largest assembled system text | 2,789,254 UTF-8 bytes | Preserved in pages |
-| Largest assembled turn text | 2,663,477 UTF-8 bytes | Preserved in pages |
-| Largest old system setting, Windows-escaped, without the rest of argv | 3,321,676 characters | No growing system setting |
+| Largest assembled system text | 2,809,806 UTF-8 bytes | Preserved in pages |
+| Largest assembled turn text | 2,660,212 UTF-8 bytes | Preserved in pages |
+| Largest old system setting, Windows-escaped, without the rest of argv | 3,342,455 characters | No growing system setting |
 | Largest tested command line, including custom batch wrapper | Exceeds the OS limit | 2,124 characters |
-| Largest paged launch body with tool schemas and callback | Exceeds connector's 2 MB limit before paging | 17,007 bytes |
+| Largest paged launch body with tool schemas and callback | Exceeds connector's 2 MB limit before paging | 17,725 bytes |
 
-The largest aggregate fixture was automatic style selection. These are stress measurements, not claimed finite maxima for unbounded fields. Payload sizes are unchanged in storage; only the bootstrap and OS launch channels become bounded.
+The largest aggregate fixture was the whiteboard style. Both fields of every combination are above the 128,000-byte inline threshold, so the test asserts each really moves to pages. These are stress measurements, not claimed finite maxima for unbounded fields. Payload sizes are unchanged in storage; only the bootstrap and OS launch channels become bounded.
 
 Validation: both programs' typechecks passed. The focused Codex, assembled-prompt, knowledge and prompt-pages tests passed (28 tests). Coverage includes a spawned CLI receiving multi-megabyte stdin, exact inline thresholds, overflow of each field independently, lossless reconstruction, Unicode page boundaries, stale-page replacement, restricted page lookup and reading pages through the actual `read_skill` callback. No full suites, real agents or video production were run.

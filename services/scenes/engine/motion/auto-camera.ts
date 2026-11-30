@@ -360,28 +360,39 @@ export function planAutoCamera(doc: SceneDoc, ctx: CompileContext, style: AutoCa
     // Keep a subject whole even if a later beat needs no camera change.
     const box = envelope(ids, at, until);
     if (!box) continue;
-    const pose = choreo.projected ? { pitch, tilt: lean * side } : {};
-    let next = fit(box, maxZoom, pose);
-    const closer = next.zoom > view.zoom * ratio + 1e-9;
-    if (within(box, view, MARGIN) && !closer) continue;
-    if (!closer) {
-      // Not a push-in: travel to the arrival at the zoom already set, and when it is too big for that, step back to
-      // keep what is in view together with it. Framing the arrival alone would crop out the subject that stays.
-      const travel: View = { ...next, zoom: view.zoom };
-      if (within(box, travel, MARGIN)) next = travel;
-      else {
-        const shown = new Set([...ids, ...[...samples[at]!.entries()].filter(([, b]) => overlaps(b, view)).map(([id]) => id)]);
-        next = fit(envelope(shown, at, until) ?? box, maxZoom, pose);
+    const aim = (pose: { pitch?: number; tilt?: number }): View | undefined => {
+      let next = fit(box, maxZoom, pose);
+      const closer = next.zoom > view.zoom * ratio + 1e-9;
+      if (within(box, view, MARGIN) && !closer) return undefined;
+      if (!closer) {
+        // Not a push-in: travel to the arrival at the zoom already set, and when it is too big for that, step back to
+        // keep what is in view together with it. Framing the arrival alone would crop out the subject that stays.
+        const travel: View = { ...next, zoom: view.zoom };
+        if (within(box, travel, MARGIN)) next = travel;
+        else {
+          const shown = new Set([...ids, ...[...samples[at]!.entries()].filter(([, b]) => overlaps(b, view)).map(([id]) => id)]);
+          next = fit(envelope(shown, at, until) ?? box, maxZoom, pose);
+        }
       }
-    }
-    if (choreo.projected && next.zoom > 1) next = swingAround(next, box, side);
+      return next;
+    };
+    // The projection belongs to a real push in, by the style's own gain over the frame at rest. A view that stays near
+    // rest is shown flat and head-on: tipping a flat board back and leaning it to and fro for a barely changed zoom
+    // reads as a wobble, never as a closer look.
+    const deep = (v: View) => v.zoom >= ratio - 1e-9;
+    let next = aim(choreo.projected ? { pitch, tilt: lean * side } : {});
+    if (next && choreo.projected && !deep(next)) next = aim({});
+    if (!next) continue;
+    if (choreo.projected && deep(next)) next = swingAround(next, box, side);
     const frames = Math.max(1, Math.min(Math.round(move * paceOf(view, next)), latest + move - at));
     next = compose(next, box, at + frames, Math.min(until, at + frames + spacing));
+    if (choreo.projected && (next.pitch || next.tilt) && !deep(next)) next = compose(flat(next), box, at + frames, Math.min(until, at + frames + spacing));
     if (same(next, view)) continue;
     shots.push({ at, frames, view: next });
     view = next;
     available = at + frames + spacing;
-    if (choreo.projected) side = -side;
+    // The lean alternates across the shots that tip; a flat shot leaves it where it was.
+    if (next.pitch || next.tilt) side = -side;
   }
   if (shots.length && pullback) {
     const box = envelope(undefined, returnAt, last);

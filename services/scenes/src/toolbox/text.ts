@@ -44,14 +44,44 @@ export function decodeHtmlEntities(s: string): string {
   });
 }
 
+// An element styled `display: none`, by its opening tag. Wikimedia Commons writes a hidden copy of the author for
+// machines beside the shown one (`Unknown author<span style="display: none;">Unknown author</span>`).
+const HIDDEN = /<([a-z][a-z0-9]*)\b[^>]*\bstyle\s*=\s*(?:"[^"]*display\s*:\s*none[^"]*"|'[^']*display\s*:\s*none[^']*')[^>]*>/gi;
+
+const VOID = new Set(["area", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"]);
+
+/** Drops each element a page hides with `display: none`, with all it holds, counting nested tags of the same name. */
+function withoutHidden(html: string): string {
+  let out = "";
+  let from = 0;
+  HIDDEN.lastIndex = 0;
+  for (let m = HIDDEN.exec(html); m; m = HIDDEN.exec(html)) {
+    out += html.slice(from, m.index);
+    const tags = new RegExp(`<(/?)${m[1]}\\b[^>]*?(/?)>`, "gi");
+    tags.lastIndex = m.index + m[0].length;
+    let depth = m[0].endsWith("/>") || VOID.has(m[1]!.toLowerCase()) ? 0 : 1;
+    let end = tags.lastIndex;
+    for (let t = depth ? tags.exec(html) : null; t; t = tags.exec(html)) {
+      if (t[1]) depth--;
+      else if (!t[2]) depth++;
+      end = tags.lastIndex;
+      if (!depth) break;
+    }
+    // An element never closed hides the rest of the snippet, as a browser would.
+    from = depth ? html.length : end;
+    HIDDEN.lastIndex = from;
+  }
+  return out + html.slice(from);
+}
+
 /**
- * Turns an HTML snippet (such as Wikimedia Commons' Artist metadata) into plain single-line text: strips HTML comments
- * and tags without disturbing non-tag angle brackets like `a < b > c`, then decodes HTML entities once.
+ * Turns an HTML snippet (such as Wikimedia Commons' Artist metadata) into plain single-line text: drops what the
+ * snippet hides (`display: none`), strips HTML comments and tags without disturbing non-tag angle brackets like
+ * `a < b > c`, then decodes HTML entities once.
  */
 export function plainHtml(html = ""): string {
   if (!html) return "";
-  const untagged = html
-    .replace(/<!--[\s\S]*?-->/g, " ")
+  const untagged = withoutHidden(html.replace(/<!--[\s\S]*?-->/g, " "))
     .replace(/<br\s*\/?>|<\/?(?:p|div|li|tr|td|th|dd|dt|h[1-6]|blockquote)\b[^>]*>/gi, " ")
     .replace(/<\/?[a-z][^>]*>/gi, "");
   return decodeHtmlEntities(untagged).replace(/[\s\u00a0]+/g, " ").trim();

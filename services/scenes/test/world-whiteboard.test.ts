@@ -259,7 +259,7 @@ test("boardKit hand-drawn organic ink connector anchors cleanly between elements
   assert.equal(headBEnd.props.drawn, 1);
 });
 
-test("boardKit works cleanly via scene language build(), stays style-agnostic, and respects the 28 KB prompt budget", async () => {
+test("boardKit works cleanly via scene language build(), stays style-agnostic, and respects the prompt budget", async () => {
   const ctx = wbContext({ frames: 120 });
   const source = [
     "@0",
@@ -286,7 +286,7 @@ test("boardKit works cleanly via scene language build(), stays style-agnostic, a
     assert.doesNotMatch(code, new RegExp(`["'\`]${name}["'\`]`), `boardKit must not hardcode "${name}"`);
   }
 
-  // Concise docs keep full system prompt safely below the 28,000-byte Codex Windows budget.
+  // Concise docs keep the full system prompt within its compactness target.
   const docBytes = Object.values(boardKit.docs ?? {}).reduce((sum, s) => sum + Buffer.byteLength(s), 0);
   assert.ok(docBytes < 700, `boardKit docs (${docBytes}B) should stay concise`);
   const req = {
@@ -300,7 +300,7 @@ test("boardKit works cleanly via scene language build(), stays style-agnostic, a
     limits: { minScenes: 2, maxScenes: 8, narrationMaxChars: 600, visualMinChars: 20, visualMaxChars: 700, onScreenTextMax: 4 },
   } as never;
   const prompt = systemPrompt("files", [], { video: forVideo(req, "whiteboard"), style: "whiteboard", open: false });
-  assert.ok(Buffer.byteLength(prompt) + docBytes <= PROMPT_BYTES, "system prompt + boardKit docs fits 28 KB budget");
+  assert.ok(Buffer.byteLength(prompt) + docBytes <= PROMPT_BYTES, `system prompt + boardKit docs fits the ${PROMPT_BYTES}-byte target`);
 });
 
 test("board kinds retain parent transforms and support coordinate trails with no arrow", () => {

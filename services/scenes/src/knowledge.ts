@@ -2,10 +2,12 @@
  * The skills' pages given whole to the video agent at the start of every turn, in its system prompt, through the one
  * path Open Sourcebook already uses for that (the connector's systemPrompt), so it reaches every agent the same way. Read when an
  * agent chose which pages to open, almost none opened more than the main video page and the scene language, and what
- * viewers marked videos down for was written in the pages left shut. So what viewers notice and how an Open Sourcebook
- * video is made with the tools come with the instructions, whole, never condensed. The rest of the skills stay files to
- * open (read_skill, or the folder), each listed by its path: designing from the idea (its few essentials said here, and
- * its page pointed to with its parts and when to open it, while that is on), the teaching skill with its references, the scene language for the video's style,
+ * viewers marked videos down for was written in the pages left shut. So what viewers notice, how an Open Sourcebook
+ * video is made with the tools, and how to explain so a person follows (the teaching skill's own page) come with the
+ * instructions, whole, never condensed: left as a file to open, no real video opened the teaching page. The rest of the
+ * skills stay files to open (read_skill, or the folder), each listed by its path: designing from the idea (its few
+ * essentials said here, and its page pointed to with its parts and when to open it, while that is on), the teaching
+ * skill's references, the scene language for the video's style,
  * depicting, the cookbook, media, the worked session, simulation, whiteboard, worked maths. SCENES_AGENT_KNOWLEDGE=index gives the index alone, as before,
  * to compare.
  *
@@ -36,21 +38,22 @@ export { DESIGN_FROM_IDEA_PAGE };
 export const GIVEN = {
   viewers: ["make-a-video/references/what-viewers-notice.md"],
   making: ["make-a-video/SKILL.md"],
+  explaining: ["teaching/SKILL.md"],
 } as const;
 
 /** The pages the instructions point to, by their path in the skills folder: files to open, never given here. */
 export const OPENED = {
   designing: [DESIGN_FROM_IDEA_PAGE],
-  explaining: ["teaching/SKILL.md", "teaching/references/attention.md", "teaching/references/craft.md", "teaching/references/demonstrate.md", "teaching/references/art-direction.md"],
+  explaining: ["teaching/references/attention.md", "teaching/references/craft.md", "teaching/references/demonstrate.md", "teaching/references/art-direction.md"],
   reference: ["make-a-video/references/scene-language.md"],
 } as const;
 
 /** A compactness target for the bundled guidance, not a transport limit. Variable guidance may exceed it. */
-export const PROMPT_BYTES = 28_000;
+export const PROMPT_BYTES = 48_000;
 
 /** The pages given whole. The switches no longer change them: designing from the idea is pointed to, not given. */
 export function givenPages(_flags?: Partial<FeatureFlags>, _env?: FeatureEnv): string[] {
-  return [...GIVEN.viewers, ...GIVEN.making];
+  return [...GIVEN.viewers, ...GIVEN.making, ...GIVEN.explaining];
 }
 
 export const GIVEN_PAGES: readonly string[] = givenPages();
@@ -127,7 +130,8 @@ const opening = (path: string) => {
 export function knowledgeText(video: ForVideo, k: Knowledge, pieces: LibraryEntry[] = shelf()): string {
   const ideaDesign = featureEnabled("ideaDesign", k.features, k.env);
   const making = replaceSection(withLookStep(page("make-a-video/SKILL.md", video), k.features, k.env), "What Open Sourcebook needs from a video", "## What Open Sourcebook needs from a video\n\nAs under What Open Sourcebook needs at the top of these instructions.");
-  const [teaching, ...taught] = OPENED.explaining;
+  const [teaching] = GIVEN.explaining;
+  const taught = OPENED.explaining;
   const [language] = OPENED.reference;
   const guide = page(language, video);
   const parts = partsOf(guide);
@@ -145,8 +149,8 @@ export function knowledgeText(video: ForVideo, k: Knowledge, pieces: LibraryEntr
     "# The pages given whole",
     "",
     `${ideaDesign
-      ? "What follows are pages of the skills, whole, as they are in their files: first what viewers noticed in finished videos, then designing from the idea in short and where its page is, then how an Open Sourcebook video is made with the tools and the pieces on the shelf. After them, where the rest is."
-      : "What follows are pages of the skills, whole, as they are in their files: first what viewers noticed in finished videos, then how an Open Sourcebook video is made with the tools and the pieces on the shelf. After them, where the rest is."}${toolkit ? " Last, what this video's style is built to draw and move, ready to copy." : ""}`,
+      ? "What follows are pages of the skills, whole, as they are in their files: first what viewers noticed in finished videos, then designing from the idea in short and where its page is, then how an Open Sourcebook video is made with the tools and the pieces on the shelf, then how to explain so a person follows. After them, where the rest is."
+      : "What follows are pages of the skills, whole, as they are in their files: first what viewers noticed in finished videos, then how an Open Sourcebook video is made with the tools and the pieces on the shelf, then how to explain so a person follows. After them, where the rest is."}${toolkit ? " Last, what this video's style is built to draw and move, ready to copy." : ""}`,
     "",
     "## What viewers notice",
     "",
@@ -178,7 +182,9 @@ export function knowledgeText(video: ForVideo, k: Knowledge, pieces: LibraryEntr
     "",
     "## How to explain",
     "",
-    `How to explain so a person follows is the teaching skill, a file to open and not given here (${opening(teaching)}), with its references (${taught.map((p) => p.slice(p.lastIndexOf("/") + 1)).join(", ")}) beside it. Open it before writing the words and pictures, and again whenever a beat feels flat or rushed.`,
+    `How to explain so a person follows is the teaching skill, given whole here. Its references stay files to open, each when a beat needs it: ${taught.map(opening).join("; ")}.`,
+    "",
+    given(teaching, page(teaching, video)),
     "",
     "## Reference: the scene language",
     "",

@@ -324,6 +324,22 @@ test("orbit tips the board into a drafting projection, leans side to side per be
   assertComposed(planAutoCamera(wide, ctx, { feel: "orbit", tilt: 15, pitch: 40 }), ctx);
 });
 
+test("orbit keeps a shot that stays near rest flat and head-on, never tipping or leaning a barely changed zoom", () => {
+  const ctx = context();
+  // Two wide subjects, each just past the framing margin: framing them barely changes the zoom.
+  const doc: SceneDoc = { steps: [{ at: 0, enter: "none", add: [image("top", 540, 200, 800, 100)] }, { at: 100, enter: "none", add: [image("bottom", 460, 420, 800, 100)] }] };
+  const planned = planAutoCamera(doc, ctx, { feel: "orbit", pitch: 16, tilt: 0.6, orbit: 12 });
+  const shots = views(planned);
+  assert.ok(shots.length >= 1, "the camera still travels to frame them");
+  for (const v of shots) {
+    assert.ok(Number(v.zoom) < 1.15, `zoom ${v.zoom} stays near rest`);
+    assert.deepEqual([v.pitch, v.tilt], [0, 0], "near rest the board is never tipped or leaned");
+  }
+  assertComposed(planned, ctx);
+  // A real push in on the same feel still tips and leans.
+  assert.ok(views(planAutoCamera(board(), ctx, { feel: "orbit" })).some((v) => v.pitch === 16));
+});
+
 test("glide pushes slowly through a long hold, within maxZoom and short of the frame's edge", () => {
   const ctx = context();
   const doc: SceneDoc = { steps: [{ at: 0, enter: "none", add: [image("a", 400, 300, 300, 150)] }] };

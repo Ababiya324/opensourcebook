@@ -56,10 +56,35 @@ export function cached<T>(items: { key: string }[], work: (missing: number[]) =>
       out[m] = made[n];
       const temp = `${path(items[m]!.key)}.${process.pid}.tmp`;
       writeFileSync(temp, JSON.stringify(made[n]));
-      renameSync(temp, path(items[m]!.key));
+      placeCached(temp, path(items[m]!.key));
     });
   }
   return out as T[];
+}
+
+// What Windows says when another process holds or has just written the same entry: the name is busy or taken.
+const RACED = new Set(["EPERM", "EBUSY", "EEXIST", "EACCES"]);
+
+/**
+ * Moves a finished entry into its name. Another process measuring the same text writes the same content, so when the
+ * move is refused and the entry is there, its copy stands and this one is dropped; when it is not there yet, the move
+ * is tried once more after a moment. The cache is only a shortcut: an entry that still cannot be placed is left out,
+ * and the measurement already in hand is used.
+ */
+export function placeCached(temp: string, dest: string, rename: (from: string, to: string) => void = renameSync): void {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      rename(temp, dest);
+      return;
+    } catch (error) {
+      if (!RACED.has((error as NodeJS.ErrnoException).code ?? "")) throw error;
+      if (existsSync(dest) || attempt >= 1) {
+        rmSync(temp, { force: true });
+        return;
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    }
+  }
 }
 
 // In the page: the shipped fonts are loaded from their files first (services/scenes/fonts), the same files the video's

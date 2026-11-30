@@ -2,7 +2,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-export const INLINE_PROMPT_BYTES = 64_000;
+export const INLINE_PROMPT_BYTES = 128_000;
 export const PROMPT_PAGE_CHARS = 16_000;
 const FILE = "prompt-pages.json";
 

@@ -17,7 +17,7 @@ import { useChrome } from "../src/chrome.ts";
 import { appendBannedDefaults } from "../src/banned.ts";
 import { forVideo, systemPrompt, turnPrompt } from "../src/prompt.ts";
 import { readRequest } from "../src/request.ts";
-import { pagePrompts } from "../src/prompt-pages.ts";
+import { INLINE_PROMPT_BYTES, pagePrompts } from "../src/prompt-pages.ts";
 import { allStyles, listStyles } from "../src/styles.ts";
 import { listing, type Draft } from "../src/tools.ts";
 
@@ -73,6 +73,10 @@ test("every style's assembled request fits every agent transport on every OS wit
         largestTurn = Math.max(largestTurn, Buffer.byteLength(prompt));
         const spec: TurnSpec = { turnId: "budget", systemPrompt: system, prompt, cwd: "C:/Users/ann/AppData/Local/Open Sourcebook/jobs/budget/work", mcp: { name: "opensourcebook", url: "http://127.0.0.1:8650/mcp/budget", headers: { Authorization: "Bearer token" } }, ...(access ? { workspace: { access, own: access === "full", connectorPort: 8650 } } : {}) };
         const paged = pagePrompts(folder, spec);
+        // The stress fixture is far above the inline threshold, so both fields really overflow into pages.
+        assert.ok(Buffer.byteLength(JSON.stringify(system)) > INLINE_PROMPT_BYTES && Buffer.byteLength(JSON.stringify(prompt)) > INLINE_PROMPT_BYTES);
+        assert.match(paged.systemPrompt, /moved to \d+ pages; nothing was omitted/);
+        assert.match(paged.prompt, /moved to \d+ pages; nothing was omitted/);
         const body = Buffer.byteLength(JSON.stringify({ ...spec, ...paged, tools: listing(), callback: { url: "http://127.0.0.1/turns/budget", token: "token" }, timeoutMs: 0 }));
         largestBody = Math.max(largestBody, body);
         assert.ok(body < 2_000_000);

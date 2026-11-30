@@ -95,7 +95,7 @@ test("drafting style validates its paint, shipped fonts and complete world schem
   assert.deepEqual([theme.style!.surface.grid, theme.style!.surface.major, theme.style!.surface.grain], [48, 5, 0]);
   assert.match(theme.fonts.body, /Barlow Condensed/);
   assert.equal(world.space, "drafting");
-  assert.deepEqual([world.camera.feel, world.camera.pitch, world.camera.tilt, world.camera.orbit, world.camera.endPullback], ["orbit", 16, 0.6, 12, true]);
+  assert.deepEqual([world.camera.feel, world.camera.pitch, world.camera.tilt, world.camera.orbit, world.camera.endPullback], ["orbit", 0, 0, 0, true]);
   assert.equal(world.rules.lineWeight.boldThinRatio, 3);
   assert.ok(world.pacing.holdFrames >= world.rules.pacingMinHoldFrames);
   assert.ok(world.text.maxWordsPerFrame <= 12);
@@ -145,13 +145,12 @@ test("pullout defaults enlarge crisp vector primitives in screen space", () => {
     assert.ok(Number(copy.props.opacity) >= 0 && Number(copy.props.opacity) <= 1);
   }
 });
-test("automatic orbit frames successive subjects and ends on a flat overview", () => {
+test("the automatic camera frames successive subjects head-on, never tipped or leaned, and ends on the overview", () => {
   const doc = overview();
   const shots = doc.steps.filter((s) => s.set?.camera).map((s) => s.set!.camera!);
   assert.ok(shots.length >= 3);
-  assert.deepEqual(shots.slice(0, 2).map((s) => [s.pitch, s.tilt || 0]), [[16, 0.6], [16, -0.6]]);
-  assert.equal(shots.at(-1)!.pitch, 0);
-  assert.equal(shots.at(-1)!.tilt, 0);
+  // A flat cross-section stays crisp: depth is shown by an authored camera turn (yaw=, orbit=) on a 3D part, never by default.
+  for (const shot of shots) assert.deepEqual([shot.pitch ?? 0, shot.tilt ?? 0], [0, 0]);
   assert.ok(Number(shots.at(-1)!.zoom) < Number(shots[0]!.zoom));
   assert.equal(at(doc, 299, "camera").zoom, shots.at(-1)!.zoom);
 });

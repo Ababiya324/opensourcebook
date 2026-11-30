@@ -352,9 +352,9 @@
         "endPullback": true,
         "maxZoom": 2.6,
         "moveFrames": 24,
-        "pitch": 16,
-        "tilt": 0.6,
-        "orbit": 12
+        "pitch": 0,
+        "tilt": 0,
+        "orbit": 0
       },
       "pacing": {
         "holdFrames": 24,
