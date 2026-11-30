@@ -15,7 +15,7 @@ Want to help? Pick a ⬜ line whose issue has no one assigned, and say so on the
 
 **Videos that move like motion graphics, not slides** ([#58](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/58), [#3](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/3))
 
-All twelve steps are built, each behind its own switch in `services/scenes/engine/core/features.ts`, so any one can be turned off to find what broke a video. They haven't yet been judged on real videos.
+All twelve steps are built (style worlds for 4 styles so far), each behind its own switch in `services/scenes/engine/core/features.ts`, so any one can be turned off to find what broke a video. They haven't yet been judged on real videos.
 
 | | Step |
 |---|---|
@@ -26,7 +26,7 @@ All twelve steps are built, each behind its own switch in `services/scenes/engin
 | ✅ | Things transform instead of just appearing |
 | ✅ | Each scene carries on from the last |
 | ✅ | Better ways to point at something |
-| ✅ | Each style is its own world, with its own space, light, camera and transitions |
+| 🟡 | Each style is its own world, with its own space, light, camera and transitions: 4 of 14 so far (blueprint, documentary, flat, whiteboard) |
 | ✅ | Words that move |
 | ✅ | A camera that plans its own moves |
 | ✅ | Figures rebuilt as shapes that can be drawn and moved |
@@ -37,6 +37,7 @@ All twelve steps are built, each behind its own switch in `services/scenes/engin
 **Next for videos**
 
 - ⬜ Make test videos and fix what they show, one round at a time, then compare with the old videos side by side
+- ⬜ Worlds for the other 10 styles: atlas, chalkboard, collage, comic, ink, kinetic, neon, plate, sketchnote, terminal ([#3](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/3))
 - ⬜ Real figures from your PDFs in videos and guides ([#70](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/70))
 
 **More for videos**
