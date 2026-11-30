@@ -1,6 +1,7 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "react-router";
 import { Icon } from "../design/Icon";
+import { UpdateButton } from "../app/UpdateButton";
 import { ThreadButton } from "../thread/Thread";
 import { createPortal } from "react-dom";
 import { ChromeSink, ChromeSlotActive, ChromeToolsTarget, useStepGestures, type ChromeReport, type Segment, type Sink } from "./useChrome";
@@ -128,6 +129,7 @@ export function PlayerChrome({
             {isFull && sub && <small>{sub}</small>}
           </div>
           <div className="pc-tools" ref={setTools} />
+          <UpdateButton />
           {talk && <ThreadButton className="pc-ib pc-talk" count={talk.count} open={talk.open} onToggle={talk.onToggle} />}
           {done && (
             <button type="button" className={`pc-ib pc-done${done.done ? " on" : ""}`} aria-label="Done" aria-pressed={done.done} title={done.done ? "Done. Press again to undo." : "Mark done"} onClick={done.onToggle}>

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
 import { useApi } from "../app/context";
 import { LoadState } from "../app/Status";
+import { UpdateButton } from "../app/UpdateButton";
 import { useLoad } from "../app/useLoad";
 import { useTitle } from "../app/useTitle";
 import { Icon } from "../design/Icon";
@@ -55,7 +56,7 @@ export function FirstRun() {
 
   if (!setup.data) return (
     <div className="fr">
-      <header className="fr-top"><Link to="/" className="fr-logo-link" aria-label="Open Sourcebook home"><Logo /></Link></header>
+      <header className="fr-top"><Link to="/" className="fr-logo-link" aria-label="Open Sourcebook home"><Logo /></Link><UpdateButton /></header>
       <main className="fr-main"><LoadState loading={setup.loading} error={setup.error} what="setup" onRetry={() => void setup.reload()} /></main>
     </div>
   );
@@ -74,7 +75,10 @@ export function FirstRun() {
         <Link to="/" className="fr-logo-link" aria-label="Open Sourcebook home">
           <Logo />
         </Link>
-        <span className="fr-of">Step {at + 1} of 3</span>
+        <span className="fr-right">
+          <UpdateButton />
+          <span className="fr-of">Step {at + 1} of 3</span>
+        </span>
       </header>
       <main className="fr-main">
         <div className="fr-col">

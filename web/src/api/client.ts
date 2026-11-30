@@ -5,6 +5,7 @@ import type {
   Json,
   PhoneStatus,
   VoiceInstallState,
+  UpdateView,
   WeeklyBackup,
   AgentPick,
   AgentPickPatch,
@@ -586,6 +587,17 @@ export class ApiClient {
   }
   keepBackups(keep: number): Promise<WeeklyBackup> {
     return this.request("POST", `/launcher/backups/keep/${keep}`);
+  }
+
+  // Which version this copy is, a newer one and "Update and restart", which the launcher keeps (cli/updates.ts), through the proxy. Only this computer reaches it.
+  updates(): Promise<UpdateView> {
+    return this.request("GET", "/launcher/updates");
+  }
+  checkUpdates(): Promise<UpdateView> {
+    return this.request("POST", "/launcher/updates/check");
+  }
+  applyUpdate(): Promise<UpdateView> {
+    return this.request("POST", "/launcher/updates/apply");
   }
 
   // A voice that runs on this computer, installed by the launcher (cli/voice.ts), through the proxy. Only this computer reaches it.

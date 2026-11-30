@@ -24,6 +24,9 @@
  *   GET    /launcher/backups                  the weekly backup: on or off, how many are kept, the last one (cli/backups.ts)
  *   POST   /launcher/backups/on|off           turns it on (backing up now when one is due) or off
  *   POST   /launcher/backups/keep/:n          keeps the newest n
+ *   GET    /launcher/updates                  this copy's version and what the last look for a newer one found (cli/updates.ts)
+ *   POST   /launcher/updates/check            looks now; the answer says "checking" until the look is done
+ *   POST   /launcher/updates/apply            updates and restarts Open Sourcebook (409 when it cannot, with why)
  *
  * The same control server lets this computer's browser in (opener.ts): the web app's proxy asks it whether a code
  * someone opened is one the launcher made, and `opensourcebook open` asks it for a new code.
@@ -44,6 +47,7 @@ import type { SetupRow } from "./check.ts";
 import { keepOf, MAX_KEEP, type BackupSchedule } from "./backups.ts";
 import { UnknownAgent, type AgentSignIns } from "./signin.ts";
 import type { VoiceInstalls } from "./voice.ts";
+import { CannotUpdate, type Updates } from "./updates.ts";
 import { PairingCodes } from "./pairing.ts";
 import { encodeQr, svgQr, terminalQr } from "./qr.ts";
 import { writePrivate } from "./secrets.ts";
@@ -111,6 +115,8 @@ export interface PhoneOptions {
   check?: () => Promise<SetupRow[]>;
   /** The weekly backup into the library (cli/backups.ts), which Settings › Backups turns on and off. */
   backups?: BackupSchedule;
+  /** Which version this copy is, a newer one, and "Update and restart" (cli/updates.ts), for Settings and the Update available button. */
+  updates?: Updates;
   /** Opens a fresh opening address for `to` in this computer's browser, for a tab left from an earlier run (OpenGate). */
   reopen?: (to: string) => boolean;
 }
@@ -326,6 +332,18 @@ export class Phone {
         const keep = keepOf(backup[2]);
         if (keep === undefined) return reply(400, { error: "bad_request", message: `Keep from 1 to ${MAX_KEEP} backups.` });
         return reply(200, backups.set({ keep }));
+      }
+      // Updates: what this copy is and what the last look found, a look now, and Update and restart.
+      const updates = this.o.updates;
+      if (updates && path === "/launcher/updates" && req.method === "GET") return reply(200, updates.view());
+      if (updates && path === "/launcher/updates/check" && req.method === "POST") return reply(202, updates.startCheck());
+      if (updates && path === "/launcher/updates/apply" && req.method === "POST") {
+        try {
+          return reply(202, updates.apply());
+        } catch (error) {
+          if (error instanceof CannotUpdate) return reply(409, { error: "cannot_update", message: error.message });
+          throw error;
+        }
       }
       const device = /^\/phone\/devices\/([0-9a-f]{1,32})$/.exec(path);
       if (req.method === "DELETE" && device) {

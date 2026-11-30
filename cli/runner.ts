@@ -12,6 +12,7 @@ import { releasePorts } from "./ports.ts";
 import { askOwnWindow, OpenCodes, openAddress, OWN_WINDOW_ENV } from "./opener.ts";
 import { setupChecker } from "./check.ts";
 import { BackupSchedule } from "./backups.ts";
+import { Updates } from "./updates.ts";
 import { FolderWatch } from "./folder-watch.ts";
 import { LocalFiles } from "./local-files.ts";
 import { AgentSignIns } from "./signin.ts";
@@ -86,6 +87,7 @@ export async function run(w: Wiring, options: RunOptions, programs: Program[] = 
   let phone: Phone | undefined;
   let files: LocalFiles | undefined;
   let backups: BackupSchedule | undefined;
+  let updates: Updates | undefined;
   let watching: FolderWatch | undefined;
   const openCodes = new OpenCodes();
   let stopping = false;
@@ -94,6 +96,7 @@ export async function run(w: Wiring, options: RunOptions, programs: Program[] = 
     stopping = true;
     note(`Stopping Open Sourcebook: ${why}`);
     backups?.stop();
+    updates?.stop();
     watching?.stop();
     await phone?.stop();
     await files?.stop();
@@ -249,11 +252,14 @@ export async function run(w: Wiring, options: RunOptions, programs: Program[] = 
     backups.start();
   }
   void watching?.refresh();
+  // Whether a newer version is out, for Settings and the Update available button: a quiet look now and then (cli/updates.ts).
+  updates = new Updates({ root: w.root, home: w.home, env: w.env });
+  updates.watch();
   // A tab from an earlier run asks for a fresh page: the browser opens one, or an app's own window shows it (opener.ts).
   const ownWindow = w.env[OWN_WINDOW_ENV]?.trim();
   const reopen = (to: string) => (ownWindow ? askOwnWindow(ownWindow, to) : openInBrowser(openAddress(frontUrl, openCodes.issue().code, to)));
   if (w.ports.phone && w.ports["phone-control"] && w.ports.web) {
-    phone = new Phone({ home: w.home, webPort: w.ports.web, doorPort: w.ports.phone, controlPort: w.ports["phone-control"], token: w.secrets.PHONE_TOKEN, say, ansi, openCodes, voices: new VoiceInstalls({ root: w.root, home: w.home }), check: setupChecker(w.root), signIns: new AgentSignIns({ root: w.root }), ...(backups ? { backups } : {}), reopen, ...(w.keys ? { keys: w.keys } : {}) });
+    phone = new Phone({ home: w.home, webPort: w.ports.web, doorPort: w.ports.phone, controlPort: w.ports["phone-control"], token: w.secrets.PHONE_TOKEN, say, ansi, openCodes, voices: new VoiceInstalls({ root: w.root, home: w.home }), check: setupChecker(w.root), signIns: new AgentSignIns({ root: w.root }), ...(backups ? { backups } : {}), updates, reopen, ...(w.keys ? { keys: w.keys } : {}) });
     try {
       await phone.start(options.phone ?? phoneChoice(w.home));
     } catch (error) {

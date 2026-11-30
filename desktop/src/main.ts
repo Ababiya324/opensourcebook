@@ -12,7 +12,7 @@ import { failure, openingTo, reopenRequest, runLauncher, runningCopy } from "./l
 import { appDataRoot, carried as carriedIn, layout, APP_NAME } from "./paths.ts";
 import { prepare } from "./prepare.ts";
 import { resolvePath } from "./shell-path.ts";
-import { checkAndDownload, readJson, type Installed } from "./update.ts";
+import { checkAndDownload, compareVersions, desktopView, findLatest, pendingUpdate, readJson, type Installed, type Look, type Release } from "./update.ts";
 
 const at = layout(appDataRoot());
 const resources = app.isPackaged ? process.resourcesPath : join(app.getAppPath(), "out", "resources");
@@ -63,7 +63,8 @@ async function launcherEnv(): Promise<NodeJS.ProcessEnv> {
   const pathKey = Object.keys(process.env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
   const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("ELECTRON_") && k.toUpperCase() !== "PATH"));
   // The launcher asks this window, not the browser, for the fresh page a tab from an earlier run wants (reopen below).
-  env = { ...clean, [pathKey]: path, OPENSOURCEBOOK_APP_DATA: at.root, OPENSOURCEBOOK_NO_OPEN: "1", OPENSOURCEBOOK_REOPEN_FILE: at.reopen };
+  // The app keeps the programs up to date itself (below), so the launcher's own look for a newer version stays out of it.
+  env = { ...clean, [pathKey]: path, OPENSOURCEBOOK_APP_DATA: at.root, OPENSOURCEBOOK_NO_OPEN: "1", OPENSOURCEBOOK_REOPEN_FILE: at.reopen, OPENSOURCEBOOK_UPDATES: "desktop" };
   return env;
 }
 
@@ -121,7 +122,7 @@ async function begin(): Promise<void> {
     show({ kind: "progress", line: "Opening Open Sourcebook" });
     await window.loadURL(entry);
     if (ready.changed) notify(`Open Sourcebook was updated to ${ready.changed.version}.`, ready.changed.notes);
-    setTimeout(() => void lookForUpdate(), 20_000);
+    watchForUpdates();
   } catch (error) {
     show({ kind: "error", line: "Open Sourcebook could not start.", detail: error instanceof Error ? error.message : String(error) });
   } finally {
@@ -160,13 +161,94 @@ function notify(title: string, body?: string): void {
   if (Notification.isSupported()) new Notification({ title, ...(body ? { body } : {}) }).show();
 }
 
-async function lookForUpdate(): Promise<void> {
+/*
+ * Updates inside the app. The window's Settings and its Update available button ask here (preload.cts), and are told
+ * of each change. A look runs 20 seconds after the window shows Open Sourcebook and every six hours; a newer release is
+ * downloaded into `updates/` as soon as it is found, so "Update and restart" only has to quit and open again: the next
+ * start puts it in place before the programs start (prepare.ts), and quitting stops them first.
+ */
+let look: Look = { state: "idle" };
+let looking: Promise<void> | undefined;
+let downloading: Promise<unknown> | undefined;
+let watching = false;
+const told = new Set<string>();
+const SIX_HOURS = 6 * 60 * 60_000;
+
+const updateView = () => desktopView(readJson<Installed>(at.installed), look);
+
+function tellUpdates(): void {
+  if (window && !window.isDestroyed() && webOrigin && window.webContents.getURL().startsWith(webOrigin)) window.webContents.send("updates", updateView());
+}
+
+/** Downloads the newer release into `updates/` once; a second ask waits for the first. */
+function download(release: Release): Promise<unknown> {
   const repo = own.opensourcebook?.releases;
-  if (!repo) return;
-  const waiting = await checkAndDownload({ repo, updates: at.updates, installed: readJson<Installed>(at.installed) });
-  if (!waiting) return;
-  log(`Downloaded ${waiting.version}; it is put in place the next time Open Sourcebook opens.`);
-  notify(`Open Sourcebook ${waiting.version} is ready`, `It is used the next time you open Open Sourcebook.${waiting.notes ? ` ${waiting.notes}` : ""}`);
+  if (!repo) return Promise.resolve(undefined);
+  const waiting = pendingUpdate(at.updates);
+  if (waiting && compareVersions(waiting.version, release.version) >= 0) return Promise.resolve(waiting);
+  downloading ??= checkAndDownload({ repo, updates: at.updates, installed: readJson<Installed>(at.installed) })
+    .then((ready) => {
+      if (!ready) return;
+      log(`Downloaded ${ready.version}; Update and restart puts it in place, or the next time Open Sourcebook opens.`);
+      if (!told.has(ready.version)) {
+        told.add(ready.version);
+        notify(`Open Sourcebook ${ready.version} is ready`, "Choose Update available at the top right to restart with it, or it is used the next time you open Open Sourcebook.");
+      }
+    })
+    .finally(() => (downloading = undefined));
+  return downloading;
+}
+
+/** Looks for a newer release. Quiet: the look in the background, which keeps what it found before when it is offline. */
+function checkUpdates(quiet: boolean): Promise<void> {
+  const repo = own.opensourcebook?.releases;
+  if (!repo) {
+    look = { state: "failed", message: "This app does not say where its new versions come from, so it cannot look for one." };
+    return Promise.resolve();
+  }
+  looking ??= (async () => {
+    if (look.state !== "updating") look = { ...look, state: "checking" };
+    tellUpdates();
+    const found = await findLatest(repo);
+    const checkedAt = new Date().toISOString();
+    const installed = readJson<Installed>(at.installed);
+    if (found.failed) {
+      look = quiet && look.release ? { ...look, state: "available" } : { ...look, state: "failed", message: found.failed, checkedAt };
+    } else if (!found.release || compareVersions(found.release.version, installed?.version) <= 0) {
+      look = { state: "current", checkedAt };
+    } else {
+      const { run: _run, ...rest } = look;
+      look = { ...rest, state: look.state === "updating" ? "updating" : "available", release: found.release, checkedAt };
+      void download(found.release);
+    }
+    tellUpdates();
+  })().finally(() => (looking = undefined));
+  return looking;
+}
+
+/** "Update and restart": the newer release downloaded if it is not yet, then the app quits and opens again with it. */
+async function applyUpdate(): Promise<void> {
+  const release = look.release;
+  if (look.state !== "available" || !release) return;
+  look = { ...look, state: "updating" };
+  tellUpdates();
+  await download(release);
+  const ready = pendingUpdate(at.updates);
+  if (!ready || compareVersions(ready.version, release.version) < 0) {
+    look = { ...look, state: "available", run: { state: "failed", at: new Date().toISOString(), message: "The new version could not be downloaded. Check the internet connection and try again." } };
+    tellUpdates();
+    return;
+  }
+  log(`${new Date().toISOString()}  Update and restart: opening again with ${ready.version}.`);
+  app.relaunch();
+  app.quit();
+}
+
+function watchForUpdates(): void {
+  if (watching) return;
+  watching = true;
+  setTimeout(() => void checkUpdates(true), 20_000);
+  setInterval(() => void checkUpdates(true), SIX_HOURS);
 }
 
 function createWindow(): void {
@@ -208,6 +290,19 @@ else {
   ipcMain.handle("retry", () => void begin());
   ipcMain.handle("show-log", () => shell.openPath(at.log));
   // A folder picked in the system's dialog, for the web app's own page only; undefined when the person cancels.
+  // Updates inside the app, for the web app's own page only.
+  const fromWeb = (event: Electron.IpcMainInvokeEvent) => Boolean(webOrigin && event.senderFrame?.url.startsWith(webOrigin));
+  ipcMain.handle("updates", (event) => (fromWeb(event) ? updateView() : undefined));
+  ipcMain.handle("updates-check", async (event) => {
+    if (!fromWeb(event)) return undefined;
+    void checkUpdates(false);
+    return updateView();
+  });
+  ipcMain.handle("updates-apply", (event) => {
+    if (!fromWeb(event)) return undefined;
+    void applyUpdate();
+    return updateView();
+  });
   ipcMain.handle("pick-folder", async (event) => {
     if (!window || !webOrigin || !event.senderFrame?.url.startsWith(webOrigin)) return undefined;
     const picked = await dialog.showOpenDialog(window, { properties: ["openDirectory", "createDirectory"] });

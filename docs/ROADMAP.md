@@ -53,8 +53,8 @@ All twelve steps are built (style worlds for 4 styles so far), each behind its o
 
 **Updates inside the app**
 
-- ⬜ Settings shows the version you have, with a Check for updates button
-- ⬜ When a new version is out, the app says so on its own, the way most apps do: an "Update available" button appears at the top right of every screen, and opening it shows the release notes with Update and restart, which installs it and opens again. Not only in Settings. In the desktop app and in a copy installed with the one-line install or `npx`. Today the desktop app updates itself on its next start, and other installs need `opensourcebook update` in a terminal
+- ✅ Settings shows the version you have, with a Check for updates button
+- ✅ When a new version is out, the app says so on its own, the way most apps do: an "Update available" button appears at the top right of every screen, and opening it shows the release notes with Update and restart, which installs it and opens again. Not only in Settings. In the desktop app, in a copy installed with the one-line install or `npx`, and in a git clone
 
 **Sources.** Every source becomes a real file in the project's sources folder. Each issue has a table of how it's read and how it's shown.
 

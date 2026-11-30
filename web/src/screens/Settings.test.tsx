@@ -9,7 +9,7 @@ const sectionNav = () => screen.findByRole("navigation", { name: "Settings secti
 test("one page with its sections on the left, What makes what first, and no spend anywhere", async () => {
   renderApp("/settings", redesignRoutes);
   const nav = await sectionNav();
-  expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(["What makes what", "Providers", "Voice", "Videos", "Library", "Backups", "Phone", "Reminders", "Appearance", "Advanced"]);
+  expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(["What makes what", "Providers", "Voice", "Videos", "Library", "Backups", "Phone", "Reminders", "Appearance", "Updates", "Advanced"]);
   expect(within(nav).getByRole("link", { name: "What makes what" })).toHaveAttribute("aria-current", "page");
   expect(await screen.findByRole("region", { name: "What makes what" })).toBeInTheDocument();
   expect(document.body.textContent).not.toMatch(/\$\d/);
@@ -60,6 +60,7 @@ describe("on a phone", () => {
       expect.stringMatching(/^Phone/),
       expect.stringMatching(/^Reminders/),
       expect.stringMatching(/^Appearance/),
+      "Updates",
       "Advanced",
     ]);
     expect(screen.queryByRole("navigation", { name: "Settings sections" })).not.toBeInTheDocument();

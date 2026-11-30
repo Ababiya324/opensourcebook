@@ -20,6 +20,7 @@ import { studioRows, unstartedOutsideChats } from "./studio";
 import { StudioPlayer } from "./StudioPlayer";
 import { saveNewChatTicks, tickedIds, usable } from "./ticks";
 import { useProjectPlans } from "./useProjectPlans";
+import { UpdateButton } from "../app/UpdateButton";
 import { useTitle } from "../app/useTitle";
 import "./project.css";
 
@@ -151,6 +152,8 @@ function ProjectView({ id }: { id: string }) {
           <Link to="/" className="plogo" aria-label="Home" title="Home">
             <Logo markOnly />
           </Link>
+          <span className="sp" />
+          <UpdateButton />
         </header>
         <main className="pload">
           <LoadState loading={project.loading} error={project.error} what="this project" onRetry={() => void project.reload()} page />
@@ -337,6 +340,7 @@ function TopBar({ project, onChange, outside, onOpenPlan }: { project: Project; 
         </span>
       )}
       <span className="sp" />
+      <UpdateButton />
       <Link to="/library" className="plib">
         Library
       </Link>

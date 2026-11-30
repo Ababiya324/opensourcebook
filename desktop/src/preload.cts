@@ -1,6 +1,7 @@
 /**
  * What the starting page may ask of the app: the current line, new lines as they come, "Try again" and "Show log".
- * Given only to the app's own page (a file). The web app on this computer gets one thing only: picking a folder.
+ * Given only to the app's own page (a file). The web app on this computer gets two things: picking a folder, and
+ * updates inside the app.
  */
 const { contextBridge, ipcRenderer } = require("electron") as typeof import("electron");
 
@@ -12,6 +13,19 @@ if (location.protocol === "file:") {
     showLog: () => ipcRenderer.invoke("show-log"),
   });
 } else if (location.protocol === "http:" && location.hostname === "127.0.0.1") {
-  // The web app on this computer: a folder picked in the system's own dialog (a project's folder, the library).
-  contextBridge.exposeInMainWorld("opensourcebook", { pickFolder: (): Promise<string | undefined> => ipcRenderer.invoke("pick-folder") });
+  // The web app on this computer: a folder picked in the system's own dialog (a project's folder, the library), and
+  // updates inside the app (Settings › Updates and the Update available button), which the app itself keeps.
+  contextBridge.exposeInMainWorld("opensourcebook", {
+    pickFolder: (): Promise<string | undefined> => ipcRenderer.invoke("pick-folder"),
+    updates: {
+      view: (): Promise<unknown> => ipcRenderer.invoke("updates"),
+      check: (): Promise<unknown> => ipcRenderer.invoke("updates-check"),
+      apply: (): Promise<unknown> => ipcRenderer.invoke("updates-apply"),
+      onChange: (listener: (view: unknown) => void): (() => void) => {
+        const heard = (_event: unknown, view: unknown) => listener(view);
+        ipcRenderer.on("updates", heard);
+        return () => void ipcRenderer.removeListener("updates", heard);
+      },
+    },
+  });
 }

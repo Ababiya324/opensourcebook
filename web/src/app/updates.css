@@ -1,0 +1,21 @@
+/* "Update available" at the top right of every screen, and the dialog with what is new and Update and restart. */
+.upd-btn { display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 5px 12px; border: 0; border-radius: var(--r-pill); background: var(--primarySoft); color: var(--primaryText); font: inherit; font-size: var(--fs-label); line-height: var(--lh-label); font-weight: 600; white-space: nowrap; cursor: pointer; }
+.upd-btn:hover { filter: brightness(.97); }
+.upd-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.upd-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--primary); flex: none; }
+
+.upd-dialog { width: min(100%, 520px); max-height: calc(100dvh - 32px); overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-12); padding: var(--space-20); border-radius: 18px; background: var(--surface); color: var(--text); box-shadow: 0 0 0 1px rgb(var(--edge) / .06), 0 18px 48px rgb(15 23 42 / .18); font-size: var(--fs-caption); line-height: var(--lh-caption); }
+.upd-h { display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); }
+.upd-h h2 { margin: 0; font-size: 17px; line-height: 24px; }
+.upd-note { margin: 0; color: var(--mutedText); font-size: var(--fs-label); line-height: var(--lh-label); }
+.upd-notes { margin: 0; padding: var(--space-12) var(--space-12) var(--space-12) 28px; max-height: 280px; overflow-y: auto; border-radius: var(--r-12); background: var(--fill); display: flex; flex-direction: column; gap: 6px; }
+.upd-link { align-self: flex-start; color: var(--primaryText); font-weight: 600; text-decoration: none; font-size: var(--fs-label); }
+.upd-link:hover { text-decoration: underline; }
+.upd-say { margin: 0; padding: 10px 12px; border-radius: var(--r-12); background: var(--accentSoft); color: var(--accentText); font-size: var(--fs-label); line-height: var(--lh-label); }
+.upd-say.err { background: var(--dangerSoft); color: var(--danger); }
+.upd-acts { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-8); }
+
+/* On a phone the search that opens fills the bar; the button waits until it closes. */
+@media (max-width: 640px) {
+  .topbar.finding .upd-btn { display: none; }
+}

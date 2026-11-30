@@ -18,7 +18,7 @@ When something goes wrong the page says what, with **Try again** and **Show log*
 
 ## Updates
 
-About 20 seconds after the window shows Open Sourcebook, the app asks GitHub for the newest release of the repository named in `package.json` (`opensourcebook.releases`). When that release is newer than what is in place, it is downloaded into `updates/` and a notification says it is used at the next start. The archive is the release's `opensourcebook-app-<platform>-<arch>.tar.gz`, then `opensourcebook-app-<platform>.tar.gz`, then the shared `opensourcebook-app.tar.gz`, else the source archive of its tag. Only HTTPS download addresses are accepted. The release check also resolves the installer for this operating system and chip: a DMG, EXE or AppImage. A cut-off download is never put in place.
+About 20 seconds after the window shows Open Sourcebook, and every six hours after that, the app asks GitHub for the newest release of the repository named in `package.json` (`opensourcebook.releases`). When that release is newer than what is in place, it is downloaded into `updates/`, a notification says it is ready, and an **Update available** button appears at the top right of the window. The button opens the release's notes with **Update and restart**, which quits the app (stopping the programs) and opens it again with the new version put in place. Without it, the new version is used at the next start. Settings › Updates shows the version in place and has a **Check for updates** button. The window asks the app, not the launcher (`window.opensourcebook.updates` from `src/preload.cts`), and the launcher is told `OPENSOURCEBOOK_UPDATES=desktop` so it does not look for versions of its own. The archive is the release's `opensourcebook-app-<platform>-<arch>.tar.gz`, then `opensourcebook-app-<platform>.tar.gz`, then the shared `opensourcebook-app.tar.gz`, else the source archive of its tag. Only HTTPS download addresses are accepted. The release check also resolves the installer for this operating system and chip: a DMG, EXE or AppImage. A cut-off download is never put in place.
 
 The programs update automatically on all three operating systems. To update the desktop window and its bundled Node and video tools, download the new installer for your operating system from the release. Replacing the app keeps your projects and settings in the app data folder.
 
@@ -86,12 +86,12 @@ After that it opens like any other app.
 
 | File | What it does |
 | --- | --- |
-| `src/main.ts` | The app: the window, the start, quitting, the update check |
+| `src/main.ts` | The app: the window, the start, quitting, the update check and Update and restart |
 | `src/prepare.ts` | Putting the right version in place and ffmpeg, with the install's library |
 | `src/update.ts` | Versions, which one goes in place at a start, the release check and download |
 | `src/shell-path.ts` | The PATH from the login shell |
 | `src/paths.ts` | The app data folder and what the app carries |
 | `src/launcher.ts` | Running `opensourcebook` and reading its answers |
-| `src/preload.cts`, `page/` | The starting and error page |
+| `src/preload.cts`, `page/` | The starting and error page; for the web app, picking a folder and updates |
 | `scripts/smoke.cjs` | Checking an installed or unpacked artifact, its carried tools, service health and clean shutdown |
 | `scripts/resources.ts`, `scripts/package.ts` | Staging what the app carries; the app and its installer |

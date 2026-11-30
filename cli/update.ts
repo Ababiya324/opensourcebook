@@ -271,7 +271,8 @@ export function ifKnown<T>(promise: Promise<T | undefined>): Promise<T | undefin
   return Promise.race([promise, new Promise<undefined>((resolve) => setImmediate(() => resolve(undefined)))]);
 }
 
-function lsRemote(root: string, remote: string, branch: string, timeoutMs: number): Promise<string | undefined> {
+/** What `git ls-remote` prints for one branch of a remote, or undefined when it fails or takes longer than `timeoutMs`. */
+export function lsRemote(root: string, remote: string, branch: string, timeoutMs: number): Promise<string | undefined> {
   return new Promise((resolve) => {
     let out = "";
     // detached: no terminal for ssh or a credential helper to ask on; it fails instead, quietly.

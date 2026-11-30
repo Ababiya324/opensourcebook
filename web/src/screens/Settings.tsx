@@ -7,6 +7,7 @@ import { Icon } from "../design/Icon";
 import { THEME_CHOICES, useTheme } from "../design/theme";
 import { usable } from "../project/providers";
 import { reminderState } from "../app/reminders";
+import { updateShown, useUpdates } from "../app/updatesSource";
 import { AdvancedSettings } from "./settings/AdvancedSettings";
 import { AppearanceSettings } from "./settings/AppearanceSettings";
 import { BackupsSection } from "./settings/BackupsSection";
@@ -15,6 +16,7 @@ import { LibrarySection } from "./settings/LibrarySection";
 import { PhoneSection } from "./settings/PhoneSection";
 import { ProvidersSection } from "./settings/ProvidersSection";
 import { RemindersSection } from "./settings/RemindersSection";
+import { UpdatesSection } from "./settings/UpdatesSection";
 import { useNarrow } from "./settings/useNarrow";
 import { VideosSettings } from "./settings/VideosSettings";
 import { VoiceSettings } from "./settings/VoiceSettings";
@@ -31,6 +33,7 @@ const SECTIONS = [
   { id: "phone", label: "Phone", view: () => <PhoneSection /> },
   { id: "reminders", label: "Reminders", view: () => <RemindersSection /> },
   { id: "appearance", label: "Appearance", view: () => <AppearanceSettings /> },
+  { id: "updates", label: "Updates", view: () => <UpdatesSection /> },
   { id: "advanced", label: "Advanced", view: () => <AdvancedSettings /> },
 ] as const satisfies ReadonlyArray<{ id: string; label: string; view: () => ReactNode }>;
 
@@ -93,6 +96,7 @@ function PhoneIndex() {
   const voice = useLoad(() => client.voice(), [client]);
   const phone = useLoad(() => client.phone(), [client]);
   const [theme] = useTheme();
+  const updates = useUpdates();
   const ready = providers?.providers.filter(usable).length;
   const service = voice.data?.service ? voice.data.services.find((s) => s.id === voice.data?.service) : undefined;
   const words: Partial<Record<SectionId, { text: string; warn?: boolean }>> = {
@@ -101,6 +105,7 @@ function PhoneIndex() {
     ...(phone.data ? { phone: { text: phone.data.on ? "Listening" : "Off" } } : {}),
     reminders: { text: { on: "On", off: "Off", blocked: "Blocked", unsupported: "Not on this browser" }[reminderState()] },
     appearance: { text: THEME_CHOICES.find((c) => c.value === theme)?.label ?? "" },
+    ...(updates.view ? { updates: { text: updateShown(updates.view) ? "Update available" : updates.view.current } } : {}),
   };
   return (
     <div className="settings sxp">

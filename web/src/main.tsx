@@ -8,6 +8,7 @@ import { ApiProvider } from "./app/api";
 import { OpenGate } from "./app/OpenGate";
 import { carryOldStorage } from "./app/oldStorage";
 import { DueReminders } from "./app/reminders";
+import { UpdatesProvider } from "./app/updates";
 import { applyTheme, followSystem } from "./design/theme";
 import "./make/register";
 import "./plan/register";
@@ -25,8 +26,10 @@ createRoot(root).render(
     <OpenGate>
       <BrowserRouter>
         <ApiProvider>
-          <DueReminders />
-          <App />
+          <UpdatesProvider>
+            <DueReminders />
+            <App />
+          </UpdatesProvider>
         </ApiProvider>
       </BrowserRouter>
     </OpenGate>

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { install, linkedLine, linkedModules, packagesAnswer } from "../install.ts";
 import { PROGRAMS } from "../programs.ts";
 import { findLauncher } from "../record.ts";
-import { Refusal, canFastForward, fastForward, fetchBranch, gitIn, inspect, plan, safeUrl, target, versionOf, type Change, type Plan } from "../update.ts";
+import { Refusal, canFastForward, fastForward, fetchBranch, gitIn, inspect, locate, newChanges, plan, safeUrl, target, versionOf, type Change, type Checkout, type Git, type Plan } from "../update.ts";
 import { COMMAND_FILE, mustBeThisCopy, run as runGroup } from "./run.ts";
 import { Problem, flagOn, type Ctx, type Group } from "./table.ts";
 import { plural } from "./util.ts";
@@ -85,12 +85,59 @@ function dataLine(p: Plan): string {
   return `Your projects, your settings and the keys in .opensourcebook/ and your .env files stay as they are: an update changes only the files that come with Open Sourcebook.${steps}`;
 }
 
+const ownCommits = (c: Checkout) =>
+  new Refusal(
+    "own_commits",
+    `This copy's ${c.branch} has commits of its own that the new version does not have (or the two have gone separate ways), so it cannot simply move forward, and opensourcebook update changed nothing. Keep them on a branch (git branch my-work), put ${c.branch} back on the published version (git reset --keep ${c.remote}/${c.branch}), then run opensourcebook update again.`,
+  );
+
+/** The `version` in the root package.json of a commit ("0.2.0"), or undefined when it has none. */
+export function packageVersionAt(git: Git, commit: string): string | undefined {
+  try {
+    const version = (JSON.parse(git(["show", `${commit}:package.json`]).out) as { version?: unknown }).version;
+    return typeof version === "string" && version ? version : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * `--check` once a newer version is fetched: what it brings, and whether this copy could move to it as it is. When it
+ * could not (changes of the person's own, commits of its own, a file in the way), `blocked` says why and what to do,
+ * the same words a real update would refuse with; nothing is changed either way.
+ */
+function checkAnswer(root: string, git: Git, c: Checkout, to: string, dirs: string[]): { data: Record<string, unknown>; text: string } {
+  let blocked: string | undefined;
+  try {
+    inspect(root, git);
+  } catch (error) {
+    if (!(error instanceof Refusal)) throw error;
+    blocked = error.message;
+  }
+  if (!blocked && !canFastForward(git, c.head, to)) blocked = ownCommits(c).message;
+  let p: Plan;
+  try {
+    p = plan(git, root, c.head, to, dirs);
+  } catch (error) {
+    if (!(error instanceof Refusal)) throw error;
+    blocked ??= error.message;
+    p = { from: versionOf(git, c.head), to: versionOf(git, to), commits: Number(git(["rev-list", "--count", `${c.head}..${to}`]).out) || 0, installs: [], migrations: [], changed: [], changes: newChanges(git, c.head, to) };
+  }
+  const toVersion = packageVersionAt(git, to);
+  const summary = { from: p.from, to: p.to, ...(toVersion ? { toVersion } : {}), commits: p.commits, installs: p.installs, migrations: p.migrations, changes: p.changes };
+  const installs = p.installs.length ? `It would install again: ${p.installs.map(nameOf).join(", ")}.` : "Nothing would need installing again.";
+  const next = blocked ? `This copy cannot take it as it is: ${blocked}` : 'Run "opensourcebook update" to get it.';
+  return { data: { updated: false, available: true, ...summary, ...(blocked ? { blocked } : {}) }, text: [`A newer version is out: ${p.to} (you have ${p.from}).`, ...whatIsNew(p.changes, p.commits), installs, next].join("\n") };
+}
+
 /** Everything `opensourcebook update` does, in order. Throws a Problem when it changed nothing and says why. */
 export async function runUpdate(ctx: Ctx, hooks: UpdateHooks = defaultHooks): Promise<{ data: Record<string, unknown>; text: string; exit?: number }> {
   mustBeThisCopy(ctx, "update");
   const git = gitIn(ctx.root);
+  const checking = flagOn(ctx, "check");
   try {
-    const c = inspect(ctx.root, git);
+    // A check says a newer version is out even when this copy could not take it as it is, and says why (blocked below).
+    const c = checking ? locate(ctx.root, git) : inspect(ctx.root, git);
     ctx.progress(`Fetching the newest version from ${safeUrl(c.url)}`);
     const unfetched = fetchBranch(git, c);
     if (unfetched) throw new Refusal("fetch_failed", `Could not fetch from ${safeUrl(c.url)} (git said: ${unfetched}). Nothing was changed; check the network and run opensourcebook update again.`);
@@ -99,19 +146,11 @@ export async function runUpdate(ctx: Ctx, hooks: UpdateHooks = defaultHooks): Pr
       const here = versionOf(git, c.head);
       return { data: { updated: false, version: here }, text: `Open Sourcebook is up to date (version ${here}).` };
     }
-    if (!canFastForward(git, c.head, to)) {
-      throw new Refusal(
-        "own_commits",
-        `This copy's ${c.branch} has commits of its own that the new version does not have (or the two have gone separate ways), so it cannot simply move forward, and opensourcebook update changed nothing. Keep them on a branch (git branch my-work), put ${c.branch} back on the published version (git reset --keep ${c.remote}/${c.branch}), then run opensourcebook update again.`,
-      );
-    }
     const dirs = ["", ...PROGRAMS.map((p) => p.dir)].filter((dir) => dir || existsSync(join(ctx.root, "node_modules")));
+    if (checking) return checkAnswer(ctx.root, git, c, to, dirs);
+    if (!canFastForward(git, c.head, to)) throw ownCommits(c);
     const p = plan(git, ctx.root, c.head, to, dirs);
     const summary = { from: p.from, to: p.to, commits: p.commits, installs: p.installs, migrations: p.migrations, changes: p.changes };
-    if (flagOn(ctx, "check")) {
-      const installs = p.installs.length ? `It would install again: ${p.installs.map(nameOf).join(", ")}.` : "Nothing would need installing again.";
-      return { data: { updated: false, available: true, ...summary }, text: [`A newer version is out: ${p.to} (you have ${p.from}).`, ...whatIsNew(p.changes, p.commits), installs, 'Run "opensourcebook update" to get it.'].join("\n") };
-    }
 
     const running = findLauncher(ctx.home);
     if (running) {
@@ -164,8 +203,8 @@ export const update: Group = {
       thing: "",
       action: "update",
       summary: "get the newest version of Open Sourcebook: only what changed is installed again, Open Sourcebook restarts if it was running, and it says what is new",
-      flags: [{ name: "check", help: "only say whether a newer version is out and what it brings; change nothing" }],
-      shape: "{ updated: boolean, version?: string, available?: boolean, from?: string, to?: string, commits?: number, installs?: string[], migrations?: string[], changes?: [{ date, text }], restarted?: boolean, url?: string }",
+      flags: [{ name: "check", help: "only say whether a newer version is out, what it brings and whether this copy can take it as it is; change nothing" }],
+      shape: "{ updated: boolean, version?: string, available?: boolean, from?: string, to?: string, toVersion?: string, blocked?: string, commits?: number, installs?: string[], migrations?: string[], changes?: [{ date, text }], restarted?: boolean, url?: string }",
       more: "The newest commit on the branch this copy was cloned from, by a fast-forward only; a shallow clone stays shallow. It changes nothing when this copy has changes of its own to Open Sourcebook's files, is on another branch, is not a git checkout, or has commits of its own, and says what to do. Your projects, .opensourcebook/, .env files and git-ignored files are never touched. The database where your projects are kept takes any new steps by itself the next time Open Sourcebook starts. At start Open Sourcebook says in one quiet line when a newer version is out (OPENSOURCEBOOK_UPDATE_CHECK=0 turns that off).",
       run: (ctx) => runUpdate(ctx),
     },

@@ -1,6 +1,7 @@
 /* First-time setup (FirstRun.tsx): three steps, each its own screen, one column. */
 .fr { min-height: 100dvh; background: var(--bg); color: var(--text); display: flex; flex-direction: column; }
 .fr-top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); padding: 14px 36px; }
+.fr-right { display: inline-flex; align-items: center; gap: var(--space-12); }
 .fr-logo-link { color: var(--text); text-decoration: none; font-size: 18px; line-height: 24px; }
 .fr-of { display: none; font-size: var(--fs-caption); line-height: var(--lh-caption); color: var(--mutedText); }
 .fr-main { flex: 1; display: flex; justify-content: center; padding: 20px 36px 48px; }

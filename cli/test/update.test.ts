@@ -190,6 +190,35 @@ test("--check says what a newer version brings and changes nothing", async () =>
   assert.deepEqual(h.calls, []);
 });
 
+test("--check says a newer version is out even when this copy could not take it as it is, and why, changing nothing", async () => {
+  const { seed, copy } = setUp();
+  const head = git(copy, "rev-parse", "HEAD");
+  publish(seed, "Update and restart.");
+  write(copy, "web/package.json", '{"name":"web","mine":true}\n');
+  const answer = await runUpdate(ctxFor(copy, { check: true }), hooks());
+  assert.equal(answer.data.available, true);
+  assert.match(String(answer.data.blocked), /changes of its own.*web\/package\.json/);
+  assert.deepEqual((answer.data.changes as Array<{ text: string }>).map((c) => c.text), ["Update and restart."]);
+  assert.match(answer.text, /This copy cannot take it as it is/);
+  assert.equal(git(copy, "rev-parse", "HEAD"), head);
+  assert.equal(read(copy, "web/package.json"), '{"name":"web","mine":true}\n');
+
+  git(copy, "checkout", "-q", "--", "web/package.json");
+  write(copy, "web/package.json", '{"name":"web","mine":true}\n');
+  git(copy, "commit", "-q", "-am", "mine");
+  const own = await runUpdate(ctxFor(copy, { check: true }), hooks());
+  assert.match(String(own.data.blocked), /commits of its own/);
+});
+
+test("--check names the new version's own package version when it has one", async () => {
+  const { seed, copy } = setUp();
+  write(seed, "package.json", '{"name":"opensourcebook","version":"0.3.0"}\n');
+  publish(seed);
+  const answer = await runUpdate(ctxFor(copy, { check: true }), hooks());
+  assert.equal(answer.data.toVersion, "0.3.0");
+  assert.equal(answer.data.blocked, undefined);
+});
+
 test("not a git checkout: nothing changes, and it says how to get updates", async () => {
   const plain = join(base, "downloaded");
   mkdirSync(join(plain, "engine"), { recursive: true });

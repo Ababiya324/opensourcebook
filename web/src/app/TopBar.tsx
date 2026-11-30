@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router";
 import { Icon } from "../design/Icon";
 import { Logo } from "../design/ui";
+import { UpdateButton } from "./UpdateButton";
 
 export interface TopSearch {
   value: string;
@@ -13,8 +14,9 @@ export interface TopSearch {
 
 /**
  * The bar every top-level page wears: the mark and name, the two tabs, and
- * search at the right, which follows the tab. On a phone the name goes and
- * search folds into an icon that opens it.
+ * search at the right, which follows the tab, and Update available when a newer
+ * version is out. On a phone the name goes and search folds into an icon that
+ * opens it.
  */
 export function TopBar({ search }: { search?: TopSearch }) {
   const { pathname } = useLocation();
@@ -44,6 +46,7 @@ export function TopBar({ search }: { search?: TopSearch }) {
         </NavLink>
       </nav>
       <span className="sp" />
+      <UpdateButton />
       {search && (
         <>
           <button type="button" className="ib topfind-btn" aria-label={search.label} aria-expanded={searching} onClick={() => setOpen(true)}>

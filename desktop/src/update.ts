@@ -84,6 +84,10 @@ export interface Release extends Version {
   /** The archive of the programs: the release's own `opensourcebook-app.tar.gz`, else the source archive of its tag. */
   archive: string;
   installer?: { name: string; url: string };
+  /** What the release's notes say, one line each, without Markdown's marks. */
+  details?: string[];
+  /** The release's own page. */
+  link?: string;
 }
 
 /** The first line of a release's notes that says something, without Markdown's marks. */
@@ -93,6 +97,25 @@ export function firstLine(body: string | undefined): string | undefined {
     if (line) return line.length > 200 ? `${line.slice(0, 197)}...` : line;
   }
   return undefined;
+}
+
+/** A release's notes as lines a person reads: headings and items, without Markdown's marks, at most `limit` of them. */
+export function noteLines(body: string | undefined, limit = 40): string[] {
+  const out: string[] = [];
+  for (const raw of (body ?? "").split("\n")) {
+    const line = raw
+      .replace(/^\s*(?:#+|>|[-*+]|\d+\.)\s+/, "")
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+      .replace(/[*_`]/g, "")
+      .trim();
+    if (!line || /^[-=*_]{3,}$/.test(line)) continue;
+    if (out.length === limit) {
+      out.push("…");
+      break;
+    }
+    out.push(line);
+  }
+  return out;
 }
 
 export const ASSET_NAME = "opensourcebook-app.tar.gz";
@@ -121,29 +144,47 @@ export function installerAssetFor(assets: Asset[] | undefined, platform = proces
 /** A release from GitHub's answer for the latest one, or undefined when it is not a usable one. */
 export function releaseFrom(answer: unknown, platform = process.platform, arch: string = process.arch): Release | undefined {
   if (!answer || typeof answer !== "object") return undefined;
-  const a = answer as { tag_name?: unknown; body?: unknown; tarball_url?: unknown; draft?: unknown; prerelease?: unknown; assets?: Array<{ name?: unknown; browser_download_url?: unknown }> };
+  const a = answer as { tag_name?: unknown; body?: unknown; tarball_url?: unknown; html_url?: unknown; draft?: unknown; prerelease?: unknown; assets?: Array<{ name?: unknown; browser_download_url?: unknown }> };
   if (a.draft || a.prerelease || typeof a.tag_name !== "string" || !parseVersion(a.tag_name)) return undefined;
   const archive = archiveAssetFor(a.assets, platform, arch)?.url ?? a.tarball_url;
   const installer = installerAssetFor(a.assets, platform, arch);
   if (typeof archive !== "string" || !/^https:\/\//.test(archive)) return undefined;
-  const notes = firstLine(typeof a.body === "string" ? a.body : undefined);
-  return { version: a.tag_name.replace(/^v/, ""), archive, ...(installer ? { installer } : {}), ...(notes ? { notes } : {}) };
+  const body = typeof a.body === "string" ? a.body : undefined;
+  const notes = firstLine(body);
+  const details = noteLines(body);
+  const link = typeof a.html_url === "string" && /^https:\/\//.test(a.html_url) ? a.html_url : undefined;
+  return { version: a.tag_name.replace(/^v/, ""), archive, ...(installer ? { installer } : {}), ...(notes ? { notes } : {}), ...(details.length ? { details } : {}), ...(link ? { link } : {}) };
 }
 
 type Fetch = typeof fetch;
 
-/** The newest release of a GitHub repository ("owner/name"), or undefined when offline, slow or there is none. */
-export async function latestRelease(repo: string, fetchImpl: Fetch = fetch, timeoutMs = 15_000, platform = process.platform, arch: string = process.arch): Promise<Release | undefined> {
+/**
+ * The newest release of a GitHub repository ("owner/name"): the release, nothing when there is none yet (or none this
+ * app can use), or why GitHub could not be asked (offline, slow, refused).
+ */
+export async function findLatest(repo: string, fetchImpl: Fetch = fetch, timeoutMs = 15_000, platform = process.platform, arch: string = process.arch): Promise<{ release?: Release; failed?: string }> {
+  let answer: Response;
   try {
-    const answer = await fetchImpl(`https://api.github.com/repos/${repo}/releases/latest`, {
+    answer = await fetchImpl(`https://api.github.com/repos/${repo}/releases/latest`, {
       headers: { accept: "application/vnd.github+json", "user-agent": "opensourcebook-desktop" },
       signal: AbortSignal.timeout(timeoutMs),
     });
-    if (!answer.ok) return undefined;
-    return releaseFrom(await answer.json(), platform, arch);
   } catch {
-    return undefined;
+    return { failed: "Could not reach GitHub to look for a newer version. Check the internet connection and try again." };
   }
+  if (answer.status === 404) return {};
+  if (!answer.ok) return { failed: `GitHub did not answer about the newest version (it said ${answer.status}). Try again later.` };
+  try {
+    const release = releaseFrom(await answer.json(), platform, arch);
+    return release ? { release } : {};
+  } catch {
+    return { failed: "GitHub's answer about the newest version could not be read. Try again later." };
+  }
+}
+
+/** The newest release of a GitHub repository ("owner/name"), or undefined when offline, slow or there is none. */
+export async function latestRelease(repo: string, fetchImpl: Fetch = fetch, timeoutMs = 15_000, platform = process.platform, arch: string = process.arch): Promise<Release | undefined> {
+  return (await findLatest(repo, fetchImpl, timeoutMs, platform, arch)).release;
 }
 
 /**
@@ -166,11 +207,78 @@ export async function checkAndDownload(options: { repo: string; updates: string;
     // The archive is whole before the note that it waits is written: a cut-off download is never put in place.
     dropPending(options.updates);
     renameSync(part, join(options.updates, "next.tar.gz"));
-    const { archive: _archive, ...version } = release;
+    // What waits is the version and its one line; the whole notes and the release's page are for the window only.
+    const { archive: _archive, details: _details, link: _link, ...version } = release;
     writeJson(join(options.updates, "next.json"), version);
     return version;
   } catch {
     rmSync(part, { force: true });
     return undefined;
   }
+}
+
+/** Where a look for a newer version stands. The same words as the launcher's (cli/updates.ts). */
+export type UpdateState = "idle" | "checking" | "current" | "available" | "failed" | "updating";
+
+/** A newer version, as Settings and the dialog show it. */
+export interface Latest {
+  version: string;
+  label: string;
+  notes: string[];
+  link?: string;
+}
+
+/**
+ * What the window's Settings and its Update available button are told: the same shape the launcher gives a copy in a
+ * browser (`UpdateView` in cli/updates.ts), so the web app reads one thing. Kept here so the app's build carries no
+ * launcher code.
+ */
+export interface UpdateView {
+  kind: "desktop";
+  version: string;
+  current: string;
+  state: UpdateState;
+  checkedAt?: string;
+  message?: string;
+  latest?: Latest;
+  canUpdate: boolean;
+  blocked?: string;
+  run?: { state: "running" | "failed"; at: string; message?: string };
+}
+
+/** What the desktop app's look for a newer version found, kept in the app between looks. */
+export interface Look {
+  state: UpdateState;
+  checkedAt?: string;
+  /** Why the last look could not say. */
+  message?: string;
+  /** The newer release, once one was found. */
+  release?: Release;
+  /** The last "Update and restart", when it did not finish. */
+  run?: { state: "failed"; at: string; message: string };
+}
+
+/** "0.2.0 (ab12cd3)": a version as a person reads it, with the commit it was made from when known. */
+export const versionLabel = (v: Version | undefined) => (v ? (v.commit ? `${v.version} (${v.commit.slice(0, 7)})` : v.version) : "unknown");
+
+/** A newer release, as Settings and the dialog show it. */
+export function latestOf(release: Release): Latest {
+  return { version: release.version, label: release.version, notes: release.details ?? (release.notes ? [release.notes] : []), ...(release.link ? { link: release.link } : {}) };
+}
+
+/** This app's view of updates, from what is in place and what the last look found. */
+export function desktopView(installed: Version | undefined, look: Look): UpdateView {
+  const latest = look.release && compareVersions(look.release.version, installed?.version) > 0 ? latestOf(look.release) : undefined;
+  const state = look.state === "available" && !latest ? "current" : look.state;
+  return {
+    kind: "desktop",
+    version: installed?.version ?? "",
+    current: versionLabel(installed),
+    state,
+    ...(look.checkedAt ? { checkedAt: look.checkedAt } : {}),
+    ...(look.message && state === "failed" ? { message: look.message } : {}),
+    ...(latest ? { latest } : {}),
+    canUpdate: Boolean(latest) && state === "available",
+    ...(look.run ? { run: look.run } : {}),
+  };
 }
