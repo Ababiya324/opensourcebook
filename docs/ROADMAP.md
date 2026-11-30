@@ -1,0 +1,92 @@
+# Roadmap
+
+Where Open Sourcebook is going, release by release. Each line links to its issue, which has the details and the plan. ✅ done · 🟡 partly done · ⬜ not started. Updated 2026-11-30.
+
+Want to help? Pick a ⬜ line whose issue has no one assigned, and say so on the issue.
+
+## ✅ 0.2: Using it (released, [v0.2.0](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/tag/v0.2.0))
+
+- ✅ The desktop app in its own window, with downloads for Mac, Windows and Linux; Windows and Linux are beta ([#11](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/11), [#9](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/9), [#12](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/12))
+- ✅ New project: open a folder on your computer, which stays in sync, or pick sources from anywhere
+- ✅ Backups, and one place for all your data
+- ✅ Setup shows what your computer has and lacks, with a Sign in button for agents ([#62](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/62), steps 1 and 2)
+
+## 🎬 0.3: Better videos, and almost every kind of source (now)
+
+**Videos that move like motion graphics, not slides** ([#58](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/58), [#3](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/3))
+
+| | Step |
+|---|---|
+| ⬜ | Tools for the agent: crop a PDF page, read a scan |
+| ✅ | Design each scene from its idea, not from a template |
+| ✅ | A list of cheap, repeated layouts the agent avoids |
+| 🟡 | Ready-made pieces become building blocks |
+| 🟡 | Things transform instead of just appearing |
+| 🟡 | Each scene carries on from the last |
+| 🟡 | Better ways to point at something |
+| ✅ | Each style is its own world: whiteboard, documentary, flat, blueprint so far |
+| ✅ | Words that move |
+| 🟡 | A camera that plans its own moves |
+| ⬜ | Real figures from your PDFs ([#70](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/70)) |
+| ⬜ | Judge it on finished videos, side by side with the old ones |
+
+**More for videos**
+
+- ⬜ Landscape videos ([#47](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/47))
+- ⬜ Long quotes with something moving on screen ([#29](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/29))
+- ⬜ Pieces for code, tables and cards ([#59](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/59))
+- ⬜ Real screenshots of apps ([#28](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/28))
+- ⬜ Better free voices, timed to each word ([#30](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/30), [#10](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/10))
+- ⬜ Approve the scene list before drawing; change a stopped video ([#27](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/27))
+- ⬜ One style for a whole plan ([#38](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/38))
+
+**Sources.** Every source becomes a real file in the project's sources folder. Each issue has a table of how it's read and how it's shown.
+
+- ⬜ PDFs, scans and photos of notes; Word, PowerPoint and Excel; EPUB; YouTube and other video sites; video files and recordings ([#64](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/64))
+- ⬜ Papers by arXiv id, DOI, BibTeX or Zotero ([#94](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/94))
+- ⬜ GitHub repos, code files and Jupyter notebooks ([#93](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/93))
+- ⬜ Web pages saved as files; Google Docs, Slides and Sheets links; Dropbox links ([#89](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/89))
+- ⬜ Zip files, email and subtitles ([#95](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/95)); LaTeX ([#91](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/91)); RTF and OpenDocument ([#98](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/98))
+- ⬜ Notes from Notion, Obsidian, Kindle, Google Keep, Bear and Logseq ([#97](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/97))
+- ⬜ Chat exports from ChatGPT, Claude, WhatsApp and Telegram ([#96](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/96))
+- ⬜ RSS feeds and podcasts ([#92](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/92))
+
+## 🔧 0.3.x: Loose ends
+
+- 🟡 Setup with no terminal: Install button, the free voice by default, a guided voice key, ffmpeg included ([#62](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/62))
+- ⬜ Use Open Sourcebook from any app that supports MCP ([#63](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/63))
+- ⬜ Safer folder sync: ask before removing many files, a Trash, files that cloud drives keep online only
+- ⬜ Videos on every agent ([#8](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/8))
+- ⬜ Export flashcards to Anki
+- ⬜ Reddit links read only the title ([#90](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/90))
+- ⬜ Windows and Linux out of beta ([#9](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/9), [#12](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/12))
+- ⬜ Release notes for each version
+- ⬜ Slack and Teams exports ([#96](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/96)); Evernote and Anki decks ([#97](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/97))
+
+## 📚 0.4: More than videos
+
+- ⬜ A podcast with two or more voices talking ([#68](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/68))
+- ⬜ Slide decks, infographics and data tables ([#69](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/69))
+- ⬜ Better guides and mind maps ([#67](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/67))
+- ⬜ Search across all your sources by meaning ([#65](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/65))
+- ⬜ A feed that doesn't mix videos, quizzes and guides ([#61](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/61))
+- ⬜ Mark every line that isn't from your sources ([#5](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/5))
+- ⬜ Edit your files safely: revised copies with versions, your original never touched
+- ⬜ Harder sources: math in PDFs ([#91](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/91)); Pages, Keynote, Numbers and old Office files ([#98](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/98)); OneDrive and Spotify links
+
+## 🧠 0.5: Learning actively
+
+- ⬜ Explain this: a short drawn explanation of a passage you select ([#1](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/1))
+- ⬜ Explain it back out loud ([#2](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/2))
+- ⬜ A whiteboard to think on, with the agent drawing alongside ([#72](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/72))
+
+## 🏁 1.0: Everywhere, and stable
+
+- ⬜ The iPhone app: flashcards, audio and guides ([#4](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/4))
+- ⬜ Signed apps, with no warning on first open
+- ⬜ The video engine as a project of its own
+
+## Always
+
+- Agents run end to end and fixed where they break ([#6](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/6), [#7](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/7))
+- What the README claims, tried for real ([#31](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/31))
