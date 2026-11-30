@@ -58,14 +58,14 @@ All twelve steps are built (style worlds for 4 styles so far), each behind its o
 
 **Sources.** Every source becomes a real file in the project's sources folder. Each issue has a table of how it's read and how it's shown.
 
-- ⬜ PDFs, scans and photos of notes; Word, PowerPoint and Excel; EPUB; YouTube and other video sites; video files and recordings ([#64](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/64))
-- ⬜ Papers by arXiv id, DOI, BibTeX or Zotero ([#94](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/94))
-- ⬜ GitHub repos, code files and Jupyter notebooks ([#93](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/93))
-- ⬜ Web pages saved as files; Google Docs, Slides and Sheets links; Dropbox links ([#89](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/89))
-- ⬜ Zip files, email and subtitles ([#95](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/95)); LaTeX ([#91](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/91)); RTF and OpenDocument ([#98](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/98))
-- ⬜ Notes from Notion, Obsidian, Kindle, Google Keep, Bear and Logseq ([#97](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/97))
-- ⬜ Chat exports from ChatGPT, Claude, WhatsApp and Telegram ([#96](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/96))
-- ⬜ RSS feeds and podcasts ([#92](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/92))
+- ✅ PDFs, scans and photos of notes; Word, PowerPoint and Excel; EPUB; YouTube and other video sites; video files and recordings ([#64](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/64))
+- ✅ Papers by arXiv id, DOI, BibTeX or Zotero ([#94](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/94))
+- ✅ GitHub repos, code files and Jupyter notebooks ([#93](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/93))
+- ✅ Web pages saved as files; Google Docs, Slides and Sheets links; Dropbox links ([#89](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/89))
+- ✅ Zip files, email and subtitles ([#95](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/95)); LaTeX ([#91](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/91)); RTF and OpenDocument ([#98](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/98))
+- ✅ Notes from Notion, Obsidian, Kindle, Google Keep, Bear and Logseq ([#97](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/97))
+- ✅ Chat exports from ChatGPT, Claude, WhatsApp and Telegram ([#96](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/96))
+- ✅ RSS feeds and podcasts ([#92](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/92))
 
 ## 🔧 0.3.x: Loose ends
 

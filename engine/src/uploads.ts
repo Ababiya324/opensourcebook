@@ -1,4 +1,7 @@
+import { SOURCE_FILE_FORMATS } from "./sources/formats";
+import { EXPORT_UPLOAD_TYPES } from "./sources/formats/registry";
 import type { R2BucketLike } from "./types";
+import { CODE_LANGUAGES } from "./extract/readers/code";
 
 const UPLOAD_KEY_PREFIX = "uploads/";
 const DEFAULT_CONTENT_TYPE = "application/octet-stream";
@@ -24,6 +27,8 @@ export interface UploadType {
 }
 
 export const UPLOAD_TYPES: readonly UploadType[] = [
+  ...SOURCE_FILE_FORMATS.map(({ contentType, extensions, group, inFolder }) => ({ contentType, extensions, group, ...(inFolder === false ? { inFolder } : {}) })),
+  ...EXPORT_UPLOAD_TYPES,
   { contentType: "application/pdf", extensions: ["pdf"], group: "PDF" },
   { contentType: "application/vnd.openxmlformats-officedocument.presentationml.presentation", extensions: ["pptx"], group: "slides" },
   { contentType: "application/vnd.ms-powerpoint", extensions: ["ppt"], group: "slides" },
@@ -32,6 +37,11 @@ export const UPLOAD_TYPES: readonly UploadType[] = [
   { contentType: "text/*", extensions: ["txt", "md", "markdown", "csv", "tsv"], group: "docs" },
   { contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", extensions: ["xlsx"], group: "spreadsheets" },
   { contentType: "application/vnd.ms-excel", extensions: ["xls"], group: "spreadsheets" },
+  { contentType: "application/epub+zip", extensions: ["epub"], group: "books" },
+  { contentType: "application/x-bibtex", extensions: ["bib"], group: "papers" },
+  { contentType: "application/x-ipynb+json", extensions: ["ipynb"], group: "code" },
+  // A folder of code would be hundreds of sources, so code files are added one by one, not from a linked folder.
+  { contentType: "text/*", extensions: Object.keys(CODE_LANGUAGES), group: "code", inFolder: false },
   { contentType: "image/*", extensions: ["png", "jpg", "jpeg", "gif", "webp", "heic", "heif"], group: "images" },
   { contentType: "audio/*", extensions: ["mp3", "m4a", "wav", "aac", "ogg", "flac"], group: "audio", inFolder: false },
   { contentType: "video/*", extensions: ["mp4", "mov", "m4v", "webm"], group: "video", inFolder: false },
@@ -72,7 +82,29 @@ export function folderContentType(filename: string): string | undefined {
   return contentTypeForName(filename) ?? (type.contentType.endsWith("/*") ? undefined : type.contentType);
 }
 
-/** Exact types for the endings listed under a wildcard type. */
+/**
+ * The file name ending a content type is kept with: the list's own ending for it, else one of the few kinds a source
+ * read from a link keeps beside it (a page, its Markdown, a subtitle file). Undefined for any other type.
+ */
+export function extensionForType(contentType: string): string | undefined {
+  const type = contentType.split(";")[0]!.trim().toLowerCase();
+  const listedType = UPLOAD_TYPES.find((entry) => entry.contentType === type);
+  if (listedType) return listedType.extensions[0];
+  return Object.entries(NAMED_TYPES).find(([, named]) => named === type)?.[0] ?? KEPT_TYPES[type];
+}
+
+/** Kinds of file a source read from a link keeps that are not themselves taken as uploads. */
+const KEPT_TYPES: Record<string, string> = {
+  "text/html": "html",
+  "application/xhtml+xml": "xhtml",
+  "text/vtt": "vtt",
+  "application/json": "json",
+};
+
+/**
+ * Exact types for the endings listed under a wildcard type. Code files are text, whatever their language; they come
+ * last, so the ending `extensionForType` finds for plain text is `txt`.
+ */
 const NAMED_TYPES: Record<string, string> = {
   txt: "text/plain",
   md: "text/markdown",
@@ -96,6 +128,7 @@ const NAMED_TYPES: Record<string, string> = {
   mov: "video/quicktime",
   m4v: "video/x-m4v",
   webm: "video/webm",
+  ...Object.fromEntries(Object.keys(CODE_LANGUAGES).map((ending) => [ending, "text/plain"])),
 };
 
 export interface UploadRecord {

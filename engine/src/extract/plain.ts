@@ -1,3 +1,4 @@
+import { cleanNoteMarkdown } from "../sources/formats/markdown";
 import { hostname } from "../net";
 import {
   type AccessLevel,
@@ -125,6 +126,7 @@ function shape(format: PlainFormat, raw: string, maxTextChars: number): Shaped {
     case "csv":
       return shapeCsv(raw, maxTextChars);
     case "markdown": {
+      raw = cleanNoteMarkdown(raw);
       const title = markdownHeading(raw) ?? titleFromText(raw);
       return { text: raw.slice(0, maxTextChars), ...(title ? { title } : {}), gapLines: cutLines(raw, maxTextChars) };
     }

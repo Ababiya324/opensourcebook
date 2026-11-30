@@ -1,4 +1,4 @@
-import type { AccessLevel, AssetRef, ByteDepth, SourceReference } from "../types";
+import type { AccessLevel, AssetRef, ByteDepth, SourceFile, SourceReference } from "../types";
 
 /**
  * What one extraction module contributes. Every field is optional: the ladder
@@ -13,6 +13,8 @@ export interface ModuleExtraction {
   excerpt?: string;
   metadata?: Record<string, string>;
   assets?: AssetRef[];
+  /** Real files kept for the source (./files.ts). */
+  files?: SourceFile[];
   references?: SourceReference[];
   accessLevel?: AccessLevel;
   depthCap?: ByteDepth;

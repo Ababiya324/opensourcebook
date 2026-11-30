@@ -51,6 +51,16 @@ export interface JobSource {
   /** The original file on this computer, when the source is one: linked from the job folder, never copied. */
   path?: string;
   pictures?: SourcePicture[];
+  /** Real files the engine kept for a source read from a link (the page, the document it shares, its Markdown), by their address on it. */
+  files?: SourceFile[];
+}
+
+/** A file the engine kept for a source: its address on the engine (`/v1/assets/<id>`), its name and what it is. */
+export interface SourceFile {
+  url: string;
+  name: string;
+  contentType: string;
+  role: string;
 }
 
 /** A picture the engine kept from a source: its own address on the engine (`/v1/assets/<id>`) and what it knows of it. */
@@ -67,10 +77,11 @@ export interface SourcePicture {
 
 const MAX_SOURCES = 200;
 const MAX_SOURCE_PICTURES = 200;
+const MAX_SOURCE_FILES = 10;
 const ASSET_PATH = /^\/v1\/assets\/[A-Za-z0-9._~-]+$/;
 const PICTURE_KINDS = new Set(["image", "figure", "frame", "slide", "thumbnail"]);
 
-/** The sources of a request, checked: a list of { id, title, kind, url?, path?, pictures? }, pictures only of the engine's own. */
+/** The sources of a request, checked: a list of { id, title, kind, url?, path?, pictures?, files? }, pictures and files only of the engine's own. */
 export function readSources(raw: unknown, problems: string[]): JobSource[] {
   if (raw === undefined || raw === null) return [];
   if (!Array.isArray(raw) || raw.length > MAX_SOURCES) {
@@ -100,8 +111,17 @@ export function readSources(raw: unknown, problems: string[]): JobSource[] {
       const contentType = text(p.contentType);
       pictures.push({ url, kind, ...(caption ? { caption } : {}), ...(num(p.page) !== undefined ? { page: num(p.page)! } : {}), ...(num(p.timestampMs) !== undefined ? { timestampMs: num(p.timestampMs)! } : {}), ...(num(p.width) ? { width: num(p.width)! } : {}), ...(num(p.height) ? { height: num(p.height)! } : {}), ...(contentType ? { contentType } : {}) });
     }
+    const files: SourceFile[] = [];
+    for (const raw of (Array.isArray(e.files) ? e.files : []).slice(0, MAX_SOURCE_FILES)) {
+      const f = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+      const fileUrl = text(f.url);
+      const name = text(f.name).slice(0, 120);
+      // Only the engine's own files, by their address on it, each with a plain name: nothing else is fetched.
+      if (!ASSET_PATH.test(fileUrl) || !name || /[\\/]|^\./.test(name)) continue;
+      files.push({ url: fileUrl, name, contentType: text(f.contentType) || "application/octet-stream", role: text(f.role).slice(0, 20) || "original" });
+    }
     const url = text(e.url);
-    out.push({ id, title: text(e.title).slice(0, 300) || "Untitled source", kind: text(e.kind).slice(0, 40) || "source", ...(/^https?:\/\//.test(url) ? { url } : {}), ...(path ? { path } : {}), ...(pictures.length ? { pictures } : {}) });
+    out.push({ id, title: text(e.title).slice(0, 300) || "Untitled source", kind: text(e.kind).slice(0, 40) || "source", ...(/^https?:\/\//.test(url) ? { url } : {}), ...(path ? { path } : {}), ...(pictures.length ? { pictures } : {}), ...(files.length ? { files } : {}) });
   }
   return out;
 }

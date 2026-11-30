@@ -19,6 +19,7 @@ const PNG_CONTENT_TYPE = "image/png";
 export type { ModuleExtraction } from "./module";
 import { ReadingGaps, SOME_PICTURES_LEFT_OUT } from "./limits";
 import type { ModuleExtraction } from "./module";
+import type { LocalTools } from "../local-tools";
 
 export interface ExtractPdfInput {
   url?: string;
@@ -31,7 +32,16 @@ export interface ExtractPdfInput {
   maxTextChars: number;
   /** Parser seam; production uses unpdf, tests inject a fake. */
   parser?: PdfParser;
+  /** This computer's text reading (../local-tools.ts), for a scan with no text of its own. */
+  local?: Pick<LocalTools, "ocr">;
 }
+
+/** Said when a scan's text was read from the pictures of its pages. */
+export const READ_FROM_SCAN = "This file's text was read from pictures of its pages, so a few words may be wrong.";
+/** Said when a PDF has no text of its own and nothing read the pictures of its pages. */
+export const SCAN_NOT_READ = "No text could be read from this file. It may be a scan of printed pages.";
+/** A PDF with fewer letters a page than this is taken for a scan (a page number or a stamp is not its text). */
+const SCAN_CHARS_PER_PAGE = 20;
 
 export interface PdfImageCandidate {
   /** Encoded PNG bytes, ready to persist. */
@@ -80,6 +90,8 @@ export async function extractPdfModule(input: ExtractPdfInput): Promise<ModuleEx
   if (!data) return undefined;
 
   const parser = input.parser ?? createUnpdfParser();
+  // The parser may take the bytes over; a scan's pictures are read from a copy kept for that.
+  const forPictures = input.local ? data.slice() : undefined;
   let parsed: PdfParseOutput;
   try {
     parsed = await parser.parse(data, {
@@ -119,26 +131,47 @@ export async function extractPdfModule(input: ExtractPdfInput): Promise<ModuleEx
   // Depth reflects the full recovered text even though the handoff is truncated.
   const textLength = suppliedText.length + extractedText.length;
 
-  if (!extractedText) {
-    gaps.add("No text could be read from this file. It may be a scan of printed pages.", "The PDF has no extractable text layer; it may be a scanned document");
+  // A scan has no text of its own: this computer's text reading reads the pictures of its pages, when it can.
+  let scanned: string | undefined;
+  let scanSaid = false;
+  const ownLetters = extractedText.replace(/\s+/g, "").length;
+  if (ownLetters < SCAN_CHARS_PER_PAGE * Math.max(1, parsed.totalPages) && input.local && forPictures) {
+    const read = await input.local.ocr(forPictures.buffer as ArrayBuffer, "application/pdf").catch(() => undefined);
+    const pages = read?.ok ? read.value.pages : [];
+    const fromScan = pages.length ? joinPages(pages) : "";
+    if (read?.ok && fromScan.replace(/\s+/g, "").length > ownLetters) {
+      scanned = fromScan;
+      gaps.add(READ_FROM_SCAN, `The PDF had ${ownLetters} letters of its own; ${pages.length} page(s) were read from their pictures by ${read.value.tool}`);
+    } else if (read && !read.ok) {
+      gaps.note(`Text in the scan's pictures could not be read on this computer: ${read.message}`);
+      if (!extractedText && read.missing) {
+        scanSaid = true;
+        gaps.add(`${SCAN_NOT_READ} ${read.message}`, "The PDF has no extractable text layer and this computer has no text reading");
+      }
+    }
+  }
+  const pageText = scanned ?? extractedText;
+  if (!pageText && !scanSaid) {
+    gaps.add(SCAN_NOT_READ, "The PDF has no extractable text layer; it may be a scanned document");
   }
 
+  const readText = scanned ? [suppliedText, scanned].filter(Boolean).join("\n\n").slice(0, input.maxTextChars) : text;
   return {
-    ...(text ? { text } : {}),
+    ...(readText ? { text: readText } : {}),
     ...(title ? { title } : {}),
     ...(author ? { author } : {}),
     ...(sourceURL ? { canonicalURL: sourceURL } : {}),
-    ...(extractedText ? { excerpt: cleanPdfText(extractedText.replace(/^#{2,3} /gm, "")).slice(0, 500) } : {}),
+    ...(pageText ? { excerpt: cleanPdfText(pageText.replace(/^#{2,3} /gm, "")).slice(0, 500) } : {}),
     metadata: {
-      extraction: extractedText ? "unpdf-text" : "unpdf-metadata",
+      extraction: scanned ? "local-ocr" : extractedText ? "unpdf-text" : "unpdf-metadata",
       contentType: "application/pdf",
       pageCount: String(parsed.totalPages),
       ...(figures.length > 0 ? { harvestedFigures: String(figures.length) } : {}),
     },
     ...(figures.length > 0 ? { assets: figures } : {}),
     ...(sourceURL ? { references: [{ url: sourceURL, domain: hostname(sourceURL), label: "source" as const }] } : {}),
-    accessLevel: extractedText ? "full" : "metadata",
-    depthCap: depthCapForText(textLength),
+    accessLevel: pageText ? "full" : "metadata",
+    depthCap: depthCapForText(scanned ? suppliedText.length + scanned.length : textLength),
     ...gaps.fields(),
   };
 }

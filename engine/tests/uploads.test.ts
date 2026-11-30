@@ -76,10 +76,9 @@ describe("upload header helpers", () => {
   it("rejects missing or unsupported types", () => {
     expect(normalizeUploadContentType(undefined)).toBeUndefined();
     expect(normalizeUploadContentType("")).toBeUndefined();
-    expect(normalizeUploadContentType("application/json")).toBeUndefined();
+    expect(normalizeUploadContentType("application/json")).toBe("application/json");
     expect(normalizeUploadContentType("application/octet-stream")).toBeUndefined();
-    // Nothing reads a zip, so it is not taken.
-    expect(normalizeUploadContentType("application/zip")).toBeUndefined();
+    expect(normalizeUploadContentType("application/zip")).toBe("application/zip");
     expect(normalizeUploadContentType("image/")).toBeUndefined();
   });
 
@@ -87,7 +86,7 @@ describe("upload header helpers", () => {
     expect(contentTypeForName("notes.MD")).toBe("text/markdown");
     expect(contentTypeForName("deck.pptx")).toBe("application/vnd.openxmlformats-officedocument.presentationml.presentation");
     expect(contentTypeForName("photo.jpg")).toBe("image/jpeg");
-    expect(contentTypeForName("archive.zip")).toBeUndefined();
+    expect(contentTypeForName("archive.zip")).toBe("application/zip");
     expect(contentTypeForName("README")).toBeUndefined();
     expect(contentTypeForName(undefined)).toBeUndefined();
     // Every ending the list names has an exact type that the list takes.
@@ -118,7 +117,10 @@ describe("GET /v1/uploads/types and POST /v1/uploads agree", () => {
     // A linked folder takes the same endings, without sound and video.
     expect((body as unknown as { folderExtensions: string[] }).folderExtensions).toEqual(expect.arrayContaining(["pdf", "md", "png"]));
     expect((body as unknown as { folderExtensions: string[] }).folderExtensions.some((e) => ["mp3", "mp4", "mov", "wav"].includes(e))).toBe(false);
-    expect([...new Set(body.types.map((type) => type.group))]).toEqual(["PDF", "slides", "docs", "spreadsheets", "images", "audio", "video"]);
+    expect([...new Set(body.types.map((type) => type.group))]).toEqual(["archives", "email", "transcripts", "docs", "slides", "spreadsheets", "exports", "PDF", "books", "papers", "code", "images", "audio", "video"]);
+    // Notebooks and BibTeX files come from a linked folder; code files are added one by one.
+    expect((body as unknown as { folderExtensions: string[] }).folderExtensions).toEqual(expect.arrayContaining(["ipynb", "bib"]));
+    expect((body as unknown as { folderExtensions: string[] }).folderExtensions.some((e) => ["py", "ts", "go"].includes(e))).toBe(false);
     expect((await handleRequest(new Request("https://engine.test/v1/uploads/types"), engine.deps)).status).toBe(401);
   });
 
@@ -133,11 +135,11 @@ describe("GET /v1/uploads/types and POST /v1/uploads agree", () => {
         expect((await post(engine, undefined, `file.${ending}`)).status).toBe(201);
       }
     }
-    const refused = await post(engine, "application/zip", "lecture.zip");
+    const refused = await post(engine, "application/x-executable", "lecture.exe");
     expect(refused.status).toBe(415);
     const body = (await bodyOf(refused)) as { error: string; message: string };
     expect(body.error).toBe("unsupported_media_type");
-    expect(body.message).toBe("lecture.zip: Open Sourcebook doesn't read this kind of file. It takes PDF, slides, docs, spreadsheets, images, audio and video.");
+    expect(body.message).toBe("lecture.exe: Open Sourcebook doesn't read this kind of file. It takes archives, email, transcripts, docs, slides, spreadsheets, exports, PDF, books, papers, code, images, audio and video.");
     expect((await post(engine, "application/octet-stream", "data.bin")).status).toBe(415);
   });
 });

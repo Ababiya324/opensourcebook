@@ -87,4 +87,4 @@ MPL-2.0 and LGPL-3.0 are used here as unchanged packages from npm; Open Sourcebo
 
 ## Tools Open Sourcebook calls but does not ship
 
-`ffmpeg` (you install it), `yt-dlp` and `faster-whisper` (installed in the optional sidecar image, `services/ytdlp-sidecar/`), and the coding agents themselves (Claude Code, Codex, OpenCode, Antigravity, Cursor, GitHub Copilot), which you install and sign in to under their own terms. Open Sourcebook launches them as they are.
+`ffmpeg` (you install it), `yt-dlp` and `faster-whisper` (installed in the optional sidecar image, `services/ytdlp-sidecar/`), the reading tools the launcher uses when you have installed them (`yt-dlp`, whisper.cpp, `whisper` or `whisper-ctranslate2`, Tesseract and poppler's `pdftoppm`; on a Mac, the system's own text recognition), and the coding agents themselves (Claude Code, Codex, OpenCode, Antigravity, Cursor, GitHub Copilot), which you install and sign in to under their own terms. Open Sourcebook launches them as they are.

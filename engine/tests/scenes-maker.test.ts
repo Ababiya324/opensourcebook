@@ -126,6 +126,21 @@ describe("scenes maker: making a video", () => {
     ]);
   });
 
+  it("sends the real files kept for a source read from a link, for the job folder's sources", async () => {
+    const t = setup({ settings: { style: "blueprint", minutes: 1 } });
+    t.ctx.sources = [{ ...source, envelope: { ...source.envelope, kind: "web", originalURL: "https://example.org/sky", files: [
+      { name: "Sky.html", url: "/v1/assets/f1", contentType: "text/html; charset=utf-8", byteLength: 10, role: "page" },
+      { name: "Sky.md", url: "/v1/assets/f2", contentType: "text/markdown; charset=utf-8", byteLength: 5, role: "text" },
+    ] } }];
+    await runEngine(t.definition, t.ctx);
+    expect(t.service.videos.get("job-1")!.body.sources).toEqual([
+      { id: "src-1", title: "Sky notes", kind: "web", url: "https://example.org/sky", files: [
+        { url: "/v1/assets/f1", name: "Sky.html", contentType: "text/html; charset=utf-8", role: "page" },
+        { url: "/v1/assets/f2", name: "Sky.md", contentType: "text/markdown; charset=utf-8", role: "text" },
+      ] },
+    ]);
+  });
+
   it("sends a linked folder's file by its path, and the folder the finished video is copied into", async () => {
     const t = setup({ settings: { style: "blueprint", minutes: 1 } });
     t.ctx.sources = [{ ...source, path: "/Users/me/Course/sky.md" }];

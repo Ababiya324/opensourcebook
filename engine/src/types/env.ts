@@ -94,4 +94,6 @@ export interface WorkerEnv {
   OPENALEX_BASE_URL?: string;
   /** Contact email sent as OpenAlex's mailto param (polite pool, higher rate limits). */
   OPENALEX_MAILTO?: string;
+  /** Contact email sent to Unpaywall when a paper is looked up by its DOI; a generic one without it. */
+  PAPERS_CONTACT_EMAIL?: string;
 }

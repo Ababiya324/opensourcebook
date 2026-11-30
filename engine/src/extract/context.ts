@@ -10,6 +10,8 @@ import type {
   SourceReference,
 } from "../types";
 import { dohResolver, guardedFetch, guardOf } from "../guard";
+import type { LocalTools } from "../local-tools";
+import { renderPageHTML } from "./render";
 import { hostname, isHTTPURL } from "../net";
 import { gaps } from "./limits";
 import type { ModuleExtraction } from "./module";
@@ -56,6 +58,15 @@ export interface ExtractionOptions {
   browser?: BrowserBindingLike;
   /** Jina Reader API key enabling the reader-service escalation tier; without it the tier is skipped (its anonymous tier bot-blocks Workers IPs). */
   jinaApiKey?: string;
+  /** A contact email open paper services ask callers for (Unpaywall); without it a generic one is sent. */
+  contactEmail?: string;
+  /**
+   * This computer's reading tools, through the launcher (../local-tools.ts): a browser for pages built by scripts,
+   * text in pictures and scans, speech to text, a video site's captions. Absent when deployed; each tool is optional.
+   */
+  local?: LocalTools;
+  /** Opens a page in a browser and gives its HTML once its scripts ran; made from `browser` or `local` when not given. */
+  renderPage?: (url: string) => Promise<string | undefined>;
 }
 
 export interface ResolvedExtractionOptions {
@@ -69,6 +80,9 @@ export interface ResolvedExtractionOptions {
   sidecarToken?: string;
   browser?: BrowserBindingLike;
   jinaApiKey?: string;
+  contactEmail?: string;
+  local?: LocalTools;
+  renderPage?: (url: string) => Promise<string | undefined>;
 }
 
 export function resolveExtractionOptions(options: ExtractionOptions = {}): ResolvedExtractionOptions {
@@ -83,7 +97,23 @@ export function resolveExtractionOptions(options: ExtractionOptions = {}): Resol
     sidecarToken: options.sidecarToken,
     browser: options.browser,
     jinaApiKey: options.jinaApiKey,
+    ...(options.contactEmail ? { contactEmail: options.contactEmail } : {}),
+    ...(options.local ? { local: options.local } : {}),
+    ...(pageRenderer(options) ? { renderPage: pageRenderer(options)! } : {}),
   };
+}
+
+/**
+ * Who opens a page built by scripts: the one handed in, else the deployed browser binding, else this computer's own
+ * browser through the launcher. Undefined when there is none, and pages are read as they are served.
+ */
+function pageRenderer(options: ExtractionOptions): ((url: string) => Promise<string | undefined>) | undefined {
+  if (options.renderPage) return options.renderPage;
+  const browser = options.browser;
+  if (browser) return (url) => renderPageHTML(browser, url, options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+  const local = options.local;
+  if (local) return (url) => local.render(url).catch(() => undefined);
+  return undefined;
 }
 
 /** Everything a ladder needs besides the request itself. */
@@ -200,6 +230,7 @@ export function mergeModuleResult(ctx: LadderContext, params: {
     text,
     references: sourceURL ? mergeReferences(sourceURL, result.references) : (result.references ?? []),
     ...(result.assets?.length ? { assets: result.assets } : {}),
+    ...(result.files?.length ? { files: result.files } : {}),
     metadata: { ...result.metadata },
     accessLevel: maxAccessLevel(result.accessLevel ?? "none", params.minAccessLevel),
     depthCap: maxDepth(result.depthCap ?? "saveOnly", params.minDepthCap),

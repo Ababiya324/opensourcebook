@@ -15,6 +15,7 @@ import { BackupSchedule } from "./backups.ts";
 import { Updates } from "./updates.ts";
 import { FolderWatch } from "./folder-watch.ts";
 import { LocalFiles } from "./local-files.ts";
+import { LocalReadingTools } from "./local-tools.ts";
 import { AgentSignIns } from "./signin.ts";
 import { VoiceInstalls } from "./voice.ts";
 import { Phone, phoneChoice, rememberPhone } from "./phone.ts";
@@ -150,7 +151,9 @@ export async function run(w: Wiring, options: RunOptions, programs: Program[] = 
     // The folders projects are linked to are watched while it runs, so their files show in the project on their own.
     if (w.ports.engine && w.secrets.OPENSOURCEBOOK_CLIENT_TOKEN) watching = new FolderWatch({ engine: url(w, "engine"), token: w.secrets.OPENSOURCEBOOK_CLIENT_TOKEN, note });
     const linksChanged = watching ? () => void watching?.refresh() : undefined;
-    files = new LocalFiles({ state: w.home, port: w.ports.files, token: w.secrets.FILES_TOKEN, ...(linksChanged ? { onLinks: linksChanged } : {}) });
+    // The engine's reading tools on this computer (a browser, text in pictures, speech to text, captions), each used when it is installed.
+    const tools = new LocalReadingTools({ root: w.root, env: w.env });
+    files = new LocalFiles({ state: w.home, port: w.ports.files, token: w.secrets.FILES_TOKEN, tools, ...(linksChanged ? { onLinks: linksChanged } : {}) });
     try {
       await files.start();
     } catch (error) {

@@ -1,3 +1,6 @@
+import { expandSourceFile, emailAttachments, sourceFileFormat, type SourceFile } from "./formats";
+import { expandExport, ExportError } from "./formats/registry";
+import { contentTypeForName, normalizeUploadContentType } from "../uploads";
 /**
  * Adding a source and extracting it: "one source, extracted once, cached by
  * hash" (engine/README.md).
@@ -16,6 +19,7 @@
  */
 import { normalizeURL } from "../extract/html";
 import { inferKind, isTextFile } from "../extract/kinds";
+import { addressOf, readerFileKind, readerKind } from "../extract/readers";
 import { MAX_SOURCE_CHARS, textEnvelope } from "../extract/context";
 import { isHTTPURL, sha256Hex } from "../net";
 import type { StudioRepositories } from "../studio/repositories";
@@ -125,12 +129,71 @@ export class SourceService {
     return project && project.ownerId === ownerId ? project.id : undefined;
   }
 
+  /** Expand a supported export into ordinary uploaded sources, each with its own file and exact reading. */
+  async importUpload(input: AddSourceInput): Promise<AddedSource[] | undefined> {
+    if (!input.uploadId) return undefined;
+    const upload = await this.options.uploads.getUpload(input.uploadId);
+    if (!upload) return undefined;
+    let files;
+    try { files = expandExport(upload.filename ?? "", new Uint8Array(upload.bytes)); }
+    catch (error) { if (error instanceof ExportError) throw new SourceInputError("invalid_export", error.message); throw error; }
+    if (!files) return undefined;
+    // A ZIP that holds a document a note or chat format does not read is an ordinary archive: each file its own source.
+    if (/\.zip$/i.test(upload.filename ?? "") && files.some((file) => !file.source && readOnItsOwn(file.name))) return undefined;
+    const importId = await sha256Hex(upload.bytes);
+    if (this.options.localFiles?.saveImport) await this.options.localFiles.saveImport(input.projectId ?? "inbox", importId, files);
+    const result: AddedSource[] = [];
+    for (const file of files) {
+      // Media is retained beside the notes; it is not presented as a source that has been read.
+      const stored = await this.options.uploads.putUpload(file.bytes, file.contentType, file.name);
+      if (!stored) throw new SourceInputError("uploads_disabled", "Files cannot be stored right now.", 503);
+      if (!file.source) continue;
+      const added = await this.add({ ownerId: input.ownerId, projectId: input.projectId, uploadId: stored.id });
+      if (added.existing) await this.options.uploads.deleteUpload(stored.id);
+      else await this.ensureExtracted(added.source);
+      result.push({ ...added, source: (await this.repos.sources.get(added.source.id))!, extraction: (await this.repos.sources.getExtraction(added.source.contentHash))! });
+    }
+    return result;
+  }
+
   /**
    * Records a source without extracting it (text is extracted on the spot;
    * it needs no network). A repeat of the same content in the same place
    * returns the existing item.
    */
   async add(input: AddSourceInput): Promise<AddedSource> {
+    if (input.kind !== undefined && !isSourceKind(input.kind)) {
+      throw new SourceInputError("invalid_source_kind", `sourceKind must be one of ${SOURCE_KINDS.join(", ")}`);
+    }
+    return this.addFileSource({ ...input, uploadId: input.uploadId?.trim() }, { remaining: 512, bytes: 64 * 1024 * 1024 }, 0);
+  }
+
+  private async addFileSource(input: AddSourceInput, budget: { remaining: number; bytes: number }, depth: number): Promise<AddedSource> {
+    if (depth > 8) throw new SourceInputError("archive_limit", "This source has too many nested attachments.");
+    if (input.uploadId) {
+      const upload = await this.options.uploads.getUpload(input.uploadId);
+      if (upload) {
+        let expanded;
+        try { expanded = await expandSourceFile(upload); }
+        catch (error) { throw new SourceInputError("invalid_archive", error instanceof Error ? error.message : "This archive could not be read."); }
+        if (expanded) {
+          const files = expanded.flatMap((file) => {
+            const contentType = contentTypeForName(file.name);
+            if (!contentType || !normalizeUploadContentType(contentType)) return [];
+            const candidate = { bytes: file.bytes, contentType, filename: file.name };
+            // Nested containers are left alone; this keeps every expansion bounded.
+            return sourceFileFormat(candidate)?.expand ? [] : [candidate];
+          });
+          if (!files.length) throw new SourceInputError("empty_archive", "This archive has no supported source files.");
+          let first: AddedSource | undefined;
+          for (const file of files) {
+            const added = await this.addExpandedFile(input, file, budget, depth + 1);
+            first ??= added;
+          }
+          return first!;
+        }
+      }
+    }
     const resolved = await this.resolve(input);
     const { extraction, created } = await this.repos.sources.ensureExtraction(resolved.contentHash, resolved.kind);
 
@@ -161,7 +224,35 @@ export class SourceService {
         existing: false,
       };
     }
+    if (input.uploadId) {
+      const upload = await this.options.uploads.getUpload(input.uploadId);
+      if (upload) {
+        let attachments: ReturnType<typeof emailAttachments> = [];
+        try { attachments = emailAttachments(upload); } catch { /* The reader reports malformed email at extraction. */ }
+        for (const attachment of attachments) {
+          const contentType = contentTypeForName(attachment.name);
+          if (contentType && normalizeUploadContentType(contentType) && !sourceFileFormat({ contentType, filename: attachment.name })?.expand) {
+            await this.addExpandedFile(input, { bytes: attachment.bytes, contentType, filename: attachment.name }, budget, depth + 1);
+          }
+        }
+      }
+    }
     return { source, extraction, existing: false };
+  }
+
+  private async addExpandedFile(input: AddSourceInput, file: SourceFile, budget: { remaining: number; bytes: number }, depth: number): Promise<AddedSource> {
+    if (--budget.remaining < 0 || (budget.bytes -= file.bytes.byteLength) < 0) {
+      throw new SourceInputError("archive_limit", "This source contains too many files or too much unpacked content.");
+    }
+    const stored = await this.options.uploads.putUpload(file.bytes, file.contentType, file.filename);
+    if (!stored) throw new SourceInputError("uploads_disabled", "File storage is unavailable.", 503);
+    const added = await this.addFileSource({ ownerId: input.ownerId, projectId: input.projectId, uploadId: stored.id, origin: input.origin }, budget, depth);
+    if (added.source.uploadId !== stored.id) await this.options.uploads.deleteUpload(stored.id);
+    // One unreadable member must not prevent the remaining files from being added.
+    try { await this.ensureExtracted(added.source); } catch (error) {
+      if (error instanceof SourceInputError) throw error;
+    }
+    return added;
   }
 
   /**
@@ -263,9 +354,11 @@ export class SourceService {
 
     const rawURL = input.url?.trim();
     if (rawURL) {
-      const url = isHTTPURL(rawURL) ? normalizeURL(rawURL) : undefined;
-      if (!url) throw new SourceInputError("invalid_source_url", "url must be an absolute HTTP(S) URL");
-      return { contentHash: `url:${await sha256Hex(url)}`, kind: inferKind(input.kind ?? "web", url), url, origin: "link" };
+      // A DOI, an arXiv id or a Zotero item link is added as the address it is read from.
+      const address = addressOf(rawURL) ?? rawURL;
+      const url = isHTTPURL(address) ? normalizeURL(address) : undefined;
+      if (!url) throw new SourceInputError("invalid_source_url", "url must be an absolute HTTP(S) URL, a DOI, an arXiv id or a Zotero item link");
+      return { contentHash: `url:${await sha256Hex(url)}`, kind: inferKind(input.kind ?? readerKind(url) ?? "web", url), url, origin: "link" };
     }
 
     const text = input.text?.trim();
@@ -286,9 +379,22 @@ export interface ExtractOptions {
   file?: StoredUpload;
 }
 
+/**
+ * Whether the archive reader would add a file in a ZIP as a source of its own: a document, not a picture, a sound, a
+ * video, a JSON file or another archive, which an export keeps beside its notes.
+ */
+function readOnItsOwn(filename: string): boolean {
+  const contentType = contentTypeForName(filename);
+  if (!contentType || contentType === "application/json" || /^(image|audio|video)\//.test(contentType)) return false;
+  return !sourceFileFormat({ contentType, filename })?.expand;
+}
+
 /** The kind of source a file is, from its type and name, unless one was asked for. */
 export function fileKind(contentType: string, filename: string | undefined, asked?: SourceKind): SourceKind {
-  return contentType === "application/pdf" ? "pdf" : (asked ?? (isTextFile(contentType, filename) ? "text" : "unknown"));
+  if (contentType === "application/pdf") return "pdf";
+  if (asked) return asked;
+  const format = sourceFileFormat({ contentType, filename });
+  return readerFileKind(contentType, filename) ?? (format?.read || isTextFile(contentType, filename) ? "text" : "unknown");
 }
 
 /** The type a linked folder's file is read as, by its name (the same list uploads are checked against). */

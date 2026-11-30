@@ -2,6 +2,8 @@ import type { AssetStore } from "../../assets";
 import type { FetchLike, SourceEnvelope } from "../../types";
 import { boundedFetch, hostname } from "../../net";
 import { capForWeb, defaultFetch, mergeModuleResult, sourceReference, videoTier, type LadderContext } from "../context";
+import { localCaptionsTier } from "../captions";
+import { guardOf } from "../../guard";
 import { cleanOptional, cleanText, fetchHTML } from "../html";
 import { isRedditURL } from "../kinds";
 import { ReadingGaps, gaps as gapLists } from "../limits";
@@ -130,8 +132,14 @@ export async function extractSocial(
       now,
     });
   }
+  // A post's video, read for its words by this computer's yt-dlp when it is installed.
+  const local = await localCaptionsTier(ctx.options.local, sourceURL, guardOf(fetcher).check, assetStore, ctx.options.maxTextChars);
+  if (local.reading) {
+    return mergeModuleResult(ctx, { result: local.reading, kind: "social", sourceText, sourceURL, textIncludesSource: false, minAccessLevel: sourceText ? "partial" : "none", minDepthCap: sourceText ? "tiny" : "saveOnly", now });
+  }
   const references = [sourceReference(sourceURL)];
   const gaps = new ReadingGaps().note("Social platforms may require authentication or block content extraction");
+  if (local.note) gaps.note(local.note);
   // X/Twitter tier: the public oEmbed endpoint is unreliable from datacenters
   // (observed returning empty bodies 2026-08-09); fxtwitter's public API mirrors
   // full tweet JSON. Deleted/private posts are reported honestly, not faked.

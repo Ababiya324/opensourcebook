@@ -170,6 +170,8 @@ export interface ScenesSource {
   /** The original file on this computer, when the source is one (a file of a linked folder); none for an upload kept only in the engine. */
   path?: string;
   pictures?: Array<{ url: string; kind: string; caption?: string; page?: number; timestampMs?: number; width?: number; height?: number; contentType?: string }>;
+  /** Real files the engine kept for a source read from a link (the page, the downloaded document, its Markdown), by their `/v1/assets/<id>` path here. */
+  files?: Array<{ url: string; name: string; contentType: string; role: string }>;
 }
 
 export interface ScenesLimits {

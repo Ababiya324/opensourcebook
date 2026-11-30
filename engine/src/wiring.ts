@@ -57,6 +57,7 @@ import type {
 } from "./types";
 import { UploadStore } from "./uploads";
 import { localFilesFromEnv, type LocalFiles } from "./local-files";
+import { localToolsFromEnv } from "./local-tools";
 import { VideoMakersEngine, type VideoMaker, type VideoMakerRegistry } from "./engines/video/makers";
 import { refreshScenesStatus, ScenesClient } from "./engines/video/scenes/client";
 import { createScenesMaker } from "./engines/video/scenes/maker";
@@ -105,11 +106,15 @@ export function depsForEnv(env: WorkerEnv): EngineDeps | undefined {
   const repos = createStudioRepositories(env.OPENSOURCEBOOK_JOB_DB);
   const assets = new AssetStore(env.OPENSOURCEBOOK_ASSETS);
   const uploads = new UploadStore(env.OPENSOURCEBOOK_ASSETS);
+  const localTools = localToolsFromEnv(env, fetchImpl);
   const extractor = createSourceExtractor({
     ...(env.YTDLP_SIDECAR_URL ? { sidecarURL: env.YTDLP_SIDECAR_URL } : {}),
     ...(env.YTDLP_SIDECAR_TOKEN ? { sidecarToken: env.YTDLP_SIDECAR_TOKEN } : {}),
     ...(env.JINA_API_KEY ? { jinaApiKey: env.JINA_API_KEY } : {}),
     ...(env.BROWSER ? { browser: browserLauncherFor(env.BROWSER) } : {}),
+    ...(env.PAPERS_CONTACT_EMAIL ? { contactEmail: env.PAPERS_CONTACT_EMAIL } : {}),
+    // This computer's reading tools (a browser, text in pictures, speech to text, captions), through the launcher.
+    ...(localTools ? { local: localTools } : {}),
   });
   const openAlex = () =>
     createOpenAlexProvider({

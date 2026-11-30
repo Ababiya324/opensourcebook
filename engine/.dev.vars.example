@@ -65,5 +65,8 @@ ITEM_MAKER_DEFAULT=
 OPENALEX_MAILTO=
 OPENALEX_BASE_URL=
 
+# Optional: the contact email sent to Unpaywall when a paper is found by its DOI (no key needed; a generic one is sent without it).
+PAPERS_CONTACT_EMAIL=
+
 # Optional: public base for /v1/assets/<id> when the worker sits behind a custom domain.
 ASSET_PUBLIC_BASE_URL=

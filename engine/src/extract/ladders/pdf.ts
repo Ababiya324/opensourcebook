@@ -21,6 +21,7 @@ export async function extractPDF(
     timeoutMs: ctx.options.timeoutMs,
     maxBytes: ctx.options.pdfMaxBytes,
     maxTextChars: ctx.options.maxTextChars,
+    ...(ctx.options.local ? { local: ctx.options.local } : {}),
   });
   if (pdf) {
     const suppliedText = sourceText.length > 0;

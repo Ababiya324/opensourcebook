@@ -51,7 +51,7 @@ export function isPlainDataContentType(contentType: string): boolean {
  * kind always wins.
  */
 export function officeSourceKind(kind: SourceKind, result: ModuleExtraction): SourceKind {
-  if (result.metadata?.extraction !== "office-xlsx") return kind;
+  if (result.metadata?.extraction !== "office-xlsx" && result.metadata?.extraction !== "office-xls") return kind;
   return kind === "text" || kind === "unknown" || kind === "web" ? "spreadsheet" : kind;
 }
 
@@ -65,12 +65,6 @@ export function officeSourceKind(kind: SourceKind, result: ModuleExtraction): So
 export function webSourceKind(kind: SourceKind, result: ModuleExtraction): SourceKind {
   if (result.metadata?.schemaType !== "Recipe") return kind;
   return kind === "text" || kind === "unknown" || kind === "web" ? "recipe" : kind;
-}
-
-/** A link on a Google Drive or Docs host. */
-export function isDriveURL(value: string): boolean {
-  const host = hostname(value)?.toLowerCase();
-  return Boolean(host && DRIVE_HOSTS.has(host));
 }
 
 export function isRedditURL(value: string): boolean {
@@ -115,5 +109,7 @@ const TEXT_FILE_EXTENSIONS = /\.(txt|text|md|markdown|csv|tsv|json)$/i;
 export function isTextFile(contentType: string, filename: string | undefined): boolean {
   const type = contentType.split(";")[0].trim().toLowerCase();
   if (isPlainDataContentType(type)) return true;
-  return (type === "" || type === "application/octet-stream") && !!filename && TEXT_FILE_EXTENSIONS.test(filename);
+  if (!filename || !TEXT_FILE_EXTENSIONS.test(filename)) return false;
+  // Browsers on Windows send a .csv as an Excel file (`application/vnd.ms-excel`); by its name it is text.
+  return type === "" || type === "application/octet-stream" || (type === "application/vnd.ms-excel" && /\.(csv|tsv|txt)$/i.test(filename));
 }

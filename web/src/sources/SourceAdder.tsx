@@ -4,6 +4,7 @@ import { useApi } from "../app/context";
 import { errorText } from "../api/errors";
 import { countFiles, readableFiles } from "./fileTypes";
 import { fromDataTransfer, fromFolderPick } from "./dropped";
+import { paperName } from "./paperName";
 import { fileEntry, linkEntry, textEntry, type NewEntry } from "./useAddQueue";
 import { useNarrow } from "./useNarrow";
 import type { QueueEntry } from "./addFiles";
@@ -43,7 +44,7 @@ const TILES: ReadonlyArray<{ id: Tile; label: string; short: string; icon: React
 const FIELD: Record<Exclude<Tile, "text">, { label: string; placeholder: string; help?: string; hosts?: RegExp }> = {
   youtube: { label: "YouTube link", placeholder: "https://www.youtube.com/watch?v=…", hosts: /(^|\.)(youtube\.com|youtu\.be)$/i },
   drive: { label: "Google Drive link", placeholder: "https://drive.google.com/…", help: "The file or folder must be shared by link.", hosts: /(^|\.)(drive|docs)\.google\.com$/i },
-  link: { label: "Link", placeholder: "https://…" },
+  link: { label: "Link", placeholder: "https://…", help: "A web address, or a paper's DOI, arXiv id or Zotero link." },
 };
 
 /** A web address as typed, or nothing when it is not one (or not on the given host). */
@@ -108,9 +109,10 @@ export function SourceAdder({ onEntries, disabled = false, initial, noFolder = f
       onEntries([textEntry(value, title)]);
     } else {
       const spec = FIELD[open];
-      const address = readAddress(value, spec.hosts);
+      // A bare DOI reads as an address too (10.1038 is a host), so a paper's name is asked about first.
+      const address = (open === "link" ? paperName(value) : undefined) ?? readAddress(value, spec.hosts);
       if (!address) {
-        setBad(open === "link" ? "That is not a web address." : `That is not a ${open === "youtube" ? "YouTube" : "Google Drive"} link.`);
+        setBad(open === "link" ? "That is not a web address, a DOI or an arXiv id." : `That is not a ${open === "youtube" ? "YouTube" : "Google Drive"} link.`);
         return;
       }
       onEntries([linkEntry(address, open)]);

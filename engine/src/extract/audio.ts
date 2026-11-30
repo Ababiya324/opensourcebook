@@ -8,6 +8,9 @@ import { audioLengthMs, runningTime } from "./audio-length";
 import type { ModuleExtraction } from "./module";
 export type { AudioTranscription, AudioTranscribingProvider } from "../types";
 import type { AudioTranscription, AudioTranscribingProvider } from "../types";
+import type { LocalTools, TimedLine } from "../local-tools";
+import { clock, paragraphs } from "./captions";
+import { keepSourceFiles, markdownDocument, titleOfFileName } from "./files";
 
 export interface ExtractAudioInput {
   /** Raw audio bytes when the caller already has them; wins over `url`. */
@@ -28,7 +31,14 @@ export interface ExtractAudioInput {
   timeoutMs: number;
   maxBytes: number;
   maxTextChars: number;
+  /** This computer's speech to text (../local-tools.ts), when no sidecar is set up. */
+  local?: Pick<LocalTools, "transcribe">;
+  /** The file's name, which the speech tool may need to know its kind. */
+  filename?: string;
 }
+
+/** Said when no speech to text is set up anywhere. */
+export const SPEECH_NOT_SET_UP = "Turning speech into text is not set up, so the audio's words were not read.";
 
 /**
  * Audio tier: resolves raw bytes (supplied or bounded GET), transcribes them
@@ -47,12 +57,19 @@ export async function extractAudioModule(input: ExtractAudioInput): Promise<Modu
 
   const gaps = new ReadingGaps();
   const sidecar = await transcribeWithSidecar(input, bytes, contentType, sourceURL);
-  const canTranscribe = Boolean(sidecar) || hasTranscribeAudio(input.provider);
-  const transcription = sidecar ?? await transcribeAudio(input.provider, bytes, contentType);
+  // This computer's own speech model, through the launcher, when no sidecar answered.
+  const local = !sidecar && input.local ? await input.local.transcribe(bytes, contentType, input.filename).catch(() => undefined) : undefined;
+  const localText = local?.ok ? (local.value.segments.length ? paragraphs(local.value.segments) : local.value.text.trim()) : "";
+  const fromLocal: AudioTranscription | undefined = local?.ok && localText ? { text: localText, ...(local.value.language ? { language: local.value.language } : {}), source: local.value.tool } : undefined;
+  if (local && !local.ok) gaps.note(`Speech to text on this computer: ${local.message}`);
+  const canTranscribe = Boolean(sidecar) || Boolean(local?.ok) || hasTranscribeAudio(input.provider);
+  const transcription = sidecar ?? fromLocal ?? await transcribeAudio(input.provider, bytes, contentType);
   const transcript = transcription?.text;
+  const timed = fromLocal && local?.ok ? local.value.segments : [];
 
   const asset = await persistAudio(input, bytes, contentType, sourceURL, gaps);
-  if (!asset && !transcript) return undefined;
+  // Nothing kept and nothing read gives the ladder's own fallback, unless this computer said what it lacks.
+  if (!asset && !transcript && !(local && !local.ok && local.missing)) return undefined;
   // Only audio that cannot be played at all (not kept, no link to it) matters to the person.
   if (!asset) gaps.add("The audio itself could not be kept, only its words.", "No asset reference: the audio was neither persisted nor linkable");
   // How long it plays, from the file's own header, so a list can say it (sources/detail.ts).
@@ -61,13 +78,15 @@ export async function extractAudioModule(input: ExtractAudioInput): Promise<Modu
   if (!transcript) {
     if (canTranscribe) {
       gaps.add("The audio's words could not be turned into text.", "The audio was stored, but the transcription provider returned no transcript");
+    } else if (local && !local.ok && local.missing) {
+      // The launcher says what this computer needs, in plain words.
+      gaps.add(`The audio's words were not read. ${local.message}`, "No speech to text: no sidecar, no provider, and none on this computer");
     } else {
-      gaps.add(
-        "Turning speech into text is not set up, so the audio's words were not read.",
-        "The audio was stored, but no transcription is available: the configured provider cannot transcribe audio",
-      );
+      gaps.add(SPEECH_NOT_SET_UP, "The audio was stored, but no transcription is available: the configured provider cannot transcribe audio");
     }
   }
+  // The words with their times, as a file beside the recording.
+  const files = timed.length ? await keepTranscript(input, timed, sourceURL) : [];
 
   return {
     ...(transcript ? { text: transcript.slice(0, input.maxTextChars) } : {}),
@@ -82,6 +101,7 @@ export async function extractAudioModule(input: ExtractAudioInput): Promise<Modu
       ...(transcription?.language ? { language: transcription.language } : {}),
     },
     ...(asset ? { assets: [asset] } : {}),
+    ...(files.length ? { files } : {}),
     ...(sourceURL ? { references: [{ url: sourceURL, domain: hostname(sourceURL), label: "source" as const }] } : {}),
     accessLevel: transcript ? "full" : "metadata",
     depthCap: depthCapForTranscript(transcript?.length ?? 0),
@@ -315,3 +335,9 @@ function normalizeURL(value: string): string | undefined {
   }
 }
 
+/** A recording's transcript as Markdown, each line with its time, kept beside it. */
+export async function keepTranscript(input: { assetStore?: AssetStore; filename?: string }, lines: TimedLine[], sourceURL?: string) {
+  const stem = titleOfFileName(input.filename) ?? (sourceURL ? hostname(sourceURL) : undefined) ?? "recording";
+  const body = ["## Transcript", "", ...lines.map((line) => `[${clock(line.startMs)}] ${line.text}`)].join("\n");
+  return keepSourceFiles(input.assetStore, [{ content: markdownDocument({ title: stem, ...(sourceURL ? { url: sourceURL } : {}), body }), file: { stem: `${stem} transcript`, contentType: "text/markdown", role: "text", ...(sourceURL ? { sourceURL } : {}) } }]);
+}

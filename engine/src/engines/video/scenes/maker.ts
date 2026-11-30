@@ -741,7 +741,7 @@ function toWirePassage(passage: Passage): ScenesPassage {
 /** The kinds of a source's kept media that are pictures, for the video's job folder. */
 const PICTURE_KINDS: ReadonlySet<string> = new Set(["image", "figure", "frame", "slide", "thumbnail"]);
 
-/** A source as the scenes service's job folder takes it: where it came from and the pictures already kept from it. */
+/** A source as the scenes service's job folder takes it: where it came from, the pictures already kept from it and its kept files. */
 function toWireSource(source: NodeSource): ScenesSource {
   const envelope = source.envelope;
   const url = envelope.originalURL ?? envelope.canonicalURL;
@@ -764,6 +764,7 @@ function toWireSource(source: NodeSource): ScenesSource {
     ...(url && /^https?:\/\//.test(url) ? { url } : {}),
     ...(source.path ? { path: source.path } : {}),
     ...(pictures.length > 0 ? { pictures } : {}),
+    ...(envelope.files?.length ? { files: envelope.files.map((file) => ({ url: file.url, name: file.name, contentType: file.contentType, role: file.role })) } : {}),
   };
 }
 

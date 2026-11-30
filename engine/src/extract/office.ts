@@ -7,18 +7,11 @@ const MAX_IMAGES = 8;
 const MIN_IMAGE_BYTES = 10_000;
 const MAX_SHEETS = 10;
 const MAX_ROWS_PER_SHEET = 500;
-/** Zip-bomb guards: absurd member counts or inflated entry sizes are rejected. */
-const MAX_ZIP_ENTRIES = 2_048;
-const MAX_ENTRY_BYTES = 64 * 1024 * 1024;
-const ZIP_LOCAL_HEADER = 0x04034b50;
-const ZIP_CENTRAL_HEADER = 0x02014b50;
-const ZIP_EOCD = 0x06054b50;
-/** EOCD is 22 bytes plus up to 64KB of trailing comment. */
-const EOCD_MIN_BYTES = 22;
-const EOCD_SCAN_BYTES = 65_535 + EOCD_MIN_BYTES;
 
 export type { ModuleExtraction } from "./module";
 import { ReadingGaps, SOME_PICTURES_LEFT_OUT } from "./limits";
+import { decodeEntry, hasZipMagic, inflateEntry, readBodyWithCap, readCentralDirectory, readZipText, type ZipEntry, type ZipReader } from "./zip";
+import { hasCompoundMagic, readLegacyOffice, type LegacyFormat } from "./legacy-office";
 import type { ModuleExtraction } from "./module";
 
 export interface ExtractOfficeInput {
@@ -56,15 +49,6 @@ const IMAGE_CONTENT_TYPES: Record<string, string> = {
   wmf: "image/x-wmf",
 };
 
-interface ZipEntry {
-  name: string;
-  /** 0 = stored, 8 = raw deflate. */
-  method: number;
-  compressedSize: number;
-  uncompressedSize: number;
-  localHeaderOffset: number;
-}
-
 interface OfficeImageCandidate {
   /** Raw embedded bytes, persisted as-is. */
   bytes: Uint8Array;
@@ -92,6 +76,8 @@ export async function extractOfficeModule(input: ExtractOfficeInput): Promise<Mo
     const sourceURL = input.url ? normalizeURL(input.url) : undefined;
     const data = await resolveOfficeBytes(input, sourceURL);
     if (!data) return undefined;
+    // An older Office file (.doc, .ppt, .xls), or a newer one protected with a password: a compound file, not a ZIP.
+    if (hasCompoundMagic(data)) return legacyOffice(data, input, sourceURL);
     const entries = readCentralDirectory(data);
     if (!entries) return undefined;
     const filename = input.filename ?? (sourceURL ? urlBasename(sourceURL) : undefined);
@@ -141,6 +127,56 @@ export async function extractOfficeModule(input: ExtractOfficeInput): Promise<Mo
   }
 }
 
+const LEGACY_CONTENT_TYPES: Record<LegacyFormat, string> = {
+  doc: "application/msword",
+  ppt: "application/vnd.ms-powerpoint",
+  xls: "application/vnd.ms-excel",
+};
+
+/** What a file's type or name says it is among the older Office formats (a newer one's name means its older kin). */
+function legacyHint(contentType: string | undefined, filename: string | undefined): LegacyFormat | undefined {
+  const type = contentType?.toLowerCase() ?? "";
+  const name = filename?.toLowerCase() ?? "";
+  if (type.includes("msword") || type.includes("wordprocessingml") || /\.docx?$/.test(name)) return "doc";
+  if (type.includes("powerpoint") || type.includes("presentationml") || /\.pptx?$/.test(name)) return "ppt";
+  if (type.includes("ms-excel") || type.includes("spreadsheetml") || /\.xlsx?$/.test(name)) return "xls";
+  return undefined;
+}
+
+/** An older Office file read by ./legacy-office, or a plain line on what to do when it can't be. */
+function legacyOffice(data: Uint8Array, input: ExtractOfficeInput, sourceURL: string | undefined): ModuleExtraction {
+  const filename = input.filename ?? (sourceURL ? urlBasename(sourceURL) : undefined);
+  const read = readLegacyOffice(data, legacyHint(input.contentType, filename));
+  const gaps = new ReadingGaps();
+  const references = sourceURL ? { references: [{ url: sourceURL, domain: hostname(sourceURL), label: "source" as const }] } : {};
+  if (!read.ok) {
+    gaps.add(read.plain, read.note);
+    return {
+      ...(input.sourceText.trim() ? { text: input.sourceText.trim() } : {}),
+      ...(sourceURL ? { canonicalURL: sourceURL } : {}),
+      metadata: { extraction: "office-legacy-unread", ...(read.format ? { contentType: LEGACY_CONTENT_TYPES[read.format] } : {}) },
+      ...references,
+      accessLevel: "none",
+      depthCap: "saveOnly",
+      ...gaps.fields(),
+    };
+  }
+  for (const note of read.notes) gaps.note(note);
+  for (const line of read.gaps) gaps.add(line, line);
+  const extractedText = cleanOfficeText(read.text);
+  const text = [input.sourceText.trim(), extractedText].filter(Boolean).join("\n\n").slice(0, input.maxTextChars);
+  return {
+    text,
+    ...(sourceURL ? { canonicalURL: sourceURL } : {}),
+    excerpt: extractedText.slice(0, 500),
+    metadata: { extraction: `office-${read.format}`, contentType: LEGACY_CONTENT_TYPES[read.format], ...read.counts },
+    ...references,
+    accessLevel: "full",
+    depthCap: depthCapForText(text.length),
+    ...gaps.fields(),
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Byte resolution (mirrors pdf.ts: oversized or non-ZIP bodies are rejected)
 // ---------------------------------------------------------------------------
@@ -149,7 +185,7 @@ async function resolveOfficeBytes(input: ExtractOfficeInput, sourceURL: string |
   if (input.bytes) {
     if (input.bytes.byteLength === 0 || input.bytes.byteLength > input.maxBytes) return undefined;
     const data = new Uint8Array(input.bytes);
-    return hasZipMagic(data) ? data : undefined;
+    return hasZipMagic(data) || hasCompoundMagic(data) ? data : undefined;
   }
   if (!sourceURL) return undefined;
   return fetchOfficeBytes(sourceURL, input.fetchImpl, input.timeoutMs, input.maxBytes);
@@ -163,127 +199,10 @@ async function fetchOfficeBytes(url: string, fetchImpl: FetchLike, timeoutMs: nu
   if (declaredLength > maxBytes) return undefined;
   try {
     const data = await readBodyWithCap(response, maxBytes);
-    return data && hasZipMagic(data) ? data : undefined;
+    return data && (hasZipMagic(data) || hasCompoundMagic(data)) ? data : undefined;
   } catch {
     return undefined;
   }
-}
-
-/** A truncated archive cannot be read (its central directory lives at the end), so oversize bodies are rejected, not sliced. */
-async function readBodyWithCap(response: Response, maxBytes: number): Promise<Uint8Array | undefined> {
-  if (!response.body) {
-    const buffer = await response.arrayBuffer();
-    return buffer.byteLength <= maxBytes ? new Uint8Array(buffer) : undefined;
-  }
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > maxBytes) {
-      await reader.cancel().catch(() => undefined);
-      return undefined;
-    }
-    chunks.push(value);
-  }
-  const data = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    data.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return data;
-}
-
-function hasZipMagic(data: Uint8Array): boolean {
-  // A non-empty archive always opens with a PK\x03\x04 local file header.
-  return data.length >= 4 && data[0] === 0x50 && data[1] === 0x4b && data[2] === 3 && data[3] === 4;
-}
-
-// ---------------------------------------------------------------------------
-// Minimal ZIP reader: central directory walk + store/deflate-raw inflation.
-// Office archives always carry a central directory, so local-header streaming
-// is never needed. CRCs are trusted, not verified.
-// ---------------------------------------------------------------------------
-
-interface ZipReader {
-  data: Uint8Array;
-  entries: ZipEntry[];
-}
-
-function readCentralDirectory(data: Uint8Array): ZipEntry[] | undefined {
-  if (data.length < EOCD_MIN_BYTES) return undefined;
-  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
-  let eocd = -1;
-  const scanStart = Math.max(0, data.length - EOCD_SCAN_BYTES);
-  for (let i = data.length - EOCD_MIN_BYTES; i >= scanStart; i--) {
-    if (view.getUint32(i, true) === ZIP_EOCD) {
-      eocd = i;
-      break;
-    }
-  }
-  if (eocd < 0) return undefined;
-  const count = view.getUint16(eocd + 10, true);
-  if (count > MAX_ZIP_ENTRIES) return undefined;
-  let offset = view.getUint32(eocd + 16, true);
-  const entries: ZipEntry[] = [];
-  const decoder = new TextDecoder();
-  for (let i = 0; i < count; i++) {
-    if (offset + 46 > data.length || view.getUint32(offset, true) !== ZIP_CENTRAL_HEADER) return undefined;
-    const method = view.getUint16(offset + 10, true);
-    const compressedSize = view.getUint32(offset + 20, true);
-    const uncompressedSize = view.getUint32(offset + 24, true);
-    const nameLength = view.getUint16(offset + 28, true);
-    const extraLength = view.getUint16(offset + 30, true);
-    const commentLength = view.getUint16(offset + 32, true);
-    const localHeaderOffset = view.getUint32(offset + 42, true);
-    if (offset + 46 + nameLength > data.length) return undefined;
-    const name = decoder.decode(data.subarray(offset + 46, offset + 46 + nameLength));
-    entries.push({ name, method, compressedSize, uncompressedSize, localHeaderOffset });
-    offset += 46 + nameLength + extraLength + commentLength;
-  }
-  return entries;
-}
-
-async function inflateEntry(data: Uint8Array, entry: ZipEntry): Promise<Uint8Array | undefined> {
-  if (entry.uncompressedSize > MAX_ENTRY_BYTES) return undefined;
-  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
-  const offset = entry.localHeaderOffset;
-  if (offset + 30 > data.length || view.getUint32(offset, true) !== ZIP_LOCAL_HEADER) return undefined;
-  // Local name/extra lengths can differ from the central directory's, so the
-  // data start must come from the local header while sizes come from central.
-  const nameLength = view.getUint16(offset + 26, true);
-  const extraLength = view.getUint16(offset + 28, true);
-  const start = offset + 30 + nameLength + extraLength;
-  const end = start + entry.compressedSize;
-  if (end > data.length) return undefined;
-  const raw = data.subarray(start, end);
-  if (entry.method === 0) return new Uint8Array(raw);
-  if (entry.method === 8) {
-    try {
-      // ZIP deflate is raw DEFLATE, without the two-byte zlib wrapper.
-      return new Uint8Array(
-        await new Response(new Blob([raw.slice()]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer(),
-      );
-    } catch {
-      return undefined;
-    }
-  }
-  return undefined;
-}
-
-async function readZipText(zip: ZipReader, name: string): Promise<string | undefined> {
-  const entry = zip.entries.find((candidate) => candidate.name === name);
-  if (!entry) return undefined;
-  return decodeEntry(zip, entry);
-}
-
-async function decodeEntry(zip: ZipReader, entry: ZipEntry): Promise<string | undefined> {
-  const bytes = await inflateEntry(zip.data, entry);
-  if (!bytes) return undefined;
-  return new TextDecoder().decode(bytes);
 }
 
 // ---------------------------------------------------------------------------

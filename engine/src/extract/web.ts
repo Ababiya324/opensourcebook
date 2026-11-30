@@ -5,6 +5,8 @@ import { type AssetStore } from "../assets";
 import { dropPageFurniture } from "./furniture";
 import { ReadingGaps } from "./limits";
 import { fetchOEmbedFromHTML } from "./oembed";
+import { htmlToMarkdown, htmlToReadableText } from "./markdown";
+import { looksScriptBuilt, mainContentHTML, paywallOf } from "./page-reading";
 import {
   type AccessLevel,
   type AssetKind,
@@ -16,6 +18,8 @@ import {
 const MIN_READER_TEXT = 600;
 /** Said when a page gives too little text to make much from. */
 export const LITTLE_TEXT = "Only a little text could be read from this page.";
+/** Said when a page says it is behind a paywall. */
+export const PAYWALL = "This page is behind a paywall, so only the part shown to everyone was read.";
 const MAX_HARVESTED_IMAGES = 6;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MIN_IMAGE_DIMENSION = 200;
@@ -50,6 +54,20 @@ const GITHUB_NON_REPO_OWNERS = new Set([
 
 export type { ModuleExtraction } from "./module";
 import type { ModuleExtraction } from "./module";
+
+/** The web module's reading, with the page itself for the files kept beside it (./files.ts). */
+export interface WebModuleExtraction extends ModuleExtraction {
+  page?: {
+    /** The page's HTML as it was served (or opened in a browser). */
+    html: string;
+    /** Its article as Markdown. */
+    markdown: string;
+    /** The site says it is behind a paywall. */
+    paywall: boolean;
+    /** It looks built by scripts in the browser. */
+    scriptBuilt: boolean;
+  };
+}
 
 export interface WebModuleInput {
   url: string;
@@ -94,7 +112,7 @@ interface ImageCandidate {
  * absolutize against the page URL, and metadata.extraction gains a "+render"
  * suffix so the producing tier is identifiable.
  */
-export async function extractWebModule(input: WebModuleInput): Promise<ModuleExtraction | undefined> {
+export async function extractWebModule(input: WebModuleInput): Promise<WebModuleExtraction | undefined> {
   try {
     const rendered = input.renderedHTML !== undefined;
     let html: string;
@@ -153,8 +171,22 @@ export async function extractWebModule(input: WebModuleInput): Promise<ModuleExt
     const description = pageDescription;
     const ogImage = metaContent(metaDoc, "og:image") ?? oembed?.metadata.thumbnailURL;
 
-    const readerText = cleanText(reader?.textContent, input.maxTextChars) ?? "";
+    // Reader mode first; when it finds no article or too little, the page's main block (./page-reading).
+    const readerContent = reader?.content ?? "";
+    let articleHTML = readerContent;
+    let readerText = readableText(readerContent, input.maxTextChars);
+    let mainFallback = false;
+    if (readerText.length < MIN_READER_TEXT) {
+      const main = mainContentHTML(html);
+      const mainText = main ? readableText(main, input.maxTextChars) : "";
+      if (main && mainText.length > readerText.length && mainText.length >= MIN_READER_TEXT) {
+        articleHTML = main;
+        readerText = mainText;
+        mainFallback = true;
+      }
+    }
     const readerOK = readerText.length >= MIN_READER_TEXT;
+    const paywall = paywallOf(html);
     const sourceText = input.sourceText.trim();
 
     // Docs-Markdown tier: canonical site Markdown beats reader mode (which
@@ -174,8 +206,9 @@ export async function extractWebModule(input: WebModuleInput): Promise<ModuleExt
     const primaryOK = primaryText.length >= MIN_READER_TEXT;
     const text = [sourceText, repoFacts, primaryText].filter(Boolean).join("\n\n").slice(0, input.maxTextChars).trim();
 
-    const accessLevel: AccessLevel = primaryOK ? "full" : sourceText || title || description ? "partial" : "metadata";
-    const candidates = collectImageCandidates(reader?.content, input.url, ogImage);
+    // Behind a paywall, what was served is the part shown to everyone: never all of it, as far as anyone can tell.
+    const accessLevel: AccessLevel = primaryOK && !paywall ? "full" : primaryOK || sourceText || title || description ? "partial" : "metadata";
+    const candidates = collectImageCandidates(articleHTML, input.url, ogImage);
     const assets = await harvestImages(candidates, input);
 
     // How the page was read is a note for the logs; only what is missing is said to the person.
@@ -198,6 +231,10 @@ export async function extractWebModule(input: WebModuleInput): Promise<ModuleExt
       gaps.add(LITTLE_TEXT, "The page exposed limited readable text");
     }
     if (gitHubRepoSlug(input.url) && !repoFacts) gaps.note("GitHub repository statistics were unavailable");
+    if (mainFallback) gaps.note("Reader mode found no article; the page's main content block was read instead");
+    if (paywall) gaps.add(PAYWALL, "The page declares it is paywalled (isAccessibleForFree false, a locked content tier or a paywall box); only the served part was read");
+    const scriptBuilt = !rendered && looksScriptBuilt(html, primaryText.length);
+    const markdown = siteMarkdown ?? htmlToMarkdown(articleHTML, input.url);
 
     return {
       text: text || undefined,
@@ -206,7 +243,9 @@ export async function extractWebModule(input: WebModuleInput): Promise<ModuleExt
       canonicalURL,
       excerpt: description ?? (primaryText ? primaryText.slice(0, 500) : undefined),
       metadata: {
-        extraction: `${docsText ? `site-markdown${supplements.length ? "+llms-index" : ""}` : readerOK ? "readability" : reader ? "readability-thin+og" : "og-meta"}${rendered ? "+render" : ""}${repoFacts ? "+repo-stats" : ""}${oembed ? "+oembed" : ""}`,
+        extraction: `${docsText ? `site-markdown${supplements.length ? "+llms-index" : ""}` : mainFallback ? "main-content" : readerOK ? "readability" : reader ? "readability-thin+og" : "og-meta"}${rendered ? "+render" : ""}${repoFacts ? "+repo-stats" : ""}${oembed ? "+oembed" : ""}`,
+        ...(paywall ? { paywall: "true" } : {}),
+        ...(/^video/i.test(metaContent(metaDoc, "og:type") ?? "") ? { pageType: "video" } : {}),
         ...(siteName ? { siteName } : {}),
         ...(published ? { published } : {}),
         ...(schemaType ? { schemaType } : {}),
@@ -227,10 +266,16 @@ export async function extractWebModule(input: WebModuleInput): Promise<ModuleExt
       accessLevel,
       depthCap: capForWeb(accessLevel, primaryText.length),
       ...gaps.fields(),
+      page: { html, markdown, paywall, scriptBuilt },
     };
   } catch {
     return undefined;
   }
+}
+
+/** An article's words as paragraphs, cut to the most a source keeps. */
+function readableText(articleHTML: string, maxChars: number): string {
+  return htmlToReadableText(articleHTML).slice(0, maxChars).trim();
 }
 
 /** Picks article images (plus the OG preview as a leading thumbnail), capped and junk-filtered. */

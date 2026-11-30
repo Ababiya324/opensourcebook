@@ -48,6 +48,10 @@ export async function createSource(request: Request, deps: EngineDeps): Promise<
   }
 
   try {
+    const imported = await deps.sources.importUpload({ ownerId: auth.ownerId, projectId, uploadId: optionalString(body, "uploadId") });
+    if (imported?.length) {
+      return json({ ...(await sourceView(deps, imported[0]!.source)), importedSources: await Promise.all(imported.map(item => sourceView(deps, item.source))) }, imported.every(item => item.existing) ? 200 : 201);
+    }
     const added = await deps.sources.add({
       ownerId: auth.ownerId,
       ...(projectId ? { projectId } : {}),

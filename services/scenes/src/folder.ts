@@ -1,14 +1,15 @@
 /**
  * A video's job folder beyond the service's own files (docs/JOB-FOLDER.md): a note for the video agent (`README.md`),
- * the video's sources (`sources/`, a link to each that is a file on disk and `sources.json`), and what the engine already
- * read from them (`extracted/<source>/`: the text, and the pictures it kept). Nothing new is read from a source here.
+ * the video's sources (`sources/`: a link to each that is a file on disk, the files the engine kept for each read from
+ * a link, and `sources.json`), and what the engine already read from them (`extracted/<source>/`: the text, and the
+ * pictures it kept). Nothing new is read from a source here.
  * Also what happens to a job folder once its video ends: copied out to the library when one is set, and cleaned up
  * once it is neither among the last jobs nor recent.
  */
 import { spawn } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, isAbsolute, join } from "node:path";
-import type { JobSource, SourcePicture, VideoRequest } from "./request.ts";
+import type { JobSource, SourceFile, SourcePicture, VideoRequest } from "./request.ts";
 
 /** What in a job folder the video agent may read beside its own `work/`, without changing it. */
 export const BESIDE_WORK = ["README.md", "sources", "extracted"] as const;
@@ -44,6 +45,8 @@ export interface SourceEntry {
   path?: string;
   url?: string;
   link?: string;
+  /** The real files kept for a source read from a link, each in `sources/` (the page, the document it shares, its Markdown). */
+  files?: string[];
   extracted: string;
 }
 
@@ -80,6 +83,10 @@ export async function writeJobFolder(folder: string, request: VideoRequest, o: {
     const text = [`# ${source.title}`, "", ...own.flatMap((p) => [`## ${p.id}${p.locator ? ` · ${p.locator}` : ""}`, "", p.text.trim(), ""])].join("\n");
     writeFileSync(join(extracted, "text.md"), text);
     if (source.pictures?.length && o.engineUrl) pictures.set(source.id, await savePictures(extracted, source.title, source.pictures, o.engineUrl, o.fetch ?? fetch, log));
+    if (source.files?.length && o.engineUrl) {
+      const saved = await saveFiles(sourcesDir, name, source.files, o.engineUrl, o.fetch ?? fetch, log);
+      if (saved.length) entry.files = saved.map((file) => `sources/${file}`);
+    }
     entries.push(entry);
   }
   writeFileSync(join(sourcesDir, "sources.json"), JSON.stringify(entries, null, 1));
@@ -126,6 +133,28 @@ async function savePictures(dir: string, title: string, list: SourcePicture[], e
   return saved.length;
 }
 
+/** The most one kept file of a source may be: the engine's own cap on a file. */
+export const MAX_SOURCE_FILE_BYTES = 25 * 1024 * 1024;
+
+/** Fetches a source's kept files from the engine into `sources/<source>-<name>`; the names saved, in order. */
+async function saveFiles(dir: string, source: string, files: SourceFile[], engineUrl: string, fetchImpl: typeof fetch, log: (line: string) => void): Promise<string[]> {
+  const saved: string[] = [];
+  for (const file of files) {
+    const name = `${source}-${file.name.replace(/[\u0000-\u001f/\\:*?"<>|]/g, " ").trim()}`;
+    try {
+      const response = await fetchImpl(new URL(file.url, engineUrl), { signal: AbortSignal.timeout(PICTURE_MS * 3) });
+      if (!response.ok) throw new Error(`answered ${response.status}`);
+      const bytes = Buffer.from(await response.arrayBuffer());
+      if (bytes.length > MAX_SOURCE_FILE_BYTES) throw new Error("too big");
+      writeFileSync(join(dir, name), bytes);
+      saved.push(name);
+    } catch (e) {
+      log(`job folder: ${file.name} of ${source} was not saved (${(e as Error).message})`);
+    }
+  }
+  return saved;
+}
+
 function length(seconds: number | undefined): string | undefined {
   if (!seconds) return undefined;
   return seconds < 90 ? `about ${Math.round(seconds)} seconds` : `about ${Math.round(seconds / 60)} minutes`;
@@ -146,12 +175,13 @@ function readme(request: VideoRequest, entries: SourceEntry[], passages: Map<str
   lines.push("- `../README.md`: this note.");
   lines.push("- `../sources/sources.json`: every source of this video, with where it came from.");
   if (entries.some((e) => e.link)) lines.push("- `../sources/`: a link to each source that is a file on this computer, the original itself.");
+  if (entries.some((e) => e.files?.length)) lines.push("- `../sources/<source>-<name>`: the real files kept for a source read from a link: the page as it was served, the document a shared link downloads, and the text read from it as Markdown.");
   lines.push("- `../extracted/<source>/text.md`: each source's text as it was read, one heading per passage; a cite names the passage by the id in its heading.");
   if ([...pictures.values()].some((n) => n > 0)) lines.push("- `../extracted/<source>/pictures/`: the pictures kept from a source (a PDF's figures and diagrams, a deck's slides), listed with their captions, pages and `credit` in its `pictures.json`. Copied into `work/` and kept with `save_image from=work/FILE source=\"<its credit>\"`, one is shown with that cite under it and on the end card.");
   lines.push("- `work/` (`./` from inside it): the agent's own folder for this video, its `skills/` and what it writes.", "", "## Sources", "");
   for (const e of entries) {
     const count = pictures.get(e.id) ?? 0;
-    lines.push(`- ${e.title} (${e.kind}): \`../${e.extracted}/text.md\`, ${plural(passages.get(e.id) ?? 0, "passage")}${count ? `, ${plural(count, "picture")}` : ""}${e.link ? `, the original at \`../${e.link}\`` : ""}${e.url ? `, from ${e.url}` : ""}`);
+    lines.push(`- ${e.title} (${e.kind}): \`../${e.extracted}/text.md\`, ${plural(passages.get(e.id) ?? 0, "passage")}${count ? `, ${plural(count, "picture")}` : ""}${e.link ? `, the original at \`../${e.link}\`` : ""}${e.files?.length ? `, its files ${e.files.map((f) => `\`../${f}\``).join(", ")}` : ""}${e.url ? `, from ${e.url}` : ""}`);
   }
   return `${lines.join("\n")}\n`;
 }

@@ -331,6 +331,11 @@
 .paper .md blockquote { padding-left: 14px; border-left: 3px solid var(--paperRule); color: var(--paperMuted); }
 .paper .md pre { padding: 12px 14px; border-radius: var(--r-8); background: var(--paperRule); font-family: var(--font-mono); font-size: 13.5px; line-height: 1.5; overflow-x: auto; white-space: pre; }
 .paper .md code { font-size: .88em; }
+/* Syntax colours in a code source (sources/codeColors.ts). */
+.paper .md .tk-keyword { color: var(--primaryText); }
+.paper .md .tk-string { color: var(--successText); }
+.paper .md .tk-number { color: var(--accentText); }
+.paper .md .tk-comment { color: var(--paperMuted); font-style: italic; }
 .paper .md hr { border: 0; border-top: 1px solid var(--paperRule); }
 .paper .md .spot { background: var(--paperMark); border-radius: var(--r-4); box-shadow: 0 0 0 6px var(--paperMark); }
 /* Inside a marked block, the cited words themselves. */

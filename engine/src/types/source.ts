@@ -33,7 +33,7 @@ export interface SourceReference {
   relation?: string;
 }
 
-export type AssetKind = "image" | "figure" | "frame" | "slide" | "thumbnail" | "audio" | "video";
+export type AssetKind = "image" | "figure" | "frame" | "slide" | "thumbnail" | "audio" | "video" | "file";
 export const ASSET_KINDS: readonly AssetKind[] = [
   "image",
   "figure",
@@ -42,7 +42,28 @@ export const ASSET_KINDS: readonly AssetKind[] = [
   "thumbnail",
   "audio",
   "video",
+  "file",
 ];
+
+/**
+ * What a saved file of a source is: the file itself as it was downloaded from its link (`original`), a page as it
+ * was served (`page`), or the text read from it as Markdown (`text`).
+ */
+export type SourceFileRole = "original" | "page" | "text";
+
+/**
+ * A real file kept for a source read from a link (a web page, a shared document, a video's transcript), so the
+ * agent and the sources panel have the file itself and not only its text. Kept in the asset store; `url` is its
+ * `/v1/assets/<id>` path. A video's job folder puts each one in its `sources/` folder by `name`.
+ */
+export interface SourceFile {
+  /** Its file name, made from the source's title, with the ending of its kind. */
+  name: string;
+  url: string;
+  contentType: string;
+  byteLength: number;
+  role: SourceFileRole;
+}
 
 /**
  * A harvested media asset persisted in the assets R2 bucket. `url` is the
@@ -81,6 +102,8 @@ export interface SourceEnvelope {
   text: string;
   references: SourceReference[];
   assets?: AssetRef[];
+  /** Real files kept for the source (`SourceFile`); absent for a source with none, and on readings before Dec 2026. */
+  files?: SourceFile[];
   metadata: Record<string, string>;
   accessLevel: AccessLevel;
   depthCap: ByteDepth;

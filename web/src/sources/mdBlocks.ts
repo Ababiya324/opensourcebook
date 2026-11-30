@@ -9,13 +9,13 @@ export type MdBlock =
   | { kind: "heading"; level: number; text: string; start: number; end: number }
   | { kind: "paragraph" | "quote"; text: string; start: number; end: number }
   | { kind: "list"; ordered: boolean; items: string[]; start: number; end: number }
-  | { kind: "code"; text: string; start: number; end: number }
+  | { kind: "code"; text: string; start: number; end: number; lang?: string }
   | { kind: "rule"; start: number; end: number };
 
 const HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
 const ITEM = /^\s*([-*+]|\d+[.)])\s+(.*)$/;
 const RULE = /^\s*([-*_])(\s*\1){2,}\s*$/;
-const FENCE = /^\s*(```|~~~)/;
+const FENCE = /^\s*(`{3,}|~{3,})\s*([^`\s]*)/;
 
 /** Whether a source reads as Markdown: named so, or text with Markdown headings. */
 export function looksLikeMarkdown(name: string | undefined, kind: string, text: string): boolean {
@@ -39,12 +39,14 @@ export function parseMarkdown(text: string): MdBlock[] {
       continue;
     }
     if (FENCE.test(line)) {
-      const fence = FENCE.exec(line)![1]!;
+      const [, fence, lang] = FENCE.exec(line)!;
+      // A block closes at a line of the same fence, at least as long: a shorter one inside it is part of the code.
+      const closes = (text: string) => text.trim().startsWith(fence!) && new RegExp(`^\\${fence![0]}+$`).test(text.trim());
       const body: string[] = [];
       let j = i + 1;
-      while (j < lines.length && !lines[j]!.line.trim().startsWith(fence)) body.push(lines[j++]!.line);
+      while (j < lines.length && !closes(lines[j]!.line)) body.push(lines[j++]!.line);
       const last = lines[Math.min(j, lines.length - 1)]!;
-      blocks.push({ kind: "code", text: body.join("\n"), start, end: last.end });
+      blocks.push({ kind: "code", text: body.join("\n"), start, end: last.end, ...(lang ? { lang } : {}) });
       i = j + 1;
       continue;
     }

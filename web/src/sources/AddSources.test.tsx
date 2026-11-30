@@ -4,6 +4,7 @@ import { expect, test, vi } from "vitest";
 import { ApiProvider } from "../app/api";
 import { fakeEngine, now } from "../test/fakeEngine";
 import { AddSourcesDialog } from "./AddSources";
+import { paperName } from "./paperName";
 
 const added = (id: string, title: string, status: string) => ({
   source: { id, kind: "pdf", title, createdAt: now, updatedAt: now },
@@ -43,6 +44,18 @@ test("a source still being read says so, and a Google Drive link goes in as a li
   await userEvent.click(screen.getByRole("button", { name: "Add" }));
   expect(await screen.findByText("Google Drive link · Reading")).toBeInTheDocument();
   expect(calls.find((c) => c.path === "/v1/sources")?.body).toEqual({ url: "https://drive.google.com/drive/folders/abc", projectId: "p1" });
+});
+
+test("a paper's DOI or arXiv id goes in as typed through the Link field, for the engine to read", async () => {
+  const { calls } = setup("pending");
+  await userEvent.click(screen.getByRole("button", { name: "Link" }));
+  await userEvent.type(screen.getByLabelText("Link"), "10.1038/nature12373");
+  await userEvent.click(screen.getByRole("button", { name: "Add" }));
+  await waitFor(() => expect(calls.find((c) => c.path === "/v1/sources")?.body).toEqual({ url: "10.1038/nature12373", projectId: "p1" }));
+  expect(paperName("arXiv:1706.03762")).toBe("arXiv:1706.03762");
+  expect(paperName("1706.03762v2")).toBe("1706.03762v2");
+  expect(paperName("zotero://select/library/items/ABCD2345")).toBe("zotero://select/library/items/ABCD2345");
+  expect(paperName("example.com")).toBeUndefined();
 });
 
 test("Done and Escape both close it", async () => {

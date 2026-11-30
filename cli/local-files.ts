@@ -7,20 +7,25 @@
  *   PUT  /library                  { folder: string | null } picks it (null goes back to the usual one)
  *   POST /folder/list              { folder } -> { folder, files: [{ path, size, modifiedMs }], more }
  *   POST /folder/read              { folder, path } -> the file's bytes
+ *   POST /sources/import           raw bytes, x-project-id, x-import-id, x-source-path -> { folder }
  *   POST /folder/links             {} -> { ok }: which projects are linked changed; the watching asks again
+ *   POST /tools/...                this computer's reading tools (local-tools.ts): a browser, text in pictures,
+ *                                  speech to text, a video's captions
  *
  * The library is the person's own folder: finished videos are copied into it, and nothing here moves, renames or
- * deletes anything in it or in a linked folder. Only reads. A folder is listed a few levels deep, its hidden files
+ * deletes anything in it or in a linked folder. Imports write new files under a project’s sources folder.
+ * A linked folder is listed a few levels deep, its hidden files
  * and folders left out, and a file is read only when it is inside the folder it was listed from, however a link in
  * it points. The usual library is `Documents/Open Sourcebook` in the home folder; the choice is kept in the state
  * folder's `library.json`.
  */
 import { timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { lstat, open, readdir, realpath, stat } from "node:fs/promises";
+import { lstat, mkdir, open, readdir, realpath, stat } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import type { LocalReadingTools } from "./local-tools.ts";
 import { writePrivate } from "./secrets.ts";
 
 export const LIBRARY_FILE = "library.json";
@@ -64,6 +69,31 @@ export function refusedFolder(folder: string, home: string = homedir()): string 
   if (plain.split(sep).some((part) => part.startsWith("."))) return "A hidden folder can't be used; pick one of your own folders.";
   if (process.platform === "darwin" && (plain === join(home, "Library") || plain.startsWith(join(home, "Library") + sep))) return "The system's Library folder can't be used; pick one of your own folders.";
   return undefined;
+}
+
+/** Imported files live under a project id and content hash, so repeats never overwrite a person's edits. */
+export async function saveImportedFile(library: string, projectId: string, importId: string, name: string, bytes: Uint8Array): Promise<string> {
+  if (!/^[a-zA-Z0-9_-]{1,100}$/.test(projectId) || !/^[a-f0-9]{64}$/.test(importId) || !name || /[\\:\u0000-\u001f\u007f]/.test(name) || name.split("/").some(p => !p || p.startsWith(".")) || bytes.length > MAX_FILE_BYTES) throw new FilesError(400, "bad_path", "This imported file has an unsafe path or is too large.");
+  await mkdir(library, { recursive: true });
+  const top = await realpath(library);
+  let dir = top;
+  const folders = [projectId, "sources", importId, ...name.split("/").slice(0, -1)];
+  for (const part of folders) {
+    dir = join(dir, part);
+    await mkdir(dir).catch((e: NodeJS.ErrnoException) => { if (e.code !== "EEXIST") throw e; });
+    if (!(await lstat(dir)).isDirectory() || (await realpath(dir)) !== dir) throw new FilesError(403, "outside_folder", "Imported files must stay in their sources folder.");
+  }
+  const path = join(dir, name.split("/").pop()!);
+  let handle;
+  try { handle = await open(path, "wx", 0o600); }
+  catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+    const info = await lstat(path);
+    if (!info.isFile() || info.isSymbolicLink() || !Buffer.from(await readInFolder(dir, name.split("/").pop()!)).equals(Buffer.from(bytes))) throw new FilesError(409, "file_changed", "An imported file already exists with different contents.");
+    return join(top, projectId, "sources", importId);
+  }
+  try { await handle.writeFile(bytes); } finally { await handle.close(); }
+  return join(top, projectId, "sources", importId);
 }
 
 export interface ListedFile {
@@ -154,6 +184,8 @@ export interface LocalFilesOptions {
   home?: string;
   /** The engine said which projects are linked to a folder changed (folder-watch.ts looks again). */
   onLinks?: () => void;
+  /** This computer's reading tools for the engine (local-tools.ts): `/tools/...`. */
+  tools?: LocalReadingTools;
 }
 
 export class LocalFiles {
@@ -196,6 +228,29 @@ export class LocalFiles {
     const path = (req.url ?? "/").split("?")[0]!;
     try {
       if (req.method === "GET" && path === "/library") return reply(200, libraryOf(this.o.state, this.o.home));
+      if (req.method === "POST" && path === "/sources/import") {
+        const projectId = String(req.headers["x-project-id"] ?? "");
+        const importId = String(req.headers["x-import-id"] ?? "");
+        let name: string;
+        try { name = decodeURIComponent(String(req.headers["x-source-path"] ?? "")); } catch { return reply(400, { error: "bad_path" }); }
+        const parts = name.split("/");
+        if (!/^[a-zA-Z0-9_-]{1,100}$/.test(projectId) || !/^[a-f0-9]{64}$/.test(importId) || !name || /[\\:\u0000-\u001f\u007f]/.test(name) || parts.some(p => !p || p === "." || p === ".." || p.startsWith("."))) return reply(400, { error: "bad_path" });
+        const chunks: Buffer[] = [];
+        let size = 0;
+        for await (const chunk of req) {
+          const buffer = Buffer.from(chunk);
+          size += buffer.length;
+          if (size > MAX_FILE_BYTES) return reply(413, { error: "too_large" });
+          chunks.push(buffer);
+        }
+        const folder = await saveImportedFile(libraryOf(this.o.state, this.o.home).folder, projectId, importId, name, Buffer.concat(chunks));
+        return reply(200, { folder });
+      }
+      // This computer's reading tools (local-tools.ts), behind the same token.
+      if (path.startsWith("/tools/")) {
+        if (!this.o.tools) return reply(501, { error: "no_tool", message: "This computer's reading tools are not available from this launcher." });
+        return await this.o.tools.answer(req, res, path);
+      }
       const body = req.method === "GET" ? {} : await readJson(req);
       if (req.method === "PUT" && path === "/library") {
         const folder = body.folder;

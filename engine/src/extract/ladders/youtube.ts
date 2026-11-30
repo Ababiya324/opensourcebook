@@ -12,6 +12,9 @@ import {
 } from "../context";
 import { cleanOptional, cleanStringArray, cleanText, fetchHTML } from "../html";
 import { ReadingGaps, gaps as gapLists } from "../limits";
+import { captionsReading, clock, fetchYouTubeCaptions, localCaptionsTier, youTubeVideoId, type PublicVideo } from "../captions";
+import { guardOf } from "../../guard";
+import { VIDEO_TITLE_AND_DESCRIPTION_ONLY } from "../video";
 
 /** Said when only the public card of a video (its title and channel) could be read. */
 const VIDEO_TITLE_AND_CHANNEL_ONLY = "Only this video's title and channel name could be read, not what is said in it.";
@@ -99,6 +102,31 @@ export async function extractYouTube(
   // Which video reader was missing or failed is a note; what could be read is said to the person by the tier that read it.
   const gaps = new ReadingGaps();
   const references = [sourceReference(sourceURL)];
+  const merged = (result: Awaited<ReturnType<typeof captionsReading>>) =>
+    mergeModuleResult(ctx, {
+      result,
+      kind: "youtube",
+      sourceText,
+      sourceURL,
+      textIncludesSource: false,
+      minAccessLevel: sourceText ? "partial" : "none",
+      minDepthCap: sourceText ? "light" : "saveOnly",
+      now,
+    });
+
+  // The video's own captions, as anyone watching it can read them: nothing to set up (../captions).
+  const fetcher = fetchImpl ?? defaultFetch;
+  const videoId = youTubeVideoId(sourceURL);
+  let publicVideo: PublicVideo | undefined;
+  if (videoId) {
+    publicVideo = await fetchYouTubeCaptions(videoId, fetcher, ctx.options.timeoutMs).catch(() => undefined);
+    if (publicVideo?.captions) return merged(await captionsReading(publicVideo.captions, sourceURL, "youtube-captions", assetStore, ctx.options.maxTextChars));
+    gaps.note(publicVideo ? `YouTube published no caption track that opened${publicVideo.unplayable ? ` (${publicVideo.unplayable})` : ""}` : "The YouTube watch page could not be fetched");
+  }
+  // This computer's yt-dlp, through the launcher, when it is installed: the address is checked first.
+  const local = await localCaptionsTier(ctx.options.local, sourceURL, guardOf(fetcher).check, assetStore, ctx.options.maxTextChars, pick(publicVideo));
+  if (local.reading) return merged(local.reading);
+  if (local.note) gaps.note(local.note);
   const generateYouTube = provider?.generateYouTubeJSON?.bind(provider);
   if (generateYouTube) {
     try {
@@ -170,6 +198,29 @@ export async function extractYouTube(
       minDepthCap: sourceText ? "light" : "saveOnly",
       now,
     });
+  }
+
+  // What the watch page says about the video beats oEmbed: its description, its length, and why it can't be watched.
+  if (publicVideo?.title) {
+    const durationText = publicVideo.durationSeconds ? clock(publicVideo.durationSeconds * 1000) : undefined;
+    const plain = publicVideo.unplayable ? "This video can't be watched without signing in, or isn't available, so only its title and description could be read." : VIDEO_TITLE_AND_DESCRIPTION_ONLY;
+    return {
+      originalText: sourceText,
+      originalURL: sourceURL,
+      canonicalURL: sourceURL,
+      kind: "youtube",
+      title: publicVideo.title,
+      ...(publicVideo.author ? { author: publicVideo.author } : {}),
+      sourceDomain: hostname(sourceURL),
+      excerpt: publicVideo.description?.slice(0, 500) ?? publicVideo.title,
+      text: [sourceText, publicVideo.title, publicVideo.description].filter(Boolean).join("\n\n").trim(),
+      references,
+      metadata: { extraction: "youtube-page", ...(durationText ? { durationText } : {}) },
+      accessLevel: "metadata",
+      depthCap: "tiny",
+      ...gaps.add(plain, "The video has no captions that could be read; its watch page's details were used").fields(),
+      fetchedAt: now(),
+    };
   }
 
   const oembed = await fetchYouTubeOEmbed(sourceURL, fetchImpl ?? defaultFetch, ctx.options.timeoutMs);
@@ -249,4 +300,15 @@ export interface YouTubeOEmbedResponse {
   author_name?: string;
   type?: string;
   provider_name?: string;
+}
+
+/** What the watch page said of the video, to fill what another reading of its captions left out. */
+function pick(video: PublicVideo | undefined): { title?: string; author?: string; durationSeconds?: number; description?: string } {
+  if (!video) return {};
+  return {
+    ...(video.title ? { title: video.title } : {}),
+    ...(video.author ? { author: video.author } : {}),
+    ...(video.durationSeconds ? { durationSeconds: video.durationSeconds } : {}),
+    ...(video.description ? { description: video.description } : {}),
+  };
 }

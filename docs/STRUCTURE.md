@@ -38,6 +38,7 @@ Inside the engine the same rule holds for what Open Sourcebook makes:
 | **Kind of quiz question** | `engine/src/engines/quiz/kind/<name>.ts`, listed in `default-kinds.ts` (the registry and the first two kinds are in `kinds.ts`) | One file and one line in the list; on the web, one piece in `web/src/player/quiz/` with one entry in its `pieces.tsx`, and its grading as one entry in `quizGrade.ts` (both graders are tested on `kind-cases.json`) |
 | **Kind of block** in a chat reply | `engine/src/chat/blocks.ts`, drawn in `web/src/project/pieces.ts` | One entry on each side |
 | **Voice** | `services/scenes/src/voice.ts` and the voice files beside it | One file. A voice must give a time for every word |
+| **Source reader** (a paper by its DOI, a GitHub repo, a notebook, a podcast feed) | `engine/src/extract/readers/<name>.ts`, listed in `readers/index.ts` | One file and one line in the list. It says what it takes (a typed name, an address, what an address serves, or a file) and reads it; every address it opens goes through the fetch it is handed |
 
 ## Adding a shape
 
@@ -63,6 +64,7 @@ Audio was the first shape added after the registry was built, and these are the 
 
 | You want to | Touch |
 | --- | --- |
+| Add a notes or chat export reader | `engine/src/sources/formats/`, one reader and an entry in `registry.ts`; upload types are described there too |
 | Change what the app looks like | `web/src/design/`, `web/src/screens/` |
 | Change how a chat turn or a plan is written | `engine/src/chat/` |
 | Change how flashcards or a quiz are made or checked | `engine/src/engines/flashcards/`, `engine/src/engines/quiz/`, `engine/src/cards/` |
@@ -71,6 +73,7 @@ Audio was the first shape added after the registry was built, and these are the 
 | Change what a video's job folder holds (its note, sources, what was read from them) | `services/scenes/src/folder.ts`, and [`docs/JOB-FOLDER.md`](JOB-FOLDER.md) first |
 | Change what the planner knows (who Open Sourcebook is for, how big a plan is, how to write a brief) | `skills/planner/` |
 | Change what an agent may do on the computer | `services/agent-connector/src/box.ts` |
+| Read a new kind of source (a site, a file type, an id people type) | `engine/src/extract/readers/` |
 | Add a command | `cli/commands/` |
 | Order the phone's feed another way | `web/src/feed/order.ts`: one more entry in `FEED_ORDERS` |
 | Change who may open Open Sourcebook from the home network | `cli/door.ts`, `cli/pairing.ts`, `cli/devices.ts` |

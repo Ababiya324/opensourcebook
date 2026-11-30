@@ -1,7 +1,7 @@
 /**
  * This computer's own files, as the launcher reads them for the engine (cli/local-files.ts): the library folder
  * finished videos are copied into, and the files of a folder a project is linked to (#71). The local runtime the
- * engine runs in cannot read the disk; the launcher answers on 127.0.0.1 with the engine's own token. Only reads:
+ * engine runs in cannot read the disk; the launcher answers on 127.0.0.1 with the engine's own token. Imports create new files in the library; linked folders are read only:
  * nothing here moves, renames or deletes a file. The launcher also watches every linked folder while Open Sourcebook
  * runs and asks the engine to check one when its files change; the engine tells it when the linked projects change.
  */
@@ -43,6 +43,8 @@ export class LocalFilesError extends Error {
 
 /** What the engine needs of this computer's files; a fake stands in for it in tests. */
 export interface LocalFiles {
+  /** Save imported files in the library, without changing any existing file. */
+  saveImport?(projectId: string, importId: string, files: Array<{ name: string; bytes: Uint8Array }>): Promise<void>;
   library(): Promise<Library>;
   setLibrary(folder: string | null): Promise<Library>;
   list(folder: string): Promise<FolderListing>;
@@ -60,6 +62,18 @@ export class LocalFilesClient implements LocalFiles {
     private readonly config: { url: string; token: string },
     private readonly fetchImpl: FetchLike,
   ) {}
+
+  async saveImport(projectId: string, importId: string, files: Array<{ name: string; bytes: Uint8Array }>): Promise<void> {
+    for (const file of files) {
+      const response = await this.fetchImpl(`${this.config.url.replace(/\/$/, "")}/sources/import`, {
+        method: "POST",
+        headers: { "x-files-token": this.config.token, "x-project-id": projectId, "x-import-id": importId, "x-source-path": encodeURIComponent(file.name) },
+        body: file.bytes.slice().buffer,
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      if (!response.ok) throw new LocalFilesError("import_failed", "The imported files could not be saved in your sources folder.", 502);
+    }
+  }
 
   async library(): Promise<Library> {
     return (await this.call("GET", "/library")).json();

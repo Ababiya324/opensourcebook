@@ -7,6 +7,7 @@ import { ReadingGaps } from "./limits";
 import type { ModuleExtraction } from "./module";
 export type { ImageDescription, ImageDescribingProvider } from "../types";
 import type { ImageDescription, ImageDescribingProvider } from "../types";
+import type { LocalTools } from "../local-tools";
 
 export interface ExtractImageInput {
   /** Raw image bytes when the caller already has them; wins over `url`. */
@@ -21,7 +22,12 @@ export interface ExtractImageInput {
   timeoutMs: number;
   maxBytes: number;
   maxTextChars: number;
+  /** This computer's text reading (../local-tools.ts), for the words in a picture when no model describes it. */
+  local?: Pick<LocalTools, "ocr">;
 }
+
+/** Said when only the words in a picture were read, by this computer, and not what else it shows. */
+export const WORDS_ONLY = "Only the words in this picture were read, not what else it shows.";
 
 /**
  * Image tier: resolves raw bytes (supplied or bounded GET), persists them as
@@ -42,12 +48,37 @@ export async function extractImageModule(input: ExtractImageInput): Promise<Modu
   const description = await describeImage(input.provider, bytes, contentType, input.maxTextChars);
   const hasCaption = Boolean(description?.caption || description?.textContent);
 
+  // With no model to describe it, this computer reads the words in it (a photo of notes, a slide, a page).
+  let words: string | undefined;
+  let wordsSaid = false;
+  if (!hasCaption && input.local) {
+    const read = await input.local.ocr(bytes, contentType).catch(() => undefined);
+    const found = read?.ok ? read.value.pages.join("\n\n").replace(/[ \t]+\n/g, "\n").trim() : "";
+    if (read?.ok && found) {
+      words = found.slice(0, input.maxTextChars);
+      gaps.add(WORDS_ONLY, `The picture's words were read on this computer by ${read.value.tool}`);
+    } else if (read?.ok) {
+      gaps.note(`No words were found in the picture by ${read.value.tool}`);
+    } else if (read) {
+      gaps.note(`The picture's words could not be read on this computer: ${read.message}`);
+      if (read.missing && !canDescribe) {
+        wordsSaid = true;
+        gaps.add(`What this picture shows was not read. ${read.message}`, "No vision provider and no local text reading");
+      }
+    }
+  }
+
   const asset = await persistImage(input, bytes, contentType, sourceURL, description?.caption, gaps);
-  if (!asset && !hasCaption) return undefined;
+  // Nothing kept and nothing read gives the ladder's own fallback, unless what this computer lacks was said.
+  if (!asset && !hasCaption && !words && !wordsSaid) return undefined;
   // Only a picture that cannot be shown at all (not kept, no link to it) matters to the person.
   if (!asset) gaps.add("The picture itself could not be kept, only what it shows.", "No asset reference: the image was neither persisted nor linkable");
 
-  if (!hasCaption) {
+  if (words) {
+    // Its words are what was read; nothing more to say.
+  } else if (!hasCaption && wordsSaid) {
+    // Said above, with what to do.
+  } else if (!hasCaption) {
     if (canDescribe) {
       gaps.add("What this picture shows could not be described.", "The image was stored, but the vision provider returned no caption");
     } else {
@@ -58,21 +89,21 @@ export async function extractImageModule(input: ExtractImageInput): Promise<Modu
     }
   }
 
-  const text = [description?.caption, description?.textContent].filter(Boolean).join("\n\n") || undefined;
+  const text = (words ?? [description?.caption, description?.textContent].filter(Boolean).join("\n\n")) || undefined;
   return {
     ...(text ? { text } : {}),
     ...(description?.title ? { title: description.title } : {}),
     ...(sourceURL ? { canonicalURL: sourceURL } : {}),
-    ...(description?.caption ? { excerpt: description.caption.slice(0, 500) } : {}),
+    ...(description?.caption ? { excerpt: description.caption.slice(0, 500) } : words ? { excerpt: words.slice(0, 500) } : {}),
     metadata: {
-      extraction: hasCaption ? "image-vision" : "image-bytes",
+      extraction: hasCaption ? "image-vision" : words ? "image-local-ocr" : "image-bytes",
       contentType,
       byteLength: String(bytes.byteLength),
     },
     ...(asset ? { assets: [asset] } : {}),
     ...(sourceURL ? { references: [{ url: sourceURL, domain: hostname(sourceURL), label: "source" as const }] } : {}),
-    accessLevel: hasCaption ? "partial" : "metadata",
-    depthCap: depthCapFor(Boolean(asset), hasCaption),
+    accessLevel: hasCaption || words ? "partial" : "metadata",
+    depthCap: words ? depthCapForWords(words.length) : depthCapFor(Boolean(asset), hasCaption),
     ...gaps.fields(),
   };
 }
@@ -228,6 +259,13 @@ async function remoteAssetID(url: string): Promise<string> {
 }
 
 /** Stored (or referenced) plus a caption is light; the asset alone is tiny. */
+/** A photo of a page of notes holds as much as a page: its depth follows how many words were read from it. */
+function depthCapForWords(length: number): ByteDepth {
+  if (length >= 4_000) return "deep";
+  if (length >= 600) return "medium";
+  return "light";
+}
+
 function depthCapFor(hasAsset: boolean, hasCaption: boolean): ByteDepth {
   if (hasAsset && hasCaption) return "light";
   if (hasAsset) return "tiny";

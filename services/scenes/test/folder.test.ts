@@ -113,6 +113,46 @@ test("without sources from the engine the folder is made from the passages alone
   assert.equal(lines.length, 1);
 });
 
+test("the files the engine kept for a source read from a link are saved in sources/, only from the engine", async () => {
+  const folder = join(root, "files");
+  mkdirSync(folder);
+  const asked: string[] = [];
+  const fetchImpl = (async (url: URL) => {
+    asked.push(String(url));
+    return String(url).endsWith("/gone") ? new Response("no", { status: 404 }) : new Response(`bytes of ${new URL(url).pathname}`);
+  }) as unknown as typeof fetch;
+  const r = request({
+    sources: [
+      {
+        id: "web-1",
+        title: "A page",
+        kind: "web",
+        url: "https://example.org/page",
+        files: [
+          { url: "/v1/assets/page", name: "A page.html", contentType: "text/html; charset=utf-8", role: "page" },
+          { url: "/v1/assets/text", name: "A page.md", contentType: "text/markdown; charset=utf-8", role: "text" },
+          { url: "/v1/assets/gone", name: "Gone.md", contentType: "text/markdown", role: "text" },
+          { url: "https://elsewhere.example/x.html", name: "x.html", contentType: "text/html", role: "page" },
+          { url: "/v1/assets/sneaky", name: "../escape.md", contentType: "text/markdown", role: "text" },
+        ],
+      },
+    ],
+  });
+  assert.equal(r.sources?.[0]?.files?.length, 3);
+  const lines: string[] = [];
+  await writeJobFolder(folder, r, { engineUrl: "http://127.0.0.1:9", fetch: fetchImpl, log: (l) => lines.push(l) });
+  assert.deepEqual(asked, ["http://127.0.0.1:9/v1/assets/page", "http://127.0.0.1:9/v1/assets/text", "http://127.0.0.1:9/v1/assets/gone"]);
+  assert.equal(readFileSync(join(folder, "sources", "web-1-A page.html"), "utf8"), "bytes of /v1/assets/page");
+  assert.equal(readFileSync(join(folder, "sources", "web-1-A page.md"), "utf8"), "bytes of /v1/assets/text");
+  assert.ok(!existsSync(join(folder, "sources", "web-1-Gone.md")));
+  assert.equal(lines.length, 1);
+  const listed = JSON.parse(readFileSync(join(folder, "sources", "sources.json"), "utf8"));
+  assert.deepEqual(listed[0].files, ["sources/web-1-A page.html", "sources/web-1-A page.md"]);
+  const note = readFileSync(join(folder, "README.md"), "utf8");
+  assert.match(note, /its files `\.\.\/sources\/web-1-A page\.html`, `\.\.\/sources\/web-1-A page\.md`, from https:\/\/example\.org\/page/);
+  assert.match(note, /the page as it was served, the document a shared link downloads, and the text read from it as Markdown/);
+});
+
 test("a request's sources are checked", () => {
   const read = readRequest({ id: "x", title: "T", passages: [{ id: "p", sourceId: "s", text: "t" }], sources: [{ id: "s", title: "S", kind: "pdf", path: "relative/file.pdf" }] }, []);
   assert.ok("problems" in read && read.problems.some((p) => p.includes("path")));

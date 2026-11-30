@@ -68,7 +68,7 @@ phone are built against. The table below lists the routes that came before it.
 | `GET /v1/edge-kinds` | The kinds of link between plan items the plan runner reads, in words: `200 { edgeKinds: [{ id, label, about }] }` (engine/docs/api.md, "Formats"). |
 | `POST /v1/uploads` | Raw body, a supported `content-type` (with none, or `application/octet-stream`, the type the `x-upload-filename` ending says), optional `x-upload-filename`, at most 25 MB. `201 { upload: { id, contentType, filename?, byteLength, uploadedAt } }`; `415 unsupported_media_type` and `413 upload_too_large` start their message with the file's name. |
 | `GET /v1/uploads/types` | What `POST /v1/uploads` takes: `200 { maxBytes, types: [{ contentType, extensions, group }] }`, from the one list it checks (`src/uploads.ts`). `image/*` stands for every type under `image/`. |
-| `POST /v1/sources` | `{ url? \| text? \| uploadId?, projectId?, kind?, title? }`. Adds a source to a project the caller owns, or to the Inbox without `projectId`, and extracts it. A Google Drive, Docs, Slides or Sheets link shared with anyone who has the link is read as its file (docs/api.md, "Sources from a folder and from Google Drive"). `201 { source, extraction, chunkCount }`; `200` with the existing source when the same content is already in that place. |
+| `POST /v1/sources` | `{ url? \| text? \| uploadId?, projectId?, kind?, title? }`. Adds a source to a project the caller owns, or to the Inbox without `projectId`, and extracts it. A Google Drive, Docs, Slides or Sheets link, or a Dropbox link, shared with anyone who has the link is read as its file (docs/api.md, "Sources from a folder and from Google Drive"); a source read from a link keeps real files beside its text (docs/api.md, "Real files for a source read from a link"), and an engine started by the launcher reads scans, pictures, recordings and video captions on this computer (docs/api.md, "Reading on this computer"). `url` may also be a paper's DOI (`10.1038/…`, `doi:…`), arXiv id (`arXiv:1706.03762`) or Zotero item link (`zotero://select/library/items/…`), added as the address it is read from; papers, GitHub repos and files, notebooks, code, feeds and podcasts are read by the source readers (docs/api.md, "Papers, code and podcasts"). An uploaded archive, mailbox or email adds each supported file in it as its own source, and a notes or chat export each note or conversation, answered with `importedSources` too (below, "Document and archive uploads" and "Notes and chat exports"). `201 { source, extraction, chunkCount }`; `200` with the existing source when the same content is already in that place. |
 | `GET /v1/sources/:id` | `{ source, extraction, chunkCount }`. A removed source that something still points at reads back with `source.removedAt`. Renaming, removing and trying a source again are in docs/api.md. |
 | `GET /v1/plans/:id/progress` | The plan's items in order with `status`, `job?`, `outputId?`, `done`/`doneAt?`, the recorded `result?` and `asking?: { question? }` for an undecided "ask me" branch, plus `stages` and `counts: { total, done }`. Any status, even before Start. An item that has a job carries `job: { id, status, stage, progress, attempt, step?, startedAt?, errorMessage?, errorDetail?, validation? }` (on a failed job, `errorMessage` is the plain line and `errorDetail` the technical text; while it runs, `step` is what it is doing now in plain words when its engine says, such as a scenes video's "Writing scene 2 of 5", and `startedAt` when this attempt started); while it runs, the item's `status` follows its job (`running` as soon as the job is, not when it settles), and `validation` is what each validation of its output found (the output runner, below). A `failed` item also carries `errorMessage`, why in plain words (engine/docs/api.md, "Item"). |
 | `POST /v1/plans/:id/items/:itemId/done` | `{ done? = true, result?, outputId? }`. Ticks or un-ticks an item and records its result (replaces the whole result). `200 { item, counts }`; `409 plan_not_started`, `409 item_not_ready` (no output yet), `400 output_mismatch`, `413 result_too_large`. Advances the plan. |
@@ -121,6 +121,27 @@ its chunks (`source_chunks`) hang off the hash and are shared by everyone with
 the same content: the first caller to claim a hash extracts it, later adds
 reuse it, and a second caller that arrives mid-extraction is told to come back
 (a job retries). An extraction stuck for ten minutes may be taken over.
+
+**Document and archive uploads.** The format list and readers live together in
+`src/sources/formats/`. ZIP bundles (stored or deflated entries) and MBOX
+mailboxes create one source per supported file or message. EML messages keep
+from, to, date, subject and body as text; supported attachments become separate
+sources. Every child retains its original upload and is extracted independently,
+so a malformed child stays failed while the others can be read. Adding a bundle
+returns its first source through the existing source API; the project or Inbox
+list contains all the children. Nested ZIP/MBOX containers and unsupported
+attachments are skipped. ZIP paths, CRCs, sizes and counts are checked in memory:
+512 entries, 25 MiB per entry and 64 MiB total unpacked bytes; a whole import also
+limits attachment nesting and its aggregate file count and bytes. ZIP and MBOX
+are upload-only rather than files watched in a linked folder.
+
+SRT/VTT readers retain cue start times in the transcript. LaTeX keeps text and
+math notation without running TeX; missing `\input`/`\include` files are reported
+as limitations, and includes are not followed. RTF keeps body text and Unicode
+escapes. ODT reads paragraphs and headings, ODP keeps slide breaks, and ODS keeps
+sheet names and cell values, with bounded repeated rows and cells. These readers
+need no provider keys. MSG email, Apple Pages/Keynote/Numbers, formula extraction
+from PDFs, rendered math and a threaded email panel are not implemented here.
 
 Chunks are paragraph-aligned passages with a `SourceLocator`: a character
 range always, and the page too for a PDF (the PDF ladder keeps a page break
@@ -656,7 +677,8 @@ Names only; values go in `.dev.vars` locally (copy `.dev.vars.example`) and
 - Vars: `GENERATION_PROVIDER` (`router`, `gemini` or `deepseek`),
   `GEMINI_MODEL`, `DEEPSEEK_MODEL`, `OPENROUTER_MODEL`, `OPENALEX_MAILTO`,
   `OPENSOURCEBOOK_JOB_DEAD_LETTER_QUEUE`, `OPENSOURCEBOOK_JOB_HEAVY_QUEUE`; optional `GEMINI_BASE_URL`, `DEEPSEEK_BASE_URL`,
-  `OPENROUTER_BASE_URL`, `OPENALEX_BASE_URL`. `ASSET_PUBLIC_BASE_URL` is
+  `OPENROUTER_BASE_URL`, `OPENALEX_BASE_URL`, `PAPERS_CONTACT_EMAIL` (sent to Unpaywall when a paper is found by its DOI;
+  a generic one without it). `ASSET_PUBLIC_BASE_URL` is
   declared in `types/env.ts` but nothing reads it yet; the iOS app resolves
   `/v1/assets/<id>` against its own engine URL.
 - Bindings: `RE_JOB_DB` (D1), `RE_ASSETS` (R2), `RE_BYTE_QUEUE` and
@@ -752,3 +774,39 @@ model providers, the connector, the scenes service and engines live in
 
 `.github/workflows/engine.yml` runs typecheck and tests on every push that
 touches `engine/`.
+
+## Notes and chat exports
+
+Add an export through the ordinary upload and source routes. Readers in
+`src/sources/formats/registry.ts` expand supported collections before adding
+sources: notes become Markdown, databases keep CSV, and conversations become
+one Markdown file each. No provider or extra service is needed to read them.
+The source response keeps its ordinary first source and includes
+`importedSources`, an array of the same source views for the whole import.
+
+Supported exports are Notion Markdown/CSV ZIPs, Obsidian Markdown and vault
+ZIPs, Kindle clippings and Readwise separator-based or CSV highlights, Keep
+Takeout JSON/ZIPs, Bear and Logseq Markdown, ChatGPT and Claude conversation
+JSON/ZIPs, WhatsApp text/ZIPs, and Telegram JSON/ZIPs. YAML front matter and
+literal code are preserved; note links, nested tags and block properties
+are made readable in ordinary Markdown. Conversation turns retain senders,
+timestamps and reply context where the export supplies them.
+
+A ZIP is read as an export when, besides its notes or chats, it holds only
+pictures, sound, video and files no source is read from. A ZIP that also holds
+a document (a PDF, a text file a chat format does not read, a slide deck) is an
+ordinary archive: each supported file in it becomes a source of its own.
+
+When the launcher is connected, files and bundled media are saved under the
+library's `<project id>/sources/<export content hash>/` directory (`inbox`
+without a project). Existing different files are refused. Uploaded sources
+also keep downloadable files in the engine's store. On a deployed engine
+without the launcher, files stay in that store. Linked vaults remain read only;
+the ordinary Markdown extractor handles their note syntax too.
+
+ZIPs accept stored or deflated entries and reject traversal, links, encryption,
+unsupported compression, bad checksums and truncated archives. Limits are
+2,000 entries, 25 MB per file and 100 MB expanded per archive. An export is
+validated before any file or source is written; storage failures can leave
+already saved files, which an unchanged retry reuses. Evernote, Anki, Slack
+and Teams exports are outside this release's scope.

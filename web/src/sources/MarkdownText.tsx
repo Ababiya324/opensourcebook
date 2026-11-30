@@ -1,5 +1,6 @@
 import { useMemo, type Ref } from "react";
 import { Inline } from "../player/inline";
+import { codeTokens } from "./codeColors";
 import { parseMarkdown, type MdBlock } from "./mdBlocks";
 
 /**
@@ -75,8 +76,10 @@ function Block({ block: b, props, words }: { block: MdBlock; props: { className?
     }
     case "code":
       return (
-        <pre {...(props as object)}>
-          <code>{b.text}</code>
+        <pre {...(props as object)} {...(b.lang ? { "data-lang": b.lang } : {})}>
+          <code>
+            {codeTokens(b.text, b.lang).map((t, k) => (t.kind ? <span key={k} className={`tk-${t.kind}`}>{t.text}</span> : t.text))}
+          </code>
         </pre>
       );
     case "rule":
