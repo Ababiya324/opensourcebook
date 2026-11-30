@@ -79,6 +79,14 @@ describe("GuidePlayer", () => {
     expect(onOpenCite).toHaveBeenCalledWith({ sourceId: "s1", locator: { page: 4 } });
   });
 
+  it.each([4, undefined])("links a figure to its source at page %s when given", (page) => {
+    const figure = { url: "/v1/assets/fig-1", sourceId: "s1", ...(page !== undefined ? { page } : {}) };
+    const withFigure: JsonObject = { ...payload, sections: [{ id: "s1", title: "Stages", points: [{ id: "p1", text: "Chromatids part.", background: false, cites: [], figure }] }] };
+    draw({ output: output(withFigure) });
+    expect(screen.getByRole("link", { name: page !== undefined ? `Cell notes, page ${page}` : "Cell notes" }))
+      .toHaveAttribute("href", page !== undefined ? `/sources/s1?page=${page}` : "/sources/s1");
+  });
+
   it("reads a figure only when it is a kept picture with its source", () => {
     const point = (figure: JsonObject) => ({ id: "p1", text: "A point.", background: false, cites: [], figure });
     const read = (figure: JsonObject) => asGuide({ sections: [{ id: "s1", title: "T", points: [point(figure)] }] }).sections[0]!.points[0]!.figure;

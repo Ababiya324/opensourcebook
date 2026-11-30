@@ -25,7 +25,7 @@ import { canReadAgain } from "../sources/failure";
 import { sourceDetail, type SourceDetail } from "../sources/detail";
 import { removeSource } from "../studio/removal";
 import type { ListedSource, Source, SourceExtraction } from "../studio/repositories/sources";
-import type { SourceKind } from "../types/source";
+import type { SourceEnvelope, SourceKind } from "../types/source";
 import type { EngineDeps } from "../wiring";
 import { FieldError, clearableText, readFields } from "./fields";
 
@@ -208,7 +208,7 @@ export async function listedSourceView(deps: EngineDeps, source: Source): Promis
 
 interface SourceView {
   source: Source;
-  extraction: Omit<SourceExtraction, "envelope"> & { title?: string; text?: string; limitations?: string[] };
+  extraction: Omit<SourceExtraction, "envelope"> & { title?: string; text?: string; limitations?: string[] } & Pick<SourceEnvelope, "files" | "assets">;
   chunkCount: number;
 }
 
@@ -220,6 +220,8 @@ async function sourceView(deps: EngineDeps, source: Source): Promise<SourceView>
     source,
     extraction: {
       ...rest,
+      ...(envelope?.files?.length ? { files: envelope.files } : {}),
+      ...(envelope?.assets?.length ? { assets: envelope.assets } : {}),
       ...(envelope?.title ? { title: envelope.title } : {}),
       ...(envelope ? { text: envelope.text, limitations: envelope.limitations } : {}),
     },

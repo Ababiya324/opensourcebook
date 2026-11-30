@@ -2169,6 +2169,10 @@ A source read from a link keeps real files beside its text, listed on its
 extraction as `files`, each kept in the asset store and served at
 `/v1/assets/<id>` like a picture (`src/extract/files.ts`):
 
+`GET /v1/sources/:id` serves these as `extraction.files` and the source's
+media as `extraction.assets` (including kept podcast audio). Each list is
+omitted when absent or empty, including on older readings.
+
 ```ts
 interface SourceFile {
   name: string;          // made from the source's title, with its kind's ending: "How the heart works.html"

@@ -226,7 +226,7 @@ function Figure({ figure, name, onOpenCite }: { figure: GuideFigure; name: strin
             {from}
           </button>
         ) : (
-          <Link className="gfigfrom" to={citeLink(figure.sourceId)} onClick={(e) => e.stopPropagation()}>
+          <Link className="gfigfrom" to={citeLink(figure.sourceId, undefined, figure.page !== undefined ? { page: figure.page } : undefined)} onClick={(e) => e.stopPropagation()}>
             {from}
           </Link>
         )}
