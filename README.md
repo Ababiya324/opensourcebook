@@ -27,17 +27,25 @@ Website: [opensourcebook.app](https://opensourcebook.app)
 | **A whole set from one request** | "Get me ready for Friday's exam" or "get a new teammate up to speed on this runbook" becomes a plan of videos, flashcards, quizzes, audio and guides in order. Look it over, change it, start it. |
 | **Flashcards that come back** | Nine kinds of card, from fill the gap to label the picture. The ones you miss return in the same sitting and on later days until they stick. |
 | **Quizzes that grade your working** | Choices, problems worked in steps, things to order, pairs to match, a line to draw on a graph. Three questions, or a timed practice exam. |
+| **Almost any source** | PDFs, slides, Word and Excel files, scans and photos of notes, web pages, YouTube and podcasts, papers by DOI or arXiv id, GitHub repos and notebooks, email, and exported notes and chats. Or open a folder and it stays in sync. |
 | **Answers you can check** | Every cite is checked word for word against your source, and opens the passage it came from. |
 | **Audio, guides and a mind map** | A voice that walks you through your sources, notes to keep with a cite at every claim, and your sources' main ideas drawn as a map in the chat. |
 | **Talk back to anything** | Ask about a moment of a video, a card or a quiz answer, or say "make it shorter". One scene of a video can be made again from a note. |
 | **On your phone** | Scan a QR code and a phone on the same Wi-Fi opens your projects, with everything you made as a feed to scroll. |
-| **Yours** | It runs on your own computer, your files stay there, and the code is open source under MIT. |
+| **Yours** | It runs on your own computer, your files stay there, and the code is open source under MIT. When a new version is out, the app says so and updates itself with one button. |
 
 More on each, and on how to ask for one: [`docs/USING.md`](docs/USING.md). What has been run for real, and what is rough: [`docs/LIMITS.md`](docs/LIMITS.md).
 
 ## Install
 
-On a Mac or Linux, paste this into a terminal:
+Download the desktop app ([what is new](docs/RELEASES.md)):
+
+| [Mac (Apple Silicon)](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/latest/download/Open-Sourcebook-mac-arm64.dmg) | [Windows (beta)](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/latest/download/Open-Sourcebook-win-x64.exe) | [Linux (beta)](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/latest/download/Open-Sourcebook-linux-x64.AppImage) |
+|---|---|---|
+
+The apps are not signed yet. On a Mac, if it says Apple could not verify it, open System Settings › Privacy & Security and choose Open Anyway; on Windows, choose More info › Run anyway.
+
+Or install it with one line. On a Mac or Linux, paste this into a terminal:
 
 ```bash
 curl -fsSL https://opensourcebook.app/install | sh

@@ -1,6 +1,6 @@
 # Roadmap
 
-Where Open Sourcebook is going, release by release. Each line links to its issue, which has the details and the plan. ✅ done · 🟡 partly done · ⬜ not started. Updated 2026-11-30.
+Where Open Sourcebook is going, release by release. Each line links to its issue, which has the details and the plan. ✅ done · 🟡 partly done · ⬜ not started. Updated 2026-12-01.
 
 Want to help? Pick a ⬜ line whose issue has no one assigned, and say so on the issue.
 
@@ -11,7 +11,7 @@ Want to help? Pick a ⬜ line whose issue has no one assigned, and say so on the
 - ✅ Backups, and one place for all your data
 - ✅ Setup shows what your computer has and lacks, with a Sign in button for agents ([#62](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/62), steps 1 and 2)
 
-## 🎬 0.3: Better videos, and almost every kind of source (now)
+## ✅ 0.3: Better videos, and almost every kind of source (released, [v0.3.0](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/tag/v0.3.0))
 
 **Videos that move like motion graphics, not slides** ([#58](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/58), [#3](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/3))
 
@@ -36,7 +36,6 @@ All twelve steps are built (style worlds for 4 styles so far), each behind its o
 
 **Next for videos**
 
-- ⬜ Make test videos and fix what they show, one round at a time, then compare with the old videos side by side
 - ✅ Offer only the 4 styles with a world (blueprint, documentary, flat, whiteboard); the other 10 are hidden until each has its own world ([#87](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/pull/87))
 - ✅ Real figures from your PDFs in videos and guides ([#70](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/70))
 
@@ -67,8 +66,18 @@ All twelve steps are built (style worlds for 4 styles so far), each behind its o
 - ✅ Chat exports from ChatGPT, Claude, WhatsApp and Telegram ([#96](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/96))
 - ✅ RSS feeds and podcasts ([#92](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/92))
 
+## 🔧 0.3.1: Fixes (now)
+
+- ⬜ A blocked web page (an "Access Denied" page, say) is saved as if it were read, instead of failing
+- ⬜ Web page sources don't keep their figures and pictures
+- ⬜ The voice pauses mid-sentence, and narration pace should fit each video
+- ⬜ The reviewer setting is ignored when a stopped video is resumed: it is sent only on the first start
+- ⬜ In a browser, the path box of Open a folder reloads the page
+- ⬜ A one-item plan made outside Make shows as a plan, not as the thing it made
+
 ## 🔧 0.3.x: Loose ends
 
+- ⬜ Make test videos and fix what they show, one round at a time, then compare with the old videos side by side
 - ⬜ Landscape videos ([#47](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/47))
 - 🟡 Setup with no terminal: Install button, the free voice by default, a guided voice key, ffmpeg included ([#62](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/62))
 - ⬜ Use Open Sourcebook from any app that supports MCP ([#63](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/63))
@@ -77,7 +86,7 @@ All twelve steps are built (style worlds for 4 styles so far), each behind its o
 - ⬜ Export flashcards to Anki
 - ⬜ Reddit links read only the title ([#90](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/90))
 - ⬜ Windows and Linux out of beta ([#9](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/9), [#12](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/12))
-- ⬜ Release notes for each version
+- ✅ Release notes for each version ([`docs/RELEASES.md`](RELEASES.md))
 - ⬜ Slack and Teams exports ([#96](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/96)); Evernote and Anki decks ([#97](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/97))
 
 ## 📚 0.4: More than videos
