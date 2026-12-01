@@ -282,3 +282,51 @@ test('the page offers only the four styles 0.3 ships', () => {
   assert.deepEqual(names.sort(), ['Blueprint', 'Documentary', 'Flat illustrated', 'Whiteboard']);
   assert.doesNotMatch(html, /chalkboard|editorial ink|clip-ink/i);
 });
+
+// The Worker in front of site/: redirects to the one address, and videos answered in parts.
+const worker = (await import(new URL('../worker.js', import.meta.url))).default;
+const bytes = Uint8Array.from({ length: 100 }, (_, i) => i);
+const assets = {
+  async fetch(request) {
+    const { pathname } = new URL(request.url);
+    if (pathname.endsWith('.mp4')) return new Response(bytes, { headers: { 'Content-Type': 'video/mp4', 'Content-Length': '100' } });
+    return new Response('page', { headers: { 'Content-Type': 'text/html' } });
+  },
+};
+const ask = (path, headers = {}, host = 'https://opensourcebook.app') => worker.fetch(new Request(host + path, { headers }), { ASSETS: assets });
+
+test('the Worker sends www and plain http to https://opensourcebook.app', async () => {
+  for (const host of ['https://www.opensourcebook.app', 'http://opensourcebook.app']) {
+    const response = await ask('/media/tour.mp4?x=1', {}, host);
+    assert.equal(response.status, 301);
+    assert.equal(response.headers.get('Location'), 'https://opensourcebook.app/media/tour.mp4?x=1');
+  }
+});
+
+test('the Worker answers a video range request with just that part, as Safari needs', async () => {
+  const whole = await ask('/media/tour.mp4');
+  assert.equal(whole.status, 200);
+  assert.equal(whole.headers.get('Accept-Ranges'), 'bytes');
+  assert.equal((await whole.arrayBuffer()).byteLength, 100);
+
+  const first = await ask('/media/tour.mp4', { Range: 'bytes=0-9' });
+  assert.equal(first.status, 206);
+  assert.equal(first.headers.get('Content-Range'), 'bytes 0-9/100');
+  assert.equal(first.headers.get('Content-Length'), '10');
+  assert.deepEqual([...new Uint8Array(await first.arrayBuffer())], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+
+  const rest = await ask('/media/tour.mp4', { Range: 'bytes=95-' });
+  assert.equal(rest.headers.get('Content-Range'), 'bytes 95-99/100');
+  assert.deepEqual([...new Uint8Array(await rest.arrayBuffer())], [95, 96, 97, 98, 99]);
+
+  const last = await ask('/media/tour.mp4', { Range: 'bytes=-3' });
+  assert.equal(last.headers.get('Content-Range'), 'bytes 97-99/100');
+
+  const past = await ask('/media/tour.mp4', { Range: 'bytes=200-' });
+  assert.equal(past.status, 416);
+  assert.equal(past.headers.get('Content-Range'), 'bytes */100');
+
+  const page = await ask('/', { Range: 'bytes=0-1' });
+  assert.equal(page.status, 200, 'only videos are cut');
+  assert.equal(await page.text(), 'page');
+});
