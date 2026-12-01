@@ -4,13 +4,13 @@
 
 Understand what you have to read. Explain what you know.
 
-[![The Open Sourcebook tour, 1 min 40 s. Click to watch.](docs/media/tour-film.jpg)](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/download/v0.3.0/tour-v7-cinetic.mp4)
+https://github.com/user-attachments/assets/223dd11c-845d-4b7c-bb9a-24111f6be054
 
-**The tour, 1 min 40 s.** [Watch it](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/download/v0.3.0/tour-v7-cinetic.mp4).
+**The tour, 1 min 40 s.**
 
-[![Your PDF becomes your video, a 15 s clip. Click to watch.](docs/media/tour-clip.jpg)](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/download/v0.3.0/tour-v7-doomscroll.mp4)
+https://github.com/user-attachments/assets/13fa2c10-3d46-425b-8383-c8e350ffc56d
 
-**Your PDF, your video, in 15 s.** [Watch the clip](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/download/v0.3.0/tour-v7-doomscroll.mp4).
+**Your PDF, your video, in 15 s.**
 
 ## Made with Open Sourcebook
 
@@ -18,8 +18,10 @@ Each of these was made by the app from the sources named under it, with its own 
 
 | Documentary | Whiteboard | Flat illustrated | Blueprint |
 |---|---|---|---|
-| <a href="https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/download/v0.3.0/made-molasses-flood-documentary.mp4"><img src="docs/media/made-molasses-flood-documentary.jpg" alt="The Great Molasses Flood, 1919" width="180"></a> | <a href="https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/download/v0.3.0/made-heart-signal-whiteboard.mp4"><img src="docs/media/made-heart-signal-whiteboard.jpg" alt="How the heart's electrical signal makes it pump" width="180"></a> | <a href="https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/download/v0.3.0/made-index-fund-flat.mp4"><img src="docs/media/made-index-fund-flat.jpg" alt="How an index fund works" width="180"></a> | <a href="https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/download/v0.3.0/made-self-attention-blueprint.mp4"><img src="docs/media/made-self-attention-blueprint.jpg" alt="Self-attention" width="180"></a> |
+| <video src="https://github.com/user-attachments/assets/ba3a50a7-d393-449d-ba6a-7f57d4d87773" controls muted width="180"></video> | <video src="https://github.com/user-attachments/assets/a48a3438-e2d1-481c-96f0-f124c3d3cc52" controls muted width="180"></video> | <video src="https://github.com/user-attachments/assets/f276b636-a56f-4ec8-a247-6cc7b83c6b97" controls muted width="180"></video> | <video src="https://github.com/user-attachments/assets/8932c478-4290-49fd-9992-8c1769c04f7a" controls muted width="180"></video> |
 | **The Great Molasses Flood, 1919.** From three Wikipedia articles. | **How the heart's electrical signal makes it pump.** From two pages of an OpenStax textbook. | **How an index fund works.** From two Investor.gov pages. | **Self-attention: each word weighs every other word.** From the PDF of the paper "Attention Is All You Need". |
+
+Videos not playing? Download them: [tour](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/download/v0.3.0/tour-v7-cinetic.mp4), [15 s clip](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/download/v0.3.0/tour-v7-doomscroll.mp4), [Documentary](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/download/v0.3.0/made-molasses-flood-documentary.mp4), [Whiteboard](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/download/v0.3.0/made-heart-signal-whiteboard.mp4), [Flat illustrated](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/download/v0.3.0/made-index-fund-flat.mp4), [Blueprint](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/download/v0.3.0/made-self-attention-blueprint.mp4).
 
 ## What it is
 
