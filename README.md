@@ -4,13 +4,15 @@
 
 Understand what you have to read. Explain what you know.
 
+<img src="docs/media/readme-front-door.gif" alt="A PDF goes in, a drawn explainer video comes out" width="100%">
+
+**Download:** [Mac (Apple Silicon)](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/latest/download/Open-Sourcebook-mac-arm64.dmg) · [Windows (beta)](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/latest/download/Open-Sourcebook-win-x64.exe) · [Linux (beta)](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/latest/download/Open-Sourcebook-linux-x64.AppImage) · [Website](https://opensourcebook.app)
+
+If this is useful, a star helps other people find it.
+
 https://github.com/user-attachments/assets/223dd11c-845d-4b7c-bb9a-24111f6be054
 
 **The tour, 1 min 40 s.**
-
-https://github.com/user-attachments/assets/13fa2c10-3d46-425b-8383-c8e350ffc56d
-
-**Your PDF, your video, in 15 s.**
 
 ## Made with Open Sourcebook
 
@@ -140,6 +142,12 @@ Everyone is welcome, and pull requests are encouraged. Fix what is broken, add w
 - What is true today: [`docs/LIMITS.md`](docs/LIMITS.md), [`docs/PRIVACY.md`](docs/PRIVACY.md), [`SECURITY.md`](SECURITY.md), [`CHANGES.md`](CHANGES.md).
 - Changing it: [`docs/DEVELOPING.md`](docs/DEVELOPING.md), [`docs/EXTENDING.md`](docs/EXTENDING.md), [`docs/STRUCTURE.md`](docs/STRUCTURE.md), [`AGENTS.md`](AGENTS.md), [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
 - Where it is going and why: [`docs/PLAN.md`](docs/PLAN.md), [`docs/VISION.md`](docs/VISION.md), [`docs/DECISIONS.md`](docs/DECISIONS.md).
+
+## Contributors
+
+Thank you to everyone who has helped make Open Sourcebook.
+
+[![Contributors](https://contrib.rocks/image?repo=Mikiyas-Meles-Assefa/opensourcebook)](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/graphs/contributors)
 
 ## Licence
 
