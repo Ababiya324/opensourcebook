@@ -57,6 +57,8 @@ Better videos, and almost any kind of source. Videos now move like motion graphi
 - Windows and Linux are beta: built, installed, started and stopped automatically on each release, but few people have used them yet.
 - The apps are unsigned, so the first open shows a warning; the release page says what to click.
 
+Thanks to @AMAN240310 for the Sign in button in Setup (#85).
+
 ## 0.2.0 (2026-11-28)
 
 Desktop apps for Mac, Windows and Linux, and one shared database for the desktop app and a clone.
@@ -65,6 +67,8 @@ Desktop apps for Mac, Windows and Linux, and one shared database for the desktop
 - `npm start` in a clone and the desktop app see the same projects. If one earlier database has projects, they are copied in and the old file is kept as a backup. If more than one has projects, nothing is touched and each one is named.
 - A Copy button shows it worked.
 - Turning a video's reviewer off stops its review, and a reviewer you pick uses the agent, model and effort you chose.
+
+Thanks to liyusha7 for Remake this scene asking first (#39), the Speechify fix (#41), the clean Mac check (#49), the viewer's model and effort (#50) and the rising end card (#80); Am3n120 for downloading a video (#48); @TariQMah for the draggable progress line (#74); @daocuong11 for the Windows install line (#75) and the reviewer-off fix (#77); and @AMAN240310 for the setup check (#76).
 
 ## 0.1.0 (never tagged)
 
