@@ -371,6 +371,7 @@ export function kokoroService(): VoiceService {
     where: "local",
     about: "Kokoro, a free voice that runs on this computer with no key and nothing sent anywhere; plainer than the hosted ones. Installed once.",
     voiceSetting: "SCENES_KOKORO_VOICE",
+    defaultVoice: KOKORO_VOICE,
     installed: () => kokoroInstalled(),
     // Its voices are listed whether or not it is installed; a sample is spoken here, so only once it is.
     listVoices: async () => kokoroVoices().map((v) => kokoroOption(v, kokoroInstalled())),

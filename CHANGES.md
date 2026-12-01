@@ -5,6 +5,7 @@ The newest first. `opensourcebook update` prints the lines here that your copy d
 ## 2026-12-01
 
 - Project cards and the Library zoom a video's picture in on its drawing, so a tall or dark video fills its card, and a crop never cuts a line of text in half. A project made from a folder shows the folder's name (its whole path on hover), a project with nothing made shows its own name clearly on a soft panel, and the Library no longer lists things from archived projects.
+- Settings › Voice now ticks the voice a service speaks with when you have not picked one (Heart for the voice on this computer), so it no longer looks as if no voice is chosen.
 - Project cards and the Library now show a finished scene of each video, drawn in full, instead of its first second; a tall video fills more of a wide card, and pictures appear faster and at once when you come back. A project shows its best thing made, a video before a newer quiz; one with nothing made yet shows a good picture from its own sources, or a plain soft panel when they have none. Quizzes, flashcards, guides and audio show their first words over their mark.
 - Settings › Updates can start Update and restart from its own row, and a copy that cannot update itself says why with a Check again button.
 - Settings › Voice shows each voice service as a card with what it needs and whether it is set up, and a long voice list shows five at a time and can be narrowed by language.

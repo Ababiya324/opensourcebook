@@ -161,7 +161,8 @@ export class VoiceSetup {
     const service = services.find((s) => s.id === kind && s.offered);
     const fromApp = !!file.SCENES_VOICE || !!(service?.key && file[service.key.name]);
     const from = fromApp ? "app" : service ? "env" : "none";
-    const voiceId = service?.voiceSetting ? setting(settings, service.voiceSetting) : undefined;
+    // With no voice set the service speaks with its default, so that is the one shown in use, never nothing picked.
+    const voiceId = service?.voiceSetting ? (setting(settings, service.voiceSetting) ?? service.defaultVoice) : undefined;
     const label = service && voiceId ? await this.voiceLabel(service, voiceId, settings, signal) : undefined;
     const note = this.voice.note;
     return {

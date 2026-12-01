@@ -285,6 +285,7 @@ export function speechifyService(): VoiceService {
     about: "A hosted voice on your own Speechify account, with real word times and a free monthly allowance.",
     key: { name: "SPEECHIFY_API_KEY", label: "Your Speechify key", helpUrl: "https://platform.speechify.ai/api-keys" },
     voiceSetting: "SCENES_SPEECHIFY_VOICE",
+    defaultVoice: SPEECHIFY_VOICE,
     offered: true,
     async listVoices(key, signal) {
       return (await speechifyVoices(key, signal)).map(speechifyOption).filter((o): o is VoiceOption => !!o);

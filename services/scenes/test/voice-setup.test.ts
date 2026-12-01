@@ -39,6 +39,7 @@ function fakeServices(local: { installed: boolean }): () => VoiceService[] {
     about: "A hosted voice for tests.",
     key: { name: "ACME_KEY", label: "Your Acme key", helpUrl: "https://acme.example/keys" },
     voiceSetting: "ACME_VOICE",
+    defaultVoice: "v2",
     offered: true,
     listVoices: async (key) => {
       assert.ok(key);
@@ -205,4 +206,11 @@ test("a service with no previews says so, in its view and on every voice in its 
   assert.deepEqual((await setup.voices("plain")).map((v) => [v.id, v.sample]), [["p1", false]]);
   assert.deepEqual((await setup.voices("acme")).map((v) => [v.id, v.sample]), [["v1", true], ["v2", false]]);
   await refused(setup.sample("plain", "p1"), 404, "not_found");
+});
+
+test("with no voice picked, the service's default is shown as the one in use; a pick wins over it", async () => {
+  const { setup } = setupIn({ ACME_KEY: KEY, SCENES_VOICE: "acme" });
+  assert.deepEqual((await setup.setup()).voice, { id: "v2", label: "Wu" }, "an unset voice reads as the default it speaks with");
+  assert.deepEqual((await setup.choose({ service: "acme", voice: "v1" })).voice, { id: "v1", label: "Vee" });
+  assert.deepEqual((await setup.choose({ service: "acme", voice: null })).voice, { id: "v2", label: "Wu" });
 });

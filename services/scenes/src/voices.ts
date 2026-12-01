@@ -39,6 +39,8 @@ export interface VoiceService {
   key?: { name: string; label: string; helpUrl: string };
   /** The setting that names the voice it speaks with. */
   voiceSetting?: string;
+  /** The voice it speaks with when that setting is empty; Settings > Voice shows it as the one in use. */
+  defaultVoice?: string;
   /** The voices the person's account has. */
   listVoices?(key: string | undefined, signal?: AbortSignal): Promise<VoiceOption[]>;
   /** A short sample of one voice, from the service's own preview (nothing paid for). */

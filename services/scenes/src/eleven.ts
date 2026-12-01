@@ -337,6 +337,7 @@ export function elevenService(): VoiceService {
     about: "A hosted voice on your own ElevenLabs account, with real word times; the most natural of these.",
     key: { name: "ELEVENLABS_API_KEY", label: "Your ElevenLabs key", helpUrl: "https://elevenlabs.io/app/settings/api-keys" },
     voiceSetting: "SCENES_ELEVENLABS_VOICE",
+    defaultVoice: DEFAULT_VOICE.id,
     offered: true,
     async listVoices(key, signal) {
       const body = await readJsonFrom(`${ELEVEN_API}/v1/voices`, headers(key), "ElevenLabs", (status, text) => (troubleOf(status, text) ? trouble(status, text) : undefined), signal);
