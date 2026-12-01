@@ -42,6 +42,17 @@ Everything made, and everything being made, is in one list, Made here, under Mak
 
 **How long things take.** A quiz or a set of flashcards takes about a minute. A short video takes about 5 to 15 minutes, and the strongest model takes much longer than the default. You can use Open Sourcebook while it works, and a job carries on after a restart, a sleep or your agent's plan reaching its limit.
 
+## Your sources
+
+Add them with **Add sources**, or start a project with **New project** › **Open a folder**: the folder's files become its sources and, with **Keep in sync** on, new and changed files show up while Open Sourcebook is open.
+
+- **What can be a source.** PDFs, slides, Word and Excel files (older .doc, .ppt and .xls too), EPUB books, web pages, YouTube and other video links, podcasts and RSS or Atom feeds, papers by DOI, arXiv id, BibTeX file or Zotero link, GitHub repos and files, code files and Jupyter notebooks, ZIP bundles, email (EML and MBOX), subtitles, LaTeX, RTF and OpenDocument files, and exported notes and chats. Scans, photos of notes and recordings are read on your own computer (text in pictures, speech to text). The **What can I add?** list in Add sources has all of them, and the link field says what a link was taken for as you type. What needs a tool installed is in [`LIMITS.md`](LIMITS.md).
+- **One reader.** Every source opens in the same reader, with its saved files and any podcast audio. A cite opens it at the passage, and a guide's figure at its page.
+
+## Staying up to date
+
+When a newer version is out, **Update available** appears at the top right of every screen. It shows what is new, and **Update and restart** installs it and opens Open Sourcebook again, in the desktop app, the one-line install, `npx` and a git clone. Settings › Updates shows the version you have, with **Check for updates**. From a terminal, `opensourcebook update` does the same. What each version brought is in [`RELEASES.md`](RELEASES.md).
+
 ## How it works
 
 - **The agent you already have does the making.** Open Sourcebook starts the agent that is installed and signed in on your computer (Claude Code on a Claude plan, Codex on a ChatGPT plan, Antigravity on a Google plan, or another from [the table of agents](LIMITS.md#supported-agents)) and gives it a task. It uses the agent as it is, and never reads, stores or passes on your login.

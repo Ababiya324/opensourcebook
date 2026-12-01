@@ -45,7 +45,7 @@
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
 }
 </script>
-<link rel="preload" as="image" href="/media/app-make-sheet.jpg">
+<link rel="preload" as="image" href="/media/tour-poster.jpg">
 <style>
 /* The app's own tokens (web/src/design/tokens.css), light then dark. */
 :root {
@@ -123,15 +123,45 @@ a { color: var(--primaryText); }
 .links a:hover { text-decoration: underline; text-underline-offset: .22em; }
 .links a.github { color: var(--text); }
 
-/* The hero: words and install on the left, the app and a clip on the right */
+/* The hero: words and install on the left, the film on the right (between the words and the install on a phone) */
 main {
   flex: 1 0 auto;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 600px;
-  gap: 48px;
-  align-items: center;
-  padding-top: 16px;
+  grid-template-areas: "intro film" "get film" "points film";
+  align-content: center;
+  column-gap: 48px;
+  padding: 16px 0 24px;
 }
+.intro { grid-area: intro; }
+main .get { grid-area: get; }
+main .points { grid-area: points; align-self: start; }
+
+/* The launch film: 16:9, playing muted, with one button for sound or play */
+.film { grid-area: film; align-self: center; }
+.film-frame {
+  position: relative; width: 100%; aspect-ratio: 16 / 9;
+  border-radius: 14px; overflow: hidden;
+  background: #0e1015; border: 1px solid var(--border); box-shadow: var(--float);
+}
+.film-video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.js .film-video { cursor: pointer; }
+.film-sound {
+  position: absolute; right: 12px; bottom: 12px;
+  display: none; align-items: center; gap: 8px; min-height: 40px; padding: 8px 14px;
+  border: 0; border-radius: 999px; cursor: pointer;
+  background: rgb(15 23 42 / .82); color: #ffffff;
+  font: inherit; font-size: 13px; line-height: 18px; font-weight: 600;
+  transition: background-color 200ms ease-out;
+}
+.film-sound:hover { background: rgb(15 23 42 / .95); }
+.js .film.ready .film-sound { display: inline-flex; }
+.film-sound svg { display: none; }
+.film-sound .film-icon-off { display: block; }
+.film-sound.is-on .film-icon-off, .film-sound.is-paused .film-icon-off { display: none; }
+.film-sound.is-on .film-icon-on { display: block; }
+.film-sound.is-paused .film-icon-play { display: block; }
+.film figcaption { padding-left: 0; min-height: 0; }
 h1 {
   margin: 0;
   max-width: 18ch;
@@ -212,16 +242,20 @@ h1 {
 .points p { margin: 0; font-size: 14px; line-height: 21px; color: var(--mutedText); }
 .points strong { color: var(--text); }
 
-/* The app window with a clip in front of it */
+/* What is new, beside the app window with a clip in front of it */
+.tour {
+  display: grid; grid-template-columns: 640px minmax(0, 1fr); gap: 56px; align-items: center;
+  padding: 40px 0 16px; border-top: 1px solid var(--border);
+}
 figure { margin: 0; }
-.stage { position: relative; width: 100%; height: 520px; }
+.stage { position: relative; width: 100%; height: 480px; }
 .window {
-  position: absolute; right: 0; top: 0; width: 600px; aspect-ratio: 16 / 10;
+  position: absolute; right: 0; top: 0; width: 600px; aspect-ratio: 16 / 9;
   border-radius: 12px; overflow: hidden;
   border: 1px solid var(--border); background: #0e1015;
 }
 .clip {
-  position: absolute; left: -28px; bottom: 0; width: 196px; aspect-ratio: 9 / 16;
+  position: absolute; left: 0; bottom: 0; width: 196px; aspect-ratio: 9 / 16;
   border-radius: 18px; overflow: hidden;
   background: #0f172a; border: 4px solid var(--bg); box-shadow: var(--float);
 }
@@ -238,26 +272,38 @@ figure { margin: 0; }
   padding: 3px 9px; border-radius: 999px;
   background: rgb(15 23 42 / .82); color: #ffffff;
 }
-figcaption { margin-top: 12px; padding-left: 192px; font-size: 13px; line-height: 19px; color: var(--mutedText); min-height: 38px; }
+figcaption { margin-top: 12px; padding-left: 216px; font-size: 13px; line-height: 19px; color: var(--mutedText); min-height: 38px; }
 figcaption b { color: var(--text); font-weight: 600; }
 figcaption .from { color: var(--muted); }
 
+.new h2 { margin: 0; font-size: 24px; line-height: 30px; font-weight: 700; letter-spacing: -0.02em; }
+.new ul { margin: 16px 0 0; padding: 0; list-style: none; display: grid; gap: 12px; }
+.new li { font-size: 14px; line-height: 21px; color: var(--mutedText); }
+.new li strong { color: var(--text); }
+.notes { margin: 16px 0 0; font-size: 14px; line-height: 20px; font-weight: 600; }
+
 .quiet { margin: 18px 0 0; font-size: 12px; line-height: 16px; color: var(--muted); }
 
-@media (max-width: 1160px) {
-  main { grid-template-columns: minmax(0, 1fr); gap: 40px; }
-  figure { width: 100%; max-width: 600px; }
-  .clip { left: 0; }
+@media (max-width: 1240px) {
+  main { grid-template-columns: minmax(0, 1fr); grid-template-areas: "intro" "film" "get" "points"; }
+  .film { margin-top: 28px; max-width: 760px; }
+  .tour { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  .tour figure { width: 100%; max-width: 640px; }
 }
 @media (max-width: 640px) {
   .page { padding: 20px 20px 18px; }
   .points { grid-template-columns: minmax(0, 1fr); }
   .dl { flex-wrap: wrap; }
   .cmd { white-space: normal; overflow-wrap: normal; font-size: 12px; }
+  .cmds { order: 3; flex-basis: 100%; }
+  .line .icon-button { margin-left: auto; }
   .system { padding: 6px 4px; }
-  .stage { height: auto; aspect-ratio: 600 / 520; }
-  .window { width: 90%; }
-  .clip { width: 32%; border-width: 3px; }
+  .film { margin-top: 22px; }
+  .film-frame { border-radius: 10px; }
+  .film-sound { right: 8px; bottom: 8px; min-height: 36px; padding: 6px 12px; }
+  .stage { height: auto; aspect-ratio: 640 / 480; }
+  .window { width: 92%; }
+  .clip { width: 30%; border-width: 3px; }
   figcaption { padding-left: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -276,15 +322,26 @@ figcaption .from { color: var(--muted); }
 </a>
 <nav class="links" aria-label="Links">
 <a class="github" href="https://github.com/Mikiyas-Meles-Assefa/opensourcebook"><svg width="17" height="17" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" focusable="false"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>View on GitHub</a>
-<a href="https://github.com/Mikiyas-Meles-Assefa/opensourcebook/tree/main/docs">Read the docs</a>
+<a href="https://github.com/Mikiyas-Meles-Assefa/opensourcebook/blob/main/docs/USING.md">Read the docs</a>
 </nav>
 </header>
 
 <main>
-<div>
+<div class="intro">
 <h1>The open-source NotebookLM (now Gemini Notebook) alternative with explainer videos.</h1>
 <p class="tagline">Understand what you have to read. Explain what you know.</p>
 <p class="who">Preparing for an exam · reading a stack of papers · getting a new colleague up to speed · turning a manual into something people will watch.</p>
+</div>
+
+<figure class="film">
+<div class="film-frame">
+<video class="film-video" muted loop playsinline controls preload="none" poster="/media/tour-poster.jpg" width="1280" height="720" aria-label="A tour of Open Sourcebook: sources go in, explainer videos in four styles come out">
+<source src="/media/tour.mp4" type="video/mp4">
+</video>
+<button class="film-sound" type="button" aria-pressed="false"><svg class="film-icon-off" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="m22 9-6 6"/><path d="m16 9 6 6"/></svg><svg class="film-icon-on" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg><svg class="film-icon-play" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg><span class="film-label">Sound on</span></button>
+</div>
+<figcaption>The tour: your sources in, explainer videos out, in Whiteboard, Blueprint, Flat illustrated and Documentary.</figcaption>
+</figure>
 
 <section class="get" aria-label="Get Open Sourcebook">
 <div class="systems" role="group" aria-label="Your system">
@@ -317,31 +374,44 @@ figcaption .from { color: var(--muted); }
 </section>
 
 <section class="points" aria-label="What you get">
-<p><strong>Explainer videos, drawn for your material.</strong> Four styles, any length up to 30 minutes.</p>
+<p><strong>Explainer videos, drawn for your material.</strong> Four styles (Whiteboard, Blueprint, Flat illustrated and Documentary), any length up to 30 minutes.</p>
 <p><strong>Runs on the AI plan you already have:</strong> Claude, ChatGPT, Gemini, Cursor or GitHub Copilot. No API key needed, and one works too.</p>
 <p><strong>A whole set from one request:</strong> videos, guides, audio, flashcards and quizzes, in order.</p>
-<p><strong>Answers you can check.</strong> Every cite is checked word for word. Your files stay on your computer. Open source, MIT.</p>
+<p><strong>Answers you can check.</strong> Every cite is checked word for word. Your files stay on your computer. Free and open source, MIT.</p>
 </section>
-</div>
+</main>
 
+<section class="tour" aria-labelledby="new-title">
 <figure>
 <div class="stage">
 <div class="window">
-<img class="layer screen on" src="/media/app-make-sheet.jpg" alt="The make sheet for a video in Open Sourcebook, with the Blueprint style and Claude Code as the maker" width="1280" height="800" data-cap="Ask for a video: the sources it reads, its length and style, and the agent on your plan that makes it.">
-<img class="layer screen" src="/media/app-chat-picker.jpg" alt="The picker for who answers the chat in Open Sourcebook: Claude Code, Codex, Cursor or OpenCode, with a model and an effort" width="1280" height="800" loading="lazy" data-cap="Pick who answers: the agent, model and effort you already have.">
-<img class="layer screen" src="/media/app-answer.jpg" alt="A cited answer comparing two papers in Open Sourcebook" width="1280" height="800" loading="lazy" data-cap="An answer across two papers, with a cite at every claim.">
+<img class="layer screen on" src="/media/app-make-sheet.jpg" alt="The make sheet for a video in Open Sourcebook, beside a cited answer, with the sources it reads, its length, shape and style, and who makes it" width="1280" height="720" loading="lazy" data-cap="Ask for a video: the sources it reads, its length, shape and style, and the agent on your plan that makes it.">
+<img class="layer screen" src="/media/app-answer.jpg" alt="A cited answer comparing two papers in Open Sourcebook, with a cite at every claim" width="1280" height="720" loading="lazy" data-cap="An answer across two papers, with a cite at every claim.">
+<img class="layer screen" src="/media/app-reader.jpg" alt="The source reader in Open Sourcebook, open at the passage a cite points to" width="1280" height="720" loading="lazy" data-cap="A cite opens the source in the reader, at the exact words.">
 </div>
 <div class="clip">
-<video class="layer reel on" src="/media/clip-chalkboard.mp4" poster="/media/clip-chalkboard.jpg" muted loop playsinline preload="auto" aria-hidden="true" data-name="Chalkboard"></video>
-<video class="layer reel" src="/media/clip-flat.mp4" poster="/media/clip-flat.jpg" muted loop playsinline preload="none" aria-hidden="true" data-name="Flat illustrated"></video>
-<video class="layer reel" src="/media/clip-ink.mp4" poster="/media/clip-ink.jpg" muted loop playsinline preload="none" aria-hidden="true" data-name="Editorial ink"></video>
+<video class="layer reel on" src="/media/clip-whiteboard.mp4" poster="/media/clip-whiteboard.jpg" muted loop playsinline preload="none" aria-hidden="true" data-name="Whiteboard"></video>
 <video class="layer reel" src="/media/clip-blueprint.mp4" poster="/media/clip-blueprint.jpg" muted loop playsinline preload="none" aria-hidden="true" data-name="Blueprint"></video>
-<span class="style-name">Chalkboard</span>
+<video class="layer reel" src="/media/clip-flat.mp4" poster="/media/clip-flat.jpg" muted loop playsinline preload="none" aria-hidden="true" data-name="Flat illustrated"></video>
+<video class="layer reel" src="/media/clip-documentary.mp4" poster="/media/clip-documentary.jpg" muted loop playsinline preload="none" aria-hidden="true" data-name="Documentary"></video>
+<span class="style-name">Whiteboard</span>
 </div>
 </div>
-<figcaption aria-live="polite"><b>In the app.</b> <span class="screen-cap">Ask for a video: the sources it reads, its length and style, and the agent on your plan that makes it.</span> <span class="from">Clip: a video it made, in the <span class="clip-style">chalkboard</span> style.</span></figcaption>
+<figcaption aria-live="polite"><b>In the app.</b> <span class="screen-cap">Ask for a video: the sources it reads, its length, shape and style, and the agent on your plan that makes it.</span> <span class="from">Clip: a video it made, in the <span class="clip-style">whiteboard</span> style.</span></figcaption>
 </figure>
-</main>
+
+<div class="new">
+<h2 id="new-title">New in 0.3</h2>
+<ul>
+<li><strong>Almost any source.</strong> PDFs, slides, Word and Excel files, web pages, YouTube, podcasts and RSS feeds, papers by DOI, arXiv id or Zotero, GitHub repos and notebooks, email, exported notes and chats, and scans and photos of notes, read on your own computer. Or open a folder and it stays in sync.</li>
+<li><strong>One reader for every source.</strong> A cite opens the passage it came from, a guide’s figure opens its page, and a podcast plays where you read it.</li>
+<li><strong>Videos that move.</strong> Four styles, each its own world: scenes carry over, morph and cut the way the explanation moves, with real figures from your PDFs and code that runs line by line.</li>
+<li><strong>A free voice on your computer.</strong> Kokoro speaks with Heart by default, timed to each word, with 28 voices to pick from. A key for a voice service works too.</li>
+<li><strong>Updates itself.</strong> When a new version is out, Update available shows what is new, and one button installs it and opens the app again.</li>
+</ul>
+<p class="notes"><a href="https://github.com/Mikiyas-Meles-Assefa/opensourcebook/blob/main/docs/RELEASES.md">All release notes</a></p>
+</div>
+</section>
 
 <p class="quiet">This is the beta. A fuller site is coming soon.</p>
 </div>
@@ -406,6 +476,54 @@ figcaption .from { color: var(--muted); }
     help.classList.toggle("open", open);
     helpToggle.setAttribute("aria-expanded", String(open));
   });
+
+  /* The launch film. On a wide screen it plays muted by itself; on a phone, when less motion is asked
+     for, or with data saving on, it waits as a still and loads nothing. The button, or the film itself,
+     turns the sound on (from the start), off, or plays it. Watched with sound to the end, it goes back
+     to its muted loop, or to waiting. Without scripts the browser's own controls stay. */
+  var film = document.querySelector(".film-video");
+  var filmBox = document.querySelector(".film");
+  var sound = document.querySelector(".film-sound");
+  var soundLabel = document.querySelector(".film-label");
+  var connection = navigator.connection;
+  var quietFilm = !!((window.matchMedia && (window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+    window.matchMedia("(max-width: 640px)").matches)) || (connection && connection.saveData));
+  film.removeAttribute("controls");
+  function filmState() {
+    var playing = !film.paused;
+    sound.classList.toggle("is-paused", !playing);
+    sound.classList.toggle("is-on", playing && !film.muted);
+    soundLabel.textContent = !playing ? "Play" : film.muted ? "Sound on" : "Sound off";
+    sound.setAttribute("aria-pressed", String(playing && !film.muted));
+  }
+  function startFilm(withSound) {
+    film.muted = !withSound;
+    film.loop = !withSound;
+    if (withSound) film.currentTime = 0;
+    var p = film.play();
+    if (p && p.catch) p.catch(function () {});
+    filmState();
+  }
+  function pressFilm() {
+    if (film.paused || film.muted) startFilm(true);
+    else { film.muted = true; film.loop = true; filmState(); }
+  }
+  ["play", "pause", "volumechange"].forEach(function (name) { film.addEventListener(name, filmState); });
+  film.addEventListener("ended", function () {
+    if (quietFilm) {
+      film.muted = true;
+      film.loop = true;
+      if (film.load) film.load();
+      filmState();
+    } else {
+      startFilm(false);
+    }
+  });
+  sound.addEventListener("click", pressFilm);
+  film.addEventListener("click", pressFilm);
+  filmBox.classList.add("ready");
+  if (!quietFilm) { film.preload = "auto"; startFilm(false); }
+  filmState();
 
   /* The app window and the clip in front of it */
   var screens = document.querySelectorAll(".screen");

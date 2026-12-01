@@ -7,11 +7,12 @@ Repository: https://github.com/Mikiyas-Meles-Assefa/opensourcebook
 
 ## What is true today
 
-- Made and used on a Mac. The Linux and Windows installs are written and not proven yet.
+- Made and used on a Mac. The Windows and Linux desktop apps are in beta: built, installed, started and stopped automatically on each release, but few people have used them yet.
+- Videos come in four styles: Whiteboard, Blueprint, Flat illustrated and Documentary. Sources can be almost anything: PDFs and Office files, web pages, YouTube, podcasts and feeds, papers by DOI or arXiv id, GitHub repos, email, exported notes and chats, scans and photos of notes, or a folder kept in sync (docs/RELEASES.md).
 - Six agents are supported: Claude Code, Codex, OpenCode, Cursor, Antigravity and GitHub Copilot. It is used most with Claude Code and Codex (docs/LIMITS.md).
 - The person's files and projects stay on their computer. Their agent still sends what it reads to its own provider (docs/PRIVACY.md).
 - No API key is needed on a plan. A key works too: a Gemini, DeepSeek or OpenRouter key for chat, flashcards and quizzes, or a provider connected in OpenCode for everything (docs/INSTALL.md).
-- A video's sound and audio need a voice: a key for a voice service, or a free voice installed on the computer (docs/VOICE.md).
+- A video's sound and audio need a voice: a key for a voice service, or Kokoro, a free voice installed on the computer with 28 voices, Heart by default (docs/VOICE.md).
 
 ## Install
 

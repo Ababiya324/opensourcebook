@@ -17,7 +17,7 @@ The style is listed, described to the agent and offered in the app by being ther
 A piece is a ready-made thing the agent can put on screen, such as a number line or a timeline.
 
 1. Make `services/scenes/pieces/<name>/` with `piece.js` (the program, in the scene language), `piece.json` (a line on when to use it, tags a search can meet, and each setting with its default and meaning) and `example.md` (a narration and a scene that uses it). Copy a small existing folder, such as `pieces/pie/`.
-2. Try it: `cd services/scenes && npm run piece -- <name> --styles flat,ink,neon`. It builds the scene in those styles, prints what a viewer would notice and writes stills to look at. `--picture` writes the piece's `still.jpg`.
+2. Try it: `cd services/scenes && npm run piece -- <name> --styles flat,blueprint,whiteboard`. It builds the scene in those styles, prints what a viewer would notice and writes stills to look at. `--picture` writes the piece's `still.jpg`.
 3. Run `npm test`. A piece that computes its steps (sorting, graphs, matrices) is a kit instead: one file in `services/scenes/engine/kits/` and one entry in `kits/index.ts`.
 
 Keep a piece general. It must not be tied to one topic.

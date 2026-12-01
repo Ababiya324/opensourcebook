@@ -7,12 +7,16 @@ Repository: https://github.com/Mikiyas-Meles-Assefa/opensourcebook
 
 ## What is true today
 
-- Made and used on a Mac; the Mac desktop app works on Apple Silicon. Windows and Linux desktop builds are in beta and have not been tried on those systems.
+- The current version is 0.3.0. Release notes: https://github.com/Mikiyas-Meles-Assefa/opensourcebook/blob/main/docs/RELEASES.md
+- Made and used on a Mac; the Mac desktop app works on Apple Silicon. Windows and Linux desktop builds are in beta: built, installed, started and stopped automatically on each release, but few people have used them yet.
+- Videos come in four styles: Whiteboard, Blueprint, Flat illustrated and Documentary.
+- Sources can be PDFs, slides, Word, Excel and older Office files, EPUB, web pages, YouTube and other video links, podcasts and RSS or Atom feeds, papers by DOI, arXiv id, BibTeX or Zotero link, GitHub repos and files, code and Jupyter notebooks, ZIP bundles, email (EML, MBOX), subtitles, LaTeX, RTF, OpenDocument, exported notes and chats, and scans and photos of notes (text read on the computer). A folder can be opened as a project and kept in sync. Every source opens in one reader.
 - The making is done by the coding agent the person already has: Claude Code, Codex, Antigravity, Cursor, GitHub Copilot or OpenCode. Used most with Claude Code and Codex.
 - No API key is needed on a plan. A Gemini, DeepSeek or OpenRouter key works for chat, flashcards and quizzes; a provider connected in OpenCode works for everything.
 - Every cite is checked word for word against the source.
 - The person's files and projects stay on their computer. Their agent still sends what it reads to its own provider.
-- A video's sound and audio need a voice: a key for a voice service, or a free voice installed on the computer.
+- A video's sound and audio need a voice: a key for a voice service, or Kokoro, a free voice installed on the computer (28 voices, Heart by default).
+- When a newer version is out, the app shows Update available and updates itself with one button; `opensourcebook update` does the same from a terminal.
 
 ## Install
 
