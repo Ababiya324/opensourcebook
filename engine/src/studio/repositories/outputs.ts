@@ -191,7 +191,10 @@ export class OutputRepository {
     return rows.map((row) => fromRow(row));
   }
 
-  /** One page of outputs, newest first, archived ones left out, each with its item's plan. */
+  /**
+   * One page of outputs, newest first, archived ones left out, each with its item's plan. Listing across projects (no
+   * `projectId`) also leaves out what an archived project holds; that project's own list still has it.
+   */
   async page(filter: OutputFilter, query: PageQuery): Promise<Page<PlacedOutput>> {
     const where = ["o.owner_id = ?", "o.archived_at IS NULL"];
     const values: unknown[] = [filter.ownerId];
@@ -199,7 +202,7 @@ export class OutputRepository {
     else if (filter.projectId !== undefined) {
       where.push("o.project_id = ?");
       values.push(filter.projectId);
-    }
+    } else where.push("(o.project_id IS NULL OR o.project_id NOT IN (SELECT id FROM projects WHERE archived_at IS NOT NULL))");
     if (filter.types !== undefined && filter.types.length > 0) {
       where.push(`o.type IN (${filter.types.map(() => "?").join(", ")})`);
       values.push(...filter.types);

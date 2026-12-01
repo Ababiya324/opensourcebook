@@ -100,7 +100,8 @@ export function Library() {
         <span className="sp" />
         <select className="libproject" aria-label="Project" value={project} onChange={(e) => setFilter("project", e.target.value)}>
           <option value="">All projects</option>
-          {(projects.data ?? []).map((p) => (
+          {/* An archived project's things are not in the Library; it is offered only when a link already chose it. */}
+          {(projects.data ?? []).filter((p) => !p.archivedAt || p.id === project).map((p) => (
             <option key={p.id} value={p.id}>
               {p.title}
             </option>

@@ -77,6 +77,16 @@ describe("GET /v1/outputs", () => {
     expect((await t.call("/v1/outputs?type=Not%20a%20format")).status).toBe(400);
   });
 
+  it("leaves out what an archived project holds, which that project's own list still has", async () => {
+    const t = await setup();
+    expect((await t.call(`/v1/projects/${t.project.id}/archive`, "POST")).status).toBeLessThan(300);
+    expect((await t.call("/v1/outputs")).body.outputs.map((output: any) => output.title)).toEqual(["On its own"]);
+    expect((await t.call("/v1/outputs?type=quiz")).body.outputs).toEqual([]);
+    expect((await t.call(`/v1/projects/${t.project.id}/outputs`)).body.outputs).toHaveLength(2);
+    await t.call(`/v1/projects/${t.project.id}/unarchive`, "POST");
+    expect((await t.call("/v1/outputs")).body.outputs).toHaveLength(3);
+  });
+
   it("finds things by words in their title, in any case and order, with LIKE's marks taken literally", async () => {
     const t = await setup();
     const titles = async (q: string) => (await t.call(`/v1/outputs?q=${encodeURIComponent(q)}`)).body.outputs.map((output: any) => output.title);

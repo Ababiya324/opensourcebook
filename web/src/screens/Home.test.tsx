@@ -51,7 +51,7 @@ test("top bar has Open Sourcebook, Projects and Library tabs and search; Inbox l
   const footer = screen.getByRole("contentinfo");
   expect(within(footer).getByRole("button", { name: "Open on your phone" })).toBeInTheDocument();
   expect(within(footer).getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
-  expect(await screen.findByText("Calculus I")).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Calculus I" })).toBeInTheDocument();
   expect(screen.queryByText(/Drop a file here to start/)).not.toBeInTheDocument();
 });
 
@@ -83,7 +83,7 @@ test("every project card has the same fixed footer (sources and things made) and
     "GET /v1/plans/:id": ({ params }: { params: Record<string, string> }) => (params.id === "pl1" ? routes["GET /v1/plans/:id"] : runningVideo),
   });
 
-  const calc = (await screen.findByText("Calculus I")).closest("a")!;
+  const calc = (await screen.findByRole("heading", { name: "Calculus I" })).closest("a")!;
   expect(calc).toHaveAttribute("href", "/projects/p1");
   expect(calc.querySelector(".face .said")?.textContent).toBe("A limit is where a function heads");
   // The shape's tile sits at the picture's corner, named for a screen reader; the footer has no play icon.
@@ -98,7 +98,7 @@ test("every project card has the same fixed footer (sources and things made) and
   expect(paths(layersIcon)).toEqual([...ICONS.layers!.matchAll(/d="([^"]+)"/g)].map((m) => m[1]));
   expect(calc.textContent).not.toMatch(/\$|math|Nothing made yet/);
 
-  const phys = (await screen.findByText("Physics")).closest("a")!;
+  const phys = (await screen.findByRole("heading", { name: "Physics" })).closest("a")!;
   const physFace = phys.querySelector(".pface")!;
   const physFoot = phys.querySelector(".pfoot")!;
   expect(within(physFace as HTMLElement).getByText("Example")).toBeInTheDocument();
@@ -111,7 +111,7 @@ test("every project card has the same fixed footer (sources and things made) and
   expect(calls.some((c) => c.path === "/v1/outputs")).toBe(false);
 });
 
-test("a card's picture is its project's best thing made, a video over a newer quiz, and a project with nothing made shows its initial", async () => {
+test("a card's picture is its project's best thing made, a video over a newer quiz; one with nothing made shows its own name over its first source's kind", async () => {
   const made = (id: string, type: string, glimpse: object) => ({ id, type, title: id, schemaVersion: 1, createdAt: now, updatedAt: now, glimpse });
   const calls: URLSearchParams[] = [];
   renderApp("/", {
@@ -125,15 +125,20 @@ test("a card's picture is its project's best thing made, a video over a newer qu
             : [],
       };
     },
+  "GET /v1/projects/:id/sources": ({ params }: { params: Record<string, string> }) => ({
+      sources: params.id === "p1" ? [] : [{ id: "s9", projectId: params.id, kind: "pdf", title: "Moon phases notes", status: "ready", createdAt: now, updatedAt: now }],
+    }),
   });
-  const calc = (await screen.findByText("Calculus I")).closest("a")!;
+  const calc = (await screen.findByRole("heading", { name: "Calculus I" })).closest("a")!;
   expect(calc.querySelector(".pface .still video")?.getAttribute("src")).toBe("/api/v1/assets/v1#t=12");
   expect(calc.querySelector('.pface .ftile[data-format="video"]')).not.toBeNull();
   // It looks past the newest one to find that picture.
   expect(Number(calls[0]?.get("limit"))).toBeGreaterThan(1);
-  const empty = (await screen.findByText("Untitled")).closest("a")!;
-  // Nothing made and no source pictures: a plain panel, no letter and no words.
-  expect(empty.querySelector(".pface .empty-face")?.textContent).toBe("");
+  const empty = (await screen.findByRole("heading", { name: "Untitled" })).closest("a")!;
+  // Nothing made and no source pictures: its own name, with the mark of its first source's kind.
+  const face = empty.querySelector(".pface .empty-face")!;
+  expect(face.textContent).toBe("Untitled");
+  expect(face.querySelector(".mark")).not.toBeNull();
 });
 
 test("a project with nothing made shows a good picture its sources kept, passing over icons and small charts", async () => {
@@ -170,9 +175,9 @@ test("a project with nothing made shows a good picture its sources kept, passing
             : [{ url: "/v1/assets/icon", kind: "thumbnail", sourceId: "s3" }],
       }),
     });
-    const calc = (await screen.findByText("Calculus I")).closest("a")!;
+    const calc = (await screen.findByRole("heading", { name: "Calculus I" })).closest("a")!;
     await vi.waitFor(() => expect(calc.querySelector(".empty-face img")?.getAttribute("src")).toBe("/api/v1/assets/photo"));
-    const untitled = screen.getByText("Untitled").closest("a")!;
+    const untitled = screen.getByRole("heading", { name: "Untitled" }).closest("a")!;
     await new Promise((r) => setTimeout(r, 20));
     expect(untitled.querySelector(".empty-face img")).toBeNull();
   } finally {
@@ -182,23 +187,23 @@ test("a project with nothing made shows a good picture its sources kept, passing
 
 test("top-bar search filters projects by title and clears cleanly", async () => {
   renderApp("/", routes);
-  await screen.findByText("Calculus I");
+  await screen.findByRole("heading", { name: "Calculus I" });
   const search = screen.getByRole("searchbox", { name: "Search projects" });
   await userEvent.type(search, "calc");
-  expect(screen.getByText("Calculus I")).toBeInTheDocument();
-  expect(screen.queryByText("Untitled")).not.toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Calculus I" })).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Untitled" })).not.toBeInTheDocument();
 
   await userEvent.clear(search);
   await userEvent.type(search, "biology");
   expect(await screen.findByText("Nothing matches “biology”")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "clear the search" }));
-  expect(screen.getByText("Untitled")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Untitled" })).toBeInTheDocument();
   expect(search).toHaveValue("");
 });
 
 test("Home is the Projects heading with New project, then the projects grid: nothing else, even when a plan has something to continue or no agent is connected", async () => {
   renderApp("/", { ...routes, "GET /v1/providers": { connector: { configured: false, reachable: false }, providers: [] } });
-  await screen.findByText("Calculus I");
+  await screen.findByRole("heading", { name: "Calculus I" });
   expect(screen.queryByText(/Continue/)).not.toBeInTheDocument();
   expect(screen.queryByText(/No AI is connected yet/)).not.toBeInTheDocument();
   const main = screen.getByRole("main");
@@ -234,7 +239,7 @@ test("a card's Stop stops the plan making it, and the line says minutes only whe
 
 test("New project sits beside the heading, not in the grid, and opens an accessible dialog that traps focus and closes on Escape", async () => {
   renderApp("/", routes);
-  const grid = (await screen.findByText("Calculus I")).closest(".grid")!;
+  const grid = (await screen.findByRole("heading", { name: "Calculus I" })).closest(".grid")!;
   expect(within(grid as HTMLElement).queryByRole("button", { name: "New project" })).toBeNull();
   const plus = screen.getByRole("button", { name: "New project" });
 
@@ -295,7 +300,7 @@ test("a load that fails says why and loads again on Try again", async () => {
   renderApp("/", { ...routes, "GET /v1/projects": () => (++tries === 1 ? [500, { error: "internal", message: "The engine could not answer." }] : { projects: [project("p1", "Calculus I")] }) });
   expect(await screen.findByText("The engine could not answer.")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Try again" }));
-  expect(await screen.findByText("Calculus I")).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Calculus I" })).toBeInTheDocument();
 });
 
 test("archived projects wait under one quiet line, and Restore brings one back", async () => {
@@ -456,13 +461,15 @@ describe("opening a folder", () => {
   test("New project opens on Pick sources, with Open a folder second; a folder project's card shows its folder and Synced, a hand-picked one its sources", async () => {
     vi.stubGlobal("fetch", async () => Response.json({ in: true, as: "browser" }));
     renderApp("/", withFolder);
-    const grid = (await screen.findByText("Calculus I")).closest(".grid")! as HTMLElement;
+    const grid = (await screen.findByRole("heading", { name: "Calculus I" })).closest(".grid")! as HTMLElement;
     expect(within(grid).getAllByRole("button").filter((b) => !b.closest(".pcw"))).toEqual([]);
-    const course = screen.getByText("Course").closest(".pc")! as HTMLElement;
-    expect(within(course).getByText("/Users/me/Course")).toBeInTheDocument();
+    const course = screen.getByRole("heading", { name: "Course" }).closest(".pc")! as HTMLElement;
+    // The folder's name, not its whole path, which shows on hover.
+    expect(within(course).getByTitle("/Users/me/Course")).toHaveTextContent(/^Course/);
+    expect(within(course).queryByText("/Users/me/Course")).toBeNull();
     expect(within(course).getByText("Synced")).toBeInTheDocument();
     expect(within(course).queryByText(/sources?$/)).toBeNull();
-    const calculus = screen.getByText("Calculus I").closest(".pc")! as HTMLElement;
+    const calculus = screen.getByRole("heading", { name: "Calculus I" }).closest(".pc")! as HTMLElement;
     expect(within(calculus).getByTitle("3 sources")).toBeInTheDocument();
     expect(within(calculus).queryByText("Synced")).toBeNull();
 
@@ -543,7 +550,7 @@ describe("opening a folder", () => {
     localStorage.setItem("opensourcebook.newProjectWay", "folder");
     vi.stubGlobal("fetch", async () => Response.json({ in: true, as: "device" }));
     renderApp("/", withFolder);
-    await screen.findByText("Calculus I");
+    await screen.findByRole("heading", { name: "Calculus I" });
     await new Promise((done) => setTimeout(done, 20));
     await userEvent.click(screen.getByRole("button", { name: "New project" }));
     const dialog = screen.getByRole("dialog", { name: "New project" });

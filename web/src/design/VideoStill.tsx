@@ -16,7 +16,8 @@ function keep(key: string, picture: string) {
 /**
  * One frame of a video as a still picture: the video is loaded only once its box is near the screen, sought to
  * `atMs`, drawn on a canvas and let go, so a page of cards holds pictures, not players. A frame whose shape does not
- * suit its box (a tall video on a wide card) is shown nearly whole, its sides filled with the colour of its own edges. A
+ * suit its box (a tall video on a wide card) is shown whole on the colour of its own edges, larger only where plain page
+ * around its drawing can be cut (stillFrame.ts). A
  * still drawn once is kept for the rest of the page's life, so a list shown again shows it at once. When
  * the frame cannot be drawn, the video itself stays, at that moment. Give it a `key` of its source and moment, so a
  * new one starts afresh.

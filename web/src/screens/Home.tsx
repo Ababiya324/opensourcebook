@@ -23,6 +23,8 @@ interface ProjectSummary {
   best?: OutputSummary;
   /** With nothing made yet, the pictures its sources kept, for its face. */
   pictures?: ProjectPicture[];
+  /** With nothing made yet, the kind of its first source, whose mark its face shows when no picture covers it. */
+  firstKind?: string;
   sourceCount: number;
   madeCount: number;
   plans: PlanView[];
@@ -63,10 +65,12 @@ export function Home() {
         const loadedPlans = await Promise.all(relevant.map((p) => client.getPlan(p.id).catch(() => undefined)));
         const best = bestMade(made.rows);
         const pictures = best ? [] : await client.projectPictures(project.id).catch(() => []);
+        const first = best ? undefined : (await client.projectSources(project.id, { limit: 1 }).catch(() => undefined))?.rows[0];
         return {
           project,
           ...(best ? { best } : {}),
           ...(pictures.length ? { pictures } : {}),
+          ...(first ? { firstKind: first.kind } : {}),
           sourceCount,
           madeCount,
           plans: loadedPlans.filter((p): p is PlanView => p !== undefined),
@@ -158,7 +162,7 @@ export function Home() {
 function ProjectCard({ summary, onChange, onDeleted }: { summary: ProjectSummary; onChange: () => void; onDeleted: (said: string | undefined) => void }) {
   const client = useApi();
   const formats = useFormats();
-  const { project, best, pictures, sourceCount, madeCount, plans } = summary;
+  const { project, best, pictures, firstKind, sourceCount, madeCount, plans } = summary;
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [title, setTitle] = useState(project.title);
@@ -212,6 +216,8 @@ function ProjectCard({ summary, onChange, onDeleted }: { summary: ProjectSummary
         <ProjectCardFace
           {...(best ? { best } : {})}
           {...(pictures ? { pictures } : {})}
+          {...(firstKind ? { firstKind } : {})}
+          title={project.title}
           seed={project.id}
           formats={formats}
           example={project.settings.example !== undefined}

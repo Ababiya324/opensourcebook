@@ -44,6 +44,21 @@ test("filters by project, or by things made with no project", async () => {
   expect(calls.filter((c) => c.path === "/v1/outputs").at(-1)?.query.get("project")).toBe("none");
 });
 
+test("an archived project is not offered as a filter, as its things are not in the Library", async () => {
+  renderApp("/library", {
+    ...routes,
+    "GET /v1/projects": {
+      projects: [
+        { id: "p1", title: "Calculus I", settings: {}, createdAt: now, updatedAt: now },
+        { id: "p2", title: "Old course", settings: {}, createdAt: now, updatedAt: now, archivedAt: now },
+      ],
+    },
+  });
+  const select = await screen.findByRole("combobox", { name: "Project" });
+  await within(select).findByRole("option", { name: "Calculus I" });
+  expect(within(select).queryByRole("option", { name: "Old course" })).toBeNull();
+});
+
 test("search finds things by their words, keeps them in the address, and says when nothing matches", async () => {
   const { calls } = renderApp("/library", {
     ...routes,

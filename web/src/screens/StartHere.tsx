@@ -8,17 +8,21 @@ import type { FormatLike } from "../design/formatLook";
 import { GlimpseFace } from "../design/GlimpseFace";
 import { Icon } from "../design/Icon";
 import { projectSlot } from "./projectFace";
+import { folderTitle } from "./folderTitle";
+import { kindIcon } from "../sources/kindWords";
 import { SourcePicture } from "../design/SourcePicture";
 import { EXAMPLES, exampleCounts, openExample, type Example, type ExampleBundle } from "./examples";
 
 /**
  * Shared picture area for project and example grid cards: the face of its best thing made (projectFace.ts), with the
  * Example tag on top when it is one. A project with nothing made yet shows a good picture from its own sources when
- * one has one, on a soft panel of a colour of its own that stays when none does.
+ * one has one, over its own name with the mark of its first source's kind faint behind, on a soft panel of a colour of its own.
  */
 export function ProjectCardFace({
   best,
   pictures,
+  firstKind,
+  title,
   seed,
   formats,
   example,
@@ -26,6 +30,10 @@ export function ProjectCardFace({
   best?: { type: string; glimpse?: Glimpse | undefined };
   /** The pictures its sources kept, for when nothing is made yet. */
   pictures?: readonly ProjectPicture[];
+  /** The kind of its first source, for the mark on its face when nothing is made yet. */
+  firstKind?: string | undefined;
+  /** Its name, said on its face when nothing is made yet. */
+  title?: string | undefined;
   /** Something stable of the project's own (its id), for its colour when nothing is made yet. */
   seed: string;
   formats: readonly FormatLike[];
@@ -40,6 +48,8 @@ export function ProjectCardFace({
         <GlimpseFace type={best.type} glimpse={best.glimpse} formats={formats} />
       ) : (
         <span className="face empty-face" style={tint} aria-hidden="true">
+          <Icon name={firstKind ? kindIcon(firstKind) : "page"} className="ico mark" />
+          {title && <span className="said">{title}</span>}
           {pictures?.length ? <SourcePicture pictures={pictures} /> : null}
         </span>
       )}
@@ -54,7 +64,8 @@ export function ProjectCardFace({
 
 /**
  * Fixed footer shared by every card in the projects grid: its sources and things made in total. A project opened from
- * a folder shows that folder and that it is kept in step with it, in place of the count of its sources.
+ * a folder shows that folder's name (its whole path on hover) and that it is kept in step with it, in place of the count
+ * of its sources.
  */
 export function ProjectCardFooter({ sources, made, folder }: { sources: number; made: number; folder?: string }) {
   return (
@@ -62,7 +73,7 @@ export function ProjectCardFooter({ sources, made, folder }: { sources: number; 
       {folder ? (
         <span className="pstat pfolder" title={folder}>
           <Icon name="folder" />
-          <span className="ppath">{folder}</span>
+          <span className="ppath">{folderTitle(folder)}</span>
           <span className="psynced">Synced</span>
         </span>
       ) : (
