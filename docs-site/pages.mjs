@@ -1,0 +1,110 @@
+// The docs site's sidebar: each section and, in order, the pages in it. Every page is a Markdown file in docs/,
+// the one place the words are written; scripts/content.mjs reads them from there for each build. A file in docs/
+// that is not listed here fails the docs check, so nothing written there is left off the site.
+//
+// `from` is the file, from the repository root. `title` is the page's name in the sidebar and at its top (its
+// own first heading when left out), and `description` the line under it and in search results.
+
+export const sections = [
+  {
+    dir: '',
+    title: 'Get started',
+    pages: [
+      { slug: '', from: 'docs/guide/README.md', title: 'What it is',
+        description: 'Your sources, turned into videos, flashcards, quizzes, audio, guides and answers you can check, by the AI you already have.' },
+      { slug: 'desktop-app', from: 'docs/guide/desktop-app.md',
+        description: 'Open Sourcebook in its own window, for a Mac, Windows or Linux.' },
+      { slug: 'install', from: 'docs/INSTALL.md', title: 'The one-line install',
+        description: 'Install it by pasting one line, once. Also: an API key instead of a plan.' },
+      { slug: 'first-video', from: 'docs/guide/first-video.md',
+        description: 'From your sources to a video you can watch, in four steps.' },
+      { slug: 'your-agent', from: 'docs/guide/your-agent.md',
+        description: 'Which agent goes with your plan, connecting it, and who makes what.' },
+    ],
+  },
+  {
+    dir: 'using',
+    title: 'Using it',
+    pages: [
+      { slug: 'sources', from: 'docs/guide/sources.md',
+        description: 'What you can add to a project, and how.' },
+      { slug: 'chat', from: 'docs/guide/chat.md',
+        description: 'Ask about your sources and get answers whose cites are checked word for word.' },
+      { slug: 'plans', from: 'docs/guide/plans.md',
+        description: 'A whole path through a subject, from one request.' },
+      { slug: 'voice', from: 'docs/VOICE.md', title: 'A voice',
+        description: 'The voice that narrates videos and audio: a voice service, or a free one on your computer.' },
+      { slug: 'phone', from: 'docs/PHONE.md', title: 'On your phone',
+        description: 'Open your projects on a phone on the same Wi-Fi, and what keeps that safe enough.' },
+      { slug: 'overview', from: 'docs/USING.md', title: 'Everything in one page',
+        description: 'What it makes, how you ask for it and how it works underneath, on one page.' },
+      { slug: 'command', from: 'docs/COMMAND.md', title: 'From your agent',
+        description: 'The opensourcebook command, for driving it from your own agent’s session.' },
+    ],
+  },
+  {
+    dir: 'makes',
+    title: 'What it makes',
+    pages: [
+      { slug: 'video', from: 'docs/guide/video.md',
+        description: 'A short explainer, drawn scene by scene in one of four styles.' },
+      { slug: 'flashcards', from: 'docs/guide/flashcards.md',
+        description: 'Cards to swipe and flip, brought back until they stick.' },
+      { slug: 'quiz', from: 'docs/guide/quiz.md',
+        description: 'Questions with feedback, from a quick check to a timed practice exam.' },
+      { slug: 'audio', from: 'docs/guide/audio.md',
+        description: 'A spoken walk-through of your sources, with no picture.' },
+      { slug: 'guide', from: 'docs/guide/guides.md',
+        description: 'Notes to keep, print and change by hand, with a cite at every claim.' },
+    ],
+  },
+  {
+    dir: 'project',
+    title: 'Project',
+    pages: [
+      { slug: 'limits', from: 'docs/LIMITS.md', title: 'What works',
+        description: 'What is supported, and how much of it has been run for real.' },
+      { slug: 'privacy', from: 'docs/PRIVACY.md', title: 'Privacy',
+        description: 'What stays on your computer, and everything that leaves it.' },
+      { slug: 'roadmap', from: 'docs/ROADMAP.md',
+        description: 'Where Open Sourcebook is going, release by release.' },
+      { slug: 'releases', from: 'docs/RELEASES.md',
+        description: 'Each version and what it brought.' },
+      { slug: 'plan', from: 'docs/PLAN.md', title: 'Where it is now',
+        description: 'Where Open Sourcebook is now, what comes next and how you can help.' },
+      { slug: 'vision', from: 'docs/VISION.md',
+        description: 'What Open Sourcebook is for, and the shape of the product.' },
+      { slug: 'story', from: 'docs/STORY.md',
+        description: 'How Open Sourcebook got here.' },
+      { slug: 'iphone', from: 'docs/IPHONE.md', title: 'The iPhone app',
+        description: 'The iPhone app in the repository, built with Xcode.' },
+      { slug: 'third-party', from: 'docs/THIRD-PARTY.md',
+        description: 'What it ships and depends on, with licences.' },
+    ],
+  },
+  {
+    dir: 'developers',
+    title: 'For developers',
+    pages: [
+      { slug: 'developing', from: 'docs/DEVELOPING.md', title: 'Working from a clone',
+        description: 'Running Open Sourcebook from a clone of the repository, to change it.' },
+      { slug: 'clean-mac', from: 'docs/CLEAN-MAC.md', title: 'A Mac with nothing on it',
+        description: 'What starting from a clone on a Mac with none of the usual tools looks like, in the words it prints.' },
+      { slug: 'structure', from: 'docs/STRUCTURE.md',
+        description: 'Where things live, and how to add one.' },
+      { slug: 'extending', from: 'docs/EXTENDING.md',
+        description: 'Adding a style, a piece, a skill, a pack, an agent or a voice.' },
+      { slug: 'decisions', from: 'docs/DECISIONS.md',
+        description: 'What has been settled and why.' },
+      { slug: 'glossary', from: 'docs/GLOSSARY.md',
+        description: 'The words on screen and the names in code.' },
+      { slug: 'job-folder', from: 'docs/JOB-FOLDER.md',
+        description: 'The folder a video agent works in.' },
+      { slug: 'prompt-transport', from: 'docs/PROMPT-TRANSPORT.md',
+        description: 'How a writing task reaches the agent, never on its command line.' },
+    ],
+  },
+];
+
+export const repository = 'https://github.com/Mikiyas-Meles-Assefa/opensourcebook';
+export const branch = 'main';

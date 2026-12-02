@@ -17,11 +17,11 @@ This folder holds everything that makes those lines work. Nothing here is used b
 | `package/` | The npm package `opensourcebook`. No dependencies, plain `.mjs`. On a Node older than 24 it says so in one plain sentence. |
 | `package/bin/opensourcebook.mjs` | The `opensourcebook` command: `install`, `update`, `where`, and with no arguments "install if needed, then start and open the browser". Anything else (`stop`, `status`, `check`, `open`, `make ...`, `help`) is passed straight to the app. |
 | `package/source.json` | The one setting: the address the app is downloaded from. |
-| `site/` | The folder served as is at `https://opensourcebook.app`. It is the site root and there is no build step. |
+| `site/` | The folder served as is at `https://opensourcebook.app`. It is the site root. Only `site/docs/` is built: the docs at `/docs`, from `docs-site/`, made by `npx wrangler deploy` before it uploads and not committed (`docs-site/README.md`). |
 | `site/install` | The script behind the Mac and Linux line (POSIX `sh`). It finds Node 24 or keeps a private copy, runs the package's `install` through that Node's `npx`, then makes `opensourcebook` a command. |
 | `site/install.ps1` | The same for Windows (PowerShell 5.1 and newer), with the PATH entry for the person and the Start menu shortcut. |
 | `site/index.html` | The page a person sees. One file, with its styles and script inside it, and no requests to anywhere else. It shows the line for the visitor's system and works with scripts off. |
-| `site/_headers` | Tells the host to send the two scripts as plain text with a short cache time, and to check for a newer page each time. |
+| `site/_headers` | Tells the host to send the two scripts as plain text with a short cache time, and to check for a newer page each time. The page loads only what is inline; `/docs` has its own policy that also allows the docs' own files, and nothing from other hosts. |
 | `test/try.sh` | Tries the whole line for real in a throwaway home: installs from a local archive and a local package, checks that the four programs answer, runs the line again, and stops it. |
 | `test/site.test.mjs` | Checks the desktop download filenames against the packager, local asset links, unsigned instructions and install controls without a browser or deployment (`node --test install/test/site.test.mjs` from the repo root). |
 | `test/script.sh` | Tries `site/install` by itself against a stand-in package: which Node it picks, the checksum, the PATH line, the failure sentences. |

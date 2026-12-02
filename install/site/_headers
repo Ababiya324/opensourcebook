@@ -38,3 +38,21 @@
   Referrer-Policy: no-referrer
   X-Frame-Options: DENY
   Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; media-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+
+# The docs at /docs, built from docs-site/ into site/docs/. Unlike the page, its scripts, styles, font and search
+# index are files of its own, so its policy allows 'self' where the page's allows only what is inline. It still
+# loads nothing from anywhere else. This block comes after the one above, so its policy replaces that one.
+/docs/*
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+
+# The docs' scripts, styles and font have their content in their names, so they never change: kept a year.
+/docs/_next/static/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# The docs for agents, read as plain text.
+/docs/llms.txt
+  Content-Type: text/plain; charset=utf-8
+
+/docs/llms-full.txt
+  Content-Type: text/plain; charset=utf-8

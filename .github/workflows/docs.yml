@@ -1,0 +1,41 @@
+name: docs
+
+# The docs site at opensourcebook.app/docs (docs-site/), written from the Markdown in docs/. Checks that every doc
+# has a page and every link leads somewhere, builds the site, and checks the build loads nothing from other hosts.
+
+on:
+  push:
+    paths:
+      - "docs/**"
+      - "docs-site/**"
+      - "services/scenes/styles/**"
+      - "install/site/_headers"
+      - ".github/workflows/docs.yml"
+  pull_request:
+    paths:
+      - "docs/**"
+      - "docs-site/**"
+      - "services/scenes/styles/**"
+      - "install/site/_headers"
+      - ".github/workflows/docs.yml"
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: docs-site
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: docs-site/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm test
+        env:
+          DOCS_BUILT: "1"

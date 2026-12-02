@@ -1,11 +1,15 @@
 // The site at opensourcebook.app: the folder site/ served as it is, with its _headers file.
 // worker.js runs first only to send www and plain http to https://opensourcebook.app.
-// Deploy with `npx wrangler deploy` from this folder.
+// Deploy with `npx wrangler deploy` from this folder. It first builds the docs (docs-site/) into site/docs/,
+// served at opensourcebook.app/docs.
 {
   "$schema": "https://unpkg.com/wrangler@4.167.0/config-schema.json",
   "name": "opensourcebook-site",
   "compatibility_date": "2026-11-24",
   "main": "./worker.js",
+  "build": {
+    "command": "npm ci --prefix ../docs-site --no-audit --no-fund && npm run build --prefix ../docs-site"
+  },
   "assets": {
     "directory": "./site",
     "not_found_handling": "none",

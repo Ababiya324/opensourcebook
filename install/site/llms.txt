@@ -52,6 +52,7 @@ Or install with one line:
 
 ## Docs
 
+- [The docs](https://opensourcebook.app/docs/): installing, using it, what it makes and what is true today. All of them in one plain-text file: https://opensourcebook.app/docs/llms-full.txt
 - [README](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/blob/main/README.md): what it is and what it makes.
 - [Install](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/blob/main/docs/INSTALL.md): the install lines, what is needed, an API key instead of a plan.
 - [Using it](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/blob/main/docs/USING.md): each thing it makes, and how to ask for it.

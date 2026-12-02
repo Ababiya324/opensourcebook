@@ -60,3 +60,13 @@ Local.xcconfig
 # `.re` is what it was called before the rename: a folder in a copy from then, a link to the new folder after.
 /.opensourcebook
 /.re
+
+# The docs site (docs-site/): its pages are written from docs/ at build time, and the built site is copied into
+# install/site/docs/ for the Worker to serve. Neither is committed.
+docs-site/.next/
+docs-site/.source/
+docs-site/out/
+docs-site/content/
+docs-site/next-env.d.ts
+docs-site/*.tsbuildinfo
+install/site/docs/
