@@ -111,10 +111,55 @@ test("playing to the end ticks the plan item done", async () => {
 test("has nothing sideways: down goes to the next thing, right does nothing", async () => {
   renderApp("/outputs/o1", routes());
   await screen.findByLabelText("Video o1");
+  // Right moves within this video (see below), never to another thing.
   await userEvent.keyboard("{ArrowRight}");
   expect(screen.getByLabelText("Video o1")).toBeInTheDocument();
   await userEvent.keyboard("{ArrowDown}");
   expect(await screen.findByLabelText("Video o2")).toBeInTheDocument();
+});
+
+function drawAt(at: number, length = 20) {
+  const out = output("o1", { schemaVersion: 1, title: "Sky", idea: "", aspect: { width: 9, height: 16 }, scenes, render }) as unknown as PlayerProps["output"];
+  const result = draw(<VideoPlayer output={out} go={() => undefined} finish={null} sources={[]} />);
+  const player = screen.getByLabelText("Video o1") as HTMLVideoElement;
+  Object.defineProperty(player, "duration", { value: length, configurable: true });
+  Object.defineProperty(player, "currentTime", { value: at, writable: true, configurable: true });
+  return { ...result, player };
+}
+
+test("left and right move the video back and forward a few seconds", async () => {
+  const { player } = drawAt(10);
+  await userEvent.keyboard("{ArrowRight}");
+  expect(player.currentTime).toBe(15);
+  await userEvent.keyboard("{ArrowLeft}");
+  await userEvent.keyboard("{ArrowLeft}");
+  expect(player.currentTime).toBe(5);
+});
+
+test("left and right never move past the start or the end", async () => {
+  const { player } = drawAt(2);
+  await userEvent.keyboard("{ArrowLeft}");
+  expect(player.currentTime).toBe(0);
+  player.currentTime = 18;
+  await userEvent.keyboard("{ArrowRight}");
+  expect(player.currentTime).toBe(20);
+});
+
+test("the keys do nothing to the video while typing in a text box or on a button or link", async () => {
+  const { player } = drawAt(10);
+  const box = document.body.appendChild(document.createElement("input"));
+  const button = document.body.appendChild(document.createElement("button"));
+  const link = document.body.appendChild(document.createElement("a"));
+  link.href = "#";
+  const play = vi.spyOn(player, "play").mockImplementation(() => Promise.resolve());
+  for (const el of [box, button, link]) {
+    el.focus();
+    await userEvent.keyboard("{ArrowRight}{ArrowLeft}{ArrowLeft}");
+    fireEvent.keyDown(el, { key: " " });
+    expect(player.currentTime).toBe(10);
+  }
+  expect(play).not.toHaveBeenCalled();
+  for (const el of [box, button, link]) el.remove();
 });
 
 test("one with no file says so in its screen", async () => {

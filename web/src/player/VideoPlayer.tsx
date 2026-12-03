@@ -7,6 +7,9 @@ import { isNumber, progressField } from "./progress";
 import { useChrome } from "./useChrome";
 import { asVideo, sceneAt, videoFileName } from "./videoData";
 
+// How far ← and → move a video, in seconds.
+const JUMP = 5;
+
 /**
  * A video (engine/docs/video.md, "Players"; docs/DECISIONS.md #49): the
  * video and nothing else. One screen in the file's own shape (a 9:16 reel
@@ -18,8 +21,9 @@ import { asVideo, sceneAt, videoFileName } from "./videoData";
  *
  * The browser's own controls are not used: their bar covers the bottom of
  * the frame, where a video's captions are. A tap (or Space) plays and
- * pauses, a play mark shows while paused, and the chrome's thin line along
- * the bottom shows and moves the time (its own line, outside a chrome). The
+ * pauses, ← and → move it back and forward a few seconds within itself, a
+ * play mark shows while paused, and the chrome's thin line along the bottom
+ * shows and moves the time (its own line, outside a chrome). The
  * video is drawn under the chrome's bar, in the window's full height. A
  * screen scrolled out of view pauses.
  */
@@ -93,12 +97,24 @@ export function VideoPlayer({ output, complete, active = true, autoplay = false,
     }
   }, [active, autoplay]);
 
+  // Moves within this video, never past its start or end.
+  function jump(by: number) {
+    const v = video.current;
+    if (!v) return;
+    const end = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : Infinity;
+    v.currentTime = Math.min(end, Math.max(0, v.currentTime + by));
+  }
+
+  // Keys while this one is in view: Space plays and pauses, ← → move a few seconds within it; ↑ ↓ are the chrome's, to the thing before and after.
   useEffect(() => {
     if (!active) return;
     function onKey(e: KeyboardEvent) {
-      if (e.target instanceof HTMLElement && e.target.closest("input, textarea, select, button")) return;
-      if (e.key !== " " || !src) return;
-      toggle();
+      const t = e.target instanceof HTMLElement ? e.target : null;
+      if (!src || t?.closest("input, textarea, select, button, a, [role=button]")) return;
+      if (e.key === " ") toggle();
+      else if (e.key === "ArrowLeft") jump(-JUMP);
+      else if (e.key === "ArrowRight") jump(JUMP);
+      else return;
       e.preventDefault();
     }
     window.addEventListener("keydown", onKey);
