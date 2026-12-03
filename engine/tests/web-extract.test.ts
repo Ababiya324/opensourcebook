@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { AssetStore, isAssetPath } from "../src/assets";
+import { createSourceExtractor } from "../src/extract";
+import { blockedOf, WALL_TITLE } from "../src/extract/page-reading";
 import { extractWebModule } from "../src/extract/web";
 import type { FetchLike, R2BucketLike } from "../src/types";
 
@@ -254,6 +256,73 @@ describe("extractWebModule", () => {
 
     const { fetchImpl } = fakeFetch({ [PAGE_URL]: new Response("nope", { status: 404 }) });
     await expect(extractWebModule({ ...baseInput, url: PAGE_URL, sourceText: "", fetchImpl })).resolves.toBeUndefined();
+  });
+
+  it("resolves undefined for short wall pages on the plain and rendered paths", async () => {
+    const walls = [
+      { title: "Access Denied", body: "You do not have permission to access this page." },
+      { title: "Just a moment...", body: "Checking your browser before you continue." },
+      { title: "Attention Required", body: "Please complete the security check to continue." },
+      { title: "403 Forbidden", body: "Forbidden. Access is denied." },
+    ];
+    for (const wall of walls) {
+      const html = `<html><head><title>${wall.title}</title></head><body><h1>${wall.title}</h1><p>${wall.body}</p></body></html>`;
+      const { fetchImpl } = fakeFetch({
+        [PAGE_URL]: new Response(html, { status: 200, headers: { "content-type": "text/html" } }),
+      });
+      await expect(extractWebModule({ ...baseInput, url: PAGE_URL, sourceText: "", fetchImpl })).resolves.toBeUndefined();
+      await expect(
+        extractWebModule({ ...baseInput, url: PAGE_URL, sourceText: "", fetchImpl, renderedHTML: html }),
+      ).resolves.toBeUndefined();
+    }
+  });
+
+  it("still reads a long article that only mentions access denied in the body", async () => {
+    const paragraph = `${SENTENCE}The archive once returned access denied for a broken link. `.repeat(20);
+    const html = `<html><head>
+<title>Archive notes</title>
+<meta property="og:title" content="Archive notes">
+</head><body><article><h1>Archive notes</h1><p>${paragraph}</p></article></body></html>`;
+    const { fetchImpl } = fakeFetch({
+      [PAGE_URL]: new Response(html, { status: 200, headers: { "content-type": "text/html" } }),
+    });
+    const result = await extractWebModule({ ...baseInput, url: PAGE_URL, sourceText: "", fetchImpl });
+    expect(result).toBeDefined();
+    expect(result?.title).toBe("Archive notes");
+    expect(result?.accessLevel).toBe("full");
+    expect(result?.text).toMatch(/access denied/);
+  });
+
+  it("makes a blocked page say it could not be opened", async () => {
+    const html = `<html><head><title>Access Denied</title></head><body><h1>Access Denied</h1><p>You do not have permission to access this server.</p></body></html>`;
+    const { fetchImpl } = fakeFetch({
+      [PAGE_URL]: new Response(html, { status: 200, headers: { "content-type": "text/html" } }),
+    });
+    const source = await createSourceExtractor().extract({
+      sourceText: "",
+      sourceURL: PAGE_URL,
+      sourceKind: "web",
+      fetchImpl,
+    });
+    expect(source.limitations).toEqual(["This page could not be opened."]);
+    expect(source.accessLevel).toBe("none");
+    expect(source.text).toBe("");
+  });
+});
+
+describe("blockedOf", () => {
+  it("knows the wall titles from one shared pattern", () => {
+    expect(WALL_TITLE.test("Access Denied")).toBe(true);
+    expect(WALL_TITLE.test("Just a moment...")).toBe(true);
+    expect(WALL_TITLE.test("Attention Required")).toBe(true);
+    expect(WALL_TITLE.test("403 Forbidden")).toBe(true);
+    expect(WALL_TITLE.test("Archive notes")).toBe(false);
+  });
+
+  it("treats only short wall-titled pages as blocked", () => {
+    expect(blockedOf(`<html><head><title>Access Denied</title></head><body><p>No.</p></body></html>`)).toBe(true);
+    expect(blockedOf(`<html><head><title>Archive notes</title></head><body><p>${SENTENCE.repeat(20)}</p></body></html>`)).toBe(false);
+    expect(blockedOf(`<html><head><title>Access Denied</title></head><body><p>${SENTENCE.repeat(20)}</p></body></html>`)).toBe(false);
   });
 });
 

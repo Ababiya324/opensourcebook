@@ -2,6 +2,7 @@
 import type { FetchLike } from "../types";
 import { boundedFetch, isHTTPURL } from "../net";
 import type { ResolvedExtractionOptions } from "./context";
+import { blockedOf } from "./page-reading";
 
 export interface HTMLExtraction {
   title?: string;
@@ -19,6 +20,8 @@ export async function fetchHTML(sourceURL: string, fetchImpl: FetchLike, options
   if (contentType && !/text\/html|application\/xhtml\+xml/i.test(contentType)) return undefined;
   try {
     const raw = (await response.text()).slice(0, options.maxBytes);
+    // A block or challenge page (Access Denied, Just a moment…) is not the real page.
+    if (blockedOf(raw)) return undefined;
     const title = metaContent(raw, "og:title") ?? tagContent(raw, "title");
     const description = metaContent(raw, "og:description") ?? metaContent(raw, "description");
     const author = metaContent(raw, "author") ?? metaContent(raw, "article:author");

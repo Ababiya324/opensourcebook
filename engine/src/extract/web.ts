@@ -6,7 +6,7 @@ import { dropPageFurniture } from "./furniture";
 import { ReadingGaps } from "./limits";
 import { fetchOEmbedFromHTML } from "./oembed";
 import { htmlToMarkdown, htmlToReadableText } from "./markdown";
-import { looksScriptBuilt, mainContentHTML, paywallOf } from "./page-reading";
+import { blockedOf, looksScriptBuilt, mainContentHTML, paywallOf } from "./page-reading";
 import {
   type AccessLevel,
   type AssetKind,
@@ -142,6 +142,8 @@ export async function extractWebModule(input: WebModuleInput): Promise<WebModule
       html = (await response.text()).slice(0, input.maxBytes);
       siteMarkdown = await readSiteMarkdown(markdownResponse, input.maxTextChars);
     }
+    // A block or challenge page (Access Denied, Just a moment…) is not the real page.
+    if (blockedOf(html)) return undefined;
 
     // Readability mutates the document it parses, so meta tags are read from a second parse.
     const readerDoc = parseHTML(html).document;

@@ -1,7 +1,8 @@
 /**
  * What reader mode cannot tell by itself about a page: where its main content is when reader mode finds no article
- * (a docs page, a list, a page laid out in cards), whether the site says it is behind a paywall, and whether it is a
- * page built by scripts that a browser must open before it says anything. Pure: each reads a parsed page.
+ * (a docs page, a list, a page laid out in cards), whether the site says it is behind a paywall, whether a short
+ * wall-titled response is a block rather than the real page, and whether it is a page built by scripts that a
+ * browser must open before it says anything. Pure: each reads a parsed page.
  */
 import { parseHTML } from "linkedom";
 
@@ -45,6 +46,39 @@ export function mainContentHTML(html: string): string | undefined {
 
 /** Class and id words sites put on the box that hides an article from people without a subscription. */
 const PAYWALL_MARK = /(^|[\s_-])(paywall|paywalled|regwall|subscriber-only|subscribers-only|premium-content|meteredContent|piano-offer)([\s_-]|$)/i;
+
+/**
+ * Titles sites put on a block or challenge page instead of the real page. Shared by the plain fetch, the
+ * browser-render path and the reader-service tier so a wall is recognised the same way everywhere.
+ */
+export const WALL_TITLE = /just a moment|attention required|access denied|403 forbidden/i;
+
+/** Below this much text a wall-titled page is treated as a block, not as a real article. */
+const MAX_WALL_TEXT = 600;
+
+/**
+ * Whether a page is a block or challenge rather than the real page: its title matches a known wall
+ * (`Access Denied`, `Just a moment...`, `Attention Required`, `403 Forbidden`) and its visible text is short.
+ * A long article that only mentions those words in the body is not a wall.
+ */
+export function blockedOf(html: string): boolean {
+  const { document } = parseHTML(html);
+  const doc = document as unknown as {
+    querySelector(selector: string): { textContent: string | null; getAttribute(name: string): string | null } | null;
+    body: El | null;
+  };
+  const titleTag = (doc.querySelector("title")?.textContent ?? "").replace(/\s+/g, " ").trim();
+  const ogTitle = (doc.querySelector('meta[property="og:title"]')?.getAttribute("content")
+    ?? doc.querySelector('meta[name="og:title"]')?.getAttribute("content")
+    ?? "").replace(/\s+/g, " ").trim();
+  const title = titleTag || ogTitle;
+  if (!WALL_TITLE.test(title)) return false;
+  if (!doc.body) return true;
+  const clone = doc.body.cloneNode(true);
+  for (const junk of Array.from(clone.querySelectorAll(AROUND))) junk.remove();
+  const text = (clone.textContent ?? "").replace(/\s+/g, " ").trim();
+  return text.length < MAX_WALL_TEXT;
+}
 
 /**
  * Whether the page says it is behind a paywall: its schema.org data says it is not free to read

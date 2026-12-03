@@ -68,7 +68,7 @@ All twelve steps are built (style worlds for 4 styles so far), each behind its o
 
 ## 🔧 0.3.1: Fixes (now)
 
-- ⬜ A blocked web page (an "Access Denied" page, say) is saved as if it were read, instead of failing
+- ✅ A blocked web page (an "Access Denied" page, say) is saved as if it were read, instead of failing
 - ⬜ Web page sources don't keep their figures and pictures
 - ⬜ The voice pauses mid-sentence, and narration pace should fit each video
 - ⬜ The reviewer setting is ignored when a stopped video is resumed: it is sent only on the first start

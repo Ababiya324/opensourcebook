@@ -14,6 +14,7 @@ import { capForWeb, defaultFetch, mergeModuleResult, sourceReference, type Ladde
 import { fetchHTML } from "../html";
 import { isOfficeContentType, isPlainDataContentType, officeSourceKind, webSourceKind } from "../kinds";
 import type { ModuleExtraction } from "../module";
+import { WALL_TITLE } from "../page-reading";
 import { extractPDF } from "./pdf";
 import { servedReaders, type ReadInput } from "../readers";
 
@@ -331,7 +332,7 @@ async function fetchReaderService(
     return undefined;
   }
   const title = raw.match(/^Title:\s*(.+)$/m)?.[1]?.trim();
-  if (!title || /just a moment|attention required|access denied/i.test(title)) return undefined;
+  if (!title || WALL_TITLE.test(title)) return undefined;
   if (/Warning:.*(error 4\d\d|requiring CAPTCHA|blocked by network security)/i.test(raw)) return undefined;
   const body = raw
     .replace(/^Title:.*$/m, "")

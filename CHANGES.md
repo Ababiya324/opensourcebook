@@ -6,6 +6,7 @@ The lines are kept under the day they landed and are never reordered, because an
 
 ## 2026-12-03
 
+- A blocked web page ("Access Denied", "Just a moment…", and the like) is no longer saved as if it were read; the source says the page could not be opened.
 - In a browser, typing a folder path in New project › Open a folder and pressing Enter or Use picks the folder instead of reloading the page.
 - Page titles and feed text now show curly quotes, dashes and other numbered characters as themselves, instead of keeping codes such as `&#8217;`.
 
