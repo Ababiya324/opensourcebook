@@ -5,6 +5,9 @@ import { folderDialog } from "./folderDialog";
 /**
  * Picking a folder on this computer: the system's own dialog in the desktop app, else the folder's whole path typed
  * in (a browser cannot name a folder on the disk).
+ *
+ * Drawn as a span, never a form, so it can sit inside another form (New project) without nesting, which would make
+ * Enter reload the page in a real browser.
  */
 export function FolderField({
   label,
@@ -21,6 +24,12 @@ export function FolderField({
 }) {
   const dialog = folderDialog();
   const [path, setPath] = useState("");
+
+  function pickTyped() {
+    if (busy || !path.trim()) return;
+    onPick(path.trim());
+  }
+
   if (dialog) {
     return (
       <span className="folderfield">
@@ -46,15 +55,22 @@ export function FolderField({
     );
   }
   return (
-    <form
-      className="folderfield"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (path.trim()) onPick(path.trim());
-      }}
-    >
-      <input type="text" aria-label={label} placeholder="/Users/you/Documents/Course" value={path} spellCheck={false} onChange={(e) => setPath(e.target.value)} />
-      <button className="mini" type="submit" disabled={busy || !path.trim()}>
+    <span className="folderfield">
+      <input
+        type="text"
+        aria-label={label}
+        placeholder="/Users/you/Documents/Course"
+        value={path}
+        spellCheck={false}
+        onChange={(e) => setPath(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            pickTyped();
+          }
+        }}
+      />
+      <button className="mini" type="button" disabled={busy || !path.trim()} onClick={pickTyped}>
         {busy ? "Working…" : action}
       </button>
       {onCancel && (
@@ -63,6 +79,6 @@ export function FolderField({
         </button>
       )}
       <small>The folder's whole path on this computer.</small>
-    </form>
+    </span>
   );
 }

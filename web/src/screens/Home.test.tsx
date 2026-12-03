@@ -507,6 +507,29 @@ describe("opening a folder", () => {
     expect(within(ways).getByRole("button", { name: "Pick sources" })).toHaveAttribute("aria-pressed", "true");
   });
 
+  test("New project's path box is not a nested form; Enter and Use pick the folder without submitting the dialog", async () => {
+    vi.stubGlobal("fetch", async () => Response.json({ in: true, as: "browser" }));
+    renderApp("/", withFolder);
+    let dialog = await openFolderTab();
+    const input = await within(dialog).findByRole("textbox", { name: "Folder to open" });
+    const pathBox = input.closest(".folderfield");
+    expect(pathBox?.tagName).toBe("SPAN");
+    expect(pathBox?.closest("form")?.classList.contains("np-form")).toBe(true);
+    expect(pathBox?.querySelector("form")).toBeNull();
+    expect(dialog.querySelectorAll("form form")).toHaveLength(0);
+
+    await userEvent.type(input, "/Users/me/EnterNotes{Enter}");
+    expect(within(dialog).getByLabelText("Name")).toHaveValue("EnterNotes");
+    expect(dialog).toBeInTheDocument();
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    dialog = await openFolderTab();
+    await userEvent.type(await within(dialog).findByRole("textbox", { name: "Folder to open" }), "/Users/me/UseNotes/");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Use" }));
+    expect(within(dialog).getByLabelText("Name")).toHaveValue("UseNotes");
+    expect(dialog).toBeInTheDocument();
+  });
+
   test("a typed folder names the project and links it, kept in sync; a folder linked already opens its project", async () => {
     vi.stubGlobal("fetch", async () => Response.json({ in: true, as: "browser" }));
     const { calls } = renderApp("/", withFolder);
