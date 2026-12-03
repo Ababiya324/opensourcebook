@@ -4,6 +4,10 @@ The newest first. `opensourcebook update` prints the lines here that your copy d
 
 The lines are kept under the day they landed and are never reordered, because an update compares them. Each version's notes, grouped and in short, are in [`docs/RELEASES.md`](docs/RELEASES.md): **0.3.0** (2026-12-01) is everything from 2026-12-01 down to the 0.2.0 lines of 2026-11-28.
 
+## 2026-12-03
+
+- Page titles and feed text now show curly quotes, dashes and other numbered characters as themselves, instead of keeping codes such as `&#8217;`.
+
 ## 2026-12-01
 
 - Project cards and the Library zoom a video's picture in on its drawing, so a tall or dark video fills its card, and a crop never cuts a line of text in half. A project made from a folder shows the folder's name (its whole path on hover), a project with nothing made shows its own name clearly on a soft panel, and the Library no longer lists things from archived projects.

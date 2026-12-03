@@ -144,9 +144,7 @@ export function htmlParagraphs(html: string): string {
       .replace(/<li[^>]*>/gi, "\n- ")
       .replace(/<\/(p|div|h[1-6]|blockquote|pre|tr|ul|ol)>|<br\s*\/?>/gi, "\n")
       .replace(/<\/?(b|i|em|strong|a|span|code|u|small|sup|sub|mark|abbr|cite|q)\b[^>]*>/gi, "")
-      .replace(/<[^>]+>/g, " ")
-      .replace(/&#(\d+);/g, (_, code: string) => String.fromCodePoint(Number(code)))
-      .replace(/&#x([0-9a-f]+);/gi, (_, code: string) => String.fromCodePoint(parseInt(code, 16))),
+      .replace(/<[^>]+>/g, " "),
   )
     .split("\n")
     .map((line) => line.replace(/[ \t\u00a0]+/g, " ").trim())
