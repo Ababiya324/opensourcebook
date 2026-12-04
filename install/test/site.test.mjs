@@ -76,12 +76,14 @@ test('one-line commands, the system switch and both copy buttons remain availabl
 test('every local href, src and video poster resolves to a site file', async () => {
   let checked = 0;
   for (const [, path] of html.matchAll(/\b(?:href|src|poster)="(\/[^"?#]*)(?:[?#][^"]*)?"/g)) {
-    if (path === '/') continue;
+    // `/docs/` is built from `docs-site/` into `install/site/docs/` on deploy and verified by `docs-site/test/built.test.mjs`.
+    if (path === '/' || path === '/docs/') continue;
     assert.ok(!path.startsWith('//'), `external resource: ${path}`);
     // /llms.txt is served directly from site/, like the other static files.
     assert.ok((await stat(new URL(`.${path}`, site))).isFile(), path);
     checked++;
   }
+  assert.match(html, /<a href="\/docs\/">Read the docs<\/a>/);
   assert.ok(checked > 10);
 });
 
