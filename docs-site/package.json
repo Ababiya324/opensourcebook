@@ -7,7 +7,7 @@
   "scripts": {
     "content": "node scripts/content.mjs",
     "dev": "npm run content && next dev",
-    "build": "npm run content && next build && node scripts/publish.mjs",
+    "build": "npm run content && next build --webpack && node scripts/publish.mjs",
     "typecheck": "npm run content && next typegen && tsc --noEmit",
     "test": "node --test test/*.test.mjs"
   },
