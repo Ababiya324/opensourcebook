@@ -4,6 +4,7 @@
 // GitHub, and writes content/docs/ (not committed). The video page's list of styles is checked against the styles
 // the app offers; `node scripts/content.mjs --fix` writes that list into docs/guide/video.md.
 
+import { spawnSync } from 'node:child_process';
 import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, posix, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,13 +24,57 @@ export function allPages() {
   })));
 }
 
-/** The Markdown files in docs/ and docs/guide/, from the repository root. */
+/**
+ * Returns the subset of repository-relative paths ignored by git (via .gitignore or .git/info/exclude).
+ * Falls back to reading ignore files directly when git cannot run (for example outside a git checkout).
+ */
+export async function gitIgnored(paths, dir = root) {
+  if (!paths.length) return new Set();
+  const res = spawnSync('git', ['check-ignore', '--stdin'], {
+    cwd: dir,
+    input: paths.join('\n') + '\n',
+    encoding: 'utf8',
+  });
+  if (!res.error && res.status === 0) {
+    return new Set(res.stdout.split(/\r?\n/).filter(Boolean));
+  }
+  if (!res.error && res.status === 1 && !res.stderr.trim()) {
+    return new Set();
+  }
+  const patterns = [];
+  for (const ignoreFile of ['.gitignore', '.git/info/exclude']) {
+    try {
+      const lines = (await readFile(join(dir, ignoreFile), 'utf8')).split(/\r?\n/);
+      for (const raw of lines) {
+        const line = raw.trim();
+        if (!line || line.startsWith('#') || line.startsWith('!')) continue;
+        patterns.push(line.replace(/^\/+/, ''));
+      }
+    } catch {
+      // Ignore missing ignore files.
+    }
+  }
+  const ignored = new Set();
+  for (const file of paths) {
+    const normalized = file.replace(/^\/+/, '');
+    for (const pattern of patterns) {
+      if (pattern.endsWith('/') ? normalized.startsWith(pattern) : normalized === pattern) {
+        ignored.add(file);
+        break;
+      }
+    }
+  }
+  return ignored;
+}
+
+/** The Markdown files in docs/ and docs/guide/, from the repository root, skipping git-ignored files. */
 export async function docsFiles() {
   const found = [];
   for (const dir of ['docs', 'docs/guide']) {
     for (const name of await readdir(join(root, dir))) if (name.endsWith('.md')) found.push(`${dir}/${name}`);
   }
-  return found.sort();
+  const ignored = await gitIgnored(found);
+  return found.filter((file) => !ignored.has(file)).sort();
 }
 
 // The styles block on the video page: written from services/scenes/styles/*.json, the styles the app offers.

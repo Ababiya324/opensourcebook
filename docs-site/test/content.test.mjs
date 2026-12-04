@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { allPages, buildPages, docsFiles, metas, offeredStyles, root, splitTitle, rewriteLinks, writtenStylesBlock } from '../scripts/content.mjs';
+import { allPages, buildPages, docsFiles, gitIgnored, metas, offeredStyles, root, splitTitle, rewriteLinks, writtenStylesBlock } from '../scripts/content.mjs';
 
 test('every Markdown file in docs/ has exactly one page, and every page reads a file there', async () => {
   const files = await docsFiles();
@@ -68,4 +68,10 @@ test('links between docs become links between pages, and links to other files go
 test('the first heading becomes the title', () => {
   assert.deepEqual(splitTitle('# A `thing`\n\nWords.\n'), { title: 'A thing', body: 'Words.\n' });
   assert.equal(splitTitle('Words first.\n\n# Later\n').title, undefined);
+});
+
+test('gitIgnored marks ignored local paths without hiding tracked docs', async () => {
+  const ignored = await gitIgnored(['docs/USING.md', 'docs/inspo/local-note.md']);
+  assert.equal(ignored.has('docs/inspo/local-note.md'), true);
+  assert.equal(ignored.has('docs/USING.md'), false);
 });
