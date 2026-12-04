@@ -64,6 +64,7 @@
   --logoDot: #ffb020;
   --shadowCard: 0 1px 2px rgb(15 23 42 / .05), 0 4px 14px rgb(15 23 42 / .06);
   --float: 0 2px 6px rgb(15 23 42 / .10), 0 18px 40px rgb(15 23 42 / .22);
+  --dialogBackdrop: rgb(15 23 42 / .28);
   --sans: "Inter Variable", Inter, -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
@@ -81,6 +82,7 @@
     --primaryText: #b7aeff;
     --shadowCard: 0 1px 2px rgb(0 0 0 / .4), 0 4px 14px rgb(0 0 0 / .35);
     --float: 0 2px 6px rgb(0 0 0 / .5), 0 18px 40px rgb(0 0 0 / .55);
+    --dialogBackdrop: rgb(8 10 14 / .52);
   }
 }
 * { box-sizing: border-box; }
@@ -201,6 +203,44 @@ h1 {
 .dl-name { flex: 1 1 auto; font-size: 16px; line-height: 22px; font-weight: 700; }
 .dl-name .tag { background: rgb(255 255 255 / .2); color: #ffffff; }
 .dl-detail { font-size: 13px; line-height: 18px; color: rgb(255 255 255 / .85); }
+.star-dialog {
+  width: min(340px, calc(100% - 32px)); max-height: calc(100% - 32px);
+  padding: 0; border: 1px solid var(--border); border-radius: 18px;
+  background: var(--surface); color: var(--text); box-shadow: var(--float); text-align: center;
+}
+.star-dialog::backdrop { background: var(--dialogBackdrop); backdrop-filter: blur(7px); -webkit-backdrop-filter: blur(7px); }
+.star-card { position: relative; padding: 28px 22px 18px; }
+.star-dialog h2 { margin: 0; font-size: 20px; line-height: 26px; font-weight: 800; letter-spacing: -.03em; }
+.star-badge {
+  display: grid; place-items: center; width: 64px; height: 64px; margin: 0 auto 14px;
+  border-radius: 20px; background: linear-gradient(160deg, #ffc94a 0%, #ffb020 48%, #f09a00 100%);
+  color: #ffffff;
+  box-shadow: 0 0 0 6px rgb(255 176 32 / .16), 0 10px 28px rgb(255 176 32 / .28), inset 0 1px 0 rgb(255 255 255 / .35);
+}
+.star-badge svg { filter: drop-shadow(0 1px 1px rgb(0 0 0 / .18)); }
+.star-close {
+  position: absolute; top: 10px; right: 10px; width: 32px; height: 32px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer;
+}
+.star-close:hover { background: var(--fill); color: var(--text); }
+.star-status { margin: 8px 0 18px; color: var(--mutedText); font-size: 12px; line-height: 18px; }
+.star-retry:not([hidden]) { display: inline-block; margin-left: 6px; }
+.star-retry a { text-underline-offset: .2em; }
+.star-link {
+  display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 10px 16px;
+  border-radius: 11px; background: var(--primary); color: #ffffff;
+  font-size: 15px; font-weight: 700; text-decoration: none;
+  box-shadow: 0 1px 0 rgb(255 255 255 / .12) inset, 0 8px 18px rgb(108 92 231 / .28);
+  transition: background-color 200ms ease-out;
+}
+.star-link:hover { background: var(--primaryHover); }
+.star-link .star-gold { color: var(--logoDot); }
+.star-skip {
+  margin-top: 8px; min-height: 36px; padding: 0 12px; border: 0; border-radius: 8px;
+  background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.star-skip:hover { background: var(--fill); color: var(--text); }
 .line { margin-top: 12px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .or { flex: 0 0 auto; font-size: 12px; font-weight: 600; color: var(--muted); }
 .cmds { flex: 1 1 0; min-width: 0; }
@@ -381,6 +421,17 @@ figcaption .from { color: var(--muted); }
 </section>
 </main>
 
+<dialog class="star-dialog" aria-labelledby="star-title" aria-describedby="star-status">
+<div class="star-card">
+<button class="star-close" type="button" aria-label="Close"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+<div class="star-badge" aria-hidden="true"><svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5l2.74 6.1 6.66.64-5.02 4.42 1.48 6.54L12 16.9l-5.86 3.3 1.48-6.54L2.6 9.24l6.66-.64L12 2.5z"/></svg></div>
+<h2 id="star-title">Star on GitHub</h2>
+<p class="star-status" id="star-status"><span class="star-message"></span><span class="star-retry" hidden>Didn’t start? <a>Try again</a></span></p>
+<a class="star-link" href="https://github.com/Mikiyas-Meles-Assefa/opensourcebook" target="_blank" rel="noopener noreferrer"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>Star the repo<svg class="star-gold" width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5l2.74 6.1 6.66.64-5.02 4.42 1.48 6.54L12 16.9l-5.86 3.3 1.48-6.54L2.6 9.24l6.66-.64L12 2.5z"/></svg></a>
+<button class="star-skip" type="button">No thanks</button>
+</div>
+</dialog>
+
 <section class="tour" aria-labelledby="new-title">
 <figure>
 <div class="stage">
@@ -440,6 +491,29 @@ figcaption .from { color: var(--muted); }
   var platform = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent || "";
   pick(/win/i.test(platform) ? "win" : /linux/i.test(platform) ? "linux" : "mac");
 
+  var starDialog = document.querySelector(".star-dialog");
+  var starMessage = document.querySelector(".star-message");
+  var retry = document.querySelector(".star-retry");
+  var retryLink = document.querySelector(".star-retry a");
+  function showStar(message, downloadUrl) {
+    if (typeof starDialog.showModal !== "function" || starDialog.open) return;
+    starMessage.textContent = message;
+    retry.hidden = !downloadUrl;
+    if (downloadUrl) retryLink.href = downloadUrl;
+    else retryLink.removeAttribute("href");
+    starDialog.showModal();
+  }
+  document.querySelectorAll(".dl").forEach(function (link) {
+    link.addEventListener("click", function (event) {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      var system = { mac: "Mac · .dmg", win: "Windows · .exe", linux: "Linux · .AppImage" }[link.dataset.os];
+      showStar("Downloading for " + system, link.href);
+    });
+  });
+  document.querySelector(".star-close").addEventListener("click", function () { starDialog.close(); });
+  document.querySelector(".star-skip").addEventListener("click", function () { starDialog.close(); });
+  starDialog.addEventListener("click", function (event) { if (event.target === starDialog) starDialog.close(); });
+
   function write(text, done) {
     function fallback() {
       var area = document.createElement("textarea");
@@ -462,6 +536,7 @@ figcaption .from { color: var(--muted); }
       copyCommand.setAttribute("aria-label", "Copied");
       clearTimeout(commandTimer);
       commandTimer = setTimeout(function () { copyCommand.classList.remove("copied"); copyCommand.setAttribute("aria-label", "Copy the command"); }, 2000);
+      showStar("Install command copied");
     });
   });
   copyPrompt.addEventListener("click", function () {

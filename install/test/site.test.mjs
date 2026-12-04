@@ -125,13 +125,16 @@ function runPage(navigator = {}, quiet = false) {
         toggle(name, on) { if (on ?? !classes.has(name)) classes.add(name); else classes.delete(name); return classes.has(name); },
       },
       setAttribute(name, value) { this.attributes[name] = value; },
+      removeAttribute(name) { delete this[name]; },
       addEventListener(name, fn) { listeners[name] = fn; },
       play() { this.playing = true; return Promise.resolve(); },
       pause() { this.playing = false; },
     };
   };
   const systems = ['mac', 'win', 'linux'].map((os) => element({ os }));
-  const links = ['mac', 'win', 'linux'].map((os) => element({ os }));
+  const links = downloads.map(([, attrs, os]) => Object.assign(element({ os }), {
+    href: attrs.match(/href="([^"]+)"/)[1],
+  }));
   const commands = [
     element({ os: 'mac linux' }, 'curl -fsSL https://opensourcebook.app/install | sh'),
     element({ os: 'win' }, 'irm https://opensourcebook.app/install.ps1 | iex'),
@@ -141,7 +144,12 @@ function runPage(navigator = {}, quiet = false) {
   const screens = [element({ cap: 'First screen' }), element({ cap: 'Next screen' })];
   const reels = [element({ name: 'Whiteboard' }), element({ name: 'Blueprint' })];
   const single = Object.fromEntries(['.copy-command', '.copy-prompt', '.help-toggle', '.screen-cap', '.clip-style',
-    '.style-name', '.stage', '.film', '.film-sound', '.film-label'].map((selector) => [selector, element()]));
+    '.style-name', '.stage', '.film', '.film-sound', '.film-label', '.star-dialog', '.star-message',
+    '.star-retry', '.star-retry a', '.star-close', '.star-skip'].map((selector) => [selector, element()]));
+  const starDialog = single['.star-dialog'];
+  starDialog.open = false;
+  starDialog.showModal = function () { this.open = true; };
+  starDialog.close = function () { this.open = false; };
   // Without autoplay in the markup the film starts paused; the script starts it on a wide screen.
   const film = Object.assign(element(), { paused: true, muted: true, loop: true, currentTime: 3, preload: 'none' });
   film.play = function () { this.paused = false; return Promise.resolve(); };
@@ -151,7 +159,7 @@ function runPage(navigator = {}, quiet = false) {
   single['.film-video'] = film;
   const help = element();
   const groups = {
-    '.system': systems,
+    '.system': systems, '.dl': links,
     '.get [data-os]:not(.system)': [...links, ...commands, ...helpLinks, ...helpNotes],
     '.screen': screens, '.reel': reels,
   };
@@ -179,6 +187,37 @@ function runPage(navigator = {}, quiet = false) {
 const shown = (elements) => elements.filter((el) => !el.classList.contains('off')).map((el) => el.dataset.os);
 const commandFor = { mac: 'curl -fsSL https://opensourcebook.app/install | sh',
   linux: 'curl -fsSL https://opensourcebook.app/install | sh', win: 'irm https://opensourcebook.app/install.ps1 | iex' };
+
+test('the star dialog offers the same download again and distinguishes copying the command', async () => {
+  assert.match(html, /<a class="star-link"[^>]*rel="noopener noreferrer"/);
+  assert.doesNotMatch(html, /class="star-close"[^>]*\bautofocus\b/);
+  const { links, single } = runPage();
+  const dialog = single['.star-dialog'];
+  const retry = single['.star-retry'];
+  const retryLink = single['.star-retry a'];
+  assert.equal(dialog.open, false);
+  links[0].listeners.click({ button: 0, metaKey: true });
+  assert.equal(dialog.open, false, 'modified clicks keep their native behavior');
+  for (const link of links) {
+    link.listeners.click({ button: 0, preventDefault: () => assert.fail('download should proceed') });
+    assert.equal(dialog.open, true);
+    assert.match(single['.star-message'].textContent, /^Downloading for /);
+    assert.equal(retry.hidden, false);
+    assert.equal(retryLink.href, link.href);
+    single['.star-skip'].listeners.click();
+    assert.equal(dialog.open, false);
+  }
+  single['.copy-command'].listeners.click();
+  await Promise.resolve();
+  assert.equal(dialog.open, true);
+  assert.equal(single['.star-message'].textContent, 'Install command copied');
+  assert.equal(retry.hidden, true);
+  assert.equal(retryLink.href, undefined);
+  dialog.listeners.click({ target: single['.star-message'] });
+  assert.equal(dialog.open, true, 'clicking inside the dialog keeps it open');
+  dialog.listeners.click({ target: dialog });
+  assert.equal(dialog.open, false, 'clicking the backdrop closes the dialog');
+});
 
 for (const [name, navigator, expected] of [
   ['Mac', { platform: 'MacIntel' }, 'mac'],
