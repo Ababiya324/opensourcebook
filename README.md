@@ -10,7 +10,7 @@ Understand what you have to read. Explain what you know.
 
 If this is useful, a star helps other people find it.
 
-https://github.com/user-attachments/assets/223dd11c-845d-4b7c-bb9a-24111f6be054
+<video src="https://github.com/user-attachments/assets/223dd11c-845d-4b7c-bb9a-24111f6be054" controls></video>
 
 **The tour, 1 min 40 s.**
 
