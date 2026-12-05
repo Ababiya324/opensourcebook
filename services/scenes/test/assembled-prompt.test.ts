@@ -10,6 +10,9 @@ import { openCodeArgs, openCodeEnv } from "../../agent-connector/src/agents/open
 import { antigravityArgs, antigravityInput } from "../../agent-connector/src/agents/antigravity.ts";
 import { cursorArgs, cursorPrompt } from "../../agent-connector/src/agents/cursor.ts";
 import { copilotArgs, copilotAgent } from "../../agent-connector/src/agents/copilot.ts";
+import { geminiArgs } from "../../agent-connector/src/agents/gemini.ts";
+import { qwenArgs } from "../../agent-connector/src/agents/qwen.ts";
+import { vibeArgs, vibeEnv } from "../../agent-connector/src/agents/vibe.ts";
 import { createDefaultAgents } from "../../agent-connector/src/agents/registry.ts";
 import { commandFor } from "../../agent-connector/src/agents/command.ts";
 import type { TurnSpec } from "../../agent-connector/src/agents/types.ts";
@@ -51,6 +54,9 @@ const transports = {
   antigravity: antigravityArgs,
   cursor: (s: TurnSpec) => cursorArgs(s, "C:/turn/plugin"),
   copilot: (s: TurnSpec) => copilotArgs(s, { mcp: "C:/turn/mcp.json", agentRoot: "C:/turn/agent", agent: "turn", usage: "C:/turn/usage.json" }),
+  gemini: (s: TurnSpec) => geminiArgs(s, "C:/turn/policies"),
+  qwen: (s: TurnSpec) => qwenArgs(s, "C:/turn/settings.json"),
+  vibe: (s: TurnSpec) => vibeArgs(s, { systemPrompt: "C:/turn/system.md", out: "C:/turn/out" }),
 };
 
 test("every style's assembled request fits every agent transport on every OS without dropping guidance", () => {
@@ -96,6 +102,7 @@ test("every style's assembled request fits every agent transport on every OS wit
           }
         }
         assert.deepEqual(openCodeEnv(spec, {}, "C:/turn/system.md"), openCodeEnv(empty, {}, "C:/turn/system.md"));
+        assert.deepEqual(vibeEnv(spec, [], {}), vibeEnv(empty, [], {}));
         assert.deepEqual(JSON.parse(codexInput(spec)), { systemPrompt: system, prompt });
         assert.ok(cursorPrompt(spec).includes(system) && cursorPrompt(spec).endsWith(prompt));
         const input = JSON.parse(antigravityInput(spec)).message.content as string;
