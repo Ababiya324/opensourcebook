@@ -1,7 +1,11 @@
 name: scenes
 
+# A pull request runs the fast set: typecheck, the engine's tests and every service test but the slow ones in
+# test/slow/ (each makes whole videos in headless Chrome and ffmpeg). The full set, slow ones too, runs on main after a
+# merge, every night, on demand, and before a release's files are attached (desktop-release.yml calls this workflow).
 on:
   push:
+    branches: [main]
     paths:
       - "services/scenes/**"
       - "common/**"
@@ -11,16 +15,28 @@ on:
       - "services/scenes/**"
       - "common/**"
       - ".github/workflows/scenes.yml"
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: The commit, branch or tag to test (empty for the caller's own)
+        type: string
+        required: false
+        default: ""
 
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: services/scenes
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -34,5 +50,42 @@ jobs:
       - run: npm run test:engine
         timeout-minutes: 10
       # The runner has 2 cores: the service counts them and draws one frame at a time, with nothing set by hand.
-      - run: npm run test:service
+      - run: npm run test:fast
+        timeout-minutes: 15
+      - if: github.event_name != 'pull_request'
+        run: npm run test:slow
+        timeout-minutes: 35
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 75
+    defaults:
+      run:
+        working-directory: services/scenes
+    steps:
+      - run: git config --global core.autocrlf false
+        working-directory: .
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: services/scenes/package-lock.json
+      - name: ffmpeg
+        working-directory: .
+        shell: bash
+        run: command -v ffmpeg || choco install ffmpeg -y --no-progress
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run browser
+      - run: npm run test:engine
+        timeout-minutes: 10
+      # One test file at a time: files that each start Chrome or a render at once run Windows out of sockets
+      # (net::ERR_NO_BUFFER_SPACE).
+      - run: node --experimental-strip-types --no-warnings --test --test-concurrency=1 test/*.test.ts
+        timeout-minutes: 20
+      - if: github.event_name != 'pull_request'
+        run: node --experimental-strip-types --no-warnings --test --test-concurrency=1 test/slow/*.test.ts
         timeout-minutes: 35

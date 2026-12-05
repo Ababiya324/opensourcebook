@@ -12,6 +12,11 @@ name: Desktop release
         type: string
         required: false
 jobs:
+  # The full video scenes tests, slow ones too, on Linux and Windows; the files are attached only when they pass.
+  scenes:
+    uses: ./.github/workflows/scenes.yml
+    with:
+      ref: ${{ github.event.release.tag_name || inputs.release_tag || github.ref }}
   mac:
     name: mac
     runs-on: macos-latest
@@ -160,6 +165,7 @@ jobs:
     - mac
     - windows
     - linux
+    - scenes
     permissions:
       contents: write
     outputs:

@@ -16,7 +16,9 @@
     "typecheck": "tsc --noEmit",
     "test": "npm run test:engine && npm run test:service",
     "test:engine": "node --experimental-strip-types --no-warnings --test engine/core/*.test.ts engine/truth/*.test.ts engine/kits/*.test.ts engine/style/*.test.ts engine/render/*.test.ts engine/motion/*.test.ts engine/language/*.test.ts engine/design/*.test.ts engine/design/*/*.test.ts",
-    "test:service": "node --experimental-strip-types --no-warnings --test test/*.test.ts"
+    "test:service": "node --experimental-strip-types --no-warnings --test test/*.test.ts test/slow/*.test.ts",
+    "test:fast": "node --experimental-strip-types --no-warnings --test test/*.test.ts",
+    "test:slow": "node --experimental-strip-types --no-warnings --test test/slow/*.test.ts"
   },
   "dependencies": {
     "@meta-sam/parser": "^0.1.0",

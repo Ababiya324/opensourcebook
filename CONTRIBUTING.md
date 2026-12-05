@@ -43,6 +43,8 @@ Run the ones for what you changed, each from its own folder after `npm install` 
 | `services/scenes/` | `npm run browser` (once, downloads headless Chrome, about 180 MB), `npm run typecheck`, `npm test` |
 | `install/package/` (the one-line install) | `npm test`; [`install/README.md`](install/README.md) says how to try the whole line in a throwaway home folder |
 
+In `services/scenes/`, a pull request's checks run the fast set: `npm run typecheck`, `npm run test:engine` and `npm run test:fast`, every service test except the slow ones in `test/slow/`, which make whole videos. The full set (`npm test`, or `npm run test:slow` for the slow ones alone, about 20 minutes) runs on Linux and Windows after a merge to main, every night, on demand from the Actions tab, and before a release's files are attached. Run it yourself when you change how a video is made, reviewed or resumed.
+
 Add a test for what you add. Try it for real too, and say what you tried.
 
 ## Sending a change

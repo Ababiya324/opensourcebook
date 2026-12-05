@@ -1,10 +1,11 @@
 name: windows
 
 # Open Sourcebook has not been run on Windows yet. This runs what needs no signed-in coding agent on a GitHub-hosted
-# Windows machine: each program's own checks, one job each, and then the one command, npm start, with each program
-# asked whether it is up and then stopped. A red job here says what to fix next for Windows; it does not block a
-# pull request on its own. What still needs a real Windows computer: a signed-in agent making something (a chat
-# answer, a quiz, a video), sound, the browser opening by itself, and the terminal's QR code.
+# Windows machine: each program's own checks, one job each (the video scenes' are the `windows` job in scenes.yml),
+# and then the one command, npm start, with each program asked whether it is up and then stopped. A red job here says
+# what to fix next for Windows; it does not block a pull request on its own. What still needs a real Windows computer:
+# a signed-in agent making something (a chat answer, a quiz, a video), sound, the browser opening by itself, and the
+# terminal's QR code.
 
 # A pull request runs it once, on pull_request; a push runs it only on main, so a pull request's branch is not run twice.
 on:
@@ -113,35 +114,6 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-
-  scenes:
-    runs-on: windows-latest
-    timeout-minutes: 60
-    defaults:
-      run:
-        working-directory: services/scenes
-    steps:
-      - run: git config --global core.autocrlf false
-        working-directory: .
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: services/scenes/package-lock.json
-      - name: ffmpeg
-        working-directory: .
-        shell: bash
-        run: command -v ffmpeg || choco install ffmpeg -y --no-progress
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm run browser
-      - run: npm run test:engine
-        timeout-minutes: 10
-      # One test file at a time: files that each start Chrome or a render at once run Windows out of sockets
-      # (net::ERR_NO_BUFFER_SPACE).
-      - run: node --experimental-strip-types --no-warnings --test --test-concurrency=1 test/*.test.ts
-        timeout-minutes: 45
 
   # The one command on a fresh Windows checkout with no agent and no keys, then each program asked if it is up, then
   # `opensourcebook stop` (Windows has no Ctrl-C to send from a script), and nothing Open Sourcebook started is left running.
