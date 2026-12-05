@@ -11,24 +11,23 @@ reading, not cutting.
 
 ## The bound
 
-A source keeps up to **400,000 characters** of text (`MAX_SOURCE_CHARS`): about
-100,000 tokens, a 200-page book, a long thesis, or seven hours of speech.
-Links, uploads and pasted text share the bound. The ladders read up to
-1,000,000 characters so the cut can say how long the source really was.
+A source keeps up to **1,000,000 characters** of text (`MAX_SOURCE_CHARS`): a
+full book, a long thesis, or many hours of speech. Links, uploads and pasted
+text share the bound. The ladders read the same ceiling so the cut can say how
+long the source really was.
 
 Above the bound the text is cut once, at a paragraph or sentence end, and the
 source says so as it did before: a limitation in plain words ("Only the first
-399,870 of 612,004 characters of this source are used (about 65%); the rest is
-not read by anything made from it.") and `metadata.textChars`,
+999,870 of 1,612,004 characters of this source are used (about 62%); the rest
+is not read by anything made from it.") and `metadata.textChars`,
 `textUsedChars`, `textCut`. Writers are told the passages are only part of the
 source.
 
 Why this number: the extraction row (`source_extractions.envelope_json`) holds
-the text, and D1 rows are at most 2 MB. 400,000 UTF-16 units are at most
-1.2 MB in UTF-8. The envelope never stores the same text twice (pasted text's
-`originalText` is folded into `text` on write and restored on read). Chunk
-rows are each about 1,200 characters, so a source at the bound is about 350
-rows, written 20 to a statement.
+the text on this computer's sqlite store. What keeps each model call small is
+reading (`sources/reading.ts`), not cutting. The envelope never stores the same
+text twice (pasted text's `originalText` is folded into `text` on write and
+restored on read). Chunk rows are each about 1,200 characters.
 
 ## Where the text lives
 

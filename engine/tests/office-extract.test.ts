@@ -334,7 +334,7 @@ describe("office module with XLSX bytes", () => {
     expect(result?.text?.indexOf("Widget")).toBeLessThan(result?.text?.indexOf("Hosting") ?? 0);
   });
 
-  it("truncates worksheets at the row cap and says so", async () => {
+  it("reads every row when a worksheet has more than the old five-hundred-row cap", async () => {
     const rows = Array.from({ length: 600 }, (_, i) => `<row r="${i + 1}"><c r="A${i + 1}"><v>${i}</v></c></row>`).join("");
     const sheet = `<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${rows}</sheetData></worksheet>`;
     const xlsx = await buildZip([
@@ -343,14 +343,13 @@ describe("office module with XLSX bytes", () => {
       { name: "xl/worksheets/sheet1.xml", data: xml(sheet) },
     ]);
     const result = await extractOfficeModule(input({ bytes: toArrayBuffer(xlsx) }));
-    // Rows hold values 0..599; the cap keeps the first 500 rows.
     expect(result?.text).toContain("499");
-    expect(result?.text).not.toContain("500");
-    expect(result?.extractionNotes?.join(" ")).toMatch(/truncated at 500 rows/i);
+    expect(result?.text).toContain("599");
+    expect(result?.extractionNotes ?? []).toEqual([]);
     expect(result?.metadata?.sheetCount).toBe("1");
   });
 
-  it("truncates workbooks at the sheet cap and says so", async () => {
+  it("reads every sheet when a workbook has more than the old ten-sheet cap", async () => {
     const sheetNames = Array.from({ length: 12 }, (_, i) => `<sheet name="S${i + 1}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("");
     const rels = Array.from({ length: 12 }, (_, i) => `<Relationship Id="rId${i + 1}" Target="worksheets/sheet${i + 1}.xml"/>`).join("");
     const sheet = `<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData></worksheet>`;
@@ -360,8 +359,9 @@ describe("office module with XLSX bytes", () => {
       ...Array.from({ length: 12 }, (_, i) => ({ name: `xl/worksheets/sheet${i + 1}.xml`, data: xml(sheet) })),
     ]);
     const result = await extractOfficeModule(input({ bytes: toArrayBuffer(xlsx) }));
-    expect(result?.metadata?.sheetCount).toBe("10");
-    expect(result?.extractionNotes?.join(" ")).toMatch(/truncated at 10 sheets/i);
+    expect(result?.metadata?.sheetCount).toBe("12");
+    expect(result?.text).toContain("Sheet: S12");
+    expect(result?.extractionNotes ?? []).toEqual([]);
   });
 });
 

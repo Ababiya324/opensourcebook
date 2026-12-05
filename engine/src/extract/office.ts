@@ -5,8 +5,6 @@ import type { AccessLevel, AssetRef, ByteDepth, FetchLike, SourceReference } fro
 const MAX_IMAGES = 8;
 /** Embedded media below this many bytes are usually icons, bullets, or theme artifacts. */
 const MIN_IMAGE_BYTES = 10_000;
-const MAX_SHEETS = 10;
-const MAX_ROWS_PER_SHEET = 500;
 
 export type { ModuleExtraction } from "./module";
 import { ReadingGaps, SOME_PICTURES_LEFT_OUT } from "./limits";
@@ -323,20 +321,10 @@ async function parseXlsx(zip: ZipReader, gaps: ReadingGaps): Promise<OfficeParse
   const sections: string[] = [];
   let sheetCount = 0;
   for (const sheet of sheets) {
-    if (sheetCount >= MAX_SHEETS) {
-      gaps.add(`Only the first ${MAX_SHEETS} sheets of this file were read.`, `Workbook was truncated at ${MAX_SHEETS} sheets`);
-      break;
-    }
     const xml = await readZipText(zip, sheet.path);
     if (xml === undefined) continue;
     sheetCount += 1;
-    const { rows, truncated } = parseWorksheet(xml, shared);
-    if (truncated) {
-      gaps.add(
-        `Only the first ${MAX_ROWS_PER_SHEET} rows of each sheet were read.`,
-        `Worksheet rows were truncated at ${MAX_ROWS_PER_SHEET} rows per sheet`,
-      );
-    }
+    const { rows } = parseWorksheet(xml, shared);
     const body = rows.map((row) => row.join("\t")).join("\n");
     sections.push(sheet.name ? `Sheet: ${sheet.name}\n${body}` : body);
   }
@@ -393,24 +381,19 @@ function parseSharedStrings(xml: string): string[] {
   return strings;
 }
 
-function parseWorksheet(xml: string, shared: string[]): { rows: string[][]; truncated: boolean } {
+function parseWorksheet(xml: string, shared: string[]): { rows: string[][] } {
   const rows: string[][] = [];
-  let truncated = false;
   const rowRe = /<row(?=[\s/>])/g;
   for (;;) {
     const match = rowRe.exec(xml);
     if (!match) break;
-    if (rows.length >= MAX_ROWS_PER_SHEET) {
-      truncated = true;
-      break;
-    }
     const end = xml.indexOf("</row>", match.index);
     const rowXml = end < 0 ? xml.slice(match.index) : xml.slice(match.index, end);
     rows.push(parseWorksheetRow(rowXml, shared));
     if (end < 0) break;
     rowRe.lastIndex = end + "</row>".length;
   }
-  return { rows, truncated };
+  return { rows };
 }
 
 function parseWorksheetRow(xml: string, shared: string[]): string[] {

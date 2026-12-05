@@ -458,11 +458,11 @@ test("a turn may ask for up to 45 minutes; the default and the chat's 10 minutes
   assert.equal(turnTimeoutMs(0), undefined);
 });
 
-test("only pictures an agent can see pass, at most eight", () => {
+test("only pictures an agent can see pass, at most eight", async () => {
   const ok = { mimeType: "image/webp", dataBase64: "AAAA" };
-  assert.deepEqual(readImages(undefined), []);
-  assert.deepEqual(readImages([ok, { mimeType: "image/svg+xml", dataBase64: "AAAA" }, "x", null]), [ok]);
-  assert.equal(readImages(Array.from({ length: 12 }, () => ok)).length, 8);
+  assert.deepEqual(await readImages(undefined), []);
+  assert.deepEqual(await readImages([ok, { mimeType: "image/svg+xml", dataBase64: "AAAA" }, "x", null]), [ok]);
+  assert.equal((await readImages(Array.from({ length: 12 }, () => ok))).length, 8);
 });
 
 test("the scenes service's token starts turns only in its own folders, sees and stops only its own turns, and opens nothing else; the full token still opens everything", async () => {

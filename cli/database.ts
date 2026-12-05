@@ -1,10 +1,7 @@
 /**
- * The engine's local database: its migrations (engine/migrations) applied with wrangler, on this computer only, on
- * the first start and again whenever a migration file appears that the last run did not apply. Never `--remote`.
- *
- * Local D1 keeps each database in a file named after its database id, so the record of what was applied is kept per
- * id, and a database whose file is not there is never taken as set up. Local runs always use the committed
- * settings; projects from an earlier database can be copied safely, keeping the earlier file as a `.bak` backup.
+ * The engine's local database on native Node 24: its migrations (engine/migrations) applied with `node:sqlite` into
+ * `db.sqlite` under the engine data folder, on the first start and again whenever a migration file appears that the
+ * last run did not apply. On upgrade, the launcher copies the earlier database and files before applying SQL.
  */
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, createHmac } from "node:crypto";
@@ -54,11 +51,14 @@ export function databaseId(engineDir: string): string {
   return id;
 }
 
-/** Where wrangler keeps the local database: its default beside the engine, or the app data folder's `data/` (app-data.ts). */
+/** Where an older Miniflare copy kept the local database (v3/d1): beside the engine, or the app data folder's `data/`. */
 export const localStateDir = (engineDir: string) => join(engineState(engineDir), "v3", "d1");
 
-/** The folder of local D1's database files. */
+/** The folder of an older local D1's database files (Miniflare). */
 export const databaseFiles = (engineDir: string) => join(localStateDir(engineDir), "miniflare-D1DatabaseObject");
+
+/** The native engine's SQLite file (`engine/src/native`). */
+export const nativeDbPath = (engineDir: string, env: NodeJS.ProcessEnv = process.env) => join(engineState(engineDir, env), "db.sqlite");
 
 /**
  * The file local D1 keeps a database id in. Each database is a storage object of the local Workers runtime, named
@@ -77,12 +77,12 @@ export function databaseFile(engineDir: string, id: string): string {
 export type Applied = Record<string, string[]>;
 
 /**
- * True when the database now in use needs its migrations: its file is not there (a new id, or never set up), or a
- * migration file is not in the list applied to that id.
+ * True when the native database needs its migrations: its file is not there, a recovery is unfinished, or a
+ * migration file is not in the list applied to that database id (kept for the launcher's state file).
  */
 export function needsMigrations(engineDir: string, applied: Applied): boolean {
   const id = databaseId(engineDir);
-  if (!existsSync(databaseFile(engineDir, id)) || existsSync(recoveryMarker(engineDir))) return true;
+  if (!existsSync(nativeDbPath(engineDir)) || existsSync(recoveryMarker(engineDir))) return true;
   return migrationFiles(engineDir).some((f) => !(applied[id] ?? []).includes(f));
 }
 
@@ -224,28 +224,83 @@ export function earlierLine(engineDir: string, root: string, earlier: Earlier[])
   return `  Open Sourcebook uses engine/${engineConfig(engineDir)} for the shared local database; earlier projects remain in ${earlier.map((e) => `${showPath(root, e.file)} (${e.projects} project${e.projects === 1 ? "" : "s"}${e.id ? `, database id ${e.id}` : ""})`).join("; ")}; nothing was merged or deleted.`;
 }
 
-/** The arguments for wrangler: apply every migration to the local database. Never remote. */
-export function migrateArgs(engineDir: string): string[] {
-  return [join("node_modules", "wrangler", "bin", "wrangler.js"), "d1", "migrations", "apply", databaseName(engineDir), "--local", "--config", engineConfig(engineDir), ...(appDataOf(process.env) ? ["--persist-to", engineState(engineDir)] : [])];
+/** Import saved work before the native migration runner can create an empty database. */
+export async function importLocalDatabase(engineDir: string, root: string, ids: string[], say: (line: string) => void): Promise<void> {
+  const dataDir = engineState(engineDir);
+  const wranglerV3 = join(dataDir, "v3");
+  if (!existsSync(wranglerV3)) return;
+  const { migrateFromWrangler, MIGRATED_FROM_WRANGLER } = await import("../engine/src/native/migrate-wrangler.ts");
+  if (existsSync(join(dataDir, MIGRATED_FROM_WRANGLER))) return;
+  const earlier = existsSync(nativeDbPath(engineDir)) ? [] : earlierDatabases(engineDir, ids);
+  if (earlier.length > 1) {
+    throw new Error(earlierLine(engineDir, root, earlier));
+  }
+  migrateFromWrangler({
+    dataDir,
+    wranglerV3,
+    databaseId: databaseId(engineDir),
+    ...(earlier[0] ? { databaseFile: earlier[0].file } : {}),
+    log: say,
+  });
 }
 
-/** Applies the migrations. Resolves with whether it worked; wrangler's output goes to the log. */
+/**
+ * Applies every migration to the native `db.sqlite` with `node:sqlite` (the same order as the engine's own opener).
+ * Writes what happened to `log`. Resolves with whether it worked.
+ */
 export function migrate(engineDir: string, log: string): Promise<boolean> {
   const out = createWriteStream(log, { flags: "w" });
+  const dbPath = nativeDbPath(engineDir);
+  const migrations = migrationFiles(engineDir);
+  const script = `
+const { DatabaseSync } = require("node:sqlite");
+const { readFileSync, mkdirSync } = require("node:fs");
+const { dirname, join } = require("node:path");
+const dbPath = process.argv[1];
+const migrationsDir = process.argv[2];
+const names = JSON.parse(process.argv[3]);
+mkdirSync(dirname(dbPath), { recursive: true });
+const db = new DatabaseSync(dbPath);
+db.exec("PRAGMA foreign_keys = ON");
+db.exec("PRAGMA journal_mode = WAL");
+db.exec("CREATE TABLE IF NOT EXISTS _migrations (name TEXT PRIMARY KEY NOT NULL, applied_at TEXT NOT NULL)");
+const applied = new Set(db.prepare("SELECT name FROM _migrations").all().map((r) => r.name));
+for (const name of names) {
+  if (applied.has(name)) continue;
+  db.exec("BEGIN");
+  try {
+    db.exec(readFileSync(join(migrationsDir, name), "utf8"));
+    db.prepare("INSERT INTO _migrations (name, applied_at) VALUES (?, ?)").run(name, new Date().toISOString());
+    db.exec("COMMIT");
+    process.stdout.write("applied " + name + "\\n");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+db.close();
+process.stdout.write("ok\\n");
+`;
   return new Promise((resolve) => {
-    // CI=1: wrangler applies without asking "Ok to proceed?".
-    const child = spawn(process.execPath, migrateArgs(engineDir), {
-      cwd: engineDir,
-      env: { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false" },
-      stdio: ["ignore", "pipe", "pipe"],
-      windowsHide: true,
-    });
+    const child = spawn(
+      process.execPath,
+      ["--no-warnings", "-e", script, dbPath, join(engineDir, "migrations"), JSON.stringify(migrations)],
+      { cwd: engineDir, stdio: ["ignore", "pipe", "pipe"], windowsHide: true },
+    );
     child.stdout.pipe(out, { end: false });
     child.stderr.pipe(out, { end: false });
-    child.once("error", () => resolve(false));
+    child.once("error", (error) => {
+      out.end(`\n${error.message}\n`);
+      resolve(false);
+    });
     child.once("exit", (code) => {
       out.end();
       resolve(code === 0);
     });
   });
+}
+
+/** @deprecated Kept for tests that still name the old wrangler apply line; native migrate no longer shells out. */
+export function migrateArgs(engineDir: string): string[] {
+  return ["--no-warnings", "-e", "native-migrate", nativeDbPath(engineDir), engineConfig(engineDir)];
 }

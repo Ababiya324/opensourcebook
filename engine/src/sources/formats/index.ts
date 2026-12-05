@@ -1,4 +1,5 @@
 import type { ModuleExtraction } from "../../extract/module";
+import { MAX_UPLOAD_BYTES } from "../../limits";
 import { readSubtitles } from "./subtitles";
 import { readEmail, splitMbox } from "./email";
 import { readLatex } from "./latex";
@@ -35,7 +36,7 @@ export async function readSourceFile(file: SourceFile): Promise<ModuleExtraction
   const format = sourceFileFormat(file);
   if (!format?.read) return undefined;
   try {
-    if (file.bytes.byteLength > 25 * 1024 * 1024) throw new Error("This file is too large to read.");
+    if (file.bytes.byteLength > MAX_UPLOAD_BYTES) throw new Error("This file is too large to read.");
     const result = await format.read(file);
     const { text, limitations } = typeof result === "string" ? { text: result, limitations: [] } : result;
     return { text, metadata: { extraction: `file-${format.extensions[0]}` }, accessLevel: text ? limitations.length ? "partial" : "full" : "none", depthCap: text.length > 4000 ? "deep" : "light", limitations };

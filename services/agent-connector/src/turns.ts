@@ -18,10 +18,13 @@ import { dirname, join } from "node:path";
 import type { AgentRegistry } from "./agents/registry.ts";
 import type { AgentAdapter, LimitReset, Problem, RunningTurn, TurnEnd, Upstream, WorkspaceAccess } from "./agents/types.ts";
 import { boxTemp, checkWorkspace, reachOf, readsOf, realPath, within, withReach, type Box, type Reach } from "./box.ts";
+import { fitImage, MAX_IMAGE_BASE64 } from "./image-fit.ts";
 import { handleMcp, type ToolAnswer, type ToolImage, type ToolListing } from "./mcp.ts";
 import { MCP_SERVER } from "./names.ts";
 import { isLoopback, safeEqual } from "./net.ts";
 import { appendUsageLog, type UsageOutcome } from "./usage-log.ts";
+
+export { MAX_IMAGE_BASE64 } from "./image-fit.ts";
 
 export interface TurnTarget {
   type?: string;
@@ -158,7 +161,6 @@ export const DEFAULT_TIMEOUT_MS = 180_000;
 export const MAX_TIMEOUT_MS = 45 * 60_000;
 /** Pictures a tool may answer with in one call, and the types an agent can see. */
 const MAX_IMAGES = 8;
-const MAX_IMAGE_BASE64 = 4_000_000;
 const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
 
 /**
@@ -191,8 +193,12 @@ export function turnTimeoutMs(requested: number | undefined, fallback: number = 
   return Math.min(requested ?? fallback, MAX_TIMEOUT_MS);
 }
 
-/** The pictures in a tool answer that an agent can be shown; anything else is dropped. */
-export function readImages(value: unknown): ToolImage[] {
+/**
+ * The pictures in a tool answer that an agent can be shown. Oversized inline copies are downscaled and recompressed to
+ * fit the provider limit; the caller's own files on disk are never touched. Anything that is not a picture, not base64,
+ * or cannot be fitted is dropped.
+ */
+export async function readImages(value: unknown): Promise<ToolImage[]> {
   if (!Array.isArray(value)) return [];
   const images: ToolImage[] = [];
   for (const item of value) {
@@ -200,8 +206,9 @@ export function readImages(value: unknown): ToolImage[] {
     if (typeof item !== "object" || item === null) continue;
     const { mimeType, dataBase64 } = item as Record<string, unknown>;
     if (typeof mimeType !== "string" || !IMAGE_TYPES.has(mimeType)) continue;
-    if (typeof dataBase64 !== "string" || !dataBase64 || dataBase64.length > MAX_IMAGE_BASE64 || !/^[A-Za-z0-9+/]+=*$/.test(dataBase64)) continue;
-    images.push({ mimeType, dataBase64 });
+    if (typeof dataBase64 !== "string" || !dataBase64 || !/^[A-Za-z0-9+/]+=*$/.test(dataBase64)) continue;
+    const fitted = dataBase64.length <= MAX_IMAGE_BASE64 ? { mimeType, dataBase64 } : await fitImage(mimeType, dataBase64);
+    if (fitted) images.push(fitted);
   }
   return images;
 }
@@ -496,7 +503,7 @@ export class Turns {
       });
       const body = (await response.json().catch(() => ({}))) as { text?: unknown; isError?: unknown; images?: unknown };
       if (typeof body.text === "string") {
-        const images = readImages(body.images);
+        const images = await readImages(body.images);
         return { text: body.text, isError: body.isError === true, ...(images.length ? { images } : {}) };
       }
       return { text: `Open Sourcebook did not answer that (status ${response.status}). Try once more, or reply to the person.`, isError: true };

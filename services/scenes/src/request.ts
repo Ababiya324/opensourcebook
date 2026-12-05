@@ -160,7 +160,6 @@ export function readSkills(raw: unknown, problems: string[]): ExtraSkill[] {
   return out;
 }
 
-const MAX_PASSAGES = 200;
 const MAX_PASSAGE_CHARS = 60_000;
 
 export function readRequest(body: unknown, styles: string[]): { request: VideoRequest } | { problems: string[] } {
@@ -184,10 +183,9 @@ export function readRequest(body: unknown, styles: string[]): { request: VideoRe
   if (style !== "auto" && !styles.includes(style)) problems.push(`style: "auto" or one of ${styles.join(", ")}.`);
   const list = Array.isArray(b.passages) ? b.passages : [];
   if (!list.length) problems.push("passages: at least one, each { id, sourceId, sourceTitle, text }.");
-  if (list.length > MAX_PASSAGES) problems.push(`passages: at most ${MAX_PASSAGES}.`);
   const seen = new Set<string>();
   const passages: Passage[] = [];
-  for (const [i, raw] of list.slice(0, MAX_PASSAGES).entries()) {
+  for (const [i, raw] of list.entries()) {
     const p = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
     const passage: Passage = { id: text(p.id), ...(text(p.label) ? { label: text(p.label).slice(0, 40) } : {}), sourceId: text(p.sourceId), sourceTitle: text(p.sourceTitle) || "Untitled source", ...(text(p.locator) ? { locator: text(p.locator) } : {}), text: typeof p.text === "string" ? p.text : "" };
     if (!passage.id || seen.has(passage.id)) problems.push(`passages[${i}]: a unique id is required.`);

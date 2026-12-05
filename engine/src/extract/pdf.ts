@@ -10,8 +10,6 @@ const MIN_FIGURE_BYTES = 10_000;
 const MAX_FIGURE_RAW_BYTES = 24 * 1024 * 1024;
 /** Once this many raw decoded bytes accumulate, the page walk stops (unpdf decodes eagerly; pdf.js caches per-page decoded images). */
 const MAX_TOTAL_DECODED_BYTES = 24 * 1024 * 1024;
-/** PDFs longer than this are extracted text-only: figure decoding can exceed the Worker's 128MB isolate. */
-const TEXT_ONLY_MAX_PAGES = 60;
 /** The PDF header must appear within the first 1KB per the spec, even with leading junk. */
 const PDF_MAGIC_SCAN_BYTES = 1_024;
 const PNG_CONTENT_TYPE = "image/png";
@@ -105,18 +103,8 @@ export async function extractPdfModule(input: ExtractPdfInput): Promise<ModuleEx
   }
 
   const gaps = new ReadingGaps();
-  // Text-only mode for very large PDFs: figure decoding is where the Worker
-  // isolate OOM-kills (arXiv 2005.14165, 75pp, hung the queue consumer at
-  // "extracting" — see hey.md). The text layer, which is the substance, still
-  // extracts fully; figures are the only thing skipped, and we say so.
-  if (parsed.totalPages > TEXT_ONLY_MAX_PAGES) {
-    gaps.add(
-      "Pictures in this file were left out because it is long. All of its text was read.",
-      "PDF exceeds 60 pages; embedded-figure extraction skipped to stay within Worker memory limits",
-    );
-  }
   const figures = await harvestFigures(
-    parsed.totalPages > TEXT_ONLY_MAX_PAGES ? [] : filterImagesWithinBudget(parsed.images, gaps),
+    filterImagesWithinBudget(parsed.images, gaps),
     sourceURL,
     input.assetStore,
     gaps,

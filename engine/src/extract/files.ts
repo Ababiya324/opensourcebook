@@ -7,10 +7,7 @@
  */
 import type { AssetStore } from "../assets";
 import type { SourceFile, SourceFileRole } from "../types";
-import { extensionForType } from "../uploads";
-
-/** The most a kept page or text file may be; the page itself is already bounded by the fetch. */
-const MAX_FILE_BYTES = 25 * 1024 * 1024;
+import { extensionForType, MAX_UPLOAD_BYTES } from "../uploads";
 /** How long a file name made from a title may be, before its ending. */
 const MAX_NAME = 80;
 
@@ -28,7 +25,7 @@ export interface KeepFile {
 export async function keepSourceFile(store: AssetStore | undefined, content: ArrayBuffer | Uint8Array | string, file: KeepFile): Promise<SourceFile | undefined> {
   if (!store) return undefined;
   const bytes = typeof content === "string" ? new TextEncoder().encode(content) : content instanceof Uint8Array ? content : new Uint8Array(content);
-  if (bytes.byteLength === 0 || bytes.byteLength > MAX_FILE_BYTES) return undefined;
+  if (bytes.byteLength === 0 || bytes.byteLength > MAX_UPLOAD_BYTES) return undefined;
   const type = file.contentType.split(";")[0]!.trim().toLowerCase() || "application/octet-stream";
   const textual = type.startsWith("text/") || type === "application/xhtml+xml";
   const contentType = textual ? `${type}; charset=utf-8` : type;

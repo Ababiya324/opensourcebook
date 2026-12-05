@@ -4,6 +4,13 @@ The newest first. `opensourcebook update` prints the lines here that your copy d
 
 The lines are kept under the day they landed and are never reordered, because an update compares them. Each version's notes, grouped and in short, are in [`docs/RELEASES.md`](docs/RELEASES.md): **0.3.0** (2026-12-01) is everything from 2026-12-01 down to the 0.2.0 lines of 2026-11-28.
 
+## 2026-12-05
+
+- Open Sourcebook on your computer now runs the engine and the web app as plain Node programs, so starting no longer needs the Workers local runtime.
+- Large PDFs, spreadsheets and uploads are read further: figures from long PDFs, every sheet and row of a spreadsheet, and files up to 512 MB; long sources keep up to a million characters, and makers still read a compact outline rather than the whole text at once.
+- A video with many passages no longer drops ones past the old limit; the writing prompt summarises each source instead of listing every preview line.
+- Oversized pictures from a tool call are shrunk to fit the agent instead of being dropped silently; the original file on disk is left alone.
+
 ## 2026-12-03
 
 - A blocked web page ("Access Denied", "Just a moment…", and the like) is no longer saved as if it were read; the source says the page could not be opened.

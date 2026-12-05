@@ -19,6 +19,7 @@ import type { FetchLike, StructuredGenerationRequest, StructuredProvider } from 
 import { factOf, longEnvelope, longNodeSource, longText } from "./support/long-source";
 import { createTestEngine, FakeExtractor } from "./support/engine-harness";
 import { capSourceText, MAX_SOURCE_CHARS, resolveExtractionOptions } from "../src/extract/context";
+import { isLong, MAP_CHARS, renderMap } from "../src/sources/reading";
 import { chunkText } from "../src/sources/chunk";
 import { pickPassages } from "../src/chat/retrieval";
 import { scripted } from "./support/quiz-script";
@@ -342,8 +343,8 @@ describe("a quiz across a long source", () => {
 describe("storing a long source", () => {
   const url = "https://example.com/book";
 
-  it("keeps the whole text and every chunk, located, up to the bound", async () => {
-    const text = longText({ chars: 390_000 });
+  it("keeps the whole text and every chunk, located, above the old four-hundred-thousand cap", async () => {
+    const text = longText({ chars: 500_000 });
     const engine = createTestEngine({ extractor: new FakeExtractor({ [url]: { text } }) });
     const { sources } = engine.deps;
     const added = await sources.add({ ownerId: "owner", url });
@@ -359,23 +360,32 @@ describe("storing a long source", () => {
     expect(again.chunks.map((chunk) => chunk.id)).toEqual(extracted.chunks.map((chunk) => chunk.id));
   });
 
-  it("takes pasted text up to the same bound and refuses more", async () => {
+  it("takes pasted text above the old four-hundred-thousand cap and refuses more than the storage bound", async () => {
     const { sources } = createTestEngine().deps;
-    const text = longText({ chars: 395_000 }).slice(0, MAX_SOURCE_CHARS);
+    const text = longText({ chars: 500_000 });
     const added = await sources.add({ ownerId: "owner", text });
     const extracted = await sources.ensureExtracted(added.source);
     expect(extracted.envelope.text).toBe(text);
+    expect(MAX_SOURCE_CHARS).toBeGreaterThan(400_000);
     await expect(sources.add({ ownerId: "owner", text: "x".repeat(MAX_SOURCE_CHARS + 1) })).rejects.toMatchObject({ code: "source_too_large" });
   });
 
+  it("stores more than one call reads whole while the source map stays within the map budget", () => {
+    const book = longNodeSource({ chars: 500_000 });
+    const passages = buildPassages([book]);
+    expect(isLong(passages)).toBe(true);
+    expect(renderMap(passages).length).toBeLessThan(MAP_CHARS * 2);
+  });
+
   it("cuts a source above the bound once, at a sentence end, and says how much is used", () => {
-    expect(resolveExtractionOptions()).toMatchObject({ maxTextChars: 400_000, readTextChars: 1_000_000 });
+    expect(resolveExtractionOptions()).toMatchObject({ maxTextChars: MAX_SOURCE_CHARS, readTextChars: MAX_SOURCE_CHARS });
+    expect(MAX_SOURCE_CHARS).toBeGreaterThan(400_000);
     const text = longText({ chars: 600_000 });
-    const cut = capSourceText({ ...longEnvelope({ chars: 1 }), text }, MAX_SOURCE_CHARS, 1_000_000);
-    expect(cut.text.length).toBeLessThanOrEqual(MAX_SOURCE_CHARS);
-    expect(cut.text.length).toBeGreaterThan(MAX_SOURCE_CHARS * 0.8);
+    const cut = capSourceText({ ...longEnvelope({ chars: 1 }), text }, 400_000, 600_000);
+    expect(cut.text.length).toBeLessThanOrEqual(400_000);
+    expect(cut.text.length).toBeGreaterThan(400_000 * 0.8);
     expect(cut.text.endsWith(".")).toBe(true);
-    expect(cut.limitations.at(-1)).toMatch(new RegExp(`^Only the first ${cut.text.length.toLocaleString("en-US")} of ${text.length.toLocaleString("en-US")} characters of this source are used \\(about \\d+%\\)`));
+    expect(cut.limitations.at(-1)).toMatch(new RegExp(`^Only the first ${cut.text.length.toLocaleString("en-US")} of (more than )?${text.length.toLocaleString("en-US")} characters of this source are used \\(about \\d+%\\)`));
     expect(cut.metadata).toMatchObject({ textCut: "true", textChars: String(text.length), textUsedChars: String(cut.text.length) });
   });
 

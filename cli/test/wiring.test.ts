@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { after, test } from "node:test";
 import { cachedChrome, findChrome, percentIn } from "../chrome.ts";
-import { databaseFile, databaseFiles, databaseId, databaseName, engineConfig, migrateArgs, migrationFiles, needsMigrations } from "../database.ts";
+import { databaseFile, databaseId, databaseName, engineConfig, migrateArgs, migrationFiles, nativeDbPath, needsMigrations } from "../database.ts";
 import { planBuild } from "../build.ts";
 import { formatEnv, namesIn, parseEnv } from "../envfile.ts";
 import { parseArgs } from "../main.ts";
@@ -63,18 +63,18 @@ test("the engine's settings: the person's own keys kept, the wiring always the l
   for (const name of ["RE_ENGINE_MODE", "OPENSOURCEBOOK_ENGINE_MODE", "GENERATION_PROVIDER", "VIDEO_PROVIDERS"]) assert.equal(s[name], undefined, `${name} is never set by the launcher`);
 });
 
-test("the engine starts on the local database with the wiring file, never remote", () => {
+test("the engine starts on native Node with the wiring file, never a Worker runtime", () => {
   const w: Wiring = { root: dir, home: join(dir, ".opensourcebook"), ports, secrets, env: {} };
-  const args = PROGRAMS.find((p) => p.id === "engine")!.start(w).args;
-  // Not `wrangler dev`, which always opens a debugger port: engine/scripts/dev.ts keeps it shut unless the person
-  // developing Open Sourcebook sets OPENSOURCEBOOK_ENGINE_INSPECTOR=1, which the launcher never sets for them.
-  assert.equal(args[0], join("scripts", "dev.ts"));
-  assert.ok(!args.includes("dev"));
-  assert.ok(!Object.keys(PROGRAMS.find((p) => p.id === "engine")!.start(w).env).includes("OPENSOURCEBOOK_ENGINE_INSPECTOR"));
-  assert.equal(args[args.indexOf("--config") + 1], "wrangler.toml");
+  const started = PROGRAMS.find((p) => p.id === "engine")!.start(w);
+  const args = started.args;
+  assert.ok(args.includes("--watch"), "dev reloads as files change");
+  assert.ok(args.some((a) => a.endsWith(join("src", "native", "main.ts"))));
+  assert.ok(!args.includes("wrangler.js"));
+  assert.ok(!args.includes("serve-worker.ts"));
   assert.equal(args[args.indexOf("--port") + 1], "9003");
   assert.equal(args[args.indexOf("--env-file") + 1], join(dir, ".opensourcebook", "engine.env"));
-  assert.ok(!args.some((a) => a.includes("remote")));
+  assert.equal(args[args.indexOf("--data") + 1], join(dir, "engine", ".wrangler", "state"));
+  assert.equal(started.env.OPENSOURCEBOOK_ROOT, dir);
   assert.ok(readdirSync(join(dir, ".opensourcebook")).includes("engine.env"));
 });
 
@@ -102,19 +102,19 @@ test("database: migrations apply locally on first start and when a new file appe
   assert.equal(databaseName(engine), "my-db");
   const applied = { "id-1": ["0001_a.sql", "0002_b.sql"] };
   assert.equal(needsMigrations(engine, applied), true, "no local database yet");
-  mkdirSync(databaseFiles(engine), { recursive: true });
-  writeFileSync(databaseFile(engine, "id-1"), "");
+  mkdirSync(join(engine, ".wrangler", "state"), { recursive: true });
+  writeFileSync(nativeDbPath(engine), "");
   assert.equal(needsMigrations(engine, applied), false);
   writeFileSync(join(engine, "migrations", "0003_c.sql"), "");
   assert.equal(needsMigrations(engine, applied), true);
   rmSync(join(engine, "migrations", "0003_c.sql"));
   const args = migrateArgs(engine);
-  assert.deepEqual(args.slice(1), ["d1", "migrations", "apply", "my-db", "--local", "--config", "wrangler.toml"]);
+  assert.ok(args.includes("native-migrate"));
   assert.ok(!args.includes("--remote"));
   // A deploy config has no effect on local migrations.
   writeFileSync(join(engine, "wrangler.local.toml"), 'name = "mine"\n[[d1_databases]]\nbinding = "DB"\ndatabase_name = "my-own-db"\n');
   assert.equal(engineConfig(engine), "wrangler.toml");
-  assert.deepEqual(migrateArgs(engine).slice(1), ["d1", "migrations", "apply", "my-db", "--local", "--config", "wrangler.toml"]);
+  assert.ok(migrateArgs(engine).includes("native-migrate"));
 });
 
 test("Chrome: found where the scenes service looks, and the download's progress is read", () => {
@@ -168,9 +168,8 @@ test("a clone's deploy config changes neither local storage nor the shared engin
     assert.equal(engineConfig(), "wrangler.toml");
     assert.equal(databaseId(e), "00000000-0000-0000-0000-000000000000");
     assert.equal(basename(databaseFile(e, databaseId(e))), "9ba2b04bf514d9facfd57ed57d849e77241a7adc99d1c1545d06688b43d84248.sqlite");
-    const args = migrateArgs(e);
-    assert.equal(args[args.indexOf("--config") + 1], "wrangler.toml");
-    for (const step of planBuild(w, program)!.steps) assert.equal(step[step.indexOf("--config") + 1], "wrangler.toml");
+    assert.ok(migrateArgs(e).includes("native-migrate"));
+    for (const step of planBuild(w, program)!.steps) assert.ok(!step.includes("wrangler.js"));
   };
   checkConfig();
   writeFileSync(join(e, "wrangler.local.toml"), '[[d1_databases]]\ndatabase_name = "deployed-db"\ndatabase_id = "558fbbc1-8e4e-4574-a73c-436ae1d3b975"\n');

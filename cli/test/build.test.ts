@@ -10,9 +10,6 @@ import { spawnSync } from "node:child_process";
 import { parseArgs } from "../main.ts";
 import { PROGRAMS, webSettings, type Program, type Wiring } from "../programs.ts";
 import { SECRET_NAMES, type Secrets } from "../secrets.ts";
-import { builtModules, parsePrepareArgs, parseServeArgs, runtimeOptions, settingsFiles, settingsFromEnv, withoutLocalBrowser, type Runtime } from "../serve-worker.ts";
-import { parseEnv } from "../envfile.ts";
-
 const dir = mkdtempSync(join(tmpdir(), "opensourcebook-build-"));
 after(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -22,53 +19,55 @@ const keys = { browser: "browser-key-0123456789", door: "door-key-0123456789" } 
 const wiring = (extra: Partial<Wiring> = {}): Wiring => ({ root: dir, home: join(dir, ".opensourcebook"), ports, secrets, env: {}, keys, ...extra });
 const program = (id: string) => PROGRAMS.find((p) => p.id === id)!;
 
-test("a person's start runs the engine and the web app from their builds, with nothing watched", () => {
+test("a person's start runs the engine and the web app on native Node, with nothing watched", () => {
   const w = wiring();
   const engine = launchArgs(w, program("engine")).args;
-  assert.ok(engine.some((a) => a.endsWith(join("cli", "serve-worker.ts"))));
-  assert.equal(engine[engine.indexOf(engine.find((a) => a.endsWith("serve-worker.ts"))!) + 1], "serve");
-  assert.equal(engine[engine.indexOf("--runtime") + 1], join(buildDir(w.home, "engine"), "runtime.json"));
+  assert.ok(engine.some((a) => a.endsWith(join("src", "native", "main.ts"))));
+  assert.ok(engine.includes("--import"));
+  assert.match(engine[engine.indexOf("--import") + 1]!, /[/\\]src[/\\]native[/\\]register\.mjs$/);
+  assert.ok(engine[engine.indexOf("--import") + 1]!.startsWith("./"));
+  assert.ok(engine.includes("--experimental-transform-types"));
   assert.equal(engine[engine.indexOf("--port") + 1], "9003");
   assert.equal(engine[engine.indexOf("--ip") + 1], "127.0.0.1");
   assert.equal(engine[engine.indexOf("--env-file") + 1], join(w.home, "engine.env"));
-  assert.ok(launchArgs(wiring({ env: { OPENSOURCEBOOK_ENGINE_INSPECTOR: "1" } }), program("engine")).args.includes("--inspector-port"), "the debugger only when asked for");
-  assert.equal(engine[engine.indexOf("--persist-to") + 1], join(".wrangler", "state"), "the database the migrations went into");
-  assert.ok(engine.includes("nodejs_compat"));
-  for (const word of ["dev", "--inspector-port", "--remote", "wrangler.js"]) assert.ok(!engine.some((a) => a === word || a.endsWith(word)), `the built engine is started without ${word}`);
+  assert.equal(engine[engine.indexOf("--data") + 1], join(w.root, "engine", ".wrangler", "state"));
+  assert.ok(!engine.includes("--watch"), "a person's start does not watch files");
+  for (const word of ["serve-worker.ts", "wrangler.js", "nodejs_compat", "--persist-to", "--runtime"]) {
+    assert.ok(!engine.some((a) => a === word || a.endsWith(word)), `the native engine is started without ${word}`);
+  }
 
   const webStart = launchArgs(w, program("web"));
   const web = webStart.args;
-  assert.equal(web[web.indexOf("--runtime") + 1], join(buildDir(w.home, "web"), "runtime.json"));
+  assert.ok(web.some((a) => a.endsWith(join("web", "server.ts"))));
+  assert.equal(web[web.indexOf("--root") + 1], join(buildDir(w.home, "web"), "app"));
   assert.equal(web[web.indexOf("--port") + 1], "9004");
   assert.ok(!web.some((a) => a.includes("vite")));
-  // The proxy's settings, with this run's keys, go in through the environment: no file holds them.
   assert.ok(!web.includes("--env-file"));
-  const settings = settingsFromEnv(web[web.indexOf("--bindings-from-env") + 1]!.split(","), webStart.env);
-  assert.deepEqual(settings, webSettings(w));
-  assert.deepEqual(settings, Object.fromEntries(Object.entries(program("web").start(w).env).filter(([k]) => k in settings)), "the same settings as the dev server");
-  assert.equal(settings.OPENSOURCEBOOK_BROWSER_KEY, keys.browser);
-  assert.equal(settings.OPENSOURCEBOOK_DOOR_KEY, keys.door);
+  assert.deepEqual(webStart.env, webSettings(w));
+  assert.equal(webStart.env.OPENSOURCEBOOK_BROWSER_KEY, keys.browser);
+  assert.equal(webStart.env.OPENSOURCEBOOK_DOOR_KEY, keys.door);
   assert.ok(!existsSync(join(w.home, "web.env")));
-  assert.equal(settings.OPENSOURCEBOOK_CLIENT_TOKEN, secrets.OPENSOURCEBOOK_CLIENT_TOKEN);
-  assert.equal(settings.ENGINE_URL, "http://127.0.0.1:9003");
-  assert.equal(settings.PHONE_URL, "http://127.0.0.1:9007");
-  assert.equal(settings.PHONE_TOKEN, secrets.PHONE_TOKEN);
+  assert.equal(webStart.env.OPENSOURCEBOOK_CLIENT_TOKEN, secrets.OPENSOURCEBOOK_CLIENT_TOKEN);
+  assert.equal(webStart.env.ENGINE_URL, "http://127.0.0.1:9003");
+  assert.equal(webStart.env.PHONE_URL, "http://127.0.0.1:9007");
+  assert.equal(webStart.env.PHONE_TOKEN, secrets.PHONE_TOKEN);
 
-  // The programs with no build start as before, and every program waits for the same things in both ways.
   for (const p of PROGRAMS.filter((q) => !q.built)) assert.deepEqual(launchArgs(w, p), p.start(w));
   assert.deepEqual(program("web").after, ["engine"]);
   assert.equal(program("engine").health(w).path, "/health");
   assert.equal(program("web").health(w).path, "/api/v1/projects");
 });
 
-test("--dev starts the watching dev servers instead", () => {
+test("--dev starts the watching native engine and vite with the native /api proxy", () => {
   const w = wiring({ dev: true });
   const engine = launchArgs(w, program("engine")).args;
-  assert.equal(engine[0], join("scripts", "dev.ts"), "the engine's own start script: wrangler dev through its API, watching")
+  assert.ok(engine.includes("--watch"), "the engine reloads as files change");
+  assert.ok(engine.some((a) => a.endsWith(join("src", "native", "main.ts"))));
   const web = launchArgs(w, program("web"));
   assert.ok(web.args[0]!.endsWith("vite.js"));
   assert.equal(web.env.ENGINE_URL, "http://127.0.0.1:9003");
-  assert.equal(web.env.CLOUDFLARE_INCLUDE_PROCESS_ENV, "true");
+  assert.equal(web.env.OPENSOURCEBOOK_WEB_NATIVE, "1");
+  assert.equal(web.env.CLOUDFLARE_INCLUDE_PROCESS_ENV, undefined);
 
   assert.equal(parseArgs(["--dev", "--no-open"], {}).dev, true);
   assert.equal(parseArgs([], {}).dev, undefined, "a person gets the builds");
@@ -84,13 +83,9 @@ test("the builds never deploy anything and are made into .opensourcebook/build",
     assert.equal(plan.out, join(w.home, "build", p.id));
     const all = plan.steps.flat();
     assert.ok(!all.includes("--remote"));
-    if (all.includes("deploy")) assert.ok(all.includes("--dry-run"), `${p.id}: a deploy step only bundles`);
-    const prepare = plan.steps.at(-1)!;
-    assert.ok(prepare.includes("prepare"), `${p.id}: the last step keeps the runtime's options`);
-    // prepare takes settings files out of the folder it finds a config in, so that folder is always the build's own.
-    if (prepare.includes("--find-config")) assert.ok(prepare[prepare.indexOf("--find-config") + 1]!.startsWith(plan.out));
+    assert.ok(!all.includes("wrangler.js"));
+    assert.ok(all.some((a) => a.endsWith("touch-ready.ts")), `${p.id}: ends with a ready marker`);
   }
-  assert.deepEqual(settingsFiles([".dev.vars", ".dev.vars.example", ".env", ".env.example", ".env.local", "index.js", "wrangler.json"]), [".dev.vars", ".env", ".env.local"]);
 });
 
 /** A small repo with one program that has a build, and a step that writes what the real steps would. */
@@ -115,13 +110,13 @@ function fakeRepo(name: string) {
     readyWithinMs: 1,
     start: () => ({ args: ["dev-server.js"], env: {} }),
     health: () => ({ path: "/" }),
-    built: { inputs: ["app", "shared"], steps: (_w, out) => [["bundle.js", "--out", out], ["prepare", "--out", join(out, "runtime.json")]], serve: (_w, out) => ({ args: ["serve", out], env: {} }) },
+    built: { inputs: ["app", "shared"], steps: (_w, out) => [["bundle.js", "--out", out], ["touch-ready.ts", "--out", join(out, "ready.json")]], serve: (_w, out) => ({ args: ["serve", out], env: {} }) },
   };
   const w: Wiring = { root, home: join(root, ".opensourcebook"), ports: {}, secrets, env: {} };
   const ran: string[][] = [];
   const step: StepRunner = async (args) => {
     ran.push(args);
-    if (args[0] === "prepare") writeFileSync(args[2]!, "{}");
+    if (args[0] === "touch-ready.ts") writeFileSync(args[args.indexOf("--out") + 1]!, "{}\n");
     return true;
   };
   return { root, app, w, ran, step };
@@ -149,7 +144,7 @@ test("a build is made once and reused, and made again when what it is made from 
     assert.equal(await build(w, plan, join(dir, "reuse.log"), step), true);
     assert.equal(isStale(w, planBuild(w, app)!), false);
   }
-  rmSync(join(plan.out, "runtime.json"));
+  rmSync(join(plan.out, "ready.json"));
   assert.equal(isStale(w, planBuild(w, app)!), true, "a build that is gone is made again");
 });
 
@@ -175,32 +170,6 @@ test("a build that fails is not kept, says so in a person's words, and is tried 
   assert.equal(await runStep(["-e", "console.error('the bundler said no'); process.exit(2)"], dir, log), false);
   assert.match(readFileSync(log, "utf8"), /the bundler said no/);
   assert.equal(await runStep(["-e", "process.exit(0)"], dir, log), true);
-});
-
-test("serve-worker: the built modules, the settings over the config's variables, the state folder wrangler dev uses", () => {
-  const modules = builtModules("/b", ["index.js", "index.js.map", "abc-SKILL.md", "README.md", "wrangler.json", "lib/x.wasm"], [{ type: "Text", include: ["**/*.md"] }, { type: "CompiledWasm", include: ["**/*.wasm", "**/*.wasm?module"] }]);
-  assert.deepEqual(modules.map((m) => [m.type, m.path]), [["ESModule", join("/b", "index.js")], ["Text", join("/b", "abc-SKILL.md")], ["Text", join("/b", "README.md")], ["CompiledWasm", join("/b", "lib", "x.wasm")]]);
-
-  const args = parseServeArgs(["--runtime", "r.json", "--port", "8787", "--env-file", "e.env", "--persist-to", ".wrangler/state", "--compatibility-flags", "nodejs_compat", "--bindings-from-env", "A,B"]);
-  assert.deepEqual(args.fromEnv, ["A", "B"]);
-  assert.deepEqual(settingsFromEnv(args.fromEnv, { A: "1", C: "3" }), { A: "1" });
-  assert.equal(args.ip, "127.0.0.1");
-  assert.equal(args.inspectorPort, undefined, "no inspector unless asked");
-  const runtime: Runtime = { worker: { name: "engine", compatibilityFlags: [], bindings: { MODEL: "a", OPENSOURCEBOOK_CLIENT_TOKEN: "from-config" } }, externalWorkers: [], modulesRoot: "/b", modules };
-  const options = runtimeOptions(args, runtime, { OPENSOURCEBOOK_CLIENT_TOKEN: "from-settings", KEY: "k" }) as { host: string; port: number; resourcePersistencePath: string; workers: Array<Record<string, unknown>> };
-  assert.equal(options.host, "127.0.0.1");
-  assert.equal(options.port, 8787);
-  assert.ok(options.resourcePersistencePath.endsWith(join(".wrangler", "state", "v3")));
-  assert.deepEqual(options.workers[0]!.bindings, { MODEL: "a", OPENSOURCEBOOK_CLIENT_TOKEN: "from-settings", KEY: "k" });
-  assert.deepEqual(options.workers[0]!.compatibilityFlags, ["nodejs_compat"]);
-  assert.equal(options.workers[0]!.modulesRoot, "/b");
-  // A deployer's config may name the headless-browser binding; on this computer it is never given to the engine.
-  const withBrowser = runtimeOptions(args, { ...runtime, worker: { ...runtime.worker, browserRendering: { binding: "BROWSER" } } }, {}) as { workers: Array<Record<string, unknown>> };
-  assert.equal("browserRendering" in withBrowser.workers[0]!, false);
-  assert.deepEqual(withoutLocalBrowser({ name: "engine", browserRendering: { binding: "BROWSER" } }), { name: "engine" });
-  assert.throws(() => parseServeArgs(["--port", "1"]), /--runtime/);
-  assert.throws(() => parsePrepareArgs(["--out", "x"]), /--config/);
-  assert.deepEqual(parsePrepareArgs(["--find-config", "out/app", "--out", "r.json"]), { out: "r.json", findConfig: "out/app" });
 });
 
 test("after opensourcebook update the next start builds again what the update changed, and the restart is the built start", async () => {

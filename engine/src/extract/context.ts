@@ -19,21 +19,18 @@ import { extractVideoModule } from "./video";
 
 const DEFAULT_MAX_BYTES = 1_000_000;
 /** PDFs are binary documents, not pages — they get their own, larger cap. */
-const DEFAULT_PDF_MAX_BYTES = 25_000_000;
+const DEFAULT_PDF_MAX_BYTES = 512 * 1024 * 1024;
 /**
- * The most text a source keeps (engine/docs/long-sources.md): about a
- * 200-page book or seven hours of speech, and at most 1.2 MB, inside a D1
- * row. Every maker reads the part it needs (`sources/reading.ts`), so this
- * bounds storage, not the size of a model call. Above it the text is cut
- * here, at one place, and says so (`capSourceText`).
+ * The most text a source keeps in its extraction (engine/docs/long-sources.md):
+ * a full book or long transcript on this computer's store. Every maker reads
+ * the part it needs (`sources/reading.ts`), so this bounds stored text, not
+ * what one model call sees. Above it the text is cut once and says so
+ * (`capSourceText`).
  */
-export const MAX_SOURCE_CHARS = 400_000;
+export const MAX_SOURCE_CHARS = 1_000_000;
 const DEFAULT_MAX_TEXT = MAX_SOURCE_CHARS;
-/**
- * How much text the ladders may read before the cut, so the cut can say how
- * long the source really is. The fetch byte limits still bound the work.
- */
-const DEFAULT_READ_TEXT = 1_000_000;
+/** How much text a ladder reads before the cut to `maxTextChars`. */
+const DEFAULT_READ_TEXT = MAX_SOURCE_CHARS;
 export const DEFAULT_TIMEOUT_MS = 12_000;
 /** The yt-dlp sidecar cold-starts a container and then asks the site for
  *  subtitles; long videos legitimately take 60–90s. Separate from the page

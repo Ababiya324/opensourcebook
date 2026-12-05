@@ -31,7 +31,7 @@ test("with an app data folder, the state, the engine's data and the video jobs a
   assert.equal(program("connector").start(w).env.OPENSOURCEBOOK_CONNECTOR_SCENES_ROOTS, join(data, "jobs"));
   assert.equal(program("scenes").start(w).env.SCENES_ENGINE_URL, "http://127.0.0.1:9003");
   const dev = program("engine").start(w).args;
-  assert.equal(dev[dev.indexOf("--persist-to") + 1], join(data, "data"));
+  assert.equal(dev[dev.indexOf("--data") + 1], join(data, "data"));
 });
 
 test("without one, everything stays where a clone always kept it, and a setting named on its own still wins", () => {
@@ -40,7 +40,8 @@ test("without one, everything stays where a clone always kept it, and a setting 
   assert.deepEqual(env, {});
   assert.equal(engineState(join(root, "engine"), env), join(root, "engine", ".wrangler", "state"));
   const w: Wiring = { root, home: join(root, ".opensourcebook"), ports, secrets, env };
-  assert.ok(!PROGRAMS.find((p) => p.id === "engine")!.start(w).args.includes("--persist-to"));
+  const cloneEngine = PROGRAMS.find((p) => p.id === "engine")!.start(w).args;
+  assert.equal(cloneEngine[cloneEngine.indexOf("--data") + 1], join(root, "engine", ".wrangler", "state"));
   assert.equal(PROGRAMS.find((p) => p.id === "connector")!.start(w).env.OPENSOURCEBOOK_CONNECTOR_SCENES_ROOTS, join(root, "services", "scenes", ".data"));
 
   const named: NodeJS.ProcessEnv = { OPENSOURCEBOOK_APP_DATA: data, SCENES_DATA_DIR: "/elsewhere/jobs" };

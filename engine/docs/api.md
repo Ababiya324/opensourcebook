@@ -580,16 +580,16 @@ keeps why a failed call failed (`error`: `timeout`, `http`, `network` or
   `projectId` it goes into that project, without one into the Inbox.
 - Filing moves a source into a project, or back to the Inbox with `null`. It
   is idempotent. Items and outputs that use the source keep pointing at it.
-- A source keeps up to 400,000 characters of text, whether read from a link
+- A source keeps up to 1,000,000 characters of text, whether read from a link
   or upload or pasted (pasted text above that is refused with
   `400 source_too_large`). What is made from it reads the whole of it or
   exactly an item's range (`engine/docs/long-sources.md`). A longer link or
   upload is cut at a paragraph or sentence end, and its extraction says so:
   `limitations` has a plain-words line with how much is used, and `metadata`
-  has `textChars` (its full length, or as much as was read, up to
-  1,000,000), `textUsedChars` and `textCut: "true"`. A client should show
-  that line next to the source. Sources stored before Nov 13, 2026 were cut
-  at 24,000 characters and stay so, with the same line.
+  has `textChars` (its full length, or as much as was read), `textUsedChars`
+  and `textCut: "true"`. A client should show that line next to the source.
+  Sources stored before Nov 13, 2026 were cut at 24,000 characters and stay
+  so, with the same line.
 - A PDF's chunks carry `page` as well as their character range.
 - **Renaming** (Nov 13, 2026): `title` is 1 to 200 characters after
   trimming; `null` clears it. `source` is the list shape.
@@ -2154,14 +2154,14 @@ one of the services listed in `src/extract/shared-links.ts`, read by
 | `drive.google.com/drive/folders/<id>` | nothing: fails with "A folder link can't be read. Add the files one by one, or download the folder and choose it." |
 
 The export is fetched with the same address checks as every link (each
-redirect hop checked by its bytes) and the same 25 MB cap as an upload. A
-link that answers with a sign-in page or a refusal is a file not shared
-with anyone who has the link: the source fails with "This file can't be
-read because it isn't shared with anyone who has the link. Share it that
-way, or download it and add the file." Neither line names a service. The
-source keeps the link the person gave as its `url`; its extraction's
-`metadata.drive` says which kind of link it was. Other links on those hosts
-(a form, a page published to the web) are read as web pages.
+redirect hop checked by its bytes) and the same upload size cap as a file
+added here (512 MB). A link that answers with a sign-in page or a refusal is
+a file not shared with anyone who has the link: the source fails with "This
+file can't be read because it isn't shared with anyone who has the link.
+Share it that way, or download it and add the file." Neither line names a
+service. The source keeps the link the person gave as its `url`; its
+extraction's `metadata.drive` says which kind of link it was. Other links on
+those hosts (a form, a page published to the web) are read as web pages.
 
 **Dropbox, by a shared link (Dec 2026).** The same way
 (`src/extract/ladders/dropbox.ts`): a shared file's link

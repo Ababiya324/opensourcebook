@@ -71,11 +71,13 @@ jobs:
           cat start.log
           grep -q "Getting Open Sourcebook ready" start.log
           npm run status
-          # The engine's and the web app's own processes: the runtime and its runner, no dev server, watcher or bundler.
+          # The engine's and the web app's own processes: native Node servers, no Worker runtime, watcher or bundler.
           for id in engine web; do
             group=$(node -p "JSON.parse(require('fs').readFileSync(require('path').join(process.env.OPENSOURCEBOOK_APP_DATA,'state','running.json'),'utf8')).children.find((c) => c.id === '$id').pid")
             ps -eo pgid=,args= | awk -v g="$group" '$1 == g' | tee "$id.ps"
-            if grep -E "wrangler.js dev|scripts/dev.ts|vite.js|esbuild" "$id.ps"; then echo "$id runs a dev server, a watcher or a bundler"; exit 1; fi
+            if grep -E "wrangler.js|serve-worker|miniflare|workerd|vite.js|esbuild" "$id.ps"; then echo "$id runs a Worker runtime, a watcher or a bundler"; exit 1; fi
+            if [ "$id" = engine ] && ! grep -E "native/main\.ts" "$id.ps"; then echo "engine is not the native Node server"; exit 1; fi
+            if [ "$id" = web ] && ! grep -E "web/server\.ts" "$id.ps"; then echo "web is not the native Node server"; exit 1; fi
           done
       - name: Ctrl-C stops everything
         run: .github/scripts/stop-opensourcebook.sh start.log
@@ -103,7 +105,8 @@ jobs:
           done
           cat dev.log
           npm run status
-          pgrep -f "scripts/dev.ts" > /dev/null
+          pgrep -f "native/main.ts" > /dev/null
+          pgrep -f "vite.js" > /dev/null
           .github/scripts/stop-opensourcebook.sh dev.log
       - name: Logs
         if: failure()

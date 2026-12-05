@@ -5,7 +5,10 @@ import { CODE_LANGUAGES } from "./extract/readers/code";
 
 const UPLOAD_KEY_PREFIX = "uploads/";
 const DEFAULT_CONTENT_TYPE = "application/octet-stream";
-export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+import { MAX_UPLOAD_BYTES as UPLOAD_BYTE_LIMIT } from "./limits";
+
+/** One upload or file read on this computer; sized for native Node, not a Worker body limit. */
+export const MAX_UPLOAD_BYTES = UPLOAD_BYTE_LIMIT;
 const MAX_UPLOAD_FILENAME = 256;
 
 /**

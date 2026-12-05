@@ -487,7 +487,7 @@ describe("pdf module mapping with a mocked parser", () => {
     await expect(extractPdfModule(input({ parser, pdfBytes: toArrayBuffer(buildPdf({ pages: [{ text: "ignored" }] })) }))).resolves.toBeUndefined();
   });
 
-  it("runs text-only for very large PDFs: skips figure extraction but keeps the text layer (cursed GPT-3 paper, 75pp)", async () => {
+  it("still harvests figures on long PDFs (cursed GPT-3 paper, 75pp)", async () => {
     const small = await encodePng(new Uint8Array(10 * 10 * 3), 10, 10, 3);
     const parser = fakeParser({
       text: "x".repeat(4_500),
@@ -499,9 +499,9 @@ describe("pdf module mapping with a mocked parser", () => {
       input({ url: "https://arxiv.org/pdf/2005.14165", parser, assetStore: new AssetStore(bucket), pdfBytes: toArrayBuffer(buildPdf({ pages: [{ text: "ignored" }] })) }),
     );
     expect(result?.text).toMatch(/x{4500}/);
-    expect(result?.assets).toBeUndefined();
-    expect(bucket.objects.size).toBe(0);
-    expect(result?.extractionNotes?.join(" ")).toMatch(/60 pages/);
+    expect(result?.assets?.length).toBe(1);
+    expect(bucket.objects.size).toBe(1);
+    expect(result?.extractionNotes?.join(" ") ?? "").not.toMatch(/60 pages/);
   });
 
   it("skips single images above the raw-byte cap and says so", async () => {

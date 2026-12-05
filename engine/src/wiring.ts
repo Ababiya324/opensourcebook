@@ -4,7 +4,6 @@
  * factory and the job runners. Tests build the same `EngineDeps` from
  * fakes; nothing below the routes reads `env`.
  */
-import puppeteer from "@cloudflare/puppeteer";
 import { AssetStore } from "./assets";
 import { createSourceExtractor } from "./extract";
 import { defaultFetch } from "./extract/context";
@@ -505,7 +504,16 @@ export function writingModelPrice(env: WorkerEnv, at: Date = new Date()): ModelP
   return model ? priceFor(MODEL_PRICES, model, at) : undefined;
 }
 
-/** The raw Browser Rendering binding, adapted to the extractor's launcher. */
+/**
+ * The raw Browser Rendering binding, adapted to the extractor's launcher.
+ * Puppeteer is loaded only when BROWSER is set: a native Node start has no
+ * binding and must not require `@cloudflare/puppeteer`.
+ */
 function browserLauncherFor(binding: BrowserRenderingBindingLike): BrowserBindingLike {
-  return { launch: () => puppeteer.launch(binding) };
+  return {
+    async launch() {
+      const { default: puppeteer } = await import("@cloudflare/puppeteer");
+      return puppeteer.launch(binding);
+    },
+  };
 }

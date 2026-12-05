@@ -71,7 +71,7 @@ export interface Plan {
 }
 
 /** The launcher's own files that shape every build and how it runs, so a launcher update builds again. */
-const BUILDER_FILES = ["cli/serve-worker.ts", "cli/build.ts", "cli/database.ts"];
+const BUILDER_FILES = ["cli/touch-ready.ts", "cli/build.ts", "cli/database.ts", "cli/programs.ts", "web/server.ts", "engine/src/native/register.mjs", "engine/src/native/node-loader.mjs"];
 
 export function planBuild(w: Wiring, program: Program): Plan | undefined {
   if (!program.built) return undefined;
@@ -84,7 +84,7 @@ export function planBuild(w: Wiring, program: Program): Plan | undefined {
 
 /** True when the program's build is missing or was made from other files. */
 export function isStale(w: Wiring, plan: Plan): boolean {
-  return readBuilds(w.home)[plan.program.id] !== plan.key || !existsSync(join(plan.out, "runtime.json"));
+  return readBuilds(w.home)[plan.program.id] !== plan.key || !existsSync(join(plan.out, "ready.json"));
 }
 
 /** Runs one step (node with these arguments, in the program's folder), its output added to the log. */
@@ -96,7 +96,8 @@ export const runStep: StepRunner = (args, cwd, log) =>
     out.write(`\n$ node ${args.join(" ")}\n`);
     const child = spawn(process.execPath, args, {
       cwd,
-      env: { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false", NODE_ENV: "production" },
+      // Native web build: vite skips the Workers plugin and writes only the app folder.
+      env: { ...process.env, CI: "1", OPENSOURCEBOOK_WEB_NATIVE: "1", NODE_ENV: "production" },
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true,
     });

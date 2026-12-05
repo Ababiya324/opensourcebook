@@ -15,7 +15,7 @@ mine=" $$ "
 p=$$
 while [ "$p" -gt 1 ]; do p=$(ps -o ppid= -p "$p" | tr -d ' '); [ -n "$p" ] || break; mine="$mine$p "; done
 leftovers() {
-  for p in $(pgrep -f "workerd|wrangler|vite|serve-worker|scripts/dev.ts|src/main.ts"); do
+  for p in $(pgrep -f "workerd|wrangler|vite|serve-worker|scripts/dev.ts|native/main.ts|web/server.ts|src/main.ts"); do
     case "$mine" in *" $p "*) continue ;; esac
     cwd=$(readlink "/proc/$p/cwd" 2>/dev/null) || continue
     case "$cwd/" in "$here/"*) echo "$p" ;; esac

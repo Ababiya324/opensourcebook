@@ -8,6 +8,7 @@ import { ownerIdForToken } from "../src/http";
 import { handleRequest } from "../src/index";
 import { chunkText } from "../src/sources/chunk";
 import { PAGE_BREAK } from "../src/types/source";
+import { MAX_SOURCE_CHARS } from "../src/extract/context";
 import { ExtractionBusyError } from "../src/sources/service";
 import { CLIENT_TOKEN, FakeExtractor, authed, bodyOf, createTestEngine } from "./support/engine-harness";
 import { gate } from "./support/job-harness";
@@ -158,7 +159,8 @@ describe("SourceService", () => {
     await expect(sources.add({ ownerId: "o" })).rejects.toMatchObject({ code: "source_required" });
     await expect(sources.add({ ownerId: "o", url: "ftp://example.com" })).rejects.toMatchObject({ code: "invalid_source_url" });
     await expect(sources.add({ ownerId: "o", uploadId: "missing" })).rejects.toMatchObject({ code: "upload_not_found", status: 404 });
-    await expect(sources.add({ ownerId: "o", text: "x".repeat(400_001) })).rejects.toMatchObject({ code: "source_too_large" });
+    await expect(sources.add({ ownerId: "o", text: "x".repeat(400_001) })).resolves.toBeDefined();
+    await expect(sources.add({ ownerId: "o", text: "x".repeat(MAX_SOURCE_CHARS + 1) })).rejects.toMatchObject({ code: "source_too_large" });
   });
 });
 

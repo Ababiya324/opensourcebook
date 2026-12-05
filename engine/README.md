@@ -150,19 +150,18 @@ between pages and no chunk crosses one). An item's range
 a time span or a character range.
 
 **Long sources** (`engine/docs/long-sources.md`). A source keeps up to
-400,000 characters (`MAX_SOURCE_CHARS` in `extract/context.ts`), links,
-uploads and pasted text alike, stored whole in D1 with all its chunks. Above
-that the text is cut once (`capSourceText`), at a paragraph or sentence end,
-and says so: a plain limitation ("Only the first 399,870 of 612,004
-characters of this source are used (about 65%)…") and `metadata.textChars`,
-`textUsedChars` and `textCut`. What keeps each model call small is what it
-reads (`sources/reading.ts`), not cutting the source: an item with a range
-reads exactly that range; a set of flashcards over a long source plans its sections from
-a map of all of it and each section reads its own part (a spread of it when
-the part is longer than a call reads); a quiz plans from passages spread
+1,000,000 characters (`MAX_SOURCE_CHARS` in `extract/context.ts`), links,
+uploads and pasted text alike, stored whole with all its chunks. Above that
+the text is cut once (`capSourceText`), at a paragraph or sentence end, and
+says so: a plain limitation and `metadata.textChars`, `textUsedChars` and
+`textCut`. What keeps each model call small is what it reads
+(`sources/reading.ts`), not cutting the source: an item with a range reads
+exactly that range; a set of flashcards over a long source plans its sections
+from a map of all of it and each section reads its own part (a spread of it
+when the part is longer than a call reads); a quiz plans from passages spread
 across everything it covers; the chat ranks every passage. Estimates price
-what is read. Sources stored before this were cut at 24,000 characters;
-they keep their text, chunks and limitation and are not read again.
+what is read. Sources stored before this were cut at 24,000 characters; they
+keep their text, chunks and limitation and are not read again.
 
 **What could not be read.** An extraction says what it missed twice:
 `limitations` in plain sentences a person reads ("Only this video's title

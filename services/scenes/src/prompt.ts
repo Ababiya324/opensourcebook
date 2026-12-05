@@ -18,7 +18,15 @@ import { extraSkills, skillFiles, skillIndex, type ForVideo } from "./skills.ts"
 import { givenPages, knowledgeText, type Knowledge } from "./knowledge.ts";
 import { sceneProject } from "./scene.ts";
 import { allStyles, styleFile, type Style } from "./styles.ts";
+import type { Passage } from "./script.ts";
 import type { Draft } from "./tools.ts";
+
+/**
+ * Above this many passages the turn prompt lists a compact line per source (count and locator range) instead of every
+ * preview line, so a long textbook does not bloat the prompt. Every passage stays on the request for read_passages and
+ * for word-for-word citation checks.
+ */
+export const PASSAGE_PREVIEW_LIMIT = 40;
 
 /** Who answers for a depicted thing in Open Sourcebook: the agent itself, in write_beat. */
 const DEPICTER = 'Here you are the depicter: when a beat draws a thing that is not depicted yet, write_beat tells you what the depicter is asked, and you send its spec in depictions with the beat (the make-a-video skill, references/depicting.md).';
@@ -184,6 +192,29 @@ function artOf(style: string): string {
   }
 }
 
+/** How the turn prompt lists the video's passages: a preview line each when few, a compact line per source when many. */
+export function passagesForPrompt(passages: readonly Passage[], folder = false): string {
+  const how = folder ? "what was read from the sources; read the real files in ../sources/ yourself" : "read them with read_passages";
+  if (passages.length <= PASSAGE_PREVIEW_LIMIT) {
+    return `Passages (${how}):\n${passages.map((p) => `- ${p.id}: ${p.sourceTitle}${p.locator ? `, ${p.locator}` : ""} (${p.text.length} characters): "${p.text.trim().replace(/\s+/g, " ").slice(0, 120)}…"`).join("\n")}`;
+  }
+  const bySource = new Map<string, Passage[]>();
+  for (const p of passages) {
+    const key = p.sourceId || p.sourceTitle;
+    const list = bySource.get(key);
+    if (list) list.push(p);
+    else bySource.set(key, [p]);
+  }
+  const lines = [...bySource.values()].map((group) => {
+    const title = group[0]!.sourceTitle;
+    const locators = group.map((p) => p.locator?.trim()).filter((v): v is string => Boolean(v));
+    const range = locators.length === 0 ? "" : locators.length === 1 ? `, ${locators[0]}` : `, ${locators[0]}–${locators[locators.length - 1]}`;
+    const chars = group.reduce((n, p) => n + p.text.length, 0);
+    return `- ${title}: ${group.length} passage${group.length === 1 ? "" : "s"}${range} (${chars} characters)`;
+  });
+  return `Passages (${passages.length} across ${bySource.size} source${bySource.size === 1 ? "" : "s"}; ${how}; every passage is there to read):\n${lines.join("\n")}`;
+}
+
 /**
  * The turn's prompt: the video asked for, the styles when the agent picks one, and the passages; then, on a carry-on,
  * what exists; on a polish turn, a fresh viewer's notes on the finished video with the beats as they stand (src/review.ts);
@@ -206,7 +237,7 @@ export function turnPrompt(request: VideoRequest, styles: Style[], revise?: stri
     request.style === "auto"
       ? `Style: yours to pick, and no style is the default. Read what each looks like and suits, pick the one that fits this subject and its viewer best, and give its id as style in about_video. The styles:\n${styles.map((s) => `- ${s.id} (${s.label}): ${s.description}`).join("\n")}`
       : `Style: ${request.style}. ${allStyles().find((s) => s.id === request.style)?.description ?? ""}${artOf(request.style)}${leansText(themeFrom(request.style))}${worldText(themeFrom(request.style)) ? ` ${worldText(themeFrom(request.style))}` : ""}`,
-    `Passages (${folder ? "what was read from the sources; read the real files in ../sources/ yourself" : "read them with read_passages"}):\n${request.passages.map((p) => `- ${p.id}: ${p.sourceTitle}${p.locator ? `, ${p.locator}` : ""} (${p.text.length} characters): "${p.text.trim().replace(/\s+/g, " ").slice(0, 120)}…"`).join("\n")}`,
+    passagesForPrompt(request.passages, folder),
   ];
   if (remake) lines.push(remakeText(remake));
   if (carry) lines.push(carryOnText(request, carry));

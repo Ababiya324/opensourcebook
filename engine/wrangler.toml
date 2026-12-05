@@ -95,6 +95,5 @@ max_retries = 3
 # Browser Rendering, by adding these two lines to its wrangler.local.toml:
 #   [browser]
 #   binding = "BROWSER"
-# The launcher leaves that binding out on a person's computer even when a
-# wrangler.local.toml names it (cli/serve-worker.ts, scripts/dev.ts): there the
-# local runtime would download a whole Chrome to answer it, stalling the engine.
+# A person's computer runs the native engine (no Workers browser binding), so a
+# wrangler.local.toml that names it only affects a Cloudflare deploy.

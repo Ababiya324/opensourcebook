@@ -16,7 +16,7 @@ import { gather, lines, render } from "./check.ts";
 import { CHROME_SIZE, downloadChrome, dropSecondCopy, findChrome } from "./chrome.ts";
 import { appDataOf, chooseAppData, engineState, usualAppData, useAppData } from "./app-data.ts";
 import { settleOldData } from "./old-data.ts";
-import { databaseId, earlierDatabases, earlierLine, migrate, migrationFiles, needsMigrations, pastDatabaseIds, reconcileLocalDatabases, recoveryMarker, type Applied } from "./database.ts";
+import { databaseId, importLocalDatabase, migrate, migrationFiles, needsMigrations, pastDatabaseIds, recoveryMarker, type Applied } from "./database.ts";
 import { build, buildFailed, isStale, planBuild, type Plan } from "./build.ts";
 import { install, installParts, linkedLine, linkedPackages, missingPackages, took, type Part } from "./install.ts";
 import { claimPort, pickPorts } from "./ports.ts";
@@ -147,8 +147,8 @@ async function ensureDatabase(): Promise<boolean> {
   const { migrations: _old, ...state } = readJson<{ migrations?: string[]; databases?: Applied }>(stateFile()) ?? {};
   const applied = state.databases ?? {};
   const ids = [...Object.keys(applied), ...pastDatabaseIds(ROOT)];
-  const reconciled = reconcileLocalDatabases(engineDir, ROOT, { say, ids });
-  if (!reconciled.copied && !needsMigrations(engineDir, applied)) return true;
+  if (!needsMigrations(engineDir, applied)) return true;
+  await importLocalDatabase(engineDir, ROOT, ids, say);
   const id = databaseId(engineDir);
   const line = progress("Setting up where your projects are kept (a database on this computer)");
   const log = join(logs(), "database.log");
@@ -159,10 +159,6 @@ async function ensureDatabase(): Promise<boolean> {
   writePrivate(stateFile(), `${JSON.stringify({ ...state, databases: { ...applied, [id]: migrationFiles(engineDir) } }, null, 2)}\n`);
   rmSync(recoveryMarker(engineDir), { force: true });
   line.done("done");
-  if (!reconciled.warning) {
-    const earlier = earlierLine(engineDir, ROOT, earlierDatabases(engineDir, ids));
-    if (earlier) say(earlier);
-  }
   return true;
 }
 

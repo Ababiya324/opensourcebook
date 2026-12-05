@@ -9,6 +9,7 @@ import { AssetStore, assetKeyForId } from "../src/assets";
 import { createSourceExtractor } from "../src/extract";
 import { resolveExtractionOptions } from "../src/extract/context";
 import { fileStem, keepSourceFile, markdownDocument } from "../src/extract/files";
+import { MAX_UPLOAD_BYTES } from "../src/limits";
 import { NEEDS_A_BROWSER } from "../src/extract/ladders/web";
 import { dropboxLink } from "../src/extract/ladders/dropbox";
 import { FOLDER_LINK, NOT_SHARED } from "../src/extract/ladders/shared-file";
@@ -216,6 +217,15 @@ describe("the files kept", () => {
     expect(bucket.objects.size).toBe(1);
     expect(await keepSourceFile(undefined, "x", { stem: "a", contentType: "text/plain", role: "text" })).toBeUndefined();
     expect(await keepSourceFile(store, "", { stem: "a", contentType: "text/plain", role: "text" })).toBeUndefined();
+  });
+
+  it("keeps a file larger than the old twenty-five megabyte cap when under the upload bound", async () => {
+    const { store } = storeAndBucket();
+    const bytes = new Uint8Array(26 * 1024 * 1024);
+    bytes[0] = 120;
+    const kept = await keepSourceFile(store, bytes, { stem: "big", contentType: "application/octet-stream", role: "original" });
+    expect(kept?.byteLength).toBe(bytes.byteLength);
+    expect(MAX_UPLOAD_BYTES).toBeGreaterThan(25 * 1024 * 1024);
   });
 });
 

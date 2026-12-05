@@ -18,8 +18,6 @@ const END_OF_CHAIN = 0xfffffffe;
 const FREE = 0xffffffff;
 /** No stream read here is larger than the file itself; this bounds a malformed chain. */
 const MAX_STREAM_BYTES = 64 * 1024 * 1024;
-const MAX_SHEETS = 10;
-const MAX_ROWS_PER_SHEET = 500;
 
 export type LegacyFormat = "doc" | "ppt" | "xls";
 
@@ -482,10 +480,9 @@ function readXls(cfb: CompoundFile): Read {
   }
   const gaps: string[] = [];
   const sections: string[] = [];
-  for (const one of sheets.slice(0, MAX_SHEETS)) {
+  for (const one of sheets) {
     const rowNumbers = [...one.rows.keys()].sort((a, b) => a - b);
-    if (rowNumbers.length > MAX_ROWS_PER_SHEET && !gaps.includes(`Only the first ${MAX_ROWS_PER_SHEET} rows of each sheet were read.`)) gaps.push(`Only the first ${MAX_ROWS_PER_SHEET} rows of each sheet were read.`);
-    const lines = rowNumbers.slice(0, MAX_ROWS_PER_SHEET).map((r) => {
+    const lines = rowNumbers.map((r) => {
       const cells = one.rows.get(r)!;
       const last = Math.max(...cells.keys());
       return Array.from({ length: last + 1 }, (_, c) => cells.get(c) ?? "").join("\t");
@@ -494,8 +491,7 @@ function readXls(cfb: CompoundFile): Read {
     const body = lines.join("\n");
     sections.push(one.name ? `Sheet: ${one.name}\n${body}` : body);
   }
-  if (sheets.length > MAX_SHEETS) gaps.push(`Only the first ${MAX_SHEETS} sheets of this file were read.`);
-  return { text: sections.join("\n\n"), counts: { sheetCount: String(Math.min(sheets.length, MAX_SHEETS)) }, notes: ["Older Excel file read from its workbook records"], gaps };
+  return { text: sections.join("\n\n"), counts: { sheetCount: String(sheets.length) }, notes: ["Older Excel file read from its workbook records"], gaps };
 }
 
 function xlsRecords(stream: Uint8Array): XlsRecord[] {

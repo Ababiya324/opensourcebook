@@ -107,12 +107,13 @@ describe("GET /v1/uploads/types and POST /v1/uploads agree", () => {
   const post = (engine: ReturnType<typeof createTestEngine>, type: string | undefined, name?: string) =>
     handleRequest(authed("/v1/uploads", { method: "POST", body: new Uint8Array([120]), headers: { ...(type === undefined ? {} : { "content-type": type }), ...(name ? { "x-upload-filename": name } : {}) } }), engine.deps);
 
-  it("lists each type with its endings and group, and the 25 MB cap", async () => {
+  it("lists each type with its endings and group, and the upload size cap", async () => {
     const engine = createTestEngine();
     const response = await handleRequest(authed("/v1/uploads/types"), engine.deps);
     expect(response.status).toBe(200);
     const body = (await bodyOf(response)) as { maxBytes: number; types: Array<{ contentType: string; extensions: string[]; group: string }> };
     expect(body.maxBytes).toBe(MAX_UPLOAD_BYTES);
+    expect(body.maxBytes).toBeGreaterThan(25 * 1024 * 1024);
     expect(body.types).toEqual(UPLOAD_TYPES.map(({ contentType, extensions, group }) => ({ contentType, extensions, group })));
     // A linked folder takes the same endings, without sound and video.
     expect((body as unknown as { folderExtensions: string[] }).folderExtensions).toEqual(expect.arrayContaining(["pdf", "md", "png"]));

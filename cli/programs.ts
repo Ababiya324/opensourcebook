@@ -13,7 +13,6 @@ import { newNameOf, settingOf, underNewNames } from "./old-names.ts";
 import { writePrivate, type Secrets } from "./secrets.ts";
 import { existsSync, readFileSync } from "node:fs";
 import type { RunKeys } from "./opener.ts";
-import { engineConfig } from "./database.ts";
 
 export interface Wiring {
   /** The repo root. */
@@ -78,7 +77,7 @@ export interface Program {
 export const url = (w: Wiring, id: string) => `http://127.0.0.1:${w.ports[id]}`;
 
 /**
- * The engine's settings file for `wrangler dev --env-file`: the person's own `engine/.dev.vars` (their model keys, if
+ * The engine's settings file for its Node start (`--env-file`): the person's own `engine/.dev.vars` (their model keys, if
  * any), then any setting the engine knows (named in `.dev.vars.example`) that is set in the launcher's environment,
  * then the wiring to the other programs, which always wins. Rewritten at each start, kept in `.opensourcebook/` like the
  * secrets. A setting under its name from before the rename (old-names.ts) is read and written under its new name.
@@ -132,9 +131,36 @@ export function webSettings(w: Wiring): Record<string, string> {
 }
 
 const node = (dir: string, ...path: string[]) => join(dir, ...path);
-/** The launcher's runner for a built Worker (serve-worker.ts), started in the program's own folder. */
-const serveWorker = (w: Wiring) => join(w.root, "cli", "serve-worker.ts");
-const WRANGLER = node("node_modules", "wrangler", "bin", "wrangler.js");
+
+/** Where the native engine keeps sqlite, files and its queue (`--data`). */
+export function engineDataDir(w: Wiring): string {
+  return appDataOf(w.env) ? engineState(join(w.root, "engine"), w.env) : join(w.root, "engine", ".wrangler", "state");
+}
+
+/** Starts the engine on native Node 24 (`src/native/main.ts`). */
+function engineNativeArgs(w: Wiring, watch: boolean): { args: string[]; env: Record<string, string> } {
+  const settings = writeEngineSettings(w);
+  // `--import` treats a bare `src/...` as a package name; keep the leading `./` so Node loads the file.
+  const register = `./${node("src", "native", "register.mjs").replace(/\\/g, "/")}`;
+  return {
+    args: [
+      ...(watch ? ["--watch"] : []),
+      "--import", register,
+      "--experimental-strip-types",
+      "--experimental-transform-types",
+      "--no-warnings",
+      node("src", "native", "main.ts"),
+      "--ip", "127.0.0.1",
+      "--port", String(w.ports.engine),
+      "--data", engineDataDir(w),
+      "--env-file", settings,
+    ],
+    env: {
+      OPENSOURCEBOOK_ROOT: w.root,
+      ...(appDataOf(w.env) ? { OPENSOURCEBOOK_APP_DATA: appDataOf(w.env)! } : {}),
+    },
+  };
+}
 
 export const PROGRAMS: Program[] = [
   {
@@ -196,59 +222,20 @@ export const PROGRAMS: Program[] = [
     about: "keeps your projects and makes the plans",
     dir: "engine",
     port: 8787,
-    // Reserved so `--ports-from` gives every program the same port each time; the debugger listens on it only with
-    // OPENSOURCEBOOK_ENGINE_INSPECTOR=1 (engine/scripts/dev.ts).
+    // Reserved so `--ports-from` gives every program the same port each time (no debugger on the native start).
     extraPorts: [{ name: "engine-inspector", port: 9230 }],
     readyWithinMs: 90_000,
+    // No bundle: TypeScript runs under Node 24 with strip-types. A build entry stays so the launcher's "ready once"
+    // path still has a key keyed on the engine sources (skills and packs included).
     built: {
       inputs: ["engine", "skills", "packs"],
-      steps: (w, out) => {
-        const config = engineConfig(join(w.root, "engine"));
-        return [
-          // Bundles once, exactly as a deploy would (the skills as text modules), and stops: nothing is sent anywhere.
-          [WRANGLER, "deploy", "--dry-run", "--config", config, "--outdir", join(out, "worker"), "--compatibility-flags", "nodejs_compat"],
-          [serveWorker(w), "prepare", "--config", config, "--script", join(out, "worker", "index.js"), "--out", join(out, "runtime.json")],
-        ];
+      steps: (_w, out) => {
+        // Writes a marker the launcher treats as "built" (isStale looks for ready.json).
+        return [[join("..", "cli", "touch-ready.ts"), "--out", join(out, "ready.json")]];
       },
-      serve: (w, out) => ({
-        args: [
-          "--no-warnings",
-          serveWorker(w),
-          "serve",
-          "--runtime", join(out, "runtime.json"),
-          "--ip", "127.0.0.1",
-          "--port", String(w.ports.engine),
-          "--env-file", writeEngineSettings(w),
-          // Where `wrangler dev` and the launcher's migrations keep the local database, the queue and the files.
-          "--persist-to", appDataOf(w.env) ? engineState(join(w.root, "engine"), w.env) : join(".wrangler", "state"),
-          "--compatibility-flags", "nodejs_compat",
-          // The debugger stays shut unless the person developing Open Sourcebook asks for it, as with the dev server.
-          ...(w.env.OPENSOURCEBOOK_ENGINE_INSPECTOR === "1" ? ["--inspector-port", String(w.ports["engine-inspector"])] : []),
-        ],
-        env: {},
-      }),
+      serve: (w) => engineNativeArgs(w, false),
     },
-    start: (w) => {
-      const settings = writeEngineSettings(w);
-      return {
-        args: [
-          // `wrangler dev` through wrangler's own API, so the engine's debugger port stays shut unless the person
-          // developing Open Sourcebook sets OPENSOURCEBOOK_ENGINE_INSPECTOR=1.
-          node("scripts", "dev.ts"),
-          "--ip", "127.0.0.1",
-          "--port", String(w.ports.engine),
-          "--inspector-port", String(w.ports["engine-inspector"]),
-          "--env-file", settings,
-          "--config", engineConfig(join(w.root, "engine")),
-          // A package the engine uses imports node:buffer; wrangler.toml does not turn Node's modules on yet, so
-          // `npm run dev` alone stops at start (the engine README's run line needs the same flag).
-          "--compatibility-flags", "nodejs_compat",
-          // The app data folder's `data/` when the desktop app names one; else wrangler's own place beside the engine.
-          ...(appDataOf(w.env) ? ["--persist-to", engineState(join(w.root, "engine"), w.env)] : []),
-        ],
-        env: { WRANGLER_SEND_METRICS: "false" },
-      };
-    },
+    start: (w) => engineNativeArgs(w, true),
     health: () => ({ path: "/health" }),
   },
   {
@@ -261,27 +248,32 @@ export const PROGRAMS: Program[] = [
     readyWithinMs: 90_000,
     built: {
       inputs: ["web", "examples"],
-      steps: (w, out) => [
-        // The app and its Worker proxy, as a deploy would build them (no type check: that is the web's own `npm run build`).
+      steps: (_w, out) => [
+        // The app only (no Worker): the Node server serves the folder and proxies /api.
         [node("node_modules", "vite", "bin", "vite.js"), "build", "--outDir", join(out, "app"), "--emptyOutDir", "--logLevel", "warn"],
-        [serveWorker(w), "prepare", "--find-config", join(out, "app"), "--out", join(out, "runtime.json")],
+        [join("..", "cli", "touch-ready.ts"), "--out", join(out, "ready.json")],
       ],
       serve: (w, out) => {
         const settings = webSettings(w);
-        // Through the environment, never a file: this run's keys stay off the disk.
         return {
-          args: ["--no-warnings", serveWorker(w), "serve", "--runtime", join(out, "runtime.json"), "--ip", "127.0.0.1", "--port", String(w.ports.web), "--bindings-from-env", Object.keys(settings).join(",")],
+          args: [
+            "--experimental-strip-types",
+            "--no-warnings",
+            join(w.root, "web", "server.ts"),
+            "--root", join(out, "app"),
+            "--ip", "127.0.0.1",
+            "--port", String(w.ports.web),
+          ],
           env: settings,
         };
       },
     },
     start: (w) => ({
       args: [node("node_modules", "vite", "bin", "vite.js"), "--host", "127.0.0.1", "--port", String(w.ports.web), "--strictPort"],
-      // The Worker proxy reads these from the environment when web/.dev.vars is not there (main.ts says so when it is).
+      // Native /api proxy in vite (no Miniflare): settings from the environment.
       env: {
         ...webSettings(w),
-        CLOUDFLARE_INCLUDE_PROCESS_ENV: "true",
-        WRANGLER_SEND_METRICS: "false",
+        OPENSOURCEBOOK_WEB_NATIVE: "1",
       },
     }),
     // Through the proxy to the engine: proves the web app, the token and the database together. The proxy lets in a

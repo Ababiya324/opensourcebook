@@ -6,9 +6,10 @@
 import type { AssetRef, SourceEnvelope } from "../../types";
 import { boundedFetch } from "../../net";
 import { ReadingGaps } from "../limits";
+import { MAX_UPLOAD_BYTES } from "../../limits";
 import { depthFor, extensionOf, fileNameOf, readerEnvelope, readTextCapped, type ReadInput, type Reader } from "./reader";
 
-const MAX_NOTEBOOK_BYTES = 25 * 1024 * 1024;
+const MAX_NOTEBOOK_BYTES = MAX_UPLOAD_BYTES;
 /** Longest text output kept from one cell; a long log keeps its start and end. */
 const MAX_OUTPUT_CHARS = 4_000;
 const MAX_PICTURES = 20;

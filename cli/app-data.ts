@@ -81,7 +81,11 @@ export function useAppData(env: NodeJS.ProcessEnv): void {
   if (!env.SCENES_DATA_DIR?.trim()) env.SCENES_DATA_DIR = join(root, IN_APP_DATA.scenes);
 }
 
-/** Where the engine keeps its local database, queue and files (what `--persist-to` names): `data/` in the app data folder, else beside the engine. */
+/**
+ * Where the engine keeps its native data (`db.sqlite`, `r2/`, queue): `data/` in the app data folder, else
+ * `engine/.wrangler/state` (the same folder an older Miniflare copy used, so a one-time migration finds `v3/` beside
+ * the new files).
+ */
 export function engineState(engineDir: string, env: NodeJS.ProcessEnv = process.env): string {
   const root = appDataOf(env);
   return root ? join(root, IN_APP_DATA.data) : join(engineDir, ".wrangler", "state");

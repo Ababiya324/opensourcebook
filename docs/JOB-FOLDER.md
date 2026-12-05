@@ -16,7 +16,7 @@ Open Sourcebook keeps its data in one folder of its own, the app data folder, ne
 | --- | --- | --- |
 | `app/` | The programs | the desktop app |
 | `state/` | The launcher's state: secrets, ports, logs, the voice chosen | `OPENSOURCEBOOK_STATE` |
-| `data/` | The engine's saved projects, sources and files | the engine's `--persist-to` |
+| `data/` | The engine's saved projects, sources and files | the engine's `--data` |
 | `jobs/` | One job folder per video, and nothing else | `SCENES_JOBS_DIR` |
 | `scenes/` | The scenes service's other files: `audio/`, the voice's caches (`.voice`, `.kit`), style previews, `speed.json` | `SCENES_DATA_DIR` |
 

@@ -5,9 +5,9 @@
  * knowledge) with references beside it. They are knowledge, never rules:
  * the agent reads what serves the item through `read_skill`.
  *
- * The engine runs where it cannot list a folder, so the files are bundled
- * as text (wrangler's Text rule for `.md`; the same in the tests). This is
- * the one list of them: a new file of a skill is one line here.
+ * On Node the engine reads `skills/` (and `packs/`) from disk. The static
+ * imports remain so the Worker bundle and tests that cannot see the repo
+ * still have the same files.
  */
 import guide from "../../../../skills/guide/SKILL.md";
 import listening from "../../../../skills/listening/SKILL.md";
@@ -18,10 +18,11 @@ import notebookSources from "../../../../skills/notebook/references/sources.md";
 import planner from "../../../../skills/planner/SKILL.md";
 import plannerBriefs from "../../../../skills/planner/references/briefs.md";
 import plannerSizing from "../../../../skills/planner/references/sizing.md";
-import { PACK_FILES } from "./pack-files";
+import { readMarkdownTree } from "./disk-files";
+import { PACK_FILES, packFilesFromDiskOrBundle } from "./pack-files";
 
-/** Every file of every skill, by its path inside `skills/`. */
-const FILES: Record<string, string> = {
+/** Bundled skill files (Worker / fallback). */
+const BUNDLED: Record<string, string> = {
   "guide/SKILL.md": guide,
   "listening/SKILL.md": listening,
   "notebook/SKILL.md": notebook,
@@ -32,6 +33,22 @@ const FILES: Record<string, string> = {
   "planner/references/briefs.md": plannerBriefs,
   "planner/references/sizing.md": plannerSizing,
 };
+
+/**
+ * Bundled paths first (the work skills the Worker ships); overlay disk text
+ * when the repo is available so edits need no rebuild. The driver skill
+ * under `skills/opensourcebook/` is for the person's own agent install, not
+ * this list.
+ */
+function skillFilesMap(): Record<string, string> {
+  const disk = readMarkdownTree("skills");
+  if (!disk) return BUNDLED;
+  const out: Record<string, string> = { ...BUNDLED };
+  for (const key of Object.keys(BUNDLED)) {
+    if (disk[key] !== undefined) out[key] = disk[key]!;
+  }
+  return out;
+}
 
 export interface SkillAbout {
   name: string;
@@ -50,7 +67,7 @@ export function frontMatter(text: string): SkillAbout | undefined {
 }
 
 export function skills(): SkillAbout[] {
-  return Object.entries(FILES)
+  return Object.entries(skillFilesMap())
     .filter(([path]) => /^[^/]+\/SKILL\.md$/.test(path))
     .map(([, text]) => frontMatter(text))
     .filter((skill): skill is SkillAbout => skill !== undefined);
@@ -64,7 +81,7 @@ export function skillIndex(): string {
 }
 
 export function skillFiles(): string[] {
-  return Object.keys(FILES);
+  return Object.keys(skillFilesMap());
 }
 
 /**
@@ -73,7 +90,7 @@ export function skillFiles(): string[] {
  * ("notebook"). Undefined when there is none.
  */
 export function readSkillFile(path: string, packs: readonly string[] = []): string | undefined {
-  const files = { ...packFiles(packs), ...FILES };
+  const files = { ...packFiles(packs), ...skillFilesMap() };
   const wanted = path.trim().replace(/^\.?\/+/, "").replace(/^(skills|packs)\//, "");
   if (files[wanted]) return files[wanted];
   if (files[`${wanted}/SKILL.md`]) return files[`${wanted}/SKILL.md`];
@@ -89,7 +106,8 @@ export function readSkillFile(path: string, packs: readonly string[] = []): stri
  */
 function packFiles(packs: readonly string[]): Record<string, string> {
   const on = new Set(packs);
-  return Object.fromEntries(Object.entries(PACK_FILES).filter(([path]) => on.has(path.split("/")[0]!)));
+  const all = packFilesFromDiskOrBundle();
+  return Object.fromEntries(Object.entries(all).filter(([path]) => on.has(path.split("/")[0]!)));
 }
 
 /** The packs on for a project that exist, each with its skill's line. */
@@ -116,3 +134,6 @@ export function packsNote(packs: readonly string[]): string | undefined {
   if (on.length === 0) return undefined;
   return `This project has packs on: knowledge for the kind of work the person is doing, which read_skill reads like Open Sourcebook's other skills (by the pack's name):\n${on.map((pack) => `- ${pack.name}: ${pack.description}`).join("\n")}`;
 }
+
+/** Kept for callers that want the bundled map without disk. */
+export { PACK_FILES, BUNDLED as BUNDLED_SKILL_FILES };

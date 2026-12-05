@@ -76,7 +76,8 @@ export const MAKER = {
   description: "Your own agent writes the video as drawn, animated scenes in a style you pick, checks every scene's frames and fixes them; then this computer renders it, with a voice when you have given a key and without sound when not. Usually takes 5 to 30 minutes depending on the model and effort.",
 };
 
-const MAX_BODY = 8_000_000;
+/** Large enough for a video whose passages are a full textbook or several RFCs; each passage is still capped on its own. */
+export const MAX_BODY = 64_000_000;
 
 export function createScenesServer(o: ServerOptions): Server {
   const server = createServer((request, response) => {
