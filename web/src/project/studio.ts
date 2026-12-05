@@ -24,6 +24,18 @@ export function unstartedOutsideChats(views: PlanView[]): PlanView[] {
 }
 
 /**
+ * Whether a plan shows as the one thing it makes rather than as a plan: a thing made at once, and a started plan of
+ * one item made anywhere else (from the chat, say), whatever its shape. A plan of one item not started yet stays a
+ * plan, where it is read, edited and started.
+ */
+export function showsAsItem(plan: Pick<PlanView["plan"], "direct" | "kickedOffAt">, items: number): boolean {
+  return plan.direct === true || (plan.kickedOffAt !== undefined && items === 1);
+}
+
+/** The same for a plan view, from its items. */
+export const viewShowsAsItem = (view: PlanView): boolean => showsAsItem(view.plan, view.items.length);
+
+/**
  * Where a thing made at once stands, as its row in Made here shows it: made
  * (it has something to play), being made, failed or stopped before it made
  * anything, or none of these (it ended with nothing made, such as an item

@@ -12,7 +12,7 @@ const source = { id: "s1", projectId: "p1", kind: "pdf", title: "Week 3", status
 const plan: PlanView = {
   plan: { id: "pl1", projectId: "p1", title: "Unit 1", version: 1, status: "cancelled", createdAt: now, updatedAt: now, kickedOffAt: now },
   stages: [{ level: 1 }],
-  items: [{ id: "a", level: 1, ord: 0, type: "quiz", title: "Check", settings: {}, enabled: true, status: "done", outputId: "o1", sources: [], done: false }],
+  items: [{ id: "a", level: 1, ord: 0, type: "quiz", title: "Check", settings: {}, enabled: true, status: "done", outputId: "o1", sources: [], done: false }, { id: "z", level: 1, ord: 1, type: "quiz", title: "Left out", settings: {}, enabled: false, status: "skipped", sources: [], done: false }],
   edges: [],
   counts: { total: 1, done: 0 },
   estimateUsd: 0,

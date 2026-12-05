@@ -27,6 +27,8 @@ unplugPlanPanel();
 function item(id: string, level: number, ord: number, extra: Partial<Item> = {}): Item {
   return { id, level, ord, type: "byte", title: `Item ${id}`, settings: {}, enabled: true, status: "pending", sources: [], done: false, ...extra };
 }
+/** An item left out, so a started plan of one thing to make still has more than one item and shows as a plan. */
+const leftOut = (): Item => item("z", 1, 9, { enabled: false, status: "skipped" });
 function planView(extra: Partial<PlanView["plan"]> = {}, items?: Item[]): PlanView {
   return {
     plan: { id: "pl1", projectId: "p1", title: "Unit 1", version: 1, status: "draft", createdAt: now, updatedAt: now, ...extra },
@@ -907,14 +909,14 @@ test("a running plan shows progress, opens what is made, ticks done and answers 
 test("an item being made says what its maker is doing now, in the maker's words, and for how long", async () => {
   const startedAt = new Date(Date.now() - 6 * 60_000 - 5_000).toISOString();
   const job = { id: "j1", status: "running", stage: "writing", progress: 0.4, attempt: 1, step: "Writing scene 2 of 5", startedAt };
-  renderApp(OPENED, routes(planView({ status: "running", kickedOffAt: now }, [item("a", 1, 0, { type: "video", status: "running", job })])));
+  renderApp(OPENED, routes(planView({ status: "running", kickedOffAt: now }, [item("a", 1, 0, { type: "video", status: "running", job }), leftOut()])));
   const card = await cardOf();
   expect(within(card).getByText("making")).toBeInTheDocument();
   expect(within(card).getByRole("status")).toHaveTextContent("Writing scene 2 of 5 · 6 min so far");
 });
 
 test("a plan with everything made says All made until the person has been through it all, then Done", async () => {
-  let current = { ...planView({ status: "done", kickedOffAt: now }, [item("a", 1, 0, { status: "done", outputId: "o1" })]), counts: { total: 1, done: 0 } };
+  let current = { ...planView({ status: "done", kickedOffAt: now }, [item("a", 1, 0, { status: "done", outputId: "o1" }), leftOut()]), counts: { total: 1, done: 0 } };
   renderApp(OPENED, routes(() => current, {
     "POST /v1/plans/:id/items/:itemId/done": () => {
       current = { ...current, items: current.items.map((i) => ({ ...i, done: true })), counts: { total: 1, done: 1 } };
@@ -1277,7 +1279,7 @@ test("an old cite link that names a page opens the source in its project, on its
 
 test("a guide's cite of a page, and a figure's link to its source and page, open the PDF at that page", async () => {
   const pdf = { source: { ...source, uploadId: "u1" }, extraction: { contentHash: "h", kind: "pdf", status: "ready", text: "A limit describes…", createdAt: now, updatedAt: now }, chunkCount: 1 };
-  const current = { ...planView({ status: "done", kickedOffAt: now }, [item("a", 1, 0, { status: "done", outputId: "o1", title: "Limits" })]), counts: { total: 1, done: 0 } };
+  const current = { ...planView({ status: "done", kickedOffAt: now }, [item("a", 1, 0, { status: "done", outputId: "o1", title: "Limits" }), leftOut()]), counts: { total: 1, done: 0 } };
   const guide = {
     id: "o1", type: "guide", title: "Limits", projectId: "p1", planId: "pl1", itemId: "a", citations: [], createdAt: now, updatedAt: now,
     payload: { schemaVersion: 1, title: "Limits on one page", sections: [{ id: "s1", title: "What a limit is", points: [{ id: "p1", term: "Limit", text: "Where a function heads.", background: false, cites: [{ sourceId: "s1", locator: { page: 3 } }] }] }] },
@@ -1440,7 +1442,7 @@ test("the chat menu renames the chat, and deletes it after saying what goes; the
 });
 
 test("a plan with nothing made shows no Play", async () => {
-  renderApp(OPENED, routes(planView({ status: "failed", kickedOffAt: now }, [item("a", 1, 0, { status: "failed", sources: [{ sourceId: "s1" }] })]), { "GET /v1/plans/:id/progress": { plan: { id: "pl1", projectId: "p1", status: "failed" }, stages: [], counts: { total: 1, done: 0 }, items: [] } }));
+  renderApp(OPENED, routes(planView({ status: "failed", kickedOffAt: now }, [item("a", 1, 0, { status: "failed", sources: [{ sourceId: "s1" }] }), leftOut()]), { "GET /v1/plans/:id/progress": { plan: { id: "pl1", projectId: "p1", status: "failed" }, stages: [], counts: { total: 1, done: 0 }, items: [] } }));
   const card = await cardOf();
   expect(within(card).getByText("Failed")).toBeInTheDocument();
   expect(within(card).queryByRole("button", { name: /^Play/ })).not.toBeInTheDocument();
@@ -1529,7 +1531,7 @@ test("an item uses an earlier one by a kind picked from the engine's list, said 
 });
 
 test("Play shows what it plays even while a source is open beside the chat", async () => {
-  const current = { ...planView({ status: "done", kickedOffAt: now }, [item("a", 1, 0, { status: "done", outputId: "o1", title: "Limits, one screen at a time" })]), counts: { total: 1, done: 0 } };
+  const current = { ...planView({ status: "done", kickedOffAt: now }, [item("a", 1, 0, { status: "done", outputId: "o1", title: "Limits, one screen at a time" }), leftOut()]), counts: { total: 1, done: 0 } };
   const byte = { id: "o1", type: "byte", title: "Limits, one screen at a time", projectId: "p1", planId: "pl1", itemId: "a", payload: { schemaVersion: 2, bits: [{ id: "b1", kind: "plain", blocks: [{ type: "text", text: "A limit is where a function heads." }], cites: [] }] }, citations: [], createdAt: now, updatedAt: now };
   renderApp(`${OPENED}&source=s1`, routes(() => current, { "GET /v1/outputs/:id": { output: byte } }));
   const card = await cardOf();
@@ -1539,7 +1541,7 @@ test("Play shows what it plays even while a source is open beside the chat", asy
 
 test("a cite in a playing byte is a number at its claim that opens the exact words", async () => {
   const text = "Intro. A limit exists only when both one-sided limits agree. More.";
-  const current = { ...planView({ status: "done", kickedOffAt: now }, [item("a", 1, 0, { status: "done", outputId: "o1", title: "Limits" })]), counts: { total: 1, done: 0 } };
+  const current = { ...planView({ status: "done", kickedOffAt: now }, [item("a", 1, 0, { status: "done", outputId: "o1", title: "Limits" }), leftOut()]), counts: { total: 1, done: 0 } };
   const byte = {
     id: "o1", type: "byte", title: "Limits", projectId: "p1", planId: "pl1", itemId: "a", citations: [], createdAt: now, updatedAt: now,
     payload: { schemaVersion: 2, bits: [{ id: "b1", kind: "plain", blocks: [{ type: "heading", text: "Both sides" }, { type: "text", text: "A limit needs both sides to agree." }], cites: [{ sourceId: "s1", spot: "passage", block: 1, locator: { charStart: 7, charEnd: 61 }, quote: "both one-sided limits agree" }] }] },
@@ -1558,7 +1560,7 @@ test("a cite in a playing byte is a number at its claim that opens the exact wor
 });
 
 test("marking a thing done in the Studio player updates the plan card at once", async () => {
-  let current = { ...planView({ status: "done", kickedOffAt: now }, [item("a", 1, 0, { status: "done", outputId: "o1", title: "Limits, one screen at a time" })]), counts: { total: 1, done: 0 } };
+  let current = { ...planView({ status: "done", kickedOffAt: now }, [item("a", 1, 0, { status: "done", outputId: "o1", title: "Limits, one screen at a time" }), leftOut()]), counts: { total: 1, done: 0 } };
   const byte = { id: "o1", type: "byte", title: "Limits, one screen at a time", projectId: "p1", planId: "pl1", itemId: "a", payload: { schemaVersion: 2, bits: [{ id: "b1", kind: "plain", blocks: [{ type: "text", text: "A limit is where a function heads." }], cites: [] }] }, citations: [], createdAt: now, updatedAt: now };
   renderApp(`${OPENED}&play=o1`, routes(() => current, {
     "GET /v1/outputs/:id": { output: byte },
@@ -1880,8 +1882,25 @@ test("Plan a whole subject asks what to get through in its sheet and writes the 
   expect(await screen.findByRole("region", { name: STUDIO })).toBeInTheDocument();
 });
 
+test("a started plan of one item made from the chat shows as the thing it made, in Made here and in the chat, not as a plan", async () => {
+  const one = planView({ status: "done", kickedOffAt: now, chatId: "c1", title: "A plan of one" }, [item("a", 1, 0, { type: "quiz", title: "Quiz on loops", status: "done", outputId: "o1" })]);
+  renderApp("/projects/p1?chat=c1", {
+    ...routes(one),
+    "GET /v1/projects/:id/chats": { chats: [{ ...chat, title: "Loops", messageCount: 2 }] },
+    "GET /v1/chats/:id": {
+      chat: { ...chat, title: "Loops", messageCount: 2 },
+      messages: [message(0, "user", "a quiz on the loops"), message(1, "assistant", "Here is a plan.", { pieces: [say("Here is a plan."), { kind: "plan", planId: "pl1", action: "created" }] })],
+    },
+  });
+  const list = await within(await screen.findByRole("region", { name: STUDIO })).findByRole("list", { name: "Made here" });
+  expect(await within(list).findByRole("group", { name: "Quiz on loops" })).toBeInTheDocument();
+  expect(within(list).queryByRole("group", { name: "Plan: A plan of one" })).not.toBeInTheDocument();
+  expect(await within(await screen.findByRole("region", { name: "Chat" })).findByRole("group", { name: "Quiz on loops" })).toBeInTheDocument();
+  expect(screen.queryByRole("article", { name: "Plan: A plan of one" })).not.toBeInTheDocument();
+});
+
 test("Made here lists every made thing in the feed's order, a plan as one row with Open, and the player goes through them all", async () => {
-  const older = planView({ status: "running", kickedOffAt: "2026-11-10T08:00:00.000Z" }, [item("a", 1, 0, { status: "done", outputId: "o1", title: "Plan item" })]);
+  const older = planView({ status: "running", kickedOffAt: "2026-11-10T08:00:00.000Z" }, [item("a", 1, 0, { status: "done", outputId: "o1", title: "Plan item" }), leftOut()]);
   const newer = directView("d3", { status: "done", outputId: "o2", job: undefined }, { kickedOffAt: "2026-11-11T08:00:00.000Z", status: "done" });
   const output = (id: string, title: string) => ({ id, type: "byte", title, projectId: "p1", payload: { schemaVersion: 2, bits: [{ id: "b1", kind: "plain", blocks: [{ type: "text", text: `Inside ${title}` }], cites: [] }] }, citations: [], createdAt: now, updatedAt: now });
   renderApp("/projects/p1", {
@@ -2051,7 +2070,7 @@ test("a plan just written in the open chat opens on the right when nothing else 
 
 test("a plan written while a player is open stays a card in the chat and a row in Made here: the player stays", async () => {
   const unplug = registerRightView("plan", (view) => <section aria-label="The plan panel">{view.planId}</section>);
-  const current = { ...planView({ status: "done", kickedOffAt: now, chatId: "c1" }, [item("a", 1, 0, { status: "done", outputId: "o1", title: "Limits, one screen at a time" })]), counts: { total: 1, done: 0 } };
+  const current = { ...planView({ status: "done", kickedOffAt: now, chatId: "c1" }, [item("a", 1, 0, { status: "done", outputId: "o1", title: "Limits, one screen at a time" }), leftOut()]), counts: { total: 1, done: 0 } };
   const byte = { id: "o1", type: "byte", title: "Limits, one screen at a time", projectId: "p1", planId: "pl1", itemId: "a", payload: { schemaVersion: 2, bits: [{ id: "b1", kind: "plain", blocks: [{ type: "text", text: "A limit is where a function heads." }], cites: [] }] }, citations: [], createdAt: now, updatedAt: now };
   try {
     renderApp("/projects/p1?chat=c1&play=o1", planSent({ "GET /v1/outputs/:id": { output: byte } }, () => current));
@@ -2213,7 +2232,7 @@ test("a plan is deleted from its ⋯ once it is stopped, after saying its items 
 });
 
 test("a delete the engine refuses because it is still being made says to stop it first, and keeps the row", async () => {
-  const plan = planView({ status: "done", kickedOffAt: "2026-11-10T08:00:00.000Z" }, [item("a", 1, 0, { status: "done", outputId: "o1" })]);
+  const plan = planView({ status: "done", kickedOffAt: "2026-11-10T08:00:00.000Z" }, [item("a", 1, 0, { status: "done", outputId: "o1" }), leftOut()]);
   renderApp("/projects/p1", deletable([plan], [409, { error: "plan_running", message: "This is still being made; stop it first" }]));
   const list = await within(await screen.findByRole("region", { name: STUDIO })).findByRole("list", { name: "Made here" });
   const row = await within(list).findByRole("group", { name: "Plan: Unit 1" });

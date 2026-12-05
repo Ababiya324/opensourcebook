@@ -168,6 +168,19 @@ test("a thing made at once has a ⋯ with Delete… that asks first and deletes 
   expect(screen.getByText("Output o2")).toBeInTheDocument();
 });
 
+test("a started plan of one item made outside Make is that one thing too, and one with more items is not", async () => {
+  const plan = (id: string) => ({ id, projectId: "p1", title: id, version: 1, status: "done", createdAt: now, updatedAt: now, kickedOffAt: now, counts: { total: 1, done: 1 } });
+  const item = (id: string) => ({ id, type: "quiz", title: id, level: 0, ord: 0, enabled: true, status: "done", done: true, settings: {} });
+  renderApp("/library", {
+    ...routes,
+    "GET /v1/outputs": { outputs: [{ ...out("o1", "quiz", "p1"), planId: "one", itemId: "one-i" }, { ...out("o2", "quiz", "p1"), planId: "two", itemId: "two-a" }] },
+    "GET /v1/projects/:id/plans": { plans: [plan("one"), plan("two")] },
+    "GET /v1/plans/:id": ({ params }: { params: Record<string, string> }) => ({ plan: plan(params.id!), stages: [], items: params.id === "one" ? [item("one-i")] : [item("two-a"), { ...item("two-b"), status: "skipped" }] }),
+  });
+  expect(await screen.findByRole("button", { name: "More for Output o1" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "More for Output o2" })).not.toBeInTheDocument();
+});
+
 test("the size and done tick sit in a part that never shrinks, apart from the shortening name", async () => {
   renderApp("/library", {
     ...routes,

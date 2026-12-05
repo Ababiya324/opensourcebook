@@ -22,7 +22,7 @@ import { useRemakeWatch } from "../thread/remake";
 import { RemakeMaking } from "../thread/RemakeMaking";
 import { useThreadCounts } from "../thread/useThread";
 import { useRightPanel, useRightViewRenderer } from "./rightPanel";
-import { PLAN_ROW, directState, studioRows } from "./studio";
+import { PLAN_ROW, directState, studioRows, viewShowsAsItem } from "./studio";
 import "./made.css";
 
 /**
@@ -79,7 +79,7 @@ export function StudioPanel({
   const byOutput = new Map((faces.data ?? []).map((o) => [o.id, o]));
   const openPlan = (planId: string) => (planPanel ? panel.open({ kind: "plan", planId }) : onFocus(planId));
   // Things that failed or were stopped before they made anything: cleared together when there are two or more.
-  const unmade = rows.filter((v) => v.plan.direct && (directState(v) === "failed" || directState(v) === "stopped"));
+  const unmade = rows.filter((v) => viewShowsAsItem(v) && (directState(v) === "failed" || directState(v) === "stopped"));
   return (
     <section className="col studio" aria-label="Make and Made here">
       <div className="sc">
@@ -122,7 +122,7 @@ export function StudioPanel({
           <ul className="slist" aria-label="Made here">
             {rows.map((v) => (
               <li key={v.plan.id}>
-                {v.plan.direct ? (
+                {viewShowsAsItem(v) ? (
                   <DirectRow view={v} output={byOutput.get(v.items[0]?.outputId ?? "")} onPlay={onPlay} onChange={onChange} onRemoved={onRemoved} talks={threads.counts.get(v.items[0]?.id ?? "") ?? 0} />
                 ) : (
                   <PlanRow view={v} onOpen={() => openPlan(v.plan.id)} onChange={onChange} onRemoved={onRemoved} />

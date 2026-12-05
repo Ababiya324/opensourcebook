@@ -30,6 +30,7 @@ import { MakerPicker } from "../make/MakerPicker";
 import { isPickNeeded, PICK_CHAT } from "../make/pickNeeded";
 import { localDay } from "../plan/days";
 import "./chat/chat.css";
+import { viewShowsAsItem } from "./studio";
 
 interface PlansState {
   views?: PlanView[];
@@ -747,7 +748,7 @@ export function ChatPanel({
                 Close
               </button>
             </div>
-            {v.plan.direct ? made(v) : card(v, false)}
+            {viewShowsAsItem(v) ? made(v) : card(v, false)}
           </div>
         ))}
         {messages.map((m, i) => {
@@ -783,7 +784,7 @@ export function ChatPanel({
             return (
               <Fragment key={m.id}>
                 <AgentSteps steps={m.steps ?? []} lines={m.stepLines} running={false} startedAt={m.createdAt} />
-                {shown.length > 0 && <Reply message={{ ...m, pieces: shown }} sourceById={sourceById} onOpenCite={onOpenCite} planCard={(p) => { const v = byId.get(p.planId); return v ? (v.plan.direct ? made(v) : card(v)) : null; }} picked={() => []} onPick={() => undefined} onSendPicks={() => undefined} disabled />}
+                {shown.length > 0 && <Reply message={{ ...m, pieces: shown }} sourceById={sourceById} onOpenCite={onOpenCite} planCard={(p) => { const v = byId.get(p.planId); return v ? (viewShowsAsItem(v) ? made(v) : card(v)) : null; }} picked={() => []} onPick={() => undefined} onSendPicks={() => undefined} disabled />}
                 <Failed text={problem.text} onRetry={problem.retry && asked && last && !busy && !project.archivedAt ? () => void send(asked.text, asked.answer) : undefined} />
               </Fragment>
             );
@@ -812,7 +813,7 @@ export function ChatPanel({
               planCard={(p, k) => {
                 const v = cardAt.get(p.planId) === `${m.id}:${k}` ? byId.get(p.planId) : undefined;
                 if (!v) return null;
-                if (v.plan.direct) return made(v);
+                if (viewShowsAsItem(v)) return made(v);
                 return (
                   <>
                     {card(v)}

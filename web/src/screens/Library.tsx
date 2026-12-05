@@ -13,6 +13,7 @@ import { GlimpseFace } from "../design/GlimpseFace";
 import { findFormat, lookFor } from "../design/formatLook";
 import { Empty } from "../design/ui";
 import "./library.css";
+import { showsAsItem } from "../project/studio";
 
 type View = "gallery" | "list";
 
@@ -57,11 +58,15 @@ export function Library() {
   // Things deleted here: gone from the list at once.
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
   const rows = [...(first.data?.rows ?? []), ...(extra?.rows ?? [])].filter((o) => !gone.has(o.id));
-  // Only a thing made at once can be deleted on its own: its plan is that one thing. One inside a larger plan goes only with the whole plan.
+  // Only a thing whose plan is that one thing can be deleted on its own (made at once, or a started plan of one item). One inside a larger plan goes only with the whole plan.
   const planProjects = [...new Set(rows.filter((o) => o.planId && o.projectId).map((o) => o.projectId!))].sort();
   const direct = useLoad(async () => {
     const lists = await Promise.all(planProjects.map((id) => client.listPlans(id).catch(() => [])));
-    return new Set(lists.flat().filter((p) => p.direct).map((p) => p.id));
+    const plans = lists.flat();
+    // A plan's counts leave out items it skipped, so one that may be a plan of one item is read whole to be sure.
+    const maybe = plans.filter((p) => !p.direct && showsAsItem(p, p.counts.total));
+    const ones = await Promise.all(maybe.map((p) => client.getPlan(p.id).then((v) => (showsAsItem(v.plan, v.items.length) ? p.id : undefined), () => undefined)));
+    return new Set([...plans.filter((p) => p.direct).map((p) => p.id), ...ones.filter((id): id is string => id !== undefined)]);
   }, [client, planProjects.join(",")]).data;
   const cursor = extra ? extra.nextCursor : first.data?.nextCursor;
   const titleOf = new Map((projects.data ?? []).map((p) => [p.id, p.title]));

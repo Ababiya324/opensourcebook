@@ -1,5 +1,6 @@
 import type { Chat, Json, Mention, PlanView, Source } from "../api/types";
 import { clock } from "../player/audioData";
+import { viewShowsAsItem } from "./studio";
 
 /** Where a mentionable shows in the @ list. */
 export type MentionGroup = "Playing now" | "Sources" | "Made" | "Plans" | "Chats";
@@ -67,7 +68,7 @@ export interface MentionContext {
  */
 export function mentionables(sources: Source[], views: PlanView[], chats: Chat[] = [], playingItem?: string, ctx: MentionContext = {}): Mentionable[] {
   const label = ctx.label ?? ((f: string) => f);
-  const where = (v: PlanView) => (v.plan.direct ? "" : ` · in Plan: ${v.plan.title || "Untitled plan"}`);
+  const where = (v: PlanView) => (viewShowsAsItem(v) ? "" : ` · in Plan: ${v.plan.title || "Untitled plan"}`);
   const out: Mentionable[] = [];
   for (const v of views)
     for (const i of v.items) {
@@ -84,7 +85,7 @@ export function mentionables(sources: Source[], views: PlanView[], chats: Chat[]
   );
   for (const v of views)
     for (const i of v.items) if (i.id !== playingItem) out.push({ group: "Made", key: `i:${i.id}`, name: i.title, detail: `${label(i.type)}${i.outputId ? "" : " · not made yet"}${where(v)}`, format: i.type });
-  for (const v of views) if (!v.plan.direct) out.push({ group: "Plans", key: `p:${v.plan.id}`, name: v.plan.title || "Untitled plan", detail: `${v.items.length} item${v.items.length === 1 ? "" : "s"}` });
+  for (const v of views) if (!viewShowsAsItem(v)) out.push({ group: "Plans", key: `p:${v.plan.id}`, name: v.plan.title || "Untitled plan", detail: `${v.items.length} item${v.items.length === 1 ? "" : "s"}` });
   for (const c of chats) {
     const n = `${c.messageCount} message${c.messageCount === 1 ? "" : "s"}`;
     out.push({ group: "Chats", key: `c:${c.id}`, name: c.title || "Untitled chat", detail: c.id === ctx.chatId ? `this chat · ${n}` : n });
