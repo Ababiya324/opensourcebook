@@ -90,6 +90,41 @@ describe("a web article", () => {
     expect(markdown).not.toContain("Copyright");
   });
 
+  it("keeps the article's pictures beside the page, and the page and its Markdown point to them by name", async () => {
+    const url = "https://example.org/heart";
+    const article = ARTICLE.replace(
+      "<h2>Four chambers</h2>",
+      `<figure><a href="/wiki/File:Diagram.png"><img src="/img/diagram-small.png" srcset="/img/diagram-small.png 1x, /img/diagram-big.png 2x" alt="The four chambers"></a><figcaption>The four chambers</figcaption></figure><h2>Four chambers</h2><p><img data-src="https://cdn.example.org/valve.jpg" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="A valve"></p>`,
+    );
+    const picture = (type: string) => () => new Response(`bytes of ${type}`, { headers: { "content-type": type } });
+    const { bucket, store } = storeAndBucket();
+    const envelope = await readLink(url, site({ [url]: html(article), "https://example.org/img/diagram-big.png": picture("image/png"), "https://cdn.example.org/valve.jpg": picture("image/jpeg") }).fetchImpl, { store });
+    expect(envelope.files?.map((file) => [file.name, file.role])).toEqual([
+      ["How the heart works.html", "page"],
+      ["How the heart works.md", "text"],
+      ["How the heart works picture 1.png", "picture"],
+      ["How the heart works picture 2.jpg", "picture"],
+    ]);
+    // The pictures are the source's own, for videos and guides, with their captions.
+    expect(envelope.assets?.filter((asset) => asset.kind === "image").map((asset) => [asset.url, asset.caption])).toEqual([
+      [envelope.files![2]!.url, "The four chambers"],
+      [envelope.files![3]!.url, "A valve"],
+    ]);
+    expect(await fileText(bucket, envelope.files![2]!.url)).toBe("bytes of image/png");
+    const markdown = await fileText(bucket, envelope.files![1]!.url);
+    expect(markdown).toContain("![The four chambers](How%20the%20heart%20works%20picture%201.png)");
+    expect(markdown).toContain("![A valve](How%20the%20heart%20works%20picture%202.jpg)");
+    const page = await fileText(bucket, envelope.files![0]!.url);
+    expect(page).toContain('src="How%20the%20heart%20works%20picture%201.png"');
+    expect(page).toContain('src="How%20the%20heart%20works%20picture%202.jpg"');
+    expect(page).not.toContain("diagram-small.png");
+  });
+
+  it("keeps a linked picture as the picture in Markdown", async () => {
+    const markdown = htmlToMarkdown(`<p><a href="/full.png"><img src="/thumb.png" alt="Thumb"></a></p>`, "https://example.org/");
+    expect(markdown).toBe("![Thumb](https://example.org/thumb.png)");
+  });
+
   it("keeps no files without a store, and reads the same", async () => {
     const url = "https://example.org/heart";
     const envelope = await readLink(url, site({ [url]: html(ARTICLE) }).fetchImpl);

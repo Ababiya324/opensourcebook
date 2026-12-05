@@ -231,7 +231,7 @@ export interface SourceFile {
   url: string;
   contentType: string;
   byteLength: number;
-  role: "original" | "page" | "text";
+  role: "original" | "page" | "text" | "picture";
 }
 
 /** A picture, sound or video kept from a source; `url` is its `/v1/assets/<id>` path, or the address it came from when it was not kept. */

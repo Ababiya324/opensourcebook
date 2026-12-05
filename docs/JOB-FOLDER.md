@@ -31,7 +31,7 @@ The launcher sets them from one setting, `OPENSOURCEBOOK_APP_DATA`, the app data
 | `README.md` | A short note for the video agent: the video's title and brief, what the viewer already knows, its length, and where its files are. Made from the request when the job starts. Knowledge only, no rules. |
 | `sources/sources.json` | Every source of the video, in the order sent (below). |
 | `sources/<source>-<file name>` | A link (a symbolic link) to the original file, for a source that is a file on disk. Never a copy. None when the source is a page, a pasted text or a file kept only in the engine. |
-| `sources/<source>-<name>` | For a source read from a link, the real files the engine kept for it (engine/docs/api.md, "Real files for a source read from a link"): the page as it was served and its article as Markdown, the document a shared link downloads and its text as Markdown, a video's transcript with its times. Copies, fetched from the engine when the job starts. |
+| `sources/<source>-<name>` | For a source read from a link, the real files the engine kept for it (engine/docs/api.md, "Real files for a source read from a link"): the page as it was served and its article as Markdown with the page's pictures beside them (both point to the pictures by these names), the document a shared link downloads and its text as Markdown, a video's transcript with its times. Copies, fetched from the engine when the job starts. |
 | `extracted/<source>/text.md` | The source's text as the engine read it, for a video or audio source its transcript: one `## <passage id>` heading per passage, with where it is in the source after it (`## p3 · page 2`). A cite names the passage by that id. |
 | `extracted/<source>/pictures.json` | The pictures the engine kept from the source (figures, slides, video frames, images), when it kept any (below). |
 | `extracted/<source>/pictures/<n>.<ext>` | Each picture, numbered from 1 in the engine's order. |
@@ -82,7 +82,7 @@ with `timestampMs`, `width` and `height` when the engine knows them. `credit` is
 
 ## What the engine sends
 
-`POST /videos` carries `sources` beside `passages`: `{ id, title, kind, url?, path?, pictures?: [{ url, kind, caption?, page?, timestampMs?, width?, height?, contentType? }], files?: [{ url, name, contentType, role }] }`, where a picture's and a file's `url` is the engine's own `/v1/assets/<id>`; at most 10 files a source, 25 MB each. A request without `sources` (an older engine) gets a job folder from its passages alone: every source with its title and text and no pictures.
+`POST /videos` carries `sources` beside `passages`: `{ id, title, kind, url?, path?, pictures?: [{ url, kind, caption?, page?, timestampMs?, width?, height?, contentType? }], files?: [{ url, name, contentType, role }] }`, where a picture's and a file's `url` is the engine's own `/v1/assets/<id>`; at most 40 files a source, 25 MB each. A request without `sources` (an older engine) gets a job folder from its passages alone: every source with its title and text and no pictures.
 
 ## Kept, then cleaned up
 

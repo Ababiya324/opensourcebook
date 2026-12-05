@@ -102,6 +102,8 @@ function render(node: Node, walk: Walk): string {
       if (!md) return words;
       const href = absolute(node.getAttribute?.("href"), walk.baseURL);
       const label = inline(words);
+      // A linked picture (a thumbnail opening its full size) stays the picture.
+      if (/!\[[^\]]*\]\([^)]*\)/.test(label)) return words;
       return href && label ? `[${label.replace(/[[\]]/g, "")}](${href})` : words;
     }
     case "strong":

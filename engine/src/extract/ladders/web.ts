@@ -6,8 +6,10 @@ import { extractImageModule } from "../image";
 import { extractOfficeModule } from "../office";
 import { extractPlainModule } from "../plain";
 import { guardOf } from "../../guard";
-import { LITTLE_TEXT, extractWebModule, type WebModuleExtraction } from "../web";
-import { keepSourceFiles, markdownDocument } from "../files";
+import { LITTLE_TEXT, extractWebModule, pointAtKeptPictures, type WebModuleExtraction } from "../web";
+import { fileStem, keepSourceFiles, markdownDocument } from "../files";
+import { extensionForType } from "../../uploads";
+import type { SourceFile } from "../../types";
 import { localCaptionsTier } from "../captions";
 import { gaps } from "../limits";
 import { capForWeb, defaultFetch, mergeModuleResult, sourceReference, type LadderContext } from "../context";
@@ -361,7 +363,8 @@ export const NEEDS_A_BROWSER = "This page is built by scripts in the browser, an
 
 /**
  * The page's own files beside its reading (#89): the page as it was served (or opened in a browser) and its article
- * as Markdown, with where it came from and what could not be read. And, for a page built by scripts that no browser
+ * as Markdown, with where it came from and what could not be read, and the page's kept pictures beside them, which
+ * both point to by name. And, for a page built by scripts that no browser
  * opened, a plain line saying so.
  */
 async function withPageFiles(result: WebModuleExtraction, sourceURL: string, assetStore: AssetStore | undefined, couldRender: boolean): Promise<ModuleExtraction> {
@@ -374,11 +377,18 @@ async function withPageFiles(result: WebModuleExtraction, sourceURL: string, ass
     extractionNotes.push(couldRender ? "The page looks built by scripts and the browser render gave no more text" : "The page looks built by scripts and no browser renderer is available");
   }
   const stem = reading.title ?? hostname(sourceURL) ?? "page";
+  // The page's pictures are already kept; each becomes a file beside the page, which the page and its Markdown point to.
+  const pictures: SourceFile[] = page.pictures.map((picture, i) => {
+    const type = (picture.asset.contentType ?? "image/png").split(";")[0]!.trim().toLowerCase();
+    return { name: `${fileStem(stem)} picture ${i + 1}.${extensionForType(type) ?? "png"}`, url: picture.asset.url, contentType: type, byteLength: picture.byteLength, role: "picture" };
+  });
+  const pointed = pointAtKeptPictures(page.html, page.markdown, sourceURL, new Map(page.pictures.map((picture, i) => [picture.from, pictures[i]!.name])));
   const files = await keepSourceFiles(assetStore, [
-    { content: page.html, file: { stem, contentType: "text/html", role: "page", sourceURL } },
-    ...(page.markdown.trim()
-      ? [{ content: markdownDocument({ title: reading.title, url: sourceURL, notes: limitations, body: page.markdown }), file: { stem, contentType: "text/markdown", role: "text" as const, sourceURL } }]
+    { content: pointed.html, file: { stem, contentType: "text/html", role: "page", sourceURL } },
+    ...(pointed.markdown.trim()
+      ? [{ content: markdownDocument({ title: reading.title, url: sourceURL, notes: limitations, body: pointed.markdown }), file: { stem, contentType: "text/markdown", role: "text" as const, sourceURL } }]
       : []),
   ]);
+  if (files.length) files.push(...pictures);
   return { ...reading, limitations, extractionNotes, ...(files.length ? { files } : {}) };
 }

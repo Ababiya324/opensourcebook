@@ -139,13 +139,14 @@ export const MAX_SOURCE_FILE_BYTES = 25 * 1024 * 1024;
 /** Fetches a source's kept files from the engine into `sources/<source>-<name>`; the names saved, in order. */
 async function saveFiles(dir: string, source: string, files: SourceFile[], engineUrl: string, fetchImpl: typeof fetch, log: (line: string) => void): Promise<string[]> {
   const saved: string[] = [];
-  for (const file of files) {
-    const name = `${source}-${file.name.replace(/[\u0000-\u001f/\\:*?"<>|]/g, " ").trim()}`;
+  const named = files.map((file) => ({ file, name: `${source}-${file.name.replace(/[\u0000-\u001f/\\:*?"<>|]/g, " ").trim()}` }));
+  for (const { file, name } of named) {
     try {
       const response = await fetchImpl(new URL(file.url, engineUrl), { signal: AbortSignal.timeout(PICTURE_MS * 3) });
       if (!response.ok) throw new Error(`answered ${response.status}`);
-      const bytes = Buffer.from(await response.arrayBuffer());
+      let bytes = Buffer.from(await response.arrayBuffer());
       if (bytes.length > MAX_SOURCE_FILE_BYTES) throw new Error("too big");
+      if (/^text\//i.test(file.contentType)) bytes = Buffer.from(pointAtSiblings(bytes.toString("utf8"), named));
       writeFileSync(join(dir, name), bytes);
       saved.push(name);
     } catch (e) {
@@ -153,6 +154,19 @@ async function saveFiles(dir: string, source: string, files: SourceFile[], engin
     }
   }
   return saved;
+}
+
+/**
+ * A kept page or its Markdown names its pictures by their file names (encoded as in a link); here each file has its
+ * source's name in front, so the names it points to are given theirs too.
+ */
+export function pointAtSiblings(text: string, named: Array<{ file: SourceFile; name: string }>): string {
+  let out = text;
+  for (const { file, name } of named) {
+    if (file.role !== "picture") continue;
+    out = out.split(`(${encodeURI(file.name)})`).join(`(${encodeURI(name)})`).split(`"${encodeURI(file.name)}"`).join(`"${encodeURI(name)}"`);
+  }
+  return out;
 }
 
 function length(seconds: number | undefined): string | undefined {
@@ -175,7 +189,7 @@ function readme(request: VideoRequest, entries: SourceEntry[], passages: Map<str
   lines.push("- `../README.md`: this note.");
   lines.push("- `../sources/sources.json`: every source of this video, with where it came from.");
   if (entries.some((e) => e.link)) lines.push("- `../sources/`: a link to each source that is a file on this computer, the original itself.");
-  if (entries.some((e) => e.files?.length)) lines.push("- `../sources/<source>-<name>`: the real files kept for a source read from a link: the page as it was served, the document a shared link downloads, and the text read from it as Markdown.");
+  if (entries.some((e) => e.files?.length)) lines.push("- `../sources/<source>-<name>`: the real files kept for a source read from a link: the page as it was served with its pictures, the document a shared link downloads, and the text read from it as Markdown.");
   lines.push("- `../extracted/<source>/text.md`: each source's text as it was read, one heading per passage; a cite names the passage by the id in its heading.");
   if ([...pictures.values()].some((n) => n > 0)) lines.push("- `../extracted/<source>/pictures/`: the pictures kept from a source (a PDF's figures and diagrams, a deck's slides), listed with their captions, pages and `credit` in its `pictures.json`. Copied into `work/` and kept with `save_image from=work/FILE source=\"<its credit>\"`, one is shown with that cite under it and on the end card.");
   lines.push("- `work/` (`./` from inside it): the agent's own folder for this video, its `skills/` and what it writes.", "", "## Sources", "");

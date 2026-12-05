@@ -77,7 +77,8 @@ export interface SourcePicture {
 
 const MAX_SOURCES = 200;
 const MAX_SOURCE_PICTURES = 200;
-const MAX_SOURCE_FILES = 10;
+/** A page, its Markdown and its kept pictures fit. */
+const MAX_SOURCE_FILES = 40;
 const ASSET_PATH = /^\/v1\/assets\/[A-Za-z0-9._~-]+$/;
 const PICTURE_KINDS = new Set(["image", "figure", "frame", "slide", "thumbnail"]);
 

@@ -20,7 +20,8 @@ const MIN_READER_TEXT = 600;
 export const LITTLE_TEXT = "Only a little text could be read from this page.";
 /** Said when a page says it is behind a paywall. */
 export const PAYWALL = "This page is behind a paywall, so only the part shown to everyone was read.";
-const MAX_HARVESTED_IMAGES = 6;
+/** The page's own pictures kept, the preview picture among them. */
+const MAX_HARVESTED_IMAGES = 24;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MIN_IMAGE_DIMENSION = 200;
 const JUNK_IMAGE_PATTERN = /logo|icon|avatar|sprite|tracking/i;
@@ -66,7 +67,17 @@ export interface WebModuleExtraction extends ModuleExtraction {
     paywall: boolean;
     /** It looks built by scripts in the browser. */
     scriptBuilt: boolean;
+    /** The article's pictures that were kept, by the address the page and its Markdown name them with. */
+    pictures: PagePicture[];
   };
+}
+
+/** A picture of a page's article, kept in the asset store. */
+export interface PagePicture {
+  /** Its address on the web, as the article's Markdown names it. */
+  from: string;
+  asset: AssetRef;
+  byteLength: number;
 }
 
 export interface WebModuleInput {
@@ -210,8 +221,12 @@ export async function extractWebModule(input: WebModuleInput): Promise<WebModule
 
     // Behind a paywall, what was served is the part shown to everyone: never all of it, as far as anyone can tell.
     const accessLevel: AccessLevel = primaryOK && !paywall ? "full" : primaryOK || sourceText || title || description ? "partial" : "metadata";
+    // Each picture names one address, so the Markdown and the kept picture agree on it.
+    articleHTML = choosePictureAddresses(articleHTML, input.url);
     const candidates = collectImageCandidates(articleHTML, input.url, ogImage);
-    const assets = await harvestImages(candidates, input);
+    const harvested = await harvestImages(candidates, input);
+    const assets = harvested.map((one) => one.asset);
+    const pictures = harvested.filter((one): one is PagePicture => one.asset.kind === "image" && one.byteLength > 0);
 
     // How the page was read is a note for the logs; only what is missing is said to the person.
     const gaps = new ReadingGaps().note(
@@ -268,7 +283,7 @@ export async function extractWebModule(input: WebModuleInput): Promise<WebModule
       accessLevel,
       depthCap: capForWeb(accessLevel, primaryText.length),
       ...gaps.fields(),
-      page: { html, markdown, paywall, scriptBuilt },
+      page: { html, markdown, paywall, scriptBuilt, pictures },
     };
   } catch {
     return undefined;
@@ -296,7 +311,7 @@ function collectImageCandidates(readerContent: string | null | undefined, pageUR
   if (readerContent) {
     const { document: contentDoc } = parseHTML(readerContent);
     for (const img of Array.from(contentDoc.querySelectorAll("img"))) {
-      const raw = bestFromSrcset(img.getAttribute("srcset")) ?? img.getAttribute("src");
+      const raw = img.getAttribute("src");
       if (!raw || raw.trim().startsWith("data:")) continue;
       if (isSmallImage(img.getAttribute("width"), img.getAttribute("height"))) continue;
       if (JUNK_IMAGE_PATTERN.test(raw)) continue;
@@ -309,14 +324,65 @@ function collectImageCandidates(readerContent: string | null | undefined, pageUR
 }
 
 /**
+ * The article with each picture at one address: the largest of its srcset (or a lazy-loading `data-src`) as an
+ * absolute `src`, so the Markdown made from it and the picture kept from it name the same one.
+ */
+function choosePictureAddresses(articleHTML: string, pageURL: string): string {
+  if (!/<img/i.test(articleHTML)) return articleHTML;
+  const { document } = parseHTML(`<!doctype html><html><body>${articleHTML}</body></html>`);
+  for (const img of Array.from(document.querySelectorAll("img"))) {
+    const raw = bestFromSrcset(img.getAttribute("srcset")) ?? img.getAttribute("data-src") ?? img.getAttribute("src");
+    const absolute = raw && !raw.trim().startsWith("data:") ? absoluteURL(raw, pageURL) : undefined;
+    if (!absolute) continue;
+    img.setAttribute("src", absolute);
+    img.removeAttribute("srcset");
+    img.removeAttribute("data-src");
+  }
+  return document.body.innerHTML;
+}
+
+/**
+ * Points a page's kept files at its kept pictures: each picture address in the page's HTML and in its Markdown is
+ * turned into the name of the picture's file beside them (`names`: address to file name), so both open with their
+ * pictures from the folder they are saved in. Addresses with no kept picture stay as they were.
+ */
+export function pointAtKeptPictures(html: string, markdown: string, pageURL: string, names: ReadonlyMap<string, string>): { html: string; markdown: string } {
+  if (names.size === 0) return { html, markdown };
+  const local = (name: string) => encodeURI(name);
+  let pointedMarkdown = markdown;
+  for (const [from, name] of names) pointedMarkdown = pointedMarkdown.split(`](${from})`).join(`](${local(name)})`);
+  let pointedHTML = html;
+  try {
+    const { document } = parseHTML(html);
+    let changed = false;
+    for (const img of Array.from(document.querySelectorAll("img"))) {
+      for (const raw of [bestFromSrcset(img.getAttribute("srcset")), img.getAttribute("data-src"), img.getAttribute("src")]) {
+        const absolute = raw ? absoluteURL(raw, pageURL) : undefined;
+        const name = absolute ? names.get(absolute) : undefined;
+        if (!name) continue;
+        img.setAttribute("src", local(name));
+        img.removeAttribute("srcset");
+        img.removeAttribute("data-src");
+        changed = true;
+        break;
+      }
+    }
+    if (changed) pointedHTML = document.toString();
+  } catch {
+    // The page as served is kept as it was.
+  }
+  return { html: pointedHTML, markdown: pointedMarkdown };
+}
+
+/**
  * Persists candidates through the asset store, bounded to 5MB image/* bodies.
  * Without a store (or when a store without a bucket resolves undefined) the
  * remote absolute URL is kept instead. Images that fail to fetch are dropped.
  */
-async function harvestImages(candidates: ImageCandidate[], input: WebModuleInput): Promise<AssetRef[]> {
-  if (!input.assetStore) return candidates.map((candidate) => remoteImageRef(candidate, input.url));
+async function harvestImages(candidates: ImageCandidate[], input: WebModuleInput): Promise<PagePicture[]> {
+  if (!input.assetStore) return candidates.map((candidate) => ({ from: candidate.url, asset: remoteImageRef(candidate, input.url), byteLength: 0 }));
   const store = input.assetStore;
-  const harvested = await Promise.all(candidates.map(async (candidate): Promise<AssetRef | undefined> => {
+  const harvested = await Promise.all(candidates.map(async (candidate): Promise<PagePicture | undefined> => {
     try {
       const response = await boundedFetch(candidate.url, input.fetchImpl, { method: "GET", headers: { accept: "image/*" } }, input.timeoutMs);
       if (!response?.ok) return undefined;
@@ -332,12 +398,12 @@ async function harvestImages(candidates: ImageCandidate[], input: WebModuleInput
         caption: candidate.caption,
         contentType,
       });
-      return stored ?? remoteImageRef(candidate, input.url);
+      return stored ? { from: candidate.url, asset: stored, byteLength: bytes.byteLength } : { from: candidate.url, asset: remoteImageRef(candidate, input.url), byteLength: 0 };
     } catch {
       return undefined;
     }
   }));
-  return harvested.filter((ref): ref is AssetRef => Boolean(ref));
+  return harvested.filter((one): one is PagePicture => Boolean(one));
 }
 
 function remoteImageRef(candidate: ImageCandidate, pageURL: string): AssetRef {

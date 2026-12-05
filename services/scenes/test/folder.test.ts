@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { Connector } from "../src/connector.ts";
-import { BESIDE_WORK, copyToLibrary, folderName, openCommand, pictureCredit, toRemove, writeJobFolder } from "../src/folder.ts";
+import { BESIDE_WORK, copyToLibrary, folderName, openCommand, pictureCredit, pointAtSiblings, toRemove, writeJobFolder } from "../src/folder.ts";
 import { Jobs, type JobRecord } from "../src/jobs.ts";
 import { readRequest, type VideoRequest } from "../src/request.ts";
 import { createScenesServer } from "../src/server.ts";
@@ -150,7 +150,19 @@ test("the files the engine kept for a source read from a link are saved in sourc
   assert.deepEqual(listed[0].files, ["sources/web-1-A page.html", "sources/web-1-A page.md"]);
   const note = readFileSync(join(folder, "README.md"), "utf8");
   assert.match(note, /its files `\.\.\/sources\/web-1-A page\.html`, `\.\.\/sources\/web-1-A page\.md`, from https:\/\/example\.org\/page/);
-  assert.match(note, /the page as it was served, the document a shared link downloads, and the text read from it as Markdown/);
+  assert.match(note, /the page as it was served with its pictures, the document a shared link downloads, and the text read from it as Markdown/);
+});
+
+test("a kept page and its Markdown point to its pictures by the names they are saved under", () => {
+  const named = [
+    { file: { url: "/v1/assets/p", name: "A page.html", contentType: "text/html", role: "page" }, name: "web-1-A page.html" },
+    { file: { url: "/v1/assets/1", name: "A page picture 1.png", contentType: "image/png", role: "picture" }, name: "web-1-A page picture 1.png" },
+    { file: { url: "/v1/assets/11", name: "A page picture 11.png", contentType: "image/png", role: "picture" }, name: "web-1-A page picture 11.png" },
+  ];
+  assert.equal(
+    pointAtSiblings('![x](A%20page%20picture%201.png) ![y](A%20page%20picture%2011.png) <img src="A%20page%20picture%201.png"> A page.html', named),
+    '![x](web-1-A%20page%20picture%201.png) ![y](web-1-A%20page%20picture%2011.png) <img src="web-1-A%20page%20picture%201.png"> A page.html',
+  );
 });
 
 test("a request's sources are checked", () => {

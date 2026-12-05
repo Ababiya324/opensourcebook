@@ -144,18 +144,18 @@ describe("extractWebModule", () => {
       extraction: "readability",
       siteName: "Example Mag",
       published: "2024-05-01T00:00:00Z",
-      images: "6",
+      images: "9",
     });
     expect(result?.references).toEqual([{ url: PAGE_URL, domain: "example.com", label: "source" }]);
 
-    // og:image leads as a thumbnail; harvest is capped at six assets total.
+    // og:image leads as a thumbnail, then every article picture that is not junk.
     const assets = result?.assets ?? [];
-    expect(assets).toHaveLength(6);
+    expect(assets).toHaveLength(9);
     expect(assets[0]?.kind).toBe("thumbnail");
     expect(assets.slice(1).every((asset) => asset.kind === "image")).toBe(true);
     expect(assets.every((asset) => isAssetPath(asset.url))).toBe(true);
     expect(assets[1]?.caption).toBe("System overview");
-    expect(bucket.objects.size).toBe(6);
+    expect(bucket.objects.size).toBe(9);
 
     // The largest srcset candidate wins; junk and tracker images are never fetched.
     expect(requested).toContain("https://cdn.example.com/wide-1200.jpg");
@@ -168,7 +168,7 @@ describe("extractWebModule", () => {
     const result = await extractWebModule({ ...baseInput, url: PAGE_URL, sourceText: "", fetchImpl });
 
     const assets = result?.assets ?? [];
-    expect(assets).toHaveLength(6);
+    expect(assets).toHaveLength(9);
     expect(assets[0]).toMatchObject({ kind: "thumbnail", url: "https://example.com/og-cover.jpg" });
     expect(assets[1]?.url).toBe("https://example.com/media/figure-one.jpg");
     expect(assets.some((asset) => asset.url === "https://cdn.example.com/wide-1200.jpg")).toBe(true);
@@ -221,10 +221,10 @@ describe("extractWebModule", () => {
     });
 
     const assets = result?.assets ?? [];
-    expect(assets).toHaveLength(5);
+    expect(assets).toHaveLength(8);
     expect(assets.every((asset) => asset.kind === "image")).toBe(true);
-    expect(result?.metadata?.images).toBe("5");
-    expect(bucket.objects.size).toBe(5);
+    expect(result?.metadata?.images).toBe("8");
+    expect(bucket.objects.size).toBe(8);
   });
 
   it("falls back to OG metadata when the page has too little readable text", async () => {

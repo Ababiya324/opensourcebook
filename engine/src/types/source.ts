@@ -47,9 +47,10 @@ export const ASSET_KINDS: readonly AssetKind[] = [
 
 /**
  * What a saved file of a source is: the file itself as it was downloaded from its link (`original`), a page as it
- * was served (`page`), or the text read from it as Markdown (`text`).
+ * was served (`page`), the text read from it as Markdown (`text`), or a picture of the page that the page and its
+ * Markdown point to by its name (`picture`).
  */
-export type SourceFileRole = "original" | "page" | "text";
+export type SourceFileRole = "original" | "page" | "text" | "picture";
 
 /**
  * A real file kept for a source read from a link (a web page, a shared document, a video's transcript), so the

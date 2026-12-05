@@ -2188,13 +2188,13 @@ interface SourceFile {
   url: string;           // "/v1/assets/<id>"
   contentType: string;
   byteLength: number;
-  role: "original" | "page" | "text"; // the file a link downloads, a page as served, the text read from it as Markdown
+  role: "original" | "page" | "text" | "picture"; // the file a link downloads, a page as served, the text read from it as Markdown, a picture of the page
 }
 ```
 
 | Source | Files |
 |---|---|
-| A web page | the page as it was served (or opened in a browser) as `.html`, and its article as `.md` |
+| A web page | the page as it was served (or opened in a browser) as `.html`, its article as `.md`, and up to 24 of its article's pictures (`<title> picture 1.png`, ...), which the `.html` and `.md` point to by name |
 | A shared Google or Dropbox file | the file itself (a document's PDF export, a sheet's `.xlsx`, the Dropbox file), and the text read from it as `.md` |
 | A video's captions | the transcript as `.md`, each line with its time |
 | A recording turned into text on this computer | `<name> transcript.md`, each line with its time |
