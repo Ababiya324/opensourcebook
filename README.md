@@ -1,3 +1,5 @@
+English | [简体中文](README.zh-CN.md)
+
 # Open Sourcebook
 
 **The open-source NotebookLM (now Gemini Notebook) alternative with explainer videos.**

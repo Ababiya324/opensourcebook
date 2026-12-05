@@ -45,6 +45,7 @@ build/
 !/CODE_OF_CONDUCT.md
 !/CONTRIBUTING.md
 !/README.md
+!/README.zh-CN.md
 !/SECURITY.md
 /*.html
 
