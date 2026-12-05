@@ -63,7 +63,7 @@ Download the desktop app ([what is new](docs/RELEASES.md)):
 | [Mac (Apple Silicon)](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/latest/download/Open-Sourcebook-mac-arm64.dmg) | [Windows (beta)](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/latest/download/Open-Sourcebook-win-x64.exe) | [Linux (beta)](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/latest/download/Open-Sourcebook-linux-x64.AppImage) |
 |---|---|---|
 
-The apps are not signed yet. On a Mac, if it says Apple could not verify it, open System Settings › Privacy & Security and choose Open Anyway; on Windows, choose More info › Run anyway.
+The apps are not signed yet. On a Mac, if it says Apple could not verify it, open System Settings › Privacy & Security and choose Open Anyway; on Windows, choose More info › Run anyway. Step by step for each system, Linux too: [`docs/guide/desktop-app.md`](docs/guide/desktop-app.md).
 
 Or install it with one line. On a Mac or Linux, paste this into a terminal:
 
@@ -138,7 +138,9 @@ Everyone is welcome, and pull requests are encouraged. Fix what is broken, add w
 
 ## Docs
 
-- Using it: [`docs/USING.md`](docs/USING.md), [`docs/INSTALL.md`](docs/INSTALL.md), [`docs/VOICE.md`](docs/VOICE.md), [`docs/PHONE.md`](docs/PHONE.md), [`docs/COMMAND.md`](docs/COMMAND.md).
+All of them, grouped: [`docs/`](docs/README.md), or with search at [opensourcebook.app/docs](https://opensourcebook.app/docs/). Questions people ask: [`docs/FAQ.md`](docs/FAQ.md).
+
+- Using it: [`docs/guide/how-it-works.md`](docs/guide/how-it-works.md), [`docs/guide/cost.md`](docs/guide/cost.md), [`docs/USING.md`](docs/USING.md), [`docs/INSTALL.md`](docs/INSTALL.md), [`docs/VOICE.md`](docs/VOICE.md), [`docs/PHONE.md`](docs/PHONE.md), [`docs/COMMAND.md`](docs/COMMAND.md).
 - What is true today: [`docs/LIMITS.md`](docs/LIMITS.md), [`docs/PRIVACY.md`](docs/PRIVACY.md), [`SECURITY.md`](SECURITY.md), [`CHANGES.md`](CHANGES.md).
 - Changing it: [`docs/DEVELOPING.md`](docs/DEVELOPING.md), [`docs/EXTENDING.md`](docs/EXTENDING.md), [`docs/STRUCTURE.md`](docs/STRUCTURE.md), [`AGENTS.md`](AGENTS.md), [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
 - Where it is going and why: [`docs/PLAN.md`](docs/PLAN.md), [`docs/VISION.md`](docs/VISION.md), [`docs/DECISIONS.md`](docs/DECISIONS.md).

@@ -6,7 +6,7 @@ The site at [opensourcebook.app/docs](https://opensourcebook.app/docs), made wit
 
 | Path | What it is |
 |---|---|
-| `pages.mjs` | The sidebar: each section and, in order, its pages, each one naming its file in `docs/`, with a short title and one line about it. A file in `docs/` with no page here fails the check. |
+| `pages.mjs` | The sidebar: each section and, in order, its pages, each one naming its file in `docs/`, with a short title and one line about it. A file in `docs/` with no page here fails the check. `docs/README.md` is the exception: it is the index for reading `docs/` on GitHub, and the sidebar is the index on the site. |
 | `scripts/content.mjs` | Writes `content/docs/` from `docs/` before each build: the first heading becomes the title, links to other docs become links between pages, and links to any other file in the repository go to it on GitHub. A link to nothing fails it. |
 | `scripts/publish.mjs` | Copies the built site from `out/` to `install/site/docs/`, where the site's Worker serves it. |
 | `app/`, `components/`, `lib/` | The site: the page, the sidebar, search, `llms.txt` and `llms-full.txt` (every page in one file). |

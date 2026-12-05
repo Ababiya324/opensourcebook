@@ -15,6 +15,10 @@ Open Sourcebook does not have an AI of its own. The making is done by the AI you
 
 All six are supported. Claude Code and Codex are the ones used most; the others have been run less ([What works](../LIMITS.md#supported-agents)). If one fails for you, that is a bug worth reporting.
 
+## More agents coming
+
+Mistral Vibe, Gemini CLI and Qwen Code are coming in 0.3.1 ([Roadmap](../ROADMAP.md#031-fixes-now)). Want another one? Ask on [GitHub Issues](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues).
+
 ## Connecting it
 
 The first-time setup has a Providers step. It shows which agents are on your computer, whether each is signed in, and a Sign in button for those that are not. You can change this later in Settings › Providers.
@@ -31,9 +35,15 @@ A stronger model or a higher effort usually makes a better video, and takes much
 
 Open Sourcebook never reads, stores or passes on your login. It runs your agent as it is installed and signed in, like you would.
 
+## Local models
+
+A model running on your own computer works through OpenCode. Add it as a provider in OpenCode's own settings (for example a model served by Ollama or LM Studio), then pick OpenCode as your agent: the models OpenCode offers show in Open Sourcebook's model picker.
+
+This has not been tried with Open Sourcebook yet. A small local model may manage the chat, flashcards and quizzes, and is likely to struggle with videos, which are long, hard work. With a local model your agent's requests stay on your computer; the rest of what can leave is in [Privacy](../PRIVACY.md).
+
 ## No plan? A key works too
 
-No API key is needed when your agent is signed in on a plan. If you would rather use a key, there are three ways, described in [Install › An API key instead of a plan](../INSTALL.md#an-api-key-instead-of-a-plan).
+No API key is needed when your agent is signed in on a plan. A key of your own, or no plan and no key at all, works through OpenCode: [Free, and what it costs](cost.md).
 
 ## Your plan's limits
 

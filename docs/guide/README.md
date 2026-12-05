@@ -9,8 +9,10 @@ It is free and open source, and it runs on your own computer. Your files and pro
 ## Start here
 
 1. [Download the desktop app](desktop-app.md), or [install it with one line](../INSTALL.md).
-2. Connect [your agent and plan](your-agent.md): the AI you already use.
+2. Connect [your agent and plan](your-agent.md): the AI you already use. No paid plan? [Free, and what it costs](cost.md).
 3. Make [your first video](first-video.md).
+
+How it fits together: [How it works](how-it-works.md). A question? [Questions people ask](../FAQ.md).
 
 ## What it makes
 

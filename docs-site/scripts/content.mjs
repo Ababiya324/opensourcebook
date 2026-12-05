@@ -67,11 +67,16 @@ export async function gitIgnored(paths, dir = root) {
   return ignored;
 }
 
-/** The Markdown files in docs/ and docs/guide/, from the repository root, skipping git-ignored files. */
+// docs/README.md is the index of docs/ for reading on GitHub; on the site the sidebar is the index.
+const GITHUB_ONLY = new Set(['docs/README.md']);
+
+/** The Markdown files in docs/ and docs/guide/, from the repository root, skipping git-ignored files and GitHub's index. */
 export async function docsFiles() {
   const found = [];
   for (const dir of ['docs', 'docs/guide']) {
-    for (const name of await readdir(join(root, dir))) if (name.endsWith('.md')) found.push(`${dir}/${name}`);
+    for (const name of await readdir(join(root, dir))) {
+      if (name.endsWith('.md') && !GITHUB_ONLY.has(`${dir}/${name}`)) found.push(`${dir}/${name}`);
+    }
   }
   const ignored = await gitIgnored(found);
   return found.filter((file) => !ignored.has(file)).sort();

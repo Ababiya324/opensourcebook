@@ -55,8 +55,6 @@ When a newer version is out, **Update available** appears at the top right of ev
 
 ## How it works
 
-- **The agent you already have does the making.** Open Sourcebook starts the agent that is installed and signed in on your computer (Claude Code on a Claude plan, Codex on a ChatGPT plan, Antigravity on a Google plan, or another from [the table of agents](LIMITS.md#supported-agents)) and gives it a task. It uses the agent as it is, and never reads, stores or passes on your login.
-- **It gives the agent tools and knowledge.** The agent gets Open Sourcebook's tools (read a passage, write a card, build a scene, look at a frame) and skills to read (`skills/` and `services/scenes/skills/`). It is not given rules or gates.
-- **Four programs on your computer.** The engine (projects, sources, plans, and checking every cite), the web app, the agent connector (runs your agent) and the scenes service (draws, voices and renders videos and audio). One launcher starts all four and keeps them in step.
-- **Your projects are kept here.** Projects, sources and what was made live in a database and folders on this computer. There is no Open Sourcebook account and no Open Sourcebook server.
-- **In the box.** A shelf of 50 pieces (number lines, timelines, maps, sorting, graphs and so on) that videos are built from, four styles to pick from, and a finished example on Home to look at before you add your own.
+Your own agent does the making, on your computer, with Open Sourcebook's tools, and Open Sourcebook checks every cite: [How it works](guide/how-it-works.md).
+
+In the box: a shelf of 50 pieces (number lines, timelines, maps, sorting, graphs and so on) that videos are built from, four styles to pick from, and a finished example on Home to look at before you add your own.

@@ -22,7 +22,7 @@ test('page addresses are unique, and the home page is the plain guide to what it
 
 test('the guides for people come first and the pages for developers last', () => {
   const titles = metas()[''].pages.filter((p) => p.startsWith('---'));
-  assert.deepEqual(titles, ['---Get started---', '---Using it---', '---What it makes---', '---Project---', '---For developers---']);
+  assert.deepEqual(titles, ['---Get started---', '---Using it---', '---What it makes---', '---Help---', '---Project---', '---For developers---']);
   const sections = allPages().map((p) => p.section.title);
   assert.equal(sections.at(-1), 'For developers');
   for (const from of ['docs/STRUCTURE.md', 'docs/DECISIONS.md', 'docs/EXTENDING.md', 'docs/DEVELOPING.md']) {
@@ -56,7 +56,7 @@ test('links between docs become links between pages, and links to other files go
     'See [limits](../LIMITS.md#supported-agents), [the skill](../../skills/opensourcebook), [ok](https://example.com), `[not](a link)` and [here](#top).',
     'docs/guide/x.md', pagesByFile);
   assert.deepEqual(broken, []);
-  assert.match(markdown, /\[limits\]\(\/project\/limits#supported-agents\)/);
+  assert.match(markdown, /\[limits\]\(\/help\/limits#supported-agents\)/);
   assert.match(markdown, /\[the skill\]\(https:\/\/github\.com\/[^)]+\/tree\/main\/skills\/opensourcebook\)/);
   assert.match(markdown, /\(https:\/\/example\.com\)/);
   assert.match(markdown, /`\[not\]\(a link\)`/);

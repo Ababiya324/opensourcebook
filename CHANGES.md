@@ -6,6 +6,7 @@ The lines are kept under the day they landed and are never reordered, because an
 
 ## 2026-12-05
 
+- The docs have a Questions people ask page, a How it works page, a Free, and what it costs page, install steps for each system with what to click the first time, and a note on local models, so most questions have a heading to link to.
 - A web page you add keeps its figures and pictures: they are saved beside the page and its Markdown, which point to them, and videos and guides can show them like a PDF's figures.
 - A new docs page, How cite-checking works, says exactly what the word-for-word check on a cite compares, what happens when a cite fails in the chat and in each thing made, and what the check does not prove.
 - Open Sourcebook on your computer now runs the engine and the web app as plain Node programs, so starting no longer needs the Workers local runtime.
