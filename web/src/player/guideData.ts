@@ -1,6 +1,7 @@
 import type { Json, JsonObject } from "../api/types";
 import type { Cite } from "./blockData";
 import { mediaUrl } from "./media";
+import { t } from "../strings";
 
 /** One of the sources' own pictures under a point (engine/docs/guide.md, "figure"): the kept file and where it is from. */
 export interface GuideFigure {
@@ -45,10 +46,10 @@ export interface Guide {
 
 /** Where in its source a figure is, in words: "page 3", "at 1:05", or nothing. */
 export function figureSpot(figure: Pick<GuideFigure, "page" | "timestampMs">): string | undefined {
-  if (figure.page !== undefined) return `page ${figure.page}`;
+  if (figure.page !== undefined) return t("playerWords.page", { page: figure.page });
   if (figure.timestampMs === undefined) return undefined;
   const seconds = Math.floor(figure.timestampMs / 1000);
-  return `at ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+  return t("playerWords.atTime", { time: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}` });
 }
 
 /**

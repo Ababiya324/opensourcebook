@@ -6,16 +6,17 @@ import { updateShown, useUpdates } from "../../app/updatesSource";
 import { OutlineButton, PrimaryButton } from "../../design/Buttons";
 import { Icon } from "../../design/Icon";
 import { SectionHead } from "./SectionHead";
+import { t } from "../../strings";
 
 /** When the last look was, in a few words: "just now", "5 minutes ago", "3 hours ago", else the date. */
 function checkedWhen(at: string, now = Date.now()): string {
   const ms = now - Date.parse(at);
-  if (!Number.isFinite(ms) || ms < 60_000) return "just now";
+  if (!Number.isFinite(ms) || ms < 60_000) return t("updatesSection.justNow");
   const minutes = Math.round(ms / 60_000);
-  if (minutes < 60) return `${minutes} minute${minutes === 1 ? "" : "s"} ago`;
+  if (minutes < 60) return t(minutes === 1 ? "updatesSection.minuteAgoOne" : "updatesSection.minuteAgoMany", { n: minutes });
   const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours} hour${hours === 1 ? "" : "s"} ago`;
-  return `on ${new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short" })}`;
+  if (hours < 24) return t(hours === 1 ? "updatesSection.hourAgoOne" : "updatesSection.hourAgoMany", { n: hours });
+  return t("updatesSection.onDate", { date: new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short" }) });
 }
 
 /** The version as it reads, split into its number and the rest ("4c8528d of 2026-11-30"), for a quieter second part. */
@@ -32,7 +33,7 @@ function versionParts(view: UpdateView): { number: string; rest?: string } {
 function Found({ view, onOpen }: { view: UpdateView; onOpen: () => void }) {
   const { apply } = useUpdates();
   const [pressed, setPressed] = useState(false);
-  const checked = view.checkedAt ? `Checked ${checkedWhen(view.checkedAt)}` : undefined;
+  const checked = view.checkedAt ? t("updatesSection.checked", { when: checkedWhen(view.checkedAt) }) : undefined;
 
   async function go() {
     setPressed(true);
@@ -45,26 +46,26 @@ function Found({ view, onOpen }: { view: UpdateView; onOpen: () => void }) {
 
   if (view.state === "updating") {
     return (
-      <Row tile={<span className="upd-spin" />} tone="wait" title="Updating…">
-        Open Sourcebook opens again by itself when it is done.
+      <Row tile={<span className="upd-spin" />} tone="wait" title={t("updatesSection.updating")}>
+        {t("updatesSection.opensAgain")}
       </Row>
     );
   }
   if (updateShown(view) && view.latest) {
     const n = view.latest.notes.length;
-    const sub = [checked, n > 0 ? `${n} change${n === 1 ? "" : "s"}` : undefined].filter(Boolean).join(" · ");
+    const sub = [checked, n > 0 ? t(n === 1 ? "updatesSection.changeOne" : "updatesSection.changeMany", { n }) : undefined].filter(Boolean).join(" · ");
     return (
       <Row
         tile={<Icon name="sparkle" />}
-        title={`${view.latest.label} is out`}
+        title={t("updatesSection.isOut", { label: view.latest.label })}
         acts={
           <>
             <button type="button" className="upd-plain" aria-haspopup="dialog" onClick={onOpen}>
-              See what is new
+              {t("updatesSection.seeWhatsNew")}
             </button>
             {view.canUpdate && (
               <PrimaryButton disabled={pressed} onClick={() => void go()}>
-                {pressed ? "Starting…" : "Update and restart"}
+                {pressed ? t("updatesSection.starting") : t("updatesSection.updateAndRestart")}
               </PrimaryButton>
             )}
           </>
@@ -76,16 +77,16 @@ function Found({ view, onOpen }: { view: UpdateView; onOpen: () => void }) {
   }
   switch (view.state) {
     case "checking":
-      return <Row tile={<span className="upd-spin" />} tone="wait" title="Looking for a newer version…" />;
+      return <Row tile={<span className="upd-spin" />} tone="wait" title={t("updatesSection.looking")} />;
     case "current":
       return (
-        <Row tile={<Icon name="check" />} tone="ok" title="You have the newest version">
+        <Row tile={<Icon name="check" />} tone="ok" title={t("updatesSection.newest")}>
           {checked}
         </Row>
       );
     case "failed":
       return (
-        <Row tile={<Icon name="alert" />} tone="warn" title="Could not check">
+        <Row tile={<Icon name="alert" />} tone="warn" title={t("updatesSection.couldNotCheck")}>
           {view.message}
         </Row>
       );
@@ -137,15 +138,15 @@ export function UpdatesSection() {
   const version = view && versionParts(view);
   return (
     <section className="sx-sec" aria-labelledby={heading}>
-      <SectionHead id={heading} title="Updates">
-        Open Sourcebook looks for a newer version by itself and says so at the top right of every screen. You choose when to install it.
+      <SectionHead id={heading} title={t("settings.updates")}>
+        {t("updatesSection.lead")}
       </SectionHead>
       <div className="card upd-card">
-        <section className="upd-row" aria-label="This copy">
+        <section className="upd-row" aria-label={t("updatesSection.thisCopy")}>
           <div>
-            <span className="upd-lbl">This copy</span>
+            <span className="upd-lbl">{t("updatesSection.thisCopy")}</span>
             {!here ? (
-              <p>Only in the browser on the computer Open Sourcebook runs on.</p>
+              <p>{t("updatesSection.onlyHere")}</p>
             ) : !view || !version ? (
               <p>{error !== undefined ? errorText(error) : "…"}</p>
             ) : (
@@ -157,7 +158,7 @@ export function UpdatesSection() {
           </div>
           {canLook && (
             <OutlineButton className="upd-big" disabled={asking || view.state === "checking" || view.state === "updating"} onClick={() => void look()}>
-              {view.state === "checking" ? "Checking…" : "Check for updates"}
+              {view.state === "checking" ? t("updatesSection.checking") : t("updatesSection.checkForUpdates")}
             </OutlineButton>
           )}
         </section>
@@ -167,7 +168,7 @@ export function UpdatesSection() {
             <Found view={view} onOpen={() => setOpened(true)} />
             {view.run?.state === "failed" && (
               <p className="upd-alert" role="alert">
-                The last update, {new Date(view.run.at).toLocaleString()}, did not finish{view.run.message ? `: ${view.run.message}` : "."}
+                {view.run.message ? t("updatesSection.lastFailedWith", { date: new Date(view.run.at).toLocaleString(), message: view.run.message }) : t("updatesSection.lastFailed", { date: new Date(view.run.at).toLocaleString() })}
               </p>
             )}
             {error !== undefined && (

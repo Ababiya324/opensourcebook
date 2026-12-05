@@ -5,6 +5,7 @@ import { Icon } from "../../design/Icon";
 import { Checkbox } from "../../design/ui";
 import { useDismiss } from "../../design/useDismiss";
 import { useNarrow } from "../../sources/useNarrow";
+import { t } from "../../strings";
 
 /**
  * The sources chip in the chat box, "N sources", and what it opens: which
@@ -32,7 +33,7 @@ export function SourcesChip({
   const box = useDismiss<HTMLSpanElement>(open, () => setOpen(false));
   const on = sources.filter((s) => !unselected.has(s.id)).length;
   if (sources.length === 0) return null;
-  const words = on === sources.length ? `${on} source${on === 1 ? "" : "s"}` : `${on} of ${sources.length} sources`;
+  const words = on === sources.length ? (on === 1 ? t("sourcesPop.sourceOne", { n: on }) : t("sourcesPop.sourceMany", { n: on })) : t("sourcesPop.someOf", { on, n: sources.length });
   function tick(id: string, yes: boolean) {
     const next = new Set(unselected);
     if (yes) next.delete(id);
@@ -41,7 +42,7 @@ export function SourcesChip({
   }
   return (
     <span className="cchip-at" ref={box}>
-      <button type="button" className={`cchip${open ? " on" : ""}${on < sources.length ? " some" : ""}`} aria-expanded={open} aria-haspopup="dialog" aria-label={`This chat reads ${words}. Change`} disabled={disabled} onClick={() => setOpen(!open)}>
+      <button type="button" className={`cchip${open ? " on" : ""}${on < sources.length ? " some" : ""}`} aria-expanded={open} aria-haspopup="dialog" aria-label={t("sourcesPop.chipLabel", { words })} disabled={disabled} onClick={() => setOpen(!open)}>
         {narrow ? (
           <>
             <Icon name="doc" />
@@ -53,13 +54,13 @@ export function SourcesChip({
       </button>
       {open && narrow && <div className="srcpop-scrim" aria-hidden="true" onClick={() => setOpen(false)} />}
       {open && (
-        <div className="cpop srcpop" role="dialog" aria-label="This chat reads" onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
+        <div className="cpop srcpop" role="dialog" aria-label={t("sourcesPop.reads")} onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
           {narrow && <span className="srcpop-grab" aria-hidden="true" />}
           <div className="srcpop-hd">
-            <b>This chat reads</b>
+            <b>{t("sourcesPop.reads")}</b>
             {on < sources.length && (
               <button type="button" className="link small" onClick={() => onChange(new Set())}>
-                Use all {sources.length}
+                {t("sourcesPop.useAll", { n: sources.length })}
               </button>
             )}
           </div>
@@ -68,7 +69,7 @@ export function SourcesChip({
               const yes = !unselected.has(s.id);
               return (
                 <li key={s.id} className={yes ? undefined : "off"}>
-                  <Checkbox checked={yes} onChange={(v) => tick(s.id, v)} label={`Read ${s.title} in this chat`} />
+                  <Checkbox checked={yes} onChange={(v) => tick(s.id, v)} label={t("sourcesPop.readIn", { title: s.title })} />
                   <span>
                     <b>{s.title}</b>
                     <small>{sourceKind(s)}</small>
@@ -87,10 +88,10 @@ export function SourcesChip({
               }}
             >
               <Icon name="plus" />
-              Add sources
+              {t("sourcesPop.add")}
             </button>
           )}
-          <p className="srcpop-note">Same ticks as the Sources panel. What you make from this chat reads these too.</p>
+          <p className="srcpop-note">{t("sourcesPop.note")}</p>
         </div>
       )}
     </span>

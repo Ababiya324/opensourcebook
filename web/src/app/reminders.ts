@@ -10,6 +10,7 @@ import type { ApiClient } from "../api/client";
 import type { DueStage } from "../api/types";
 import { dueName, localDay } from "../plan/days";
 import { useApi } from "./context";
+import { t } from "../strings";
 
 const ON_KEY = "opensourcebook.reminders";
 const LAST_KEY = "opensourcebook.reminded";
@@ -64,10 +65,10 @@ export function reminderText(stages: readonly DueStage[]): { title: string; body
   if (now.length === 0) return undefined;
   const today = now.filter((s) => s.when === "today").length;
   const missed = now.length - today;
-  const count = (n: number) => `${n} stage${n === 1 ? "" : "s"}`;
-  const title = today && missed ? `${count(today)} due today, ${missed} missed` : today ? `${count(today)} due today` : `${count(missed)} missed`;
-  const names = now.slice(0, 3).map((s) => `${dueName(s)} (${s.planTitle || "Untitled plan"})`);
-  const body = `${names.join(", ")}${now.length > 3 ? ` and ${now.length - 3} more` : ""}`;
+  const count = (n: number) => t(n === 1 ? "reminders.stageOne" : "reminders.stageMany", { n });
+  const title = today && missed ? t("reminders.dueAndMissed", { stages: count(today), missed }) : today ? t("reminders.due", { stages: count(today) }) : t("reminders.missed", { stages: count(missed) });
+  const names = now.slice(0, 3).map((s) => t("reminders.name", { name: dueName(s), plan: s.planTitle || t("reminders.untitledPlan") }));
+  const body = now.length > 3 ? t("reminders.bodyMore", { names: names.join(", "), n: now.length - 3 }) : names.join(", ");
   const first = now.find((s) => s.when === "today") ?? now[0]!;
   return { title, body, planId: first.planId, projectId: first.projectId };
 }

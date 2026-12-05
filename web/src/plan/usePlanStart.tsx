@@ -6,7 +6,7 @@ import { findFormat } from "../design/formatLook";
 import { pickIdOf } from "../make/madeBy";
 import { agentField, type MakerPick } from "../make/makerKey";
 import { MakerPicker } from "../make/MakerPicker";
-import { isPickNeeded, PICK_MAKER } from "../make/pickNeeded";
+import { isPickNeeded, pickMaker } from "../make/pickNeeded";
 import { usePlan } from "./PlanContext";
 
 /** A shape whose items in the plan leave who makes them open, and those items: what the engine asks a pick for. */
@@ -68,7 +68,7 @@ export function usePlanStart(): { start: () => Promise<void>; picker: ReactNode 
     <MakerPicker
       scope={asking.scope}
       value={null}
-      note={PICK_MAKER}
+      note={pickMaker()}
       onChange={(pick) => {
         if (pick) void run({ pick, items: asking.items });
       }}

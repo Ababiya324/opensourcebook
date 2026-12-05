@@ -12,11 +12,12 @@ import { RemoveSource, RenameSource, SourceMenu } from "../sources/SourceActions
 import { useRetrySource, useSourceNotes, type SourceNote } from "../sources/useSourceNotes";
 import { extractionText, readMark } from "../sources/sourceText";
 import "../sources/sources.css";
+import { t } from "../strings";
 import "./inbox.css";
 
 /** Sources not filed into a project yet. */
 export function Inbox() {
-  useTitle("Inbox");
+  useTitle(t("inbox.title"));
   const client = useApi();
   const { refreshInbox } = useAppData();
   const sources = useLoad(() => client.all((q) => client.inbox(q)), [client]);
@@ -46,32 +47,32 @@ export function Inbox() {
   return (
     <div className="inbox">
       <div className="page-h">
-        <h1>Inbox</h1>
-        <button className="btn ghost" type="button" aria-label="Add to the Inbox" aria-expanded={adding} onClick={() => setAdding(!adding)}>
+        <h1>{t("inbox.title")}</h1>
+        <button className="btn ghost" type="button" aria-label={t("inbox.addToInbox")} aria-expanded={adding} onClick={() => setAdding(!adding)}>
           <Icon name="plus" />
-          Add
+          {t("inbox.add")}
         </button>
       </div>
-      <p className="page-lead">Sources you saved that are not in a project yet, such as a link shared from your phone. File one into a project to ask about it and make things from it.</p>
+      <p className="page-lead">{t("inbox.lead")}</p>
       {adding && (
         <div className="card addcard">
           <AddSources onAdded={changed} />
         </div>
       )}
-      <LoadState loading={sources.loading && !sources.data} error={sources.error} what="the Inbox" onRetry={() => void sources.reload()} />
+      <LoadState loading={sources.loading && !sources.data} error={sources.error} what={t("inbox.theInbox")} onRetry={() => void sources.reload()} />
       <ErrorNotice error={error} />
       {sources.data && list.length === 0 && (
         <div className="empty-big">
-          <b>Inbox is empty</b>
+          <b>{t("inbox.empty")}</b>
         </div>
       )}
       {list.length > 0 && (
         <>
           {picked.size > 0 ? (
-            <div className="bulk" role="region" aria-label="Selected sources">
-              <b>{picked.size} selected</b>
-              <select aria-label="File selected into" value={bulkTarget} onChange={(e) => setBulkTarget(e.target.value)}>
-                <option value="">Choose project…</option>
+            <div className="bulk" role="region" aria-label={t("inbox.selectedSources")}>
+              <b>{t("inbox.selected", { n: picked.size })}</b>
+              <select aria-label={t("inbox.fileSelectedInto")} value={bulkTarget} onChange={(e) => setBulkTarget(e.target.value)}>
+                <option value="">{t("inbox.chooseProject")}</option>
                 {(projects.data ?? []).map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.title}
@@ -79,17 +80,17 @@ export function Inbox() {
                 ))}
               </select>
               <button className="btn sm" type="button" disabled={!bulkTarget} onClick={fileMany}>
-                File them
+                {t("inbox.fileThem")}
               </button>
               <span className="sp" />
               <button className="btn ghost sm" type="button" onClick={() => setPicked(new Set())}>
-                Clear
+                {t("inbox.clear")}
               </button>
             </div>
           ) : (
             <div className="selrow">
-              <Checkbox checked={false} label="Select all" onChange={() => setPicked(new Set(list.map((s) => s.id)))} />
-              Select all
+              <Checkbox checked={false} label={t("inbox.selectAll")} onChange={() => setPicked(new Set(list.map((s) => s.id)))} />
+              {t("inbox.selectAll")}
             </div>
           )}
           <ul className="card rows">
@@ -114,7 +115,7 @@ export function Inbox() {
           </ul>
         </>
       )}
-      <p className="foot">Things you share or upload without picking a project wait here until you file them.</p>
+      <p className="foot">{t("inbox.foot")}</p>
     </div>
   );
 }
@@ -128,10 +129,10 @@ function via(source: Source): { icon: string; text: string } {
     } catch {
       /* keep the raw link */
     }
-    return { icon: "link", text: `Link · ${host}` };
+    return { icon: "link", text: t("inbox.viaLink", { host }) };
   }
-  if (source.uploadId) return { icon: "upload", text: "Uploaded" };
-  return { icon: "paste", text: "Pasted" };
+  if (source.uploadId) return { icon: "upload", text: t("inbox.uploaded") };
+  return { icon: "paste", text: t("inbox.pasted") };
 }
 
 /** The option that makes a new project from the source. */
@@ -194,7 +195,7 @@ function InboxRow({
   return (
     <li className={`row${picked ? " sel" : ""}`}>
       <span className="pick">
-        <Checkbox checked={picked} label={`Select ${source.title}`} onChange={onPick} />
+        <Checkbox checked={picked} label={t("inbox.selectNamed", { title: source.title })} onChange={onPick} />
       </span>
       <span className="ic">
         <Icon name={v.icon} />
@@ -212,7 +213,7 @@ function InboxRow({
           {source.status !== "ready" && !(failed && note?.error && !retrying) && (
             <>
               {" · "}
-              <span className={`st ${status.tone}`}>{retrying ? "Reading…" : status.text}</span>
+              <span className={`st ${status.tone}`}>{retrying ? t("inbox.reading") : status.text}</span>
             </>
           )}
           {mark && (
@@ -227,11 +228,11 @@ function InboxRow({
             {note?.error && <span>{note.error}</span>}
             {source.retryable !== false && (
               <button className="link small" type="button" onClick={onRetry}>
-                Try again
+                {t("inbox.tryAgain")}
               </button>
             )}
             <button className="link small" type="button" onClick={() => setRemoving(true)}>
-              Remove
+              {t("inbox.remove")}
             </button>
           </div>
         )}
@@ -239,24 +240,24 @@ function InboxRow({
       </div>
       <select
         className="fileto"
-        aria-label={`File ${source.title} to a project`}
+        aria-label={t("inbox.fileNamed", { title: source.title })}
         value=""
         disabled={busy}
         onChange={(e) => (e.target.value === NEW ? void newProject() : e.target.value && void file(e.target.value))}
       >
-        <option value="">File to project…</option>
+        <option value="">{t("inbox.fileToProject")}</option>
         {projects.map((p) => (
           <option key={p.id} value={p.id}>
             {p.title}
           </option>
         ))}
-        <option value={NEW}>A new project from this</option>
+        <option value={NEW}>{t("inbox.newFromThis")}</option>
       </select>
       <SourceMenu source={source} onRename={() => setRenaming(true)} onRemove={() => setRemoving(true)} />
       {removing && (
         <RemoveSource
           source={source}
-          place="the Inbox"
+          place={t("inbox.theInbox")}
           onCancel={() => setRemoving(false)}
           onDone={() => {
             setRemoving(false);

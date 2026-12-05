@@ -67,6 +67,7 @@ Audio was the first shape added after the registry was built, and these are the 
 | --- | --- |
 | Add a notes or chat export reader | `engine/src/sources/formats/`, one reader and an entry in `registry.ts`; upload types are described there too |
 | Change what the app looks like | `web/src/design/`, `web/src/screens/` |
+| Change or translate the words on screen | `web/src/strings/en.ts`, one file for every word the web app shows; a language is a copy of it ([`docs/TRANSLATING.md`](TRANSLATING.md)) |
 | Change how a chat turn or a plan is written | `engine/src/chat/` |
 | Change how flashcards or a quiz are made or checked | `engine/src/engines/flashcards/`, `engine/src/engines/quiz/`, `engine/src/cards/` |
 | Change how a video is drawn | `services/scenes/engine/` |

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { folderDialog } from "./folderDialog";
+import { t } from "../strings";
 
 
 /**
@@ -44,11 +45,11 @@ export function FolderField({
             })
           }
         >
-          {busy ? "Working…" : "Choose a folder…"}
+          {busy ? t("folderField.working") : t("folderField.choose")}
         </button>
         {onCancel && (
           <button className="link small" type="button" onClick={onCancel}>
-            Cancel
+            {t("folderField.cancel")}
           </button>
         )}
       </span>
@@ -59,7 +60,7 @@ export function FolderField({
       <input
         type="text"
         aria-label={label}
-        placeholder="/Users/you/Documents/Course"
+        placeholder={t("folderField.placeholder")}
         value={path}
         spellCheck={false}
         onChange={(e) => setPath(e.target.value)}
@@ -71,14 +72,14 @@ export function FolderField({
         }}
       />
       <button className="mini" type="button" disabled={busy || !path.trim()} onClick={pickTyped}>
-        {busy ? "Working…" : action}
+        {busy ? t("folderField.working") : action}
       </button>
       {onCancel && (
         <button className="link small" type="button" onClick={onCancel}>
-          Cancel
+          {t("folderField.cancel")}
         </button>
       )}
-      <small>The folder's whole path on this computer.</small>
+      <small>{t("folderField.hint")}</small>
     </span>
   );
 }

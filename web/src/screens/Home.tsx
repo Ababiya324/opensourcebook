@@ -15,6 +15,7 @@ import { ExampleCard, ProjectCardFace, ProjectCardFooter } from "./StartHere";
 import { EXAMPLES } from "./examples";
 import { makingNow } from "./planStatus";
 import { bestMade, FACE_LOOKS_AT } from "./projectFace";
+import { t } from "../strings";
 import "./home.css";
 
 interface ProjectSummary {
@@ -121,17 +122,17 @@ export function Home() {
   return (
     <>
       <div className="home-head">
-        <h1>Projects</h1>
+        <h1>{t("home.projects")}</h1>
         <PrimaryButton icon="plus" onClick={() => setCreating(true)}>
-          New project
+          {t("home.newProject")}
         </PrimaryButton>
       </div>
-      <LoadState loading={summaries.loading && !summaries.data} error={summaries.error} what="projects" onRetry={() => void summaries.reload()} />
+      <LoadState loading={summaries.loading && !summaries.data} error={summaries.error} what={t("home.what")} onRetry={() => void summaries.reload()} />
       {search && summaries.data && visible.length === 0 && !exampleMatches ? (
-        <Empty title={`Nothing matches “${search}”`}>
-          Try fewer words, or{" "}
+        <Empty title={t("home.noMatch", { search })}>
+          {t("home.tryFewer")}{" "}
           <button className="link" type="button" onClick={clearSearch}>
-            clear the search
+            {t("home.clearSearch")}
           </button>
           .
         </Empty>
@@ -193,7 +194,7 @@ function ProjectCard({ summary, onChange, onDeleted }: { summary: ProjectSummary
         <input
           className="ipt"
           autoFocus
-          aria-label="Project title"
+          aria-label={t("home.projectTitle")}
           maxLength={200}
           value={title}
           onChange={(e) => setTitle(e.target.value)}
@@ -201,10 +202,10 @@ function ProjectCard({ summary, onChange, onDeleted }: { summary: ProjectSummary
         />
         <span className="acts">
           <button className="mini go" type="submit">
-            Save
+            {t("home.save")}
           </button>
           <button className="mini" type="button" onClick={() => (setTitle(project.title), setRenaming(false))}>
-            Cancel
+            {t("home.cancel")}
           </button>
         </span>
         <ErrorNotice error={error} />
@@ -241,9 +242,9 @@ function ProjectCard({ summary, onChange, onDeleted }: { summary: ProjectSummary
         className="pmenu"
         name={project.title}
         items={[
-          { label: "Rename", run: () => setRenaming(true) },
-          { label: "Archive", note: "keeps everything", run: () => void act(() => client.archiveProject(project.id)) },
-          { label: "Delete…", danger: true, run: () => (onDeleted(undefined), setDeleting(true)) },
+          { label: t("home.rename"), run: () => setRenaming(true) },
+          { label: t("home.archive"), note: t("home.keepsEverything"), run: () => void act(() => client.archiveProject(project.id)) },
+          { label: t("home.deleteMenu"), danger: true, run: () => (onDeleted(undefined), setDeleting(true)) },
         ]}
       />
       <ErrorNotice error={error} />
@@ -268,9 +269,9 @@ function ProjectCard({ summary, onChange, onDeleted }: { summary: ProjectSummary
 
 /** The words of the making tag: "Making video · 4 min"; on a phone only the minutes ("4 min"), or "Making" when none are known. */
 function makingText(m: { what?: string; waiting: boolean; minutes?: number }, narrow: boolean): string {
-  const left = m.minutes !== undefined ? `${m.minutes} min` : undefined;
-  if (narrow) return left ?? (m.waiting ? "Waiting" : "Making");
-  const head = `${m.waiting ? "Waiting" : "Making"}${m.what ? ` ${m.what}` : ""}`;
+  const left = m.minutes !== undefined ? t("home.minutes", { n: m.minutes }) : undefined;
+  if (narrow) return left ?? (m.waiting ? t("home.waiting") : t("home.making"));
+  const head = m.what ? t(m.waiting ? "home.waitingWhat" : "home.makingWhat", { what: m.what }) : m.waiting ? t("home.waiting") : t("home.making");
   return left ? `${head} · ${left}` : head;
 }
 
@@ -308,9 +309,9 @@ function Archived({ projects, onChange, onDeleted }: { projects: Project[]; onCh
     }
   }
   return (
-    <section className="archived" aria-label="Archived projects">
+    <section className="archived" aria-label={t("home.archivedProjects")}>
       <button className="link" type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
-        Archived ({projects.length})
+        {t("home.archived", { n: projects.length })}
         <Icon name={open ? "up" : "down"} />
       </button>
       {open && (
@@ -319,10 +320,10 @@ function Archived({ projects, onChange, onDeleted }: { projects: Project[]; onCh
             <li key={p.id}>
               <Link to={`/projects/${p.id}`}>{p.title}</Link>
               <button className="mini" type="button" onClick={() => void restore(p.id)}>
-                Restore
+                {t("home.restore")}
               </button>
-              <button className="mini quietdanger" type="button" aria-label={`Delete ${p.title}`} onClick={() => (onDeleted(undefined), setDeleting(p))}>
-                Delete…
+              <button className="mini quietdanger" type="button" aria-label={t("home.deleteNamed", { title: p.title })} onClick={() => (onDeleted(undefined), setDeleting(p))}>
+                {t("home.deleteMenu")}
               </button>
             </li>
           ))}

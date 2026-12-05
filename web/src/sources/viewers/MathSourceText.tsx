@@ -3,6 +3,7 @@ import { TeX } from "../../player/TeX";
 import { Code } from "./NoteViewer";
 import { richRuns } from "./richMarkup";
 import "./rich-viewers.css";
+import { t } from "../../strings";
 
 // eslint-disable-next-line react-refresh/only-export-components
 export { hasRichMarkup } from "./richMarkup";
@@ -37,8 +38,8 @@ export function MathSourceText({ text, sources = [], onOpenSource }: MathSourceT
       const matches = sources.filter((source) => normalize(source.title) === normalize(page));
       const source = matches.length === 1 ? matches[0] : undefined;
       return source && onOpenSource
-        ? <button key={i} type="button" className="rsv-wikilink" onClick={() => onOpenSource(source.id)} title={`Open ${source.title}`}>{label}</button>
-        : <span key={i} className="rsv-wikilink rsv-wikilink-unresolved" title={source ? source.title : "Source not found"}>{label}</span>;
+        ? <button key={i} type="button" className="rsv-wikilink" onClick={() => onOpenSource(source.id)} title={t("sourceViewer.openSource", { title: source.title })}>{label}</button>
+        : <span key={i} className="rsv-wikilink rsv-wikilink-unresolved" title={source ? source.title : t("sourceViewer.sourceNotFound")}>{label}</span>;
     }
     return run.text;
   })}</div>;

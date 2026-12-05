@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useFormats } from "../app/context";
 import { StylePicker, StyleThumb } from "./StylePicker";
 import { styleList, styleOf } from "./styles";
+import { t } from "../strings";
 import "./make.css";
 
 export interface StyleRowProps {
@@ -19,10 +20,10 @@ export function StyleRow({ value, onChange, format }: StyleRowProps) {
   const style = styleOf(list, value);
   return (
     <>
-      <button type="button" className="st-row" aria-label={`${list.field.label}: ${style?.label ?? "none picked"}. Change`} onClick={() => setOpen(true)}>
+      <button type="button" className="st-row" aria-label={t("makeStyles.rowAria", { label: list.field.label, style: style?.label ?? t("makeStyles.nonePicked") })} onClick={() => setOpen(true)}>
         <StyleThumb option={style} className="st-row-thumb" />
-        <b>{style?.label ?? "Pick a style"}</b>
-        <span className="st-change">Change</span>
+        <b>{style?.label ?? t("makeStyles.pickStyle")}</b>
+        <span className="st-change">{t("makeStyles.change")}</span>
       </button>
       {open && <StylePicker value={value} format={format} onChange={onChange} onClose={() => setOpen(false)} />}
     </>

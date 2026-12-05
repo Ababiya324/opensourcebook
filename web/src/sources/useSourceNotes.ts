@@ -4,6 +4,7 @@ import type { Source } from "../api/types";
 import { useApi } from "../app/context";
 import { useLoad } from "../app/useLoad";
 import { readMark } from "./sourceText";
+import { t } from "../strings";
 
 /** What a source's row says beside its name, from its reading: why it failed, or what could not be read. */
 export interface SourceNote {
@@ -42,8 +43,8 @@ export function useRetrySource(onRead: (id: string, note: SourceNote) => void, a
       const d = await client.retrySource(source.id);
       onRead(source.id, d.extraction.errorMessage ? { error: d.extraction.errorMessage } : {});
     } catch (e) {
-      if (isApiError(e, "source_busy")) onRead(source.id, { error: "It is being read right now. This updates when it is done." });
-      else if (!isApiError(e, "source_not_failed")) onRead(source.id, { error: isApiError(e) ? e.message : "It could not be read again just now." });
+      if (isApiError(e, "source_busy")) onRead(source.id, { error: t("sourceKind.busy") });
+      else if (!isApiError(e, "source_not_failed")) onRead(source.id, { error: isApiError(e) ? e.message : t("sourceKind.retryFailed") });
     } finally {
       setRetrying(undefined);
       await after();

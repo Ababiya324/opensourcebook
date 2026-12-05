@@ -6,6 +6,7 @@ import { codeTokens, frontMatter } from "./noteParts";
 import { richRuns } from "./richMarkup";
 import type { ViewerProps } from "./types";
 import "./rich-viewers.css";
+import { t } from "../../strings";
 
 type Sources = ReadonlyArray<{ id: string; title: string }>;
 
@@ -24,7 +25,7 @@ export function NoteViewer({ text, sources = [], onOpenSource }: Pick<ViewerProp
   return (
     <article className="rsv-note">
       {props.length > 0 && (
-        <ul className="rsv-note-props" aria-label="Properties">
+        <ul className="rsv-note-props" aria-label={t("sourceViewer.properties")}>
           {props.map((p) => (
             <li key={p.key}>
               {p.key}: {p.value}
@@ -100,11 +101,11 @@ function Rich({ text, sources, onOpenSource }: { text: string; sources: Sources;
           const matches = sources.filter((s) => normalize(s.title) === normalize(page));
           const source = matches.length === 1 ? matches[0] : undefined;
           return source && onOpenSource ? (
-            <button key={i} type="button" className="rsv-wikilink" onClick={() => onOpenSource(source.id)} title={`Open ${source.title}`}>
+            <button key={i} type="button" className="rsv-wikilink" onClick={() => onOpenSource(source.id)} title={t("sourceViewer.openSource", { title: source.title })}>
               {label}
             </button>
           ) : (
-            <span key={i} className="rsv-wikilink rsv-wikilink-unresolved" title={source ? source.title : "Source not found"}>
+            <span key={i} className="rsv-wikilink rsv-wikilink-unresolved" title={source ? source.title : t("sourceViewer.sourceNotFound")}>
               {label}
             </span>
           );

@@ -1,3 +1,4 @@
+import { useLanguage } from "./strings";
 import { Navigate, Route, Routes } from "react-router";
 import { Shell } from "./app/Shell";
 import { FirstRun } from "./firstrun/FirstRun";
@@ -20,8 +21,10 @@ function LibraryTab() {
 }
 
 export function App() {
+  // Every screen is drawn again in a newly picked language.
+  const language = useLanguage();
   return (
-    <Routes>
+    <Routes key={language}>
       {/* A project, a player and the phone's feed fill the window, without the shell. */}
       <Route path="projects/:id" element={<ProjectScreen />} />
       <Route path="outputs/:id" element={<PlayerScreen />} />

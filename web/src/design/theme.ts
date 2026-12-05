@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { t } from "../strings";
 
 /**
  * Light or dark. The person's choice in Settings is kept on this device;
@@ -10,9 +11,9 @@ import { useCallback, useState } from "react";
 export type ThemeChoice = "system" | "light" | "dark";
 
 export const THEME_CHOICES: ReadonlyArray<{ value: ThemeChoice; label: string }> = [
-  { value: "system", label: "System" },
-  { value: "light", label: "Light" },
-  { value: "dark", label: "Dark" },
+  { value: "system", get label() { return t("appTheme.system"); } },
+  { value: "light", get label() { return t("appTheme.light"); } },
+  { value: "dark", get label() { return t("appTheme.dark"); } },
 ];
 
 const KEY = "opensourcebook.theme";

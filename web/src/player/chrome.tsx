@@ -5,6 +5,7 @@ import { UpdateButton } from "../app/UpdateButton";
 import { ThreadButton } from "../thread/Thread";
 import { createPortal } from "react-dom";
 import { ChromeSink, ChromeSlotActive, ChromeToolsTarget, useStepGestures, type ChromeReport, type Segment, type Sink } from "./useChrome";
+import { t } from "../strings";
 import "./chrome.css";
 
 export type { ChromeReport, Segment } from "./useChrome";
@@ -109,7 +110,7 @@ export function PlayerChrome({
   const isFull = variant === "full";
   return (
     <div className={`pchrome pc-${variant}`} style={tone ? ({ "--pc-tone": `var(--fmt-${tone}-fg)` } as CSSProperties) : undefined}>
-      <section ref={main} className={`pc-main${dark ? " dark" : ""}${report?.behind ? " behind" : ""}`} aria-label={`Playing: ${shown}`}>
+      <section ref={main} className={`pc-main${dark ? " dark" : ""}${report?.behind ? " behind" : ""}`} aria-label={t("playerChrome.playing", { title: shown })}>
         <div className="pc-stage">
           <ChromeToolsTarget.Provider value={tools}>{children}</ChromeToolsTarget.Provider>
         </div>
@@ -132,7 +133,7 @@ export function PlayerChrome({
           <UpdateButton />
           {talk && <ThreadButton className="pc-ib pc-talk" count={talk.count} open={talk.open} onToggle={talk.onToggle} />}
           {done && (
-            <button type="button" className={`pc-ib pc-done${done.done ? " on" : ""}`} aria-label="Done" aria-pressed={done.done} title={done.done ? "Done. Press again to undo." : "Mark done"} onClick={done.onToggle}>
+            <button type="button" className={`pc-ib pc-done${done.done ? " on" : ""}`} aria-label={t("playerChrome.done")} aria-pressed={done.done} title={done.done ? t("playerChrome.doneUndo") : t("playerChrome.markDone")} onClick={done.onToggle}>
               <Icon name="done" />
             </button>
           )}
@@ -182,7 +183,7 @@ export function ChromeToolsHere({ target, children }: { target: HTMLElement | nu
 export function SegmentLine({ segments }: { segments: Segment[] }) {
   const done = segments.filter((s) => s !== "todo" && s !== "now").length;
   return (
-    <div className="pc-line pc-segs" role="progressbar" aria-label="Where you are" aria-valuemin={0} aria-valuemax={segments.length} aria-valuenow={done}>
+    <div className="pc-line pc-segs" role="progressbar" aria-label={t("playerChrome.whereYouAre")} aria-valuemin={0} aria-valuemax={segments.length} aria-valuenow={done}>
       {segments.map((s, i) => (
         <span key={i} className={`pc-seg ${s}`} />
       ))}
@@ -218,9 +219,9 @@ export function ProgressLine({ progress, marks = [], onSeek }: { progress: numbe
         <span key={m} className="pc-mark" style={{ left: `${m * 100}%` }} />
       ))}
       {onSeek ? (
-        <input type="range" aria-label="Where you are" min={0} max={1000} step={1} value={shown} aria-valuetext={`${shown / 10}%`} onChange={(e) => { const value = Number(e.target.value); if (scrubbing.current) setScrub(value); else onSeek(value / 1000); }} onPointerDown={() => { scrubbing.current = true; }} onPointerUp={(e) => { if (!scrubbing.current) return; scrubbing.current = false; setScrub(null); onSeek(Number(e.currentTarget.value) / 1000); }} onPointerCancel={() => { scrubbing.current = false; setScrub(null); }} />
+        <input type="range" aria-label={t("playerChrome.whereYouAre")} min={0} max={1000} step={1} value={shown} aria-valuetext={`${shown / 10}%`} onChange={(e) => { const value = Number(e.target.value); if (scrubbing.current) setScrub(value); else onSeek(value / 1000); }} onPointerDown={() => { scrubbing.current = true; }} onPointerUp={(e) => { if (!scrubbing.current) return; scrubbing.current = false; setScrub(null); onSeek(Number(e.currentTarget.value) / 1000); }} onPointerCancel={() => { scrubbing.current = false; setScrub(null); }} />
       ) : (
-        <span className="sr-only" role="progressbar" aria-label="Where you are" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)} />
+        <span className="sr-only" role="progressbar" aria-label={t("playerChrome.whereYouAre")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)} />
       )}
     </div>
   );

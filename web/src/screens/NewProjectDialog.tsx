@@ -16,11 +16,12 @@ import { useNarrow } from "../sources/useNarrow";
 import "../sources/sources.css";
 import { folderTitle } from "./folderTitle";
 import { finishProject } from "./startProject";
+import { t } from "../strings";
 
 type Way = "folder" | "sources";
-const WAYS: ReadonlyArray<{ value: Way; label: string }> = [
-  { value: "sources", label: "Pick sources" },
-  { value: "folder", label: "Open a folder" },
+const WAYS = (): ReadonlyArray<{ value: Way; label: string }> => [
+  { value: "sources", label: t("newProject.pickSources") },
+  { value: "folder", label: t("newProject.openAFolder") },
 ];
 
 /** The way picked or used last, so New project opens on it next time. */
@@ -200,21 +201,21 @@ export function NewProjectDialog({ onClose, projects = [] }: { onClose: () => vo
       >
         {narrow && <span className="np-grab" aria-hidden="true" />}
         <div className="np-dh">
-          <h2 id={titleId}>New project</h2>
-          <button type="button" className="ib" aria-label="Close" disabled={busy} onClick={onClose}>
+          <h2 id={titleId}>{t("newProject.title")}</h2>
+          <button type="button" className="ib" aria-label={t("newProject.close")} disabled={busy} onClick={onClose}>
             <Icon name="x" />
           </button>
         </div>
         <form className="np-form" onSubmit={submit}>
           {here && (
             <div className="np-ways">
-              <Segmented options={WAYS} value={way} onChange={(next) => (pickWay(next), setError(undefined))} label="How to start" />
+              <Segmented options={WAYS()} value={way} onChange={(next) => (pickWay(next), setError(undefined))} label={t("newProject.howToStart")} />
             </div>
           )}
           {way === "folder" ? (
             <>
               <div className="field">
-                <span>Folder</span>
+                <span>{t("newProject.folder")}</span>
                 {folder ? (
                   <div className="np-folder">
                     <span className="np-folder-ico" aria-hidden="true">
@@ -225,27 +226,27 @@ export function NewProjectDialog({ onClose, projects = [] }: { onClose: () => vo
                       <code title={folder}>{folder}</code>
                     </span>
                     <OutlineButton className="np-cancel" disabled={busy} onClick={() => setFolder(undefined)}>
-                      Change
+                      {t("newProject.change")}
                     </OutlineButton>
                   </div>
                 ) : folderDialog() ? (
                   <button type="button" className="np-choose" disabled={busy} onClick={() => void folderDialog()?.().then((path) => path && choose(path))}>
                     <Icon name="folder" />
                     <span>
-                      <b>Choose a folder…</b>
-                      <small>Its files become your sources and stay where they are</small>
+                      <b>{t("newProject.chooseFolder")}</b>
+                      <small>{t("newProject.chooseFolderHint")}</small>
                     </span>
                   </button>
                 ) : (
-                  <FolderField label="Folder to open" action="Use" busy={busy} onPick={choose} />
+                  <FolderField label={t("newProject.folderToOpen")} action={t("newProject.use")} busy={busy} onPick={choose} />
                 )}
               </div>
               <label className="field">
-                <span>Name</span>
+                <span>{t("newProject.name")}</span>
                 <input
                   ref={nameRef}
                   className="ipt"
-                  placeholder="Taken from the folder"
+                  placeholder={t("newProject.takenFromFolder")}
                   maxLength={200}
                   value={title}
                   disabled={busy}
@@ -254,24 +255,24 @@ export function NewProjectDialog({ onClose, projects = [] }: { onClose: () => vo
               </label>
               <div className={`np-sync${sync ? " on" : ""}`}>
                 <span className="np-sync-txt">
-                  <b>Keep in sync</b>
+                  <b>{t("newProject.keepInSync")}</b>
                   <span>
                     {sync
-                      ? "New and changed files show up within a few seconds while Open Sourcebook is open. Nothing is copied."
-                      : "The files are read once now. Later changes in the folder are not picked up."}
+                      ? t("newProject.syncOn")
+                      : t("newProject.syncOff")}
                   </span>
                 </span>
-                <Switch checked={sync} onChange={setSync} label="Keep in sync" disabled={busy} />
+                <Switch checked={sync} onChange={setSync} label={t("newProject.keepInSync")} disabled={busy} />
               </div>
             </>
           ) : (
             <>
               <label className="field">
-                <span>Name</span>
+                <span>{t("newProject.name")}</span>
                 <input
                   ref={nameRef}
                   className="ipt"
-                  placeholder={narrow ? "Leave blank to name it from a source" : "Leave blank to name it from your first source"}
+                  placeholder={narrow ? t("newProject.blankNameShort") : t("newProject.blankName")}
                   maxLength={200}
                   value={title}
                   disabled={busy}
@@ -284,11 +285,11 @@ export function NewProjectDialog({ onClose, projects = [] }: { onClose: () => vo
                 <p className="np-hint">
                   <Icon name="folder" />
                   <span>
-                    A whole folder you keep adding to?{" "}
+                    {t("newProject.wholeFolder")}{" "}
                     <button type="button" className="link" onClick={() => pickWay("folder")}>
-                      Open it as a folder
+                      {t("newProject.openAsFolder")}
                     </button>{" "}
-                    so the project stays in step.
+                    {t("newProject.staysInStep")}
                   </span>
                 </p>
               )}
@@ -296,19 +297,19 @@ export function NewProjectDialog({ onClose, projects = [] }: { onClose: () => vo
           )}
           <ErrorNotice error={error} />
           <div className="np-foot">
-            <span className="np-later">{way === "folder" ? "You can unlink it later in the project." : "You can add sources later too."}</span>
+            <span className="np-later">{way === "folder" ? t("newProject.unlinkLater") : t("newProject.addLater")}</span>
             {!narrow && (
               <OutlineButton className="np-cancel" disabled={busy} onClick={onClose}>
-                Cancel
+                {t("newProject.cancel")}
               </OutlineButton>
             )}
             {way === "folder" ? (
               <PrimaryButton type="submit" wide={narrow} disabled={busy || !folder}>
-                {busy ? "Opening…" : "Open folder"}
+                {busy ? t("newProject.opening") : t("newProject.openFolder")}
               </PrimaryButton>
             ) : (
               <PrimaryButton type="submit" wide={narrow} disabled={busy}>
-                {busy ? (waiting > 0 ? "Reading and creating…" : "Creating…") : "Create"}
+                {busy ? (waiting > 0 ? t("newProject.readingAndCreating") : t("newProject.creating")) : t("newProject.create")}
               </PrimaryButton>
             )}
           </div>

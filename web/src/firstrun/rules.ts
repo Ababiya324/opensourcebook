@@ -1,4 +1,5 @@
 import type { Provider, SetupState } from "../api/types";
+import { t } from "../strings";
 
 /**
  * Whether the first-time steps are still to do: setup is not marked done, and
@@ -31,6 +32,6 @@ export function byName(list: Provider[]): Provider[] {
 
 /** "2 providers connected · no voice yet", from what the engine says is set. */
 export function summaryLine(connected: number, voiceSet: boolean): string {
-  const agents = `${connected} ${connected === 1 ? "provider" : "providers"} connected`;
-  return `${agents} · ${voiceSet ? "voice set" : "no voice yet"}`;
+  const agents = t(connected === 1 ? "setupSummary.providerOne" : "setupSummary.providerMany", { n: connected });
+  return t("setupSummary.line", { agents, voice: voiceSet ? t("setupSummary.voiceSet") : t("setupSummary.noVoice") });
 }

@@ -4,6 +4,7 @@ import { useApi } from "../app/context";
 import type { MakingState } from "../design/Making";
 import { runningFor, timeLeft } from "../plan/planModel";
 import { waitingLine } from "../plan/waiting";
+import { t } from "../strings";
 
 /**
  * One scene of a made thing made again (engine/docs/api.md, "Remaking one
@@ -40,18 +41,18 @@ export function sceneNumber(payload: JsonObject | undefined, scene: string): num
 
 /** "scene 3", or "this scene" when it cannot be counted. */
 export function sceneWords(n: number | undefined): string {
-  return n ? `scene ${n}` : "this scene";
+  return n ? t("remake.sceneN", { n }) : t("remake.thisScene");
 }
 
 /** The one progress look's state and words for a remake. */
 export function remakeLine(remaking: Remaking, n: number | undefined, now: number = Date.now()): { state: MakingState; text: string } {
   const job = remaking.job;
   const scene = sceneWords(n);
-  if (job.status === "failed") return { state: "failed", text: `Couldn't make ${scene} again${job.errorMessage ? `: ${job.errorMessage}` : ""}` };
-  if (job.waiting) return { state: "waiting", text: ["Waiting", waitingLine(job)].filter(Boolean).join(" · ") };
-  if (job.status === "queued") return { state: "waiting", text: `Waiting to make ${scene} again` };
+  if (job.status === "failed") return { state: "failed", text: job.errorMessage ? t("remake.failedWith", { scene, message: job.errorMessage }) : t("remake.failed", { scene }) };
+  if (job.waiting) return { state: "waiting", text: [t("remake.waiting"), waitingLine(job)].filter(Boolean).join(" · ") };
+  if (job.status === "queued") return { state: "waiting", text: t("remake.queued", { scene }) };
   const left = timeLeft(job, now);
-  return { state: "making", text: `Making ${scene} again${left ? ` · ${left}` : runningFor(job.startedAt, now)}` };
+  return { state: "making", text: left ? t("remake.makingLeft", { scene, left }) : `${t("remake.making", { scene })}${runningFor(job.startedAt, now)}` };
 }
 
 /** Tells every place on the page showing this item that a remake of it started. */

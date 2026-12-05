@@ -1,13 +1,14 @@
 import type { CSSProperties, ReactNode } from "react";
 import { Icon } from "./Icon";
 import { Mark } from "./Mark";
+import { t } from "../strings";
 
 /** The mark and the name; `markOnly` leaves the name to the link around it (inside a project, on a phone). */
 export function Logo({ markOnly = false }: { markOnly?: boolean }) {
   return (
     <span className="logo">
       <Mark />
-      {!markOnly && <span className="logo-word">Open Sourcebook</span>}
+      {!markOnly && <span className="logo-word">{t("logo.name")}</span>}
     </span>
   );
 }

@@ -13,6 +13,7 @@ import { putBack, queueFor, segmentsOf, type Mode, type Sitting } from "./sittin
 import { SCHEDULE, agoWords, comingBack, memoriesOf, standing, whenWords, type CardMemory, type Mark } from "./spacing";
 import { useSwipe } from "./swipe";
 import { useChrome } from "./useChrome";
+import { t } from "../strings";
 import "./stage.css";
 import "./flashcards.css";
 
@@ -146,7 +147,7 @@ export function FlashcardsPlayer({ output, sources, active = true, progress, kee
     return (
       <div className="pstage fc" style={tint}>
         <div className="pstage-in">
-          <p className="fcnone">This set has no cards.</p>
+          <p className="fcnone">{t("flashcardsPlayer.noCards")}</p>
         </div>
       </div>
     );
@@ -174,20 +175,20 @@ export function FlashcardsPlayer({ output, sources, active = true, progress, kee
     if (!markedHere) markCard(right ? "got" : "missed", false);
   };
   const memory = card ? memories[card.id] : undefined;
-  const lastTime = review && memory?.last !== undefined ? `You ${memory.box === 0 ? "missed" : "got"} this one ${agoWords(memory.last, now)}.` : undefined;
+  const lastTime = review && memory?.last !== undefined ? (memory.box === 0 ? t("flashcardsPlayer.lastMissed", { ago: agoWords(memory.last, now) }) : t("flashcardsPlayer.lastGot", { ago: agoWords(memory.last, now) })) : undefined;
 
   const face = card && (
     <CardSideContext.Provider value={{ revealed: showBack, answered: answer }}>
       <article
         key={`${sitting.at}-${card.id}`}
         className={`fccard${showBack ? " back" : ""}${mark === "self" && !markedHere ? " turns" : ""}${picture ? " pic" : ""}`}
-        aria-label={`Card ${position} of ${sitting.queue.length}${showBack ? ", turned over" : ""}`}
+        aria-label={t("flashcardsPlayer.cardOf", { n: position, total: sitting.queue.length }) + (showBack ? t("flashcardsPlayer.turnedOver") : "")}
         aria-live="polite"
         onClick={onCardClick}
       >
         {(kind || card.section || (picture && showBack)) && (
           <div className="fchead">
-            {picture && showBack ? <span className="fckind">Answer</span> : kind && <span className="fckind">{kind}</span>}
+            {picture && showBack ? <span className="fckind">{t("flashcardsPlayer.answer")}</span> : kind && <span className="fckind">{kind}</span>}
             {card.section && <span className="fcsec">{card.section}</span>}
           </div>
         )}
@@ -200,7 +201,7 @@ export function FlashcardsPlayer({ output, sources, active = true, progress, kee
           </div>
         )}
         {/* The player's slot under what it just showed: a way to ask about this card, at this card. */}
-        {picture && !showBack && <p className="fchint">Think of your answer, then turn the card over</p>}
+        {picture && !showBack && <p className="fchint">{t("flashcardsPlayer.thinkFirst")}</p>}
         {picture && showBack && <CiteNotes marks={backMarks} names={names} onOpen={onOpenCite} />}
         {(showBack || mark !== "self") && aboutHere?.({ card: index ?? 0, cards: memories as unknown as Json })}
         {lastTime && <p className="fclast">{lastTime}</p>}
@@ -226,49 +227,49 @@ export function FlashcardsPlayer({ output, sources, active = true, progress, kee
           <>
             {review ? (
               <div className="pline">
-                <span className="fcreview">Review · {sitting.queue.length} due</span>
+                <span className="fcreview">{t("flashcardsPlayer.reviewDue", { n: sitting.queue.length })}</span>
                 <span className="fccount">
-                  card {position} of {sitting.queue.length}
+                  {t("flashcardsPlayer.cardOfLower", { n: position, total: sitting.queue.length })}
                 </span>
                 <span className="grow" />
                 <button type="button" className="plink" onClick={() => start("all")}>
-                  All {cards.length} cards
+                  {t("flashcardsPlayer.allCards", { n: cards.length })}
                 </button>
               </div>
             ) : (
               <div className="pline">
                 <span className="fccount">
-                  Card {position} of {sitting.queue.length}
+                  {t("flashcardsPlayer.cardOf", { n: position, total: sitting.queue.length })}
                 </span>
                 {known.learned > 0 && (
                   <>
                     <span aria-hidden="true">·</span>
-                    <span className="good">{known.learned} learned</span>
+                    <span className="good">{t("flashcardsPlayer.learned", { n: known.learned })}</span>
                   </>
                 )}
                 <span className="grow" />
-                {known.due > 0 && <OutlineButton onClick={() => start("review")}>Review {known.due} due</OutlineButton>}
+                {known.due > 0 && <OutlineButton onClick={() => start("review")}>{t("flashcardsPlayer.review", { n: known.due })}</OutlineButton>}
               </div>
             )}
             <div className="fcstage" {...swipe}>
               {face}
             </div>
             <div className={`pstage-foot${mark === "self" && showBack && !markedHere ? " two" : ""}`}>
-              {mark === "self" && !showBack && <PrimaryButton onClick={() => setFlipped(true)}>Turn over</PrimaryButton>}
+              {mark === "self" && !showBack && <PrimaryButton onClick={() => setFlipped(true)}>{t("flashcardsPlayer.turnOver")}</PrimaryButton>}
               {mark === "self" && showBack && !markedHere && (
                 <>
-                  <OutlineButton onClick={() => markCard("missed", true)}>Not yet</OutlineButton>
-                  <PrimaryButton className="fcgot" onClick={() => markCard("got", true)}>Got it</PrimaryButton>
+                  <OutlineButton onClick={() => markCard("missed", true)}>{t("flashcardsPlayer.notYet")}</OutlineButton>
+                  <PrimaryButton className="fcgot" onClick={() => markCard("got", true)}>{t("flashcardsPlayer.gotIt")}</PrimaryButton>
                 </>
               )}
               {(mark !== "self" || markedHere) && (
                 <>
                   {markedHere && (
                     <p className={`fcsaid ${markedHere}`}>
-                      {markedHere === "got" ? `Got it: back ${whenWords(memories[card.id]?.due ?? now, now)}` : "Not yet: it comes back in a few cards"}
+                      {markedHere === "got" ? t("flashcardsPlayer.gotItBack", { when: whenWords(memories[card.id]?.due ?? now, now) }) : t("flashcardsPlayer.notYetBack")}
                     </p>
                   )}
-                  <PrimaryButton onClick={() => move(1)}>{sitting.at + 1 >= sitting.queue.length ? "Finish" : "Next"}</PrimaryButton>
+                  <PrimaryButton onClick={() => move(1)}>{sitting.at + 1 >= sitting.queue.length ? t("flashcardsPlayer.finish") : t("flashcardsPlayer.next")}</PrimaryButton>
                 </>
               )}
             </div>
@@ -305,29 +306,29 @@ function End({
   const got = marks.filter((m) => m === "got").length;
   const missed = marks.filter((m) => m === "missed").length;
   return (
-    <section className="fcend" aria-label="Where the set stands">
-      <h2>{sitting.mode === "review" ? "Review done" : got + missed > 0 ? "That's the set, for now" : "The end of the set"}</h2>
+    <section className="fcend" aria-label={t("flashcardsPlayer.whereSetStands")}>
+      <h2>{sitting.mode === "review" ? t("flashcardsPlayer.reviewDone") : got + missed > 0 ? t("flashcardsPlayer.setForNow") : t("flashcardsPlayer.endOfSet")}</h2>
       {got + missed > 0 && (
         <p className="fcbig">
-          {got} got it{missed > 0 && ` · ${missed} not yet, each brought back until you got it`}
+          {t("flashcardsPlayer.gotCount", { n: got })}{missed > 0 && t("flashcardsPlayer.missedCount", { n: missed })}
         </p>
       )}
       {known.cards > 0 && (
         <p className="fcstand">
           <span className="good">
-            {known.learned} of {known.cards} learned
+            {t("flashcardsPlayer.learnedOf", { learned: known.learned, cards: known.cards })}
           </span>
-          {` · ${known.due} due · ${known.new} not seen yet`}
+          {t("flashcardsPlayer.standing", { due: known.due, unseen: known.new })}
         </p>
       )}
-      {back.length > 0 && <p className="fcwhen">Coming back: {back.map(([when, n]) => `${n} ${when}`).join(" · ")}.</p>}
-      <p className="fcrule">{SCHEDULE.about} A card is learned once you have got it on three reviews spread over days.</p>
-      {cards.length > markable.length && <p className="fcrule">{cards.length - markable.length} of the cards are to read, and are not brought back.</p>}
+      {back.length > 0 && <p className="fcwhen">{t("flashcardsPlayer.comingBack", { list: back.map(([when, n]) => t("flashcardsPlayer.comingBackItem", { n, when })).join(" · ") })}</p>}
+      <p className="fcrule">{t("flashcardsPlayer.rule", { about: SCHEDULE.about })}</p>
+      {cards.length > markable.length && <p className="fcrule">{t("flashcardsPlayer.toRead", { n: cards.length - markable.length })}</p>}
       {note && <p className="fcrule">{note}</p>}
       <span className="pstage-gap" />
       <div className={`pstage-foot${onReview ? " two" : ""}`}>
-        <OutlineButton onClick={onAgain}>Go through all {cards.length} again</OutlineButton>
-        {onReview && <PrimaryButton onClick={onReview}>Review {known.due} due</PrimaryButton>}
+        <OutlineButton onClick={onAgain}>{t("flashcardsPlayer.again", { n: cards.length })}</OutlineButton>
+        {onReview && <PrimaryButton onClick={onReview}>{t("flashcardsPlayer.review", { n: known.due })}</PrimaryButton>}
       </div>
     </section>
   );

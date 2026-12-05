@@ -1,5 +1,6 @@
 import type { ApiClient } from "../api/client";
 import type { SourceDetail } from "../api/types";
+import { t } from "../strings";
 
 export type SourcePayload =
   | { mode: "upload"; files: File[] }
@@ -83,7 +84,7 @@ export async function addEntry(client: ApiClient, payload: EntryPayload, project
 
 /** How an added source stands: read, being read, or not readable. */
 export function readStatus(a: SourceDetail): EntryStatus {
-  if (a.extraction.status === "failed") return { state: "failed", text: "Added, but it could not be read" };
-  if (a.extraction.status === "ready") return { state: "done", text: "Read" };
-  return { state: "reading", text: "Reading" };
+  if (a.extraction.status === "failed") return { state: "failed", text: t("addQueue.unreadable") };
+  if (a.extraction.status === "ready") return { state: "done", text: t("addQueue.read") };
+  return { state: "reading", text: t("addQueue.reading") };
 }

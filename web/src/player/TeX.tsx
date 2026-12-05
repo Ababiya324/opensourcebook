@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { t } from "../strings";
 
 /**
  * Maths written as LaTeX, drawn with KaTeX: a card's `math` block, `$…$` in
@@ -61,7 +62,7 @@ export function TeX({ source, display = false }: { source: string; display?: boo
   // Not loaded yet, or not drawable: the source as written.
   const raw = html === null || failed;
   return (
-    <Tag className={`tex-src${display ? " tex-d" : ""}${raw ? "" : " wait"}`} {...(raw ? { title: "Shown as written: this formula could not be drawn" } : { "aria-busy": true })}>
+    <Tag className={`tex-src${display ? " tex-d" : ""}${raw ? "" : " wait"}`} {...(raw ? { title: t("playerWords.texFailed") } : { "aria-busy": true })}>
       {source}
     </Tag>
   );

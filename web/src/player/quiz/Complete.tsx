@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Inline } from "../inline";
 import { gapRight, lineParts, type Response } from "../quizGrade";
 import type { PieceProps } from "./piece";
+import { t } from "../../strings";
 
 const gapsOf = (r: Response | undefined) => (r as { gaps?: string[] } | undefined)?.gaps;
 
@@ -43,7 +44,7 @@ export function Complete({ q, response, reveal, onAnswer }: PieceProps) {
                 <span key={k} className={`qgap${given && reveal ? (ok ? " right" : " wrong") : ""}`}>
                   <input
                     className="ipt"
-                    aria-label={`Gap ${part.gap + 1}`}
+                    aria-label={t("quizPieces.gap", { n: part.gap + 1 })}
                     inputMode={/^-?[\d.,/ ]+$/.test(part.answers[0] ?? "") ? "decimal" : "text"}
                     size={Math.max(3, Math.min(14, (part.answers[0] ?? "").length + 1))}
                     disabled={!!given}
@@ -63,7 +64,7 @@ export function Complete({ q, response, reveal, onAnswer }: PieceProps) {
       </ol>
       {!given && (
         <button className="btn small" type="submit" disabled={draft.every((v) => !v?.trim())}>
-          Check
+          {t("quizPieces.check")}
         </button>
       )}
     </form>

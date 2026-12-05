@@ -14,8 +14,9 @@ import { useRetrySource, useSourceNotes } from "../sources/useSourceNotes";
 import { extractionText, readMark } from "../sources/sourceText";
 import { FolderLink } from "./FolderLink";
 import { usable } from "./ticks";
-import { CAN_ADD_LINE } from "../sources/canAdd";
+import { canAddLine } from "../sources/canAdd";
 import { WhatCanIAdd } from "../sources/WhatCanIAdd";
+import { t } from "../strings";
 
 /** The project's sources: tick what the chat may use, add more, open one beside the chat. */
 export function SourcesPanel({
@@ -91,7 +92,7 @@ export function SourcesPanel({
   return (
     <section
       className={`col srcs${over ? " over" : ""}`}
-      aria-label="Sources"
+      aria-label={t("sourcesPanel.sources")}
       onDragOver={(e) => {
         if (!open) return;
         e.preventDefault();
@@ -101,11 +102,11 @@ export function SourcesPanel({
       onDrop={open ? (e) => void onDrop(e) : undefined}
     >
       <div className="hd">
-        <h2>Sources</h2>
+        <h2>{t("sourcesPanel.sources")}</h2>
         <span className="sp" />
         {readable.length > 0 && (
           <small className="used-n">
-            {selected} of {readable.length} used
+            {t("sourcesPanel.used", { on: selected, n: readable.length })}
           </small>
         )}
       </div>
@@ -113,16 +114,16 @@ export function SourcesPanel({
         <div className="srcadd">
           <button className="addbtn" type="button" aria-haspopup="dialog" onClick={() => setAdding(true)}>
             <Icon name="plus" />
-            Add sources
+            {t("sourcesPanel.add")}
           </button>
           {readable.length > 0 && (
             <p className="used-ph">
               <span>
-                {selected} of {readable.length} used by the chat and what you make
+                {t("sourcesPanel.usedBy", { on: selected, n: readable.length })}
               </span>
               {selected < readable.length && (
                 <button className="link small" type="button" onClick={() => setUnselected(new Set())}>
-                  Use all
+                  {t("sourcesPanel.useAll")}
                 </button>
               )}
             </p>
@@ -131,7 +132,7 @@ export function SourcesPanel({
       )}
       <FolderLink project={project} onChanged={() => (onFolderChanged ? onFolderChanged() : reload())} />
       <div className="sc">
-        <input ref={fileInput} type="file" multiple hidden aria-label="Files" onChange={(e) => void upload(Array.from(e.target.files ?? []))} />
+        <input ref={fileInput} type="file" multiple hidden aria-label={t("sourcesPanel.files")} onChange={(e) => void upload(Array.from(e.target.files ?? []))} />
         {open && adding && (
           <AddSourcesDialog
             projectId={project.id}
@@ -140,8 +141,8 @@ export function SourcesPanel({
             onClose={() => setAdding(false)}
           />
         )}
-        {busy && <p className="d adding">Adding…</p>}
-        <LoadState loading={loading} error={loadError} what="sources" />
+        {busy && <p className="d adding">{t("sourcesPanel.adding")}</p>}
+        <LoadState loading={loading} error={loadError} what={t("sourcesPanel.loadWhat")} />
         <ErrorNotice error={error} />
         {open && !loading && sources.length === 0 && (
           <>
@@ -149,21 +150,21 @@ export function SourcesPanel({
               <span className="big">
                 <Icon name="upload" />
               </span>
-              <b>Drop anything here</b>
-              {CAN_ADD_LINE}
+              <b>{t("sourcesPanel.drop")}</b>
+              {canAddLine()}
               <br />
               <button className="btn" type="button" disabled={busy} onClick={() => fileInput.current?.click()}>
-                {busy ? "Adding…" : "Choose files"}
+                {busy ? t("sourcesPanel.adding") : t("sourcesPanel.chooseFiles")}
               </button>
             </div>
             <WhatCanIAdd stacked />
             <button className="way" type="button" onClick={() => setAdding(true)}>
               <Icon name="link" />
-              Paste a link
+              {t("sourcesPanel.pasteLink")}
             </button>
             <button className="way" type="button" onClick={() => setAdding(true)}>
               <Icon name="paste" />
-              Paste text
+              {t("sourcesPanel.pasteText")}
             </button>
             <Private />
           </>
@@ -177,7 +178,7 @@ export function SourcesPanel({
             const mark = readMark(s);
             return (
               <li key={s.id} className={`s${on ? " on" : ""}${failed ? " failed" : ""}`}>
-                <Checkbox checked={on} disabled={failed} onChange={(v) => toggle(s.id, v)} label={failed ? `${s.title} could not be read` : `Use ${s.title} in this chat`} />
+                <Checkbox checked={on} disabled={failed} onChange={(v) => toggle(s.id, v)} label={failed ? t("sourcesPanel.couldNotRead", { title: s.title }) : t("sourcesPanel.useIn", { title: s.title })} />
                 <span className="n">
                   {renaming === s.id ? (
                     <RenameSource
@@ -188,7 +189,7 @@ export function SourcesPanel({
                       }}
                     />
                   ) : (
-                    <button className="nm" type="button" title={`Open ${s.title}`} onClick={() => onOpen(s.id)}>
+                    <button className="nm" type="button" title={t("sourcesPanel.open", { title: s.title })} onClick={() => onOpen(s.id)}>
                       {s.title}
                     </button>
                   )}
@@ -197,7 +198,7 @@ export function SourcesPanel({
                   ) : (
                     <small className={`st ${st.tone}`}>
                       <span className="dot" aria-hidden="true" />
-                      {retrying === s.id ? "Reading…" : failed ? (note?.error ?? st.text) : `${st.text} · ${sourceKind(s)}`}
+                      {retrying === s.id ? t("sourcesPanel.reading") : failed ? (note?.error ?? st.text) : `${st.text} · ${sourceKind(s)}`}
                     </small>
                   )}
                   {mark && (
@@ -207,18 +208,18 @@ export function SourcesPanel({
                   )}
                   {s.missingAt && (
                     <small className="mark" title={s.filePath}>
-                      Not in the folder any more
+                      {t("sourcesPanel.notInFolder")}
                     </small>
                   )}
                   {open && failed && retrying !== s.id && (
                     <span className="acts">
                       {s.retryable !== false && (
                         <button className="link small" type="button" onClick={() => void retry(s)}>
-                          Try again
+                          {t("sourcesPanel.tryAgain")}
                         </button>
                       )}
                       <button className="link small" type="button" onClick={() => setRemoving(s)}>
-                        Remove
+                        {t("sourcesPanel.remove")}
                       </button>
                     </span>
                   )}
@@ -237,7 +238,7 @@ export function SourcesPanel({
         {removing && (
           <RemoveSource
             source={removing}
-            place="this project"
+            place={t("sourcesPanel.place")}
             onCancel={() => setRemoving(undefined)}
             onDone={(result) => {
               setRemoving(undefined);
@@ -249,8 +250,8 @@ export function SourcesPanel({
       </div>
       {readable.length > 0 && (
         <p className="srchelp">
-          <span className="wide">Ticked sources are what the chat and anything you make may use.{open && " Drop files anywhere on this panel to add them."}</span>
-          <span className="narrow">Tap a source to read it. Its menu renames or removes it.</span>
+          <span className="wide">{open ? t("sourcesPanel.helpOpen") : t("sourcesPanel.help")}</span>
+          <span className="narrow">{t("sourcesPanel.helpNarrow")}</span>
         </p>
       )}
     </section>
@@ -261,7 +262,7 @@ function Private() {
   return (
     <div className="priv">
       <Icon name="lock" />
-      Private. Never shared or used for training.
+      {t("sourcesPanel.private")}
     </div>
   );
 }

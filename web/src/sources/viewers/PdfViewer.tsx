@@ -5,6 +5,7 @@ import { loadPdfjs, openPdf, type PdfLib } from "./pdf/loadPdf";
 import { findQuote, pageText, piecesOf, type PageItem } from "./pdf/pdfQuote";
 import type { ViewerProps } from "./types";
 import "./pdf/pdf.css";
+import { t } from "../../strings";
 
 /** The zoom steps, as a share of the page fitted to the reader's width. */
 const ZOOMS = [0.5, 0.67, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
@@ -184,16 +185,16 @@ export function PdfViewer({ source, fileUrl, page, quote }: ViewerProps) {
   if (doc === "failed")
     return (
       <div className="pdf pdf-failed" role="status">
-        <p>This PDF could not be shown here.</p>
+        <p>{t("sourceViewer.pdfFailed")}</p>
         <a href={fileUrl} target="_blank" rel="noreferrer">
-          Open the file
+          {t("sourceViewer.openFile")}
         </a>
       </div>
     );
   return (
-    <div className="pdf" role="region" aria-label={`${source.title}, PDF`}>
-      <div className="pdf-scroll" ref={scroller} tabIndex={0} onScroll={onScroll} onKeyDown={onKey} aria-label="Pages" aria-busy={!loaded}>
-        {!loaded && <p className="pdf-wait">Opening the PDF…</p>}
+    <div className="pdf" role="region" aria-label={t("sourceViewer.pdfOf", { title: source.title })}>
+      <div className="pdf-scroll" ref={scroller} tabIndex={0} onScroll={onScroll} onKeyDown={onKey} aria-label={t("sourceViewer.pages")} aria-busy={!loaded}>
+        {!loaded && <p className="pdf-wait">{t("sourceViewer.opening")}</p>}
         {loaded?.sizes.map((size, i) => (
           <PdfPage
             key={i}
@@ -209,16 +210,16 @@ export function PdfViewer({ source, fileUrl, page, quote }: ViewerProps) {
         ))}
       </div>
       {loaded && (
-        <div className="pdf-bar" role="toolbar" aria-label="Page and zoom">
+        <div className="pdf-bar" role="toolbar" aria-label={t("sourceViewer.pageAndZoom")}>
           <span className="pdf-at" aria-live="polite">
             {current} / {count}
           </span>
           <span className="pdf-sep" />
-          <button type="button" aria-label="Zoom out" onClick={() => zoomBy(-1)} disabled={zoom <= ZOOMS[0]!}>
+          <button type="button" aria-label={t("sourceViewer.zoomOut")} onClick={() => zoomBy(-1)} disabled={zoom <= ZOOMS[0]!}>
             <Icon name="minus" />
           </button>
           <span className="pdf-zoom">{Math.round(zoom * 100)}%</span>
-          <button type="button" aria-label="Zoom in" onClick={() => zoomBy(1)} disabled={zoom >= ZOOMS[ZOOMS.length - 1]!}>
+          <button type="button" aria-label={t("sourceViewer.zoomIn")} onClick={() => zoomBy(1)} disabled={zoom >= ZOOMS[ZOOMS.length - 1]!}>
             <Icon name="plus" />
           </button>
           {cited && (
@@ -226,7 +227,7 @@ export function PdfViewer({ source, fileUrl, page, quote }: ViewerProps) {
               <span className="pdf-sep" />
               <button type="button" className="pdf-cited" onClick={() => toHit(true) || toPage(cited, true)}>
                 <span className="pdf-dot" aria-hidden="true" />
-                Cited spot
+                {t("sourceViewer.citedSpot")}
               </button>
             </>
           )}
@@ -299,7 +300,7 @@ function PdfPage({ lib, pdf, index, size, scale, near, quote, onFound, keep }: {
 
   const box = { width: Math.floor(size.width * scale), height: Math.floor(size.height * scale), "--total-scale-factor": scale } as CSSProperties;
   return (
-    <div ref={keep} className="pdf-page" data-index={index} role="group" aria-label={`Page ${index + 1}`} style={box}>
+    <div ref={keep} className="pdf-page" data-index={index} role="group" aria-label={t("sourceViewer.page", { n: index + 1 })} style={box}>
       {near && (
         <>
           <canvas ref={canvas} aria-hidden="true" />

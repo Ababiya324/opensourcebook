@@ -4,6 +4,7 @@ import { AutoCustom } from "../design/AutoCustom";
 import { Segmented } from "../design/ui";
 import { fieldValue, setField, visibleFields } from "../plan/planModel";
 import { StyleRow } from "./StyleRow";
+import { t } from "../strings";
 import "./sheet.css";
 
 type NumberField = SettingField & { kind: "number" };
@@ -110,7 +111,7 @@ export function ShapeField({ format, field, value, onChange }: { format: FormatD
       } else {
         control = (
           <select className="ipt" aria-labelledby={labelId} value={picked ?? ""} onChange={(e) => onChange(e.target.value || undefined)}>
-            {picked === undefined && <option value="">Default</option>}
+            {picked === undefined && <option value="">{t("makeShapeSettings.default")}</option>}
             {field.options.map((o) => (
               <option key={o.value} value={o.value}>
                 {o.label}
@@ -149,7 +150,7 @@ export function ShapeField({ format, field, value, onChange }: { format: FormatD
       break;
     }
     case "toggle":
-      control = <Segmented label={field.label} options={[{ value: "off", label: "Off" }, { value: "on", label: "On" }]} value={value === true ? "on" : "off"} onChange={(v) => onChange(v === "on")} />;
+      control = <Segmented label={field.label} options={[{ value: "off", label: t("makeShapeSettings.off") }, { value: "on", label: t("makeShapeSettings.on") }]} value={value === true ? "on" : "off"} onChange={(v) => onChange(v === "on")} />;
       break;
     case "text":
       control = <textarea className="ipt" rows={2} aria-labelledby={labelId} maxLength={field.maxLength} value={typeof value === "string" ? value : ""} onChange={(e) => onChange(e.target.value || undefined)} />;
@@ -161,7 +162,7 @@ export function ShapeField({ format, field, value, onChange }: { format: FormatD
           className="ipt"
           rows={3}
           aria-labelledby={labelId}
-          placeholder="One per line"
+          placeholder={t("makeShapeSettings.onePerLine")}
           value={list.join("\n")}
           onChange={(e) => {
             const lines = e.target.value.split("\n").map((l) => (field.maxLength ? l.slice(0, field.maxLength) : l));
@@ -199,11 +200,11 @@ const tidy = (n: number) => Math.round(n * 1000) / 1000;
 function Stepper({ label, value, min, max, step, unit, onChange }: { label: string; value: number; min: number; max: number; step: number; unit?: string; onChange: (v: number) => void }) {
   return (
     <div className="stepper" role="group" aria-label={label}>
-      <button type="button" aria-label="Less" disabled={value <= min} onClick={() => onChange(clamp(tidy(value - step), min, max))}>
+      <button type="button" aria-label={t("makeShapeSettings.less")} disabled={value <= min} onClick={() => onChange(clamp(tidy(value - step), min, max))}>
         −
       </button>
       <output aria-live="polite">{withUnit(value, unit)}</output>
-      <button type="button" aria-label="More" disabled={value >= max} onClick={() => onChange(clamp(tidy(value + step), min, max))}>
+      <button type="button" aria-label={t("makeShapeSettings.more")} disabled={value >= max} onClick={() => onChange(clamp(tidy(value + step), min, max))}>
         +
       </button>
     </div>
@@ -242,8 +243,8 @@ function Limit({
         <Segmented
           label={label}
           options={[
-            { value: "off", label: "Off" },
-            { value: "on", label: "On" },
+            { value: "off", label: t("makeShapeSettings.off") },
+            { value: "on", label: t("makeShapeSettings.on") },
           ]}
           value={on ? "on" : "off"}
           onChange={(m) => (m === "off" ? onChange(zero.value) : set(last))}

@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { chatTurns, splitStamp } from "./chatTranscript";
 import { MathSourceText } from "./MathSourceText";
 import "./rich-viewers.css";
+import { t } from "../../strings";
 
 // eslint-disable-next-line react-refresh/only-export-components
 export { looksLikeChatTranscript } from "./chatTranscript";
@@ -19,7 +20,7 @@ export function ChatViewer({ text, source }: { text: string; source?: { title: s
   // Each speaker keeps one colour through the conversation, in the order they first speak.
   const speakers = [...new Set(turns.map((turn) => turn.speaker))];
   const people = speakers.length;
-  const summary = [source?.title, `${people} ${people === 1 ? "person" : "people"}`, `${turns.length} message${turns.length === 1 ? "" : "s"}`].filter(Boolean).join(" · ");
+  const summary = [source?.title, t(people === 1 ? "sourceViewer.personOne" : "sourceViewer.personMany", { n: people }), t(turns.length === 1 ? "sourceViewer.messageOne" : "sourceViewer.messageMany", { n: turns.length })].filter(Boolean).join(" · ");
   const { days, newDay } = useMemo(() => {
     const days = turns.map((turn) => (turn.timestamp ? splitStamp(turn.timestamp) : {}));
     // A day is said where it changes from the last turn that named one.
@@ -34,7 +35,7 @@ export function ChatViewer({ text, source }: { text: string; source?: { title: s
   return <div className="rsv-chat">
     {turns.length > 0 && <p className="rsv-chat-sum">{summary}</p>}
     {intro && <div className="rsv-chat-intro"><MathSourceText text={intro} /></div>}
-    {turns.length > 0 && <ol aria-label="Conversation">{turns.map((turn, i) => {
+    {turns.length > 0 && <ol aria-label={t("sourceViewer.conversation")}>{turns.map((turn, i) => {
       const stamp = days[i]!;
       return <li key={i} className="rsv-chat-turn">
         {newDay[i] && <p className="rsv-chat-day">{stamp.day}</p>}

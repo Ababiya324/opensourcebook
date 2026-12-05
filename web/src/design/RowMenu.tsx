@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { Icon } from "./Icon";
 import { useDismiss } from "./useDismiss";
+import { t } from "../strings";
 
 /** One line of a row's menu. A `danger` line comes last, under a rule, in red when pointed at. */
 export interface RowMenuItem {
@@ -65,11 +66,11 @@ export function RowMenu({ name, items, className }: { /** What the row is, for "
   );
   return (
     <span className={`anchor rmenu${className ? ` ${className}` : ""}`} ref={box}>
-      <button className="ib" type="button" aria-label={`More for ${name}`} title="More" aria-haspopup="menu" aria-expanded={open} onClick={(e) => toggle(e.currentTarget)}>
+      <button className="ib" type="button" aria-label={t("rowMenu.moreFor", { name })} title={t("rowMenu.more")} aria-haspopup="menu" aria-expanded={open} onClick={(e) => toggle(e.currentTarget)}>
         <Icon name="more" />
       </button>
       {open && (
-        <div className="menu rmenu-pop" ref={pop} style={at} role="menu" aria-label={`More for ${name}`}>
+        <div className="menu rmenu-pop" ref={pop} style={at} role="menu" aria-label={t("rowMenu.moreFor", { name })}>
           {plain.map(line)}
           {plain.length > 0 && danger.length > 0 && <hr />}
           {danger.map(line)}

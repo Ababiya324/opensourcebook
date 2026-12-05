@@ -1,4 +1,5 @@
 import "./rich-viewers.css";
+import { t } from "../../strings";
 
 export interface EmailHeader { label: string; value: string }
 
@@ -28,7 +29,7 @@ export function parseEmailHeaders(text: string): { headers: EmailHeader[]; body:
 
 export function EmailHeaderCard({ headers }: { headers: EmailHeader[] }) {
   if (!headers.length) return null;
-  return <dl className="rsv-email" aria-label="Email details">{headers.map((header, i) => <div key={i}><dt>{header.label}</dt><dd className={header.label === "Subject" ? "rsv-email-subject" : undefined}>{header.value}</dd></div>)}</dl>;
+  return <dl className="rsv-email" aria-label={t("sourceViewer.emailDetails")}>{headers.map((header, i) => <div key={i}><dt>{header.label}</dt><dd className={header.label === "Subject" ? "rsv-email-subject" : undefined}>{header.value}</dd></div>)}</dl>;
 }
 
 /** Who an email is from, as a person reads it: the name before the address, else the address. */

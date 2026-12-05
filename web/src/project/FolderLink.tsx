@@ -5,6 +5,7 @@ import { ErrorNotice } from "../app/Status";
 import { useThisComputer } from "../app/thisComputer";
 import { FolderField } from "../app/FolderField";
 import { foundWords } from "./folderWords";
+import { t } from "../strings";
 
 /**
  * A project linked to a folder on this computer: its files are its sources, read where they are. Shown only in the
@@ -46,7 +47,7 @@ export function FolderLink({ project, onChanged }: { project: Project; onChanged
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [here, project.id, project.folder]);
 
-  if (!here) return project.folder ? <p className="folderlink quiet">Linked to a folder on your computer.</p> : null;
+  if (!here) return project.folder ? <p className="folderlink quiet">{t("folderLink.linkedQuiet")}</p> : null;
   if (project.archivedAt && !project.folder) return null;
 
   if (!project.folder) {
@@ -54,15 +55,15 @@ export function FolderLink({ project, onChanged }: { project: Project; onChanged
       <div className="folderlink">
         {picking ? (
           <FolderField
-            label="Folder to link"
-            action="Link"
+            label={t("folderLink.field")}
+            action={t("folderLink.link")}
             busy={busy}
             onPick={(path) => void run(() => client.linkFolder(project.id, path)).then((ok) => ok && setPicking(false))}
             onCancel={() => setPicking(false)}
           />
         ) : (
           <button className="link small" type="button" onClick={() => setPicking(true)}>
-            Link a folder on this computer
+            {t("folderLink.linkFolder")}
           </button>
         )}
         <ErrorNotice error={error} />
@@ -71,18 +72,18 @@ export function FolderLink({ project, onChanged }: { project: Project; onChanged
   }
 
   return (
-    <div className="folderlink" aria-label="Linked folder">
+    <div className="folderlink" aria-label={t("folderLink.linked")}>
       <p className="fl-path" title={project.folder}>
-        Linked to <code>{project.folder}</code>
+        {t("folderLink.linkedTo")} <code>{project.folder}</code>
       </p>
       <span className="fl-acts">
         {!project.archivedAt && (
           <button className="mini" type="button" disabled={busy} onClick={() => void run(() => client.checkFolder(project.id))}>
-            {busy ? "Checking…" : "Check folder"}
+            {busy ? t("folderLink.checking") : t("folderLink.check")}
           </button>
         )}
         <button className="link small" type="button" disabled={busy} onClick={() => void run(() => client.unlinkFolder(project.id))}>
-          Unlink
+          {t("folderLink.unlink")}
         </button>
       </span>
       {found && <p className="fl-found" role="status">{foundWords(found)}</p>}

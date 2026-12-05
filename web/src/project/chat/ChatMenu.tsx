@@ -3,6 +3,7 @@ import type { Chat } from "../../api/types";
 import { Icon } from "../../design/Icon";
 import { useDismiss } from "../../design/useDismiss";
 import { ago } from "./words";
+import { t } from "../../strings";
 
 /**
  * The chat's title, which opens the project's chats: each by its name and
@@ -26,30 +27,30 @@ export function ChatMenu({ chats, chatId, title, onOpen, onRename, onDelete }: {
       </button>
       {open && (
         <div className="menu cmenu">
-          <div className="pt">Chats in this project</div>
+          <div className="pt">{t("chatMenu.heading")}</div>
           <div className="cmenu-list">
           {(chats ?? []).map((c) => (
             <button key={c.id} className={`mi${c.id === chatId ? " on" : ""}`} type="button" aria-current={c.id === chatId ? "true" : undefined} onClick={act(() => onOpen(c.id))}>
-              <span>{c.title || "Untitled chat"}</span>
+              <span>{c.title || t("chatMenu.untitledChat")}</span>
               <small>{ago(c.updatedAt, now)}</small>
             </button>
           ))}
-          {chats?.length === 0 && <div className="muted">No saved chats yet. Your first message starts one.</div>}
+          {chats?.length === 0 && <div className="muted">{t("chatMenu.none")}</div>}
           </div>
           <div className="cmenu-foot">
           <hr />
           <button className="mi new" type="button" onClick={act(() => onOpen(null))}>
             <Icon name="plus" />
-            New chat
+            {t("chatMenu.newChat")}
           </button>
           {onRename && (
             <button className="mi" type="button" onClick={act(onRename)}>
-              Rename this chat
+              {t("chatMenu.rename")}
             </button>
           )}
           {onDelete && (
             <button className="mi danger" type="button" onClick={act(onDelete)}>
-              Delete this chat…
+              {t("chatMenu.delete")}
             </button>
           )}
           </div>

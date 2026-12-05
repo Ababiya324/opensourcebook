@@ -1,8 +1,16 @@
 import type { Item, PlanView } from "../api/types";
 import { orderFeed, type FeedEntry } from "../feed/order";
+import { t } from "../strings";
 
 /** The row in Make that starts a plan: always these words, whatever the shapes. */
-export const PLAN_ROW = { title: "Plan a whole subject", sub: "Items in order, made one after another" };
+export const PLAN_ROW = {
+  get title() {
+    return t("studioPanel.planRowTitle");
+  },
+  get sub() {
+    return t("studioPanel.planRowSub");
+  },
+};
 
 /**
  * Which plans the Studio panel lists: only the ones that have started

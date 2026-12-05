@@ -9,41 +9,42 @@ import { ProviderMark } from "../design/ProviderMark";
 import { byName, isConnected } from "./rules";
 import { KeyForm } from "./KeyForm";
 import { SignInStep } from "./SignInStep";
+import { t } from "../strings";
 
 /** The words under a name; the short ones (phone) are the part not marked long. */
 function Status({ p }: { p: Provider }): ReactNode {
   if (p.takesKey) {
     return p.state === "ready" ? (
       <>
-        <span className="fr-long">Set up, </span>
-        <span className="fr-cap">ready</span>
+        <span className="fr-long">{t("providersStep.keySetUp")}</span>
+        <span className="fr-cap">{t("providersStep.keyReady")}</span>
       </>
     ) : (
       <>
-        Paste a key from a model provider<span className="fr-long">, or try free models</span>
+        {t("providersStep.pasteKey")}<span className="fr-long">{t("providersStep.orFree")}</span>
       </>
     );
   }
   if (p.state === "ready") {
     return (
       <>
-        <span className="fr-long">Found on this computer, </span>
-        <span className="fr-cap">signed in</span>
+        <span className="fr-long">{t("providersStep.foundComma")}</span>
+        <span className="fr-cap">{t("providersStep.signedIn")}</span>
       </>
     );
   }
   if (p.state === "signedOut") {
     return (
       <>
-        <span className="fr-long">Found on this computer · </span>
-        <span className="fr-cap">not signed in yet</span>
+        <span className="fr-long">{t("providersStep.foundDot")}</span>
+        <span className="fr-cap">{t("providersStep.notSignedIn")}</span>
       </>
     );
   }
   if (p.state === "missing") {
     return (
       <>
-        Not found<span className="fr-long"> on this computer</span>
+        {t("providersStep.notFound")}<span className="fr-long">{t("providersStep.onThisComputer")}</span>
       </>
     );
   }
@@ -57,26 +58,26 @@ function HowTo({ p, onCheck, checking, checked }: { p: Provider; onCheck: () => 
     steps.push(
       p.install?.command ? (
         <>
-          Install it: <code>{p.install.command}</code>
+          {t("providersStep.installCommand")} <code>{p.install.command}</code>
         </>
       ) : p.install?.url ? (
         <>
-          Install it from{" "}
+          {t("providersStep.installFrom")}{" "}
           <a href={p.install.url} target="_blank" rel="noreferrer">
-            its own page
+            {t("providersStep.ownPage")}
           </a>
         </>
       ) : (
-        <>Install it on this computer.</>
+        <>{t("providersStep.installHere")}</>
       ),
     );
   }
   if (p.signIn || p.state === "signedOut") steps.push(<SignInStep p={p} onSignedIn={onCheck} />);
-  steps.push(<>Come back here and press Check again.</>);
+  steps.push(<>{t("providersStep.comeBack")}</>);
   return (
-    <div className="fr-how" role="group" aria-label={`How to connect ${p.label}`}>
+    <div className="fr-how" role="group" aria-label={t("providersStep.howToConnectName", { name: p.label })}>
       <b>
-        {p.state === "signedOut" ? `Sign in to ${p.label}` : `How to connect ${p.label}`}
+        {p.state === "signedOut" ? t("providersStep.signInTo", { name: p.label }) : t("providersStep.howToConnectName", { name: p.label })}
       </b>
       <ol>
         {steps.map((s, i) => (
@@ -86,11 +87,11 @@ function HowTo({ p, onCheck, checking, checked }: { p: Provider; onCheck: () => 
       {checked && !checking && p.state === "missing" && (
         // Checked again and still not found: an install in a place it is not looked for is seen only after a restart.
         <p className="fr-restart" role="status">
-          Still not found. If you just installed it, close Open Sourcebook and open it again from its shortcut, then come back here.
+          {t("providersStep.stillNotFound")}
         </p>
       )}
       <OutlineButton onClick={onCheck} disabled={checking}>
-        {checking ? "Checking…" : "Check again"}
+        {checking ? t("providersStep.checking") : t("providersStep.checkAgain")}
       </OutlineButton>
     </div>
   );
@@ -149,9 +150,9 @@ export function ProvidersStep({ onNext, onConnected, onChecked }: { onNext: () =
 
   const note =
     data && !data.connector.configured
-      ? "No agent connector is set up, so there is nothing to connect yet. Start Open Sourcebook again from your terminal."
+      ? t("providersStep.noConnector")
       : data && !data.connector.reachable
-        ? "Open Sourcebook can't reach the connector that runs your agents. Start it again from your terminal, then press Check again."
+        ? t("providersStep.connectorUnreachable")
         : undefined;
 
   return (
@@ -159,34 +160,33 @@ export function ProvidersStep({ onNext, onConnected, onChecked }: { onNext: () =
       <section className="fr-card" aria-labelledby="fr-h">
         <div className="fr-head">
           <h1 id="fr-h">
-            <span className="fr-long">Connect the coding agent you use</span>
-            <span className="fr-short">Connect your coding agent</span>
+            <span className="fr-long">{t("providersStep.titleLong")}</span>
+            <span className="fr-short">{t("providersStep.titleShort")}</span>
           </h1>
           <p>
             <span className="fr-long">
-              It answers your chats and makes things, on this computer with your own sign-in. Connect one or more; you can change this later in
-              Settings.
+              {t("providersStep.leadLong")}
             </span>
-            <span className="fr-short">One or more. You can change this later.</span>
+            <span className="fr-short">{t("providersStep.leadShort")}</span>
           </p>
         </div>
-        {loaded.loading && !data && <p className="fr-line" role="status">Looking for agents on this computer…</p>}
+        {loaded.loading && !data && <p className="fr-line" role="status">{t("providersStep.looking")}</p>}
         {loaded.error !== undefined && !data && (
           <div className="fr-line">
             <ErrorNotice error={loaded.error} />
-            <OutlineButton onClick={() => void loaded.reload()}>Try again</OutlineButton>
+            <OutlineButton onClick={() => void loaded.reload()}>{t("providersStep.tryAgain")}</OutlineButton>
           </div>
         )}
         {note && (
           <div className="fr-line">
             <p role="status">{note}</p>
             <OutlineButton onClick={() => void check()} disabled={checking}>
-              {checking ? "Checking…" : "Check again"}
+              {checking ? t("providersStep.checking") : t("providersStep.checkAgain")}
             </OutlineButton>
           </div>
         )}
-        {data && list.length === 0 && !note && <p className="fr-line">No agents are listed yet.</p>}
-        <ul className="fr-list" aria-label="Coding agents">
+        {data && list.length === 0 && !note && <p className="fr-line">{t("providersStep.noneListed")}</p>}
+        <ul className="fr-list" aria-label={t("providersStep.listLabel")}>
           {list.map((p) => {
             const on = isConnected(p);
             const expanded = open.includes(p.id);
@@ -206,26 +206,26 @@ export function ProvidersStep({ onNext, onConnected, onChecked }: { onNext: () =
                     </span>
                   </span>
                   {p.takesKey && !on && p.state !== "ready" ? (
-                    <OutlineButton aria-label={`Use ${p.label}`} aria-expanded={expanded} onClick={() => toggle(p.id)}>
-                      Use a key
+                    <OutlineButton aria-label={t("providersStep.useNamed", { label: p.label })} aria-expanded={expanded} onClick={() => toggle(p.id)}>
+                      {t("providersStep.useKey")}
                     </OutlineButton>
                   ) : on ? (
                     <span className="fr-on">
                       <span className="fr-ok">
                         <Icon name="check" />
-                        Connected
+                        {t("providersStep.connected")}
                       </span>
-                      <OutlineButton aria-label={`Disconnect ${p.label}`} disabled={busy === p.id} onClick={() => void change(p, false)}>
-                        Disconnect
+                      <OutlineButton aria-label={t("providersStep.disconnectName", { name: p.label })} disabled={busy === p.id} onClick={() => void change(p, false)}>
+                        {t("providersStep.disconnect")}
                       </OutlineButton>
                     </span>
                   ) : p.state === "ready" || p.state === "signedOut" ? (
-                    <PrimaryButton aria-label={`Connect ${p.label}`} disabled={busy === p.id} onClick={() => void change(p, true)}>
-                      Connect
+                    <PrimaryButton aria-label={t("providersStep.connectName", { name: p.label })} disabled={busy === p.id} onClick={() => void change(p, true)}>
+                      {t("providersStep.connect")}
                     </PrimaryButton>
                   ) : (
-                    <OutlineButton aria-label={`How to connect ${p.label}`} aria-expanded={expanded} onClick={() => toggle(p.id)}>
-                      How to connect
+                    <OutlineButton aria-label={t("providersStep.howToConnectName", { name: p.label })} aria-expanded={expanded} onClick={() => toggle(p.id)}>
+                      {t("providersStep.howToConnect")}
                     </OutlineButton>
                   )}
                 </div>
@@ -242,9 +242,9 @@ export function ProvidersStep({ onNext, onConnected, onChecked }: { onNext: () =
         <ErrorNotice error={error} />
       </section>
       <div className="fr-foot">
-        <span className="fr-hint">Listed A to Z. Connect at least one to go on.</span>
+        <span className="fr-hint">{t("providersStep.hint")}</span>
         <PrimaryButton className="fr-next" disabled={connected === 0} onClick={onNext}>
-          Next
+          {t("providersStep.next")}
         </PrimaryButton>
       </div>
     </>

@@ -27,9 +27,10 @@ import { SourcesChip } from "./chat/SourcesPop";
 import { ThreadMark } from "../thread/Thread";
 import { pickIdOf } from "../make/madeBy";
 import { MakerPicker } from "../make/MakerPicker";
-import { isPickNeeded, PICK_CHAT } from "../make/pickNeeded";
+import { isPickNeeded, pickChat } from "../make/pickNeeded";
 import { localDay } from "../plan/days";
 import "./chat/chat.css";
+import { t } from "../strings";
 import { viewShowsAsItem } from "./studio";
 
 interface PlansState {
@@ -543,7 +544,7 @@ export function ChatPanel({
       onChat(rest[0]?.id ?? null, false);
       void plans.reload?.();
     } catch (e) {
-      setDeleting({ error: isApiError(e, "chat_busy") ? new Error("Open Sourcebook is still writing a reply in this chat. Delete it once the reply is in.") : e });
+      setDeleting({ error: isApiError(e, "chat_busy") ? new Error(t("chatPanel.busyDelete")) : e });
     }
   }
 
@@ -676,7 +677,7 @@ export function ChatPanel({
 
   return (
     <ChatActionsContext.Provider value={actions}>
-    <section className="col chat" aria-label="Chat">
+    <section className="col chat" aria-label={t("chatPanel.chat")}>
       <div className="hd">
         {renaming && current ? (
           <span className="anchor">
@@ -686,7 +687,7 @@ export function ChatPanel({
           <ChatMenu
             chats={chats}
             chatId={chatId}
-            title={current?.title || (chatId ? "Untitled chat" : "New chat")}
+            title={current?.title || (chatId ? t("chatPanel.untitledChat") : t("chatPanel.newChat"))}
             onOpen={open}
             {...(current ? { onRename: () => setRenaming(true), onDelete: () => setDeleting({}) } : {})}
           />
@@ -694,8 +695,8 @@ export function ChatPanel({
       </div>
       {deleting && current && (
         <Confirm
-          title={`Delete “${current.title || "Untitled chat"}”?`}
-          action="Delete chat"
+          title={t("chatPanel.deleteTitle", { title: current.title || t("chatPanel.untitledChat") })}
+          action={t("chatPanel.deleteAction")}
           busy={deleting.busy}
           error={deleting.error}
           onConfirm={() => void remove()}
@@ -712,7 +713,7 @@ export function ChatPanel({
           atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
         }}
       >
-        <LoadState loading={(plans.views === undefined && !plans.error) || chats === undefined} error={plans.error} what="the chat" />
+        <LoadState loading={(plans.views === undefined && !plans.error) || chats === undefined} error={plans.error} what={t("chatPanel.loadWhat")} />
         {empty && plans.views && chats && (
           <div className="hello">
             {readable.length > 0 && (
@@ -720,10 +721,10 @@ export function ChatPanel({
                 <Icon name="doc" />
               </span>
             )}
-            <h2>{readable.length === 0 ? "Bring something to learn from, or just say hi." : readable.length === 1 ? `${readable[0]!.title} is read and ready` : `Your ${readable.length} sources are read and ready`}</h2>
+            <h2>{readable.length === 0 ? t("chatPanel.helloEmpty") : readable.length === 1 ? t("chatPanel.helloOne", { title: readable[0]!.title }) : t("chatPanel.helloMany", { n: readable.length })}</h2>
             {readable.length > 0 && (
               <p className="lead">
-                Ask anything about {readable.length === 1 ? "it" : "them"} here; every answer shows the spot it came from. To make something from {readable.length === 1 ? "it" : "them"}, pick a shape in Make.
+                {readable.length === 1 ? t("chatPanel.helloLeadOne") : t("chatPanel.helloLeadMany")}
               </p>
             )}
             {readable.length > 0 && (
@@ -733,19 +734,19 @@ export function ChatPanel({
                     {c.title}
                   </button>
                 ))}
-                <button type="button" className="chip" disabled={busy || Boolean(project.archivedAt)} onClick={() => void send(`Summarize @${readable[0]!.title}`)}>
-                  Summarize {readable[0]!.title}
+                <button type="button" className="chip" disabled={busy || Boolean(project.archivedAt)} onClick={() => void send(t("chatPanel.summarizeAsk", { title: readable[0]!.title }))}>
+                  {t("chatPanel.summarize", { title: readable[0]!.title })}
                 </button>
               </div>
             )}
           </div>
         )}
         {loose.map((v) => (
-          <div key={v.plan.id} className="opened" role="group" aria-label="Opened, not part of this chat">
+          <div key={v.plan.id} className="opened" role="group" aria-label={t("chatPanel.openedLabel")}>
             <div className="obar">
-              <small>Not part of this chat</small>
+              <small>{t("chatPanel.notPart")}</small>
               <button className="link small" type="button" onClick={onCloseFocus}>
-                Close
+                {t("chatPanel.close")}
               </button>
             </div>
             {viewShowsAsItem(v) ? made(v) : card(v, false)}
@@ -761,7 +762,7 @@ export function ChatPanel({
                 <div className={`m me${unsent ? " unsent" : ""}`}>
                   <Said text={m.text} commands={commands} names={names} />
                 </div>
-                {unsent && <Failed text={`Not sent: ${errorText(m.error)}`} onRetry={busy ? undefined : () => void send(m.text, m.answer)} />}
+                {unsent && <Failed text={t("chatPanel.notSent", { error: errorText(m.error) })} onRetry={busy ? undefined : () => void send(m.text, m.answer)} />}
               </Fragment>
             );
           }
@@ -794,7 +795,7 @@ export function ChatPanel({
             const asked = userText(messages[i - 1]);
             const last = i === messages.length - 1;
             if (!canRetry(failed)) return <Failed key={m.id} text={failedText(failed, m.text)} />;
-            return <Failed key={m.id} text="Open Sourcebook couldn't write a reply just now." detail={m.text} onRetry={asked && last && !busy && !project.archivedAt ? () => void send(asked.text, asked.answer) : undefined} />;
+            return <Failed key={m.id} text={t("chatPanel.couldNotReply")} detail={m.text} onRetry={asked && last && !busy && !project.archivedAt ? () => void send(asked.text, asked.answer) : undefined} />;
           }
           const answered = answeredBy.get(m.id);
           const mine = picks[m.id] ?? {};
@@ -835,7 +836,7 @@ export function ChatPanel({
         })}
         {writing && (
           <div className="m ai note" role="status">
-            Open Sourcebook is writing…
+            {t("chatPanel.writing")}
           </div>
         )}
         <ErrorNotice error={error} />
@@ -855,9 +856,9 @@ export function ChatPanel({
           ? {
               notice: (
                 <div className="notice warn cnotice" role="status">
-                  <span>Your agent can&apos;t be reached. Start the connector on this computer, then check again.</span>
+                  <span>{t("chatPanel.unreachable")}</span>
                   <button type="button" className="obtn" disabled={checking} onClick={checkAgain}>
-                    {checking ? "Checking…" : "Check again"}
+                    {checking ? t("chatPanel.checking") : t("chatPanel.checkAgain")}
                   </button>
                 </div>
               ),
@@ -881,7 +882,7 @@ export function ChatPanel({
         <MakerPicker
           scope="chat"
           value={null}
-          note={PICK_CHAT}
+          note={pickChat()}
           onChange={(pick) => {
             if (!pick) return;
             whoPicked.done = true;
@@ -892,7 +893,7 @@ export function ChatPanel({
             setAskingWho(undefined);
             if (whoPicked.done) return;
             // Closed without a pick: the message stays, unsent, with Try again.
-            setMessages((m) => m.map((x) => ("pending" in x && x.error === undefined ? { ...x, error: `${PICK_CHAT}, then try again.` } : x)));
+            setMessages((m) => m.map((x) => ("pending" in x && x.error === undefined ? { ...x, error: t("chatPanel.pickThenRetry", { pick: pickChat() }) } : x)));
           }}
         />
       )}
@@ -907,17 +908,17 @@ function ChatGoes({ chatId, views }: { chatId: string; views: PlanView[] }) {
   const made = views.filter((v) => v.plan.chatId === chatId);
   const goes = made.filter((v) => v.plan.kickedOffAt === undefined);
   const stays = made.filter((v) => v.plan.kickedOffAt !== undefined);
-  const title = (v: PlanView) => v.plan.title || "Untitled plan";
+  const title = (v: PlanView) => v.plan.title || t("chatPanel.untitledPlan");
   return (
     <>
       <p>
         {goes.length === 0
-          ? "Its messages go."
+          ? t("chatPanel.goesNone")
           : goes.length === 1
-            ? `Its messages go, and so does the plan “${title(goes[0]!)}”, which was never started.`
-            : `Its messages go, and so do the ${goes.length} plans it made that were never started.`}
+            ? t("chatPanel.goesOne", { title: title(goes[0]!) })
+            : t("chatPanel.goesMany", { n: goes.length })}
       </p>
-      {stays.length > 0 && <p>{stays.length === 1 ? `“${title(stays[0]!)}” was started, so it stays in the Studio with everything it made.` : `${stays.length} plans it started stay in the Studio with everything they made.`}</p>}
+      {stays.length > 0 && <p>{stays.length === 1 ? t("chatPanel.staysOne", { title: title(stays[0]!) }) : t("chatPanel.staysMany", { n: stays.length })}</p>}
     </>
   );
 }
@@ -936,9 +937,9 @@ function RenameChat({ title, onDone }: { title: string; onDone: (title?: string)
       <input
         className="ipt"
         autoFocus
-        aria-label="Chat name"
+        aria-label={t("chatPanel.chatName")}
         maxLength={200}
-        placeholder="Untitled chat"
+        placeholder={t("chatPanel.untitledChat")}
         value={text}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), finish())}
@@ -978,7 +979,7 @@ function Failed({ text, detail, onRetry }: { text: string; detail?: string; onRe
       {onRetry && (
         <button className="retry" type="button" onClick={onRetry}>
           <Icon name="retry" />
-          Try again
+          {t("chatPanel.tryAgain")}
         </button>
       )}
     </div>
@@ -1066,8 +1067,8 @@ export function Reply({
         return run.block ? (
           <Fragment key={r}>{drawn}</Fragment>
         ) : (
-          <div key={r} className={`m ai${message.covered === false ? " uncovered" : ""}${saidBeforeStart !== undefined && run.items[0]!.index > saidBeforeStart ? " before" : ""}`} aria-label="Reply">
-            {saidBeforeStart !== undefined && run.items[0]!.index > saidBeforeStart && <small className="saidbefore">Written before you pressed Start; the plan may have changed since</small>}
+          <div key={r} className={`m ai${message.covered === false ? " uncovered" : ""}${saidBeforeStart !== undefined && run.items[0]!.index > saidBeforeStart ? " before" : ""}`} aria-label={t("chatPanel.reply")}>
+            {saidBeforeStart !== undefined && run.items[0]!.index > saidBeforeStart && <small className="saidbefore">{t("chatPanel.saidBefore")}</small>}
             {drawn}
           </div>
         );
@@ -1075,14 +1076,14 @@ export function Reply({
       {waits && !answered && !passed && (
         <div className="asksend">
           <button className="mini go" type="button" disabled={disabled || !anyPicked} onClick={onSendPicks}>
-            Send answers
+            {t("chatPanel.sendAnswers")}
           </button>
-          <small className="muted">or type your own answer below</small>
+          <small className="muted">{t("chatPanel.orType")}</small>
         </div>
       )}
       {citeHint && (
         <small className="citehint" data-copy="skip">
-          Click a number to see the exact spot in your source.
+          {t("chatPanel.citeHint")}
         </small>
       )}
       {copied && <CopyReply text={copied} />}
@@ -1094,7 +1095,7 @@ export function Reply({
 function CopyReply({ text }: { text: string }) {
   return (
     <div className="replytools" data-copy="skip">
-      <CopyButton text={text} label="Copy reply" className="ghost" />
+      <CopyButton text={text} label={t("chatPanel.copyReply")} className="ghost" />
     </div>
   );
 }

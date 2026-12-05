@@ -1,4 +1,5 @@
 import type { FeedEntry } from "./order";
+import { t } from "../strings";
 
 /** A project the feed can be narrowed to, with how much of it is there. */
 export interface FeedProject {
@@ -20,7 +21,7 @@ export function feedProjects(entries: readonly FeedEntry[]): FeedProject[] {
   for (const e of entries) {
     const id = e.output.projectId;
     if (!id) continue;
-    const p = byId.get(id) ?? { id, title: e.projectTitle ?? "Project", count: 0, left: 0 };
+    const p = byId.get(id) ?? { id, title: e.projectTitle ?? t("feed.project"), count: 0, left: 0 };
     p.count += 1;
     if (!e.done) p.left += 1;
     byId.set(id, p);

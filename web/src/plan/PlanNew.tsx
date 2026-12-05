@@ -3,6 +3,7 @@ import { useApi } from "../app/context";
 import { useLoad } from "../app/useLoad";
 import { Icon } from "../design/Icon";
 import { Sheet } from "../design/Sheet";
+import { t } from "../strings";
 import "./planPanel.css";
 
 export interface PlanNewProps {
@@ -35,25 +36,25 @@ export function PlanNew({ projectId, sources, onAsk, onClose }: PlanNewProps) {
   }
   return (
     <Sheet
-      title="Plan a whole subject"
+      title={t("planNew.title")}
       icon={
         <span className="plp-mark" aria-hidden="true">
           <Icon name="plan" />
         </span>
       }
       onClose={onClose}
-      closeLabel="Back to Made here"
-      primary={{ label: "Write the plan", onClick: write }}
+      closeLabel={t("planNew.back")}
+      primary={{ label: t("planNew.write"), onClick: write }}
     >
       <div className="plp-f">
-        <label htmlFor={`${id}-ask`}>What do you want to get through?</label>
-        <textarea id={`${id}-ask`} aria-describedby={`${id}-help`} className="ipt plp-ask" rows={3} placeholder="What do you want to get through, and by when?" value={text} autoFocus onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.metaKey || e.ctrlKey) && write()} />
-        <small id={`${id}-help`}>Say a day if there is one, and the plan's stages get days. Leave it blank and it plans from the sources.</small>
+        <label htmlFor={`${id}-ask`}>{t("planNew.ask")}</label>
+        <textarea id={`${id}-ask`} aria-describedby={`${id}-help`} className="ipt plp-ask" rows={3} placeholder={t("planNew.placeholder")} value={text} autoFocus onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.metaKey || e.ctrlKey) && write()} />
+        <small id={`${id}-help`}>{t("planNew.help")}</small>
       </div>
       <div className="plp-f" role="group" aria-labelledby={`${id}-reads`}>
-        <span id={`${id}-reads`}>Reads</span>
+        <span id={`${id}-reads`}>{t("planNew.reads")}</span>
         {sources.length === 0 ? (
-          <small>No sources are ticked. Tick the ones to plan from.</small>
+          <small>{t("planNew.noSources")}</small>
         ) : (
           <div className="chips">
             {reads.map((r) => (
@@ -65,9 +66,9 @@ export function PlanNew({ projectId, sources, onAsk, onClose }: PlanNewProps) {
         )}
       </div>
       <p className="plp-writer">
-        <b>Written in the chat</b>, by the model that answers it. The items are made by your defaults, and you can change them before Start.
+        <b>{t("planNew.writtenInChat")}</b>{t("planNew.writtenRest")}
       </p>
-      <p className="plp-after">Nothing is made yet. You look the plan over before Start.</p>
+      <p className="plp-after">{t("planNew.after")}</p>
     </Sheet>
   );
 }

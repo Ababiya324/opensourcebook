@@ -8,6 +8,7 @@ import { PrimaryButton } from "../design/Buttons";
 import { AddingList, SourceAdder, type Tile } from "./SourceAdder";
 import { useAddQueue } from "./useAddQueue";
 import "./sources.css";
+import { t } from "../strings";
 
 /** Which way to add is open from the start. */
 export type Mode = "link" | "text" | "upload" | "youtube" | "drive";
@@ -62,14 +63,14 @@ export function AddSources({
   });
 
   return (
-    <div className="addsrc" role="group" aria-label="Add sources">
+    <div className="addsrc" role="group" aria-label={t("addSources.label")}>
       <SourceAdder onEntries={(e) => void take(e)} initial={initialMode ? TILE_OF[initialMode] : undefined} />
       <AddingList entries={queue.entries} />
       <ErrorNotice error={error} />
       {onDone && (
         <div className="addsrc-foot">
           <PrimaryButton onClick={onDone} disabled={busy > 0}>
-            Done
+            {t("addSources.done")}
           </PrimaryButton>
         </div>
       )}
@@ -98,8 +99,8 @@ export function AddSourcesDialog({ projectId, projectTitle, onAdded, onClose }: 
     <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={ref} tabIndex={-1} className="np-dialog as-dialog" role="dialog" aria-modal="true" aria-labelledby={heading}>
         <div className="np-dh">
-          <h2 id={heading}>Add sources to {projectTitle}</h2>
-          <button type="button" className="ib" aria-label="Close" onClick={onClose}>
+          <h2 id={heading}>{t("addSources.dialogTitle", { project: projectTitle })}</h2>
+          <button type="button" className="ib" aria-label={t("addSources.close")} onClick={onClose}>
             <Icon name="x" />
           </button>
         </div>

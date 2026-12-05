@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation } from "react-router";
 import { Icon } from "../design/Icon";
 import { Logo } from "../design/ui";
 import { UpdateButton } from "./UpdateButton";
+import { t } from "../strings";
 
 export interface TopSearch {
   value: string;
@@ -34,15 +35,15 @@ export function TopBar({ search }: { search?: TopSearch }) {
   }
   return (
     <header className={`topbar${searching ? " finding" : ""}`}>
-      <Link to="/" className="logo" aria-label="Open Sourcebook home">
+      <Link to="/" className="logo" aria-label={t("topBar.home")}>
         <Logo />
       </Link>
-      <nav className="topnav" aria-label="Main">
+      <nav className="topnav" aria-label={t("topBar.main")}>
         <NavLink to="/" end>
-          Projects
+          {t("topBar.projects")}
         </NavLink>
         <NavLink to="/library" className={onLibrary ? "active" : ""}>
-          Library
+          {t("topBar.library")}
         </NavLink>
       </nav>
       <span className="sp" />
@@ -63,7 +64,7 @@ export function TopBar({ search }: { search?: TopSearch }) {
               onChange={(e) => search.onChange(e.target.value)}
               onKeyDown={(e) => e.key === "Escape" && close()}
             />
-            <button type="button" className="ib topfind-close" aria-label="Close search" onClick={close}>
+            <button type="button" className="ib topfind-close" aria-label={t("topBar.closeSearch")} onClick={close}>
               <Icon name="x" />
             </button>
           </label>

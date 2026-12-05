@@ -15,6 +15,7 @@ import type { TimeWords } from "../../make/makeTime";
 import { onRail } from "../../project/providers";
 import { VoicePicker } from "../../voice/VoicePicker";
 import { SectionHead } from "./SectionHead";
+import { t } from "../../strings";
 import {
   hasMaker,
   hasReviewer,
@@ -34,7 +35,7 @@ import {
 /** Which picker is open: a row's maker or reviewer, every row's maker at once, the voice (anchored to its cell), or (on a phone) a row's choices. */
 type Open = { kind: "maker" | "reviewer" | "row"; row: MakerRow } | { kind: "all" } | { kind: "voice"; anchor: HTMLElement | null } | null;
 
-const rowName = (row: MakerRow) => (row.format ? row.format.label : "The chat");
+const rowName = (row: MakerRow) => (row.format ? row.format.label : t("makersSettings.theChat"));
 
 /** What a row's cells read and change, shared by the table and the phone's list. */
 function useMakers() {
@@ -93,11 +94,11 @@ function MakerDialogs({ makers }: { makers: ReturnType<typeof useMakers> }) {
     return (
       <MakerPicker
         scope="chat"
-        title="Use one for all"
-        note="Sets who answers the chat and who makes every shape. Each can still be changed on its own after."
+        title={t("makersSettings.useOneForAll")}
+        note={t("makersSettings.useOneForAllNote")}
         noTimes
         value={null}
-        confirmLabel="Use for all"
+        confirmLabel={t("makersSettings.useForAll")}
         onClose={close}
         onChange={(pick) => pick && void saveAll(pick)}
       />
@@ -111,8 +112,8 @@ function MakerDialogs({ makers }: { makers: ReturnType<typeof useMakers> }) {
       <MakerPicker
         scope={row.scope}
         value={pickOf(providers, row.scope) ?? null}
-        note={plural ? `The same picker as the chat's. This one sets what every new ${row.format!.singular ?? row.format!.label} starts with.` : "Answers every chat that has not picked its own."}
-        confirmLabel={plural ? `Use for ${plural}` : "Use for the chat"}
+        note={plural ? t("makersSettings.makerNote", { one: row.format!.singular ?? row.format!.label }) : t("makersSettings.chatNote")}
+        confirmLabel={plural ? t("makersSettings.useFor", { plural }) : t("makersSettings.useForChat")}
         onClose={close}
         onChange={(pick) => pick && void save(row.scope, { agent: pick.agent, model: pick.model ?? null, effort: pick.effort ?? null })}
       />
@@ -125,8 +126,8 @@ function MakerDialogs({ makers }: { makers: ReturnType<typeof useMakers> }) {
       role="reviewer"
       allowNone
       value={review.kind === "off" ? null : review.kind === "own" ? review.pick : (pickOf(providers, row.scope) ?? null)}
-      note="Looks over what was made and gives the maker one more round. Off makes it quicker."
-      confirmLabel="Use this"
+      note={t("makersSettings.reviewerNote")}
+      confirmLabel={t("makersSettings.useThis")}
       onClose={close}
       onChange={(pick) =>
         void save(`${row.scope}.review`, pick ? { agent: pick.agent, model: pick.model ?? null, effort: pick.effort ?? null, off: null } : { agent: null, model: null, effort: null, off: true })
@@ -153,7 +154,7 @@ function Who({ pick, turnKind }: { pick: MakerPick; turnKind: "chat" | "work" })
 function Time({ words, row }: { words: TimeWords | undefined; row: MakerRow }) {
   if (!words) return <span className="mw-dash">—</span>;
   const length = lengthWords(row.format);
-  const sub = row.format ? [length && !words.muted ? `for ${length}` : undefined, words.sub].filter(Boolean).join(" · ") : ["per reply", words.sub].filter(Boolean).join(" · ");
+  const sub = row.format ? [length && !words.muted ? t("makersSettings.forLength", { length }) : undefined, words.sub].filter(Boolean).join(" · ") : [t("makersSettings.perReply"), words.sub].filter(Boolean).join(" · ");
   return (
     <span className={`mw-two${words.muted ? " muted" : ""}`}>
       <b>{words.text}</b>
@@ -167,7 +168,7 @@ function VoiceCell({ voice, onOpen, label }: { voice: Loaded<VoiceSetup>; onOpen
   if (voice.loading && !voice.data) return <span className="mw-dash">…</span>;
   const words = voiceWords(voice.data);
   return (
-    <button type="button" className="mw-cell" aria-label={`Voice, ${label}`} onClick={(e) => onOpen(e.currentTarget)}>
+    <button type="button" className="mw-cell" aria-label={t("makersSettings.voiceCell", { label })} onClick={(e) => onOpen(e.currentTarget)}>
       <span className="mw-two">
         {words ? (
           <>
@@ -176,8 +177,8 @@ function VoiceCell({ voice, onOpen, label }: { voice: Loaded<VoiceSetup>; onOpen
           </>
         ) : (
           <>
-            <b className="warn">{voice.data ? "Not set up" : "Can't check"}</b>
-            <span>{voice.data ? "Set up voice" : "Try again"}</span>
+            <b className="warn">{voice.data ? t("makersSettings.notSetUp") : t("makersSettings.cantCheck")}</b>
+            <span>{voice.data ? t("makersSettings.setUpVoice") : t("makersSettings.tryAgain")}</span>
           </>
         )}
       </span>
@@ -190,16 +191,16 @@ function LoadState({ state, onRetry }: { state: "loading" | "failed"; onRetry: (
   if (state === "loading") {
     return (
       <p className="setnote" role="status">
-        Checking…
+        {t("makersSettings.checking")}
       </p>
     );
   }
   return (
     <div className="sx-fail" role="alert">
-      <p className="setnote err">Couldn't reach the engine. Try again.</p>
+      <p className="setnote err">{t("makersSettings.couldntReach")}</p>
       <button type="button" className="mini" onClick={onRetry}>
         <Icon name="retry" />
-        Try again
+        {t("makersSettings.tryAgain")}
       </button>
     </div>
   );
@@ -210,7 +211,7 @@ function NoAgent({ providers }: { providers: Providers | undefined }) {
   const down = providers?.connector.configured && !providers.connector.reachable;
   return (
     <p className="setnote">
-      {down ? "Your agent can't be reached right now, so nothing can be picked." : "No agent is connected yet, so nothing can be picked."} <Link to={{ hash: "#providers" }}>Open providers</Link>
+      {down ? t("makersSettings.agentDown") : t("makersSettings.noAgent")} <Link to={{ hash: "#providers" }}>{t("makersSettings.openProviders")}</Link>
     </p>
   );
 }
@@ -226,15 +227,14 @@ export function MakersSettings() {
     <section className="sx-sec" aria-labelledby={heading}>
       <SectionHead
         id={heading}
-        title="What makes what"
+        title={t("settings.makers")}
         action={
           <button className="obtn sx-act" type="button" disabled={!canPick} onClick={() => setOpen({ kind: "all" })}>
-            Use one for all
+            {t("makersSettings.useOneForAll")}
           </button>
         }
       >
-        What each thing starts with when you pick nothing. Click any cell to change it. Every make sheet and plan item starts from here, and you can still change it there for one
-        thing.
+        {t("makersSettings.lead")}
       </SectionHead>
       {loadState !== "ready" ? (
         <LoadState state={loadState} onRetry={retry} />
@@ -245,14 +245,14 @@ export function MakersSettings() {
         <table className="mw">
           <thead>
             <tr>
-              <th scope="col">For</th>
-              <th scope="col">Made by</th>
-              <th scope="col">Reviewed by</th>
-              <th scope="col">Voice</th>
+              <th scope="col">{t("makersSettings.for")}</th>
+              <th scope="col">{t("makersSettings.madeBy")}</th>
+              <th scope="col">{t("makersSettings.reviewedBy")}</th>
+              <th scope="col">{t("makersSettings.voice")}</th>
               <th scope="col">
                 <span className="mw-why">
-                  Usually takes
-                  <button type="button" className="mw-q" aria-label="Why the time changes" aria-expanded={why} aria-controls={tip} onClick={() => setWhy((v) => !v)}>
+                  {t("makersSettings.usuallyTakesHead")}
+                  <button type="button" className="mw-q" aria-label={t("makersSettings.whyTime")} aria-expanded={why} aria-controls={tip} onClick={() => setWhy((v) => !v)}>
                     ?
                   </button>
                 </span>
@@ -276,19 +276,19 @@ export function MakersSettings() {
                       )}
                       <span className="mw-two">
                         <b>{rowName(row)}</b>
-                        {row.format && !row.format.ready && <span className="warn">{row.format.problem ?? "Not switched on in this engine yet."}</span>}
+                        {row.format && !row.format.ready && <span className="warn">{row.format.problem ?? t("makersSettings.notSwitchedOn")}</span>}
                       </span>
                     </span>
                   </th>
                   <td>
                     {hasMaker(row) ? (
-                      <button type="button" className="mw-cell" disabled={!canPick} aria-label={`Made by, ${rowName(row)}`} onClick={() => setOpen({ kind: "maker", row })}>
+                      <button type="button" className="mw-cell" disabled={!canPick} aria-label={t("makersSettings.madeByCell", { name: rowName(row) })} onClick={() => setOpen({ kind: "maker", row })}>
                         {maker ? (
                           <Who pick={maker} turnKind={turnKindOf(row.format, "maker")} />
                         ) : (
                           <span className="mw-two muted">
-                            <b>Not picked</b>
-                            <span>pick one</span>
+                            <b>{t("makersSettings.notPicked")}</b>
+                            <span>{t("makersSettings.pickOne")}</span>
                           </span>
                         )}
                       </button>
@@ -298,20 +298,20 @@ export function MakersSettings() {
                   </td>
                   <td>
                     {!row.format ? (
-                      <span className="mw-not">Not for the chat</span>
+                      <span className="mw-not">{t("makersSettings.notForChat")}</span>
                     ) : hasReviewer(row) ? (
-                      <button type="button" className="mw-cell" disabled={!canPick} aria-label={`Reviewed by, ${rowName(row)}`} onClick={() => setOpen({ kind: "reviewer", row })}>
+                      <button type="button" className="mw-cell" disabled={!canPick} aria-label={t("makersSettings.reviewedByCell", { name: rowName(row) })} onClick={() => setOpen({ kind: "reviewer", row })}>
                         {review.kind === "off" ? (
                           <span className="mw-two muted">
-                            <b>None</b>
-                            <span>add one</span>
+                            <b>{t("makersSettings.none")}</b>
+                            <span>{t("makersSettings.addOne")}</span>
                           </span>
                         ) : review.kind === "own" ? (
                           <Who pick={review.pick} turnKind={turnKindOf(row.format, "reviewer")} />
                         ) : (
                           <span className="mw-two">
-                            <b>Same as the maker</b>
-                            <span>change it</span>
+                            <b>{t("makersSettings.sameAsMaker")}</b>
+                            <span>{t("makersSettings.changeIt")}</span>
                           </span>
                         )}
                       </button>
@@ -333,10 +333,9 @@ export function MakersSettings() {
       )}
       {loadState === "ready" && why && (
         <div className="mw-tip" id={tip} role="note">
-          <b>Why the time changes</b>
+          <b>{t("makersSettings.whyTime")}</b>
           <p>
-            It comes from things you made on this computer with the same agent, model and effort, and for shapes with a length the same length. Pick another model or effort
-            and the time changes with it. A pick that has never run shows "no time yet" instead of a guess.
+            {t("makersSettings.whyTimeBody")}
           </p>
         </div>
       )}
@@ -349,13 +348,13 @@ export function MakersSettings() {
 /** One line on a row, for the phone's list: "Z Mid · medium · reviewed · about 4 min", or what it needs. */
 function rowSummary(row: MakerRow, makers: ReturnType<typeof useMakers>): { text: string; warn?: boolean } {
   const { providers, times, voice } = makers;
-  if (row.format?.voiced && voice.data && !voice.data.service) return { text: "Needs a voice", warn: true };
-  if (row.format && !row.format.ready) return { text: row.format.problem ?? "Not switched on in this engine yet.", warn: true };
+  if (row.format?.voiced && voice.data && !voice.data.service) return { text: t("makersSettings.needsVoice"), warn: true };
+  if (row.format && !row.format.ready) return { text: row.format.problem ?? t("makersSettings.notSwitchedOn"), warn: true };
   const maker = pickOf(providers, row.scope);
-  if (!maker) return { text: hasMaker(row) ? "Not picked" : "Made without an agent" };
+  if (!maker) return { text: hasMaker(row) ? t("makersSettings.notPicked") : t("makersSettings.madeWithoutAgent") };
   const w = pickWords(providers?.providers ?? [], maker, turnKindOf(row.format, "maker"));
   const effort = w.sub.split(" · ")[1];
-  const reviewed = hasReviewer(row) && reviewOf(providers, row.scope).kind !== "off" ? "reviewed" : undefined;
+  const reviewed = hasReviewer(row) && reviewOf(providers, row.scope).kind !== "off" ? t("makersSettings.reviewed") : undefined;
   const time = rowTime(row, providers, times);
   return { text: [w.title, effort, reviewed, time && !time.muted ? time.text : undefined].filter(Boolean).join(" · ") };
 }
@@ -368,9 +367,9 @@ export function MakersPhoneList() {
   return (
     <section className="sxp-group" aria-labelledby={heading}>
       <div className="sxp-gh">
-        <h2 id={heading}>What makes what</h2>
+        <h2 id={heading}>{t("settings.makers")}</h2>
         <button type="button" className="sxp-all" disabled={!canPick} onClick={() => setOpen({ kind: "all" })}>
-          Use one for all
+          {t("makersSettings.useOneForAll")}
         </button>
       </div>
       {loadState !== "ready" ? (
@@ -425,12 +424,12 @@ function RowSheet({ makers, row }: { makers: ReturnType<typeof useMakers>; row: 
   const time = rowTime(row, providers, times);
   const words = voiceWords(voice.data);
   return (
-    <Picker title={rowName(row)} onClose={close} primary={{ label: "Done", onClick: close }}>
+    <Picker title={rowName(row)} onClose={close} primary={{ label: t("makersSettings.done"), onClick: close }}>
       <div className="sxp-box">
         {hasMaker(row) && (
           <PickRow
             mark={maker ? markOf(maker) : undefined}
-            title={maker ? `Made by ${pickWords(list, maker, turnKindOf(row.format, "maker")).title}` : "Made by: not picked"}
+            title={maker ? t("makersSettings.madeByNamed", { title: pickWords(list, maker, turnKindOf(row.format, "maker")).title }) : t("makersSettings.madeByNotPicked")}
             {...(maker ? { sub: pickWords(list, maker, turnKindOf(row.format, "maker")).sub } : {})}
             {...(canPick ? { onClick: () => setOpen({ kind: "maker", row }) } : {})}
           />
@@ -438,19 +437,19 @@ function RowSheet({ makers, row }: { makers: ReturnType<typeof useMakers>; row: 
         {hasReviewer(row) && (
           <PickRow
             {...(review.kind === "own" ? { mark: markOf(review.pick) } : {})}
-            title={review.kind === "off" ? "Reviewed by: none" : review.kind === "own" ? `Reviewed by ${pickWords(list, review.pick, turnKindOf(row.format, "reviewer")).title}` : "Reviewed by the same as the maker"}
+            title={review.kind === "off" ? t("makersSettings.reviewedByNone") : review.kind === "own" ? t("makersSettings.reviewedByNamed", { title: pickWords(list, review.pick, turnKindOf(row.format, "reviewer")).title }) : t("makersSettings.reviewedBySame")}
             {...(review.kind === "own" ? { sub: pickWords(list, review.pick, turnKindOf(row.format, "reviewer")).sub } : {})}
             {...(canPick ? { onClick: () => setOpen({ kind: "reviewer", row }) } : {})}
           />
         )}
         {row.format?.voiced && (
           <PickRow
-            title={words ? `Voice: ${words.title}` : "Voice: not set up"}
-            sub={words ? words.sub : "Set up voice"}
+            title={words ? t("makersSettings.voiceNamed", { title: words.title }) : t("makersSettings.voiceNotSetUp")}
+            sub={words ? words.sub : t("makersSettings.setUpVoice")}
             onClick={() => setOpen({ kind: "voice", anchor: null })}
           />
         )}
-        {time && <p className="setnote">Usually takes {time.text}{time.sub ? `, ${time.sub}` : ""}.</p>}
+        {time && <p className="setnote">{time.sub ? t("makersSettings.usuallyTakesSub", { time: time.text, sub: time.sub }) : t("makersSettings.usuallyTakes", { time: time.text })}</p>}
       </div>
     </Picker>
   );

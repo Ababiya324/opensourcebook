@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { PlanView } from "../../api/types";
 import { Icon } from "../../design/Icon";
 import { useRightPanel, useRightViewRenderer } from "../rightPanel";
+import { t } from "../../strings";
 
 /**
  * A plan in the chat. Once a plan view is plugged into the right column it
@@ -12,19 +13,19 @@ export function PlanInChat({ view, card }: { view: PlanView; card: ReactNode }) 
   const panel = useRightPanel();
   const hasPanel = useRightViewRenderer("plan") !== undefined;
   if (!hasPanel) return <>{card}</>;
-  const title = view.plan.title || "Untitled plan";
+  const title = view.plan.title || t("planInChat.untitledPlan");
   const made = view.items.filter((i) => i.status === "done").length;
   return (
-    <div className="cplan" role="group" aria-label={`Plan: ${title}`} id={`plan-${view.plan.id}`}>
+    <div className="cplan" role="group" aria-label={t("planInChat.plan", { title })} id={`plan-${view.plan.id}`}>
       <span className="cplan-ic" aria-hidden="true">
         <Icon name="list" />
       </span>
       <span className="cplan-tx">
-        <b>Plan: {title}</b>
+        <b>{t("planInChat.plan", { title })}</b>
         <small>{standing(view, made)}</small>
       </span>
       <button type="button" className="obtn" onClick={() => panel.open({ kind: "plan", planId: view.plan.id })}>
-        Open
+        {t("planInChat.open")}
       </button>
     </div>
   );
@@ -33,21 +34,21 @@ export function PlanInChat({ view, card }: { view: PlanView; card: ReactNode }) 
 /** Where a plan stands, in a few words. */
 function standing(view: PlanView, made: number): string {
   const n = view.items.length;
-  const items = `${n} item${n === 1 ? "" : "s"}`;
+  const items = n === 1 ? t("planInChat.itemOne", { n }) : t("planInChat.itemMany", { n });
   switch (view.plan.status) {
     case "draft":
     case "approved":
-      return `${items} · Not started`;
+      return t("planInChat.notStarted", { items });
     case "running":
-      return `Making · ${made} of ${n} made`;
+      return t("planInChat.making", { made, n });
     case "cancelled":
-      return `Stopped · ${made} of ${n} made`;
+      return t("planInChat.stopped", { made, n });
     case "failed":
-      return `Failed · ${made} of ${n} made`;
+      return t("planInChat.failed", { made, n });
     case "done":
-      return `${items} · All made`;
+      return t("planInChat.allMade", { items });
     case "discarded":
-      return `${items} · Discarded`;
+      return t("planInChat.discarded", { items });
     default:
       return items;
   }

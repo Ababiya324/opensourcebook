@@ -24,6 +24,7 @@ import { useThreadCounts } from "../thread/useThread";
 import { useRightPanel, useRightViewRenderer } from "./rightPanel";
 import { PLAN_ROW, directState, studioRows, viewShowsAsItem } from "./studio";
 import "./made.css";
+import { t } from "../strings";
 
 /**
  * The right column of a project: Make on top, one tile per shape from the
@@ -81,16 +82,16 @@ export function StudioPanel({
   // Things that failed or were stopped before they made anything: cleared together when there are two or more.
   const unmade = rows.filter((v) => viewShowsAsItem(v) && (directState(v) === "failed" || directState(v) === "stopped"));
   return (
-    <section className="col studio" aria-label="Make and Made here">
+    <section className="col studio" aria-label={t("studioPanel.label")}>
       <div className="sc">
         {!archived && !reading && (
           <div className="mk">
-            <h2 className="mh">Make</h2>
-            <div className="mtiles" role="group" aria-label="Make">
+            <h2 className="mh">{t("studioPanel.make")}</h2>
+            <div className="mtiles" role="group" aria-label={t("studioPanel.make")}>
               {/* Until the engine says what it can make, the panel says so rather than standing empty. */}
-              {formats.length === 0 && <p className="empty2">Getting what Open Sourcebook can make here…</p>}
+              {formats.length === 0 && <p className="empty2">{t("studioPanel.gettingFormats")}</p>}
               {formats.map((f) => (
-                <button key={f.id} type="button" className="mtile" disabled={!f.ready} title={f.ready ? (f.blurb ?? f.about) : (f.problem ?? "Open Sourcebook can't make this yet.")} onClick={() => panel.open({ kind: "make", shape: f.id })}>
+                <button key={f.id} type="button" className="mtile" disabled={!f.ready} title={f.ready ? (f.blurb ?? f.about) : (f.problem ?? t("studioPanel.cantMake"))} onClick={() => panel.open({ kind: "make", shape: f.id })}>
                   <FormatTile id={f.id} formats={formats} size="sm" />
                   <span>{f.label}</span>
                 </button>
@@ -109,17 +110,17 @@ export function StudioPanel({
           </div>
         )}
         <div className="madehd">
-          <h2 className="mh">Made here</h2>
+          <h2 className="mh">{t("studioPanel.madeHere")}</h2>
           {rows.length > 0 && (
             <Link className="seelib" to={`/library?project=${projectId}`}>
-              See in Library
+              {t("studioPanel.seeInLibrary")}
             </Link>
           )}
         </div>
-        <LoadState loading={views === undefined && !error} error={error} what="what was made" />
-        {views && rows.length === 0 && <p className="empty2">Nothing yet. What you make shows up here, and plays here.</p>}
+        <LoadState loading={views === undefined && !error} error={error} what={t("studioPanel.loadWhat")} />
+        {views && rows.length === 0 && <p className="empty2">{t("studioPanel.empty")}</p>}
         {rows.length > 0 && (
-          <ul className="slist" aria-label="Made here">
+          <ul className="slist" aria-label={t("studioPanel.madeHere")}>
             {rows.map((v) => (
               <li key={v.plan.id}>
                 {viewShowsAsItem(v) ? (
@@ -184,17 +185,17 @@ function DirectRow({
   // Made, it asks first; made nothing, it goes at once; being made, it is stopped first.
   const items: RowMenuItem[] = making
     ? [
-        { label: "Stop", run: () => void act(() => client.cancel(plan.id)) },
-        { label: "Delete…", note: "stop it first", danger: true, disabled: true, run: () => undefined },
+        { label: t("studioPanel.stop"), run: () => void act(() => client.cancel(plan.id)) },
+        { label: t("studioPanel.deleteAsk"), note: t("studioPanel.stopFirst"), danger: true, disabled: true, run: () => undefined },
       ]
     : made
-      ? [{ label: "Delete…", danger: true, run: () => (setError(undefined), setAsking(true)) }]
-      : [{ label: "Delete", danger: true, run: () => void remove() }];
+      ? [{ label: t("studioPanel.deleteAsk"), danger: true, run: () => (setError(undefined), setAsking(true)) }]
+      : [{ label: t("studioPanel.delete"), danger: true, run: () => void remove() }];
   const menu = <RowMenu name={item.title} items={items} />;
   const ask = asking && (
-    <Confirm title={`Delete “${item.title}” for good?`} action="Delete" busy={busy} error={error} onConfirm={() => void remove()} onCancel={() => (setAsking(false), setError(undefined))}>
+    <Confirm title={t("studioPanel.deleteThingTitle", { title: item.title })} action={t("studioPanel.delete")} busy={busy} error={error} onConfirm={() => void remove()} onCancel={() => (setAsking(false), setError(undefined))}>
       <p>
-        This {one} goes for good: it leaves Made here and the Library.{talks > 0 ? " What was said about it stays in the chat." : ""} This can't be undone.
+        {talks > 0 ? t("studioPanel.deleteThingTalk", { one }) : t("studioPanel.deleteThing", { one })}
       </p>
     </Confirm>
   );
@@ -213,14 +214,14 @@ function DirectRow({
   if (!made && (making || failed || stopped)) {
     const job = item.job;
     const left = making ? timeLeft(job) : undefined;
-    const step = job?.step ?? (item.status === "running" ? "being made" : undefined);
+    const step = job?.step ?? (item.status === "running" ? t("studioPanel.beingMade") : undefined);
     const text = failed
-      ? `Couldn't be made${item.errorMessage ? `: ${item.errorMessage}` : ""}`
+      ? item.errorMessage ? t("studioPanel.couldNotWhy", { error: item.errorMessage }) : t("studioPanel.couldNot")
       : stopped
-        ? "Stopped before it was made"
+        ? t("studioPanel.stoppedBefore")
         : job?.waiting
-          ? ["Waiting", waitingLine(job)].filter(Boolean).join(" · ")
-          : ["Making", step, left ?? runningFor(job?.startedAt)].filter(Boolean).join(" · ");
+          ? [t("studioPanel.waiting"), waitingLine(job)].filter(Boolean).join(" · ")
+          : [t("studioPanel.making"), step, left ?? runningFor(job?.startedAt)].filter(Boolean).join(" · ");
     return (
       <div className="mhrow live" role="group" aria-label={item.title}>
         <Making
@@ -234,11 +235,11 @@ function DirectRow({
           action={
             failed ? (
               <OutlineButton disabled={busy} onClick={() => void act(() => client.retryItem(plan.id, item.id))}>
-                Try again
+                {t("studioPanel.tryAgain")}
               </OutlineButton>
             ) : stopped ? (
               <OutlineButton disabled={busy} onClick={() => void act(() => client.resume(plan.id))}>
-                Go on
+                {t("studioPanel.goOn")}
               </OutlineButton>
             ) : undefined
           }
@@ -257,12 +258,12 @@ function DirectRow({
           <b>{item.title}</b>
           <small>
             {made ? [label, measureText(output?.size)].filter(Boolean).join(" · ") : plannedLine(item, label)}
-            {made && output?.done && <span className="ok"> · done</span>}
+            {made && output?.done && <span className="ok">{t("studioPanel.done")}</span>}
           </small>
         </span>
         {talks > 0 && <TalkCount n={talks} />}
         {made && (
-          <button className={OUTLINE_BUTTON} type="button" aria-label={verb === "Play" ? playLabel(item.title) : `Open ${item.title}`} onClick={() => onPlay(item.outputId!)}>
+          <button className={OUTLINE_BUTTON} type="button" aria-label={verb === "Play" ? playLabel(item.title) : t("studioPanel.openNamed", { title: item.title })} onClick={() => onPlay(item.outputId!)}>
             {verb}
           </button>
         )}
@@ -284,9 +285,9 @@ function PlanRow({ view, onOpen, onChange, onRemoved }: { view: PlanView; onOpen
   const { plan, counts } = view;
   const enabled = view.items.filter((i) => i.enabled);
   const made = enabled.filter((i) => i.outputId).length;
-  const name = plan.title || "Untitled plan";
+  const name = plan.title || t("studioPanel.untitledPlan");
   const state = plan.status === "failed" ? "failed" : plan.status === "cancelled" ? "stopped" : plan.status === "running" ? "making" : counts.total > 0 && counts.done < counts.total ? "stopped" : "done";
-  const word = { failed: "Failed", stopped: plan.status === "cancelled" ? "Stopped" : "Ready", making: "Making", done: "Done" }[state];
+  const word = { failed: t("studioPanel.wordFailed"), stopped: plan.status === "cancelled" ? t("studioPanel.wordStopped") : t("studioPanel.wordReady"), making: t("studioPanel.making"), done: t("studioPanel.wordDone") }[state];
   const running = plan.status === "running";
   async function stop() {
     setError(undefined);
@@ -309,39 +310,39 @@ function PlanRow({ view, onOpen, onChange, onRemoved }: { view: PlanView; onOpen
     }
   }
   const items: RowMenuItem[] = [
-    ...(running ? [{ label: "Stop", run: () => void stop() }] : []),
-    { label: "Delete…", danger: true, disabled: running, ...(running ? { note: "stop it first" } : {}), run: () => (setError(undefined), setAsking(true)) },
+    ...(running ? [{ label: t("studioPanel.stop"), run: () => void stop() }] : []),
+    { label: t("studioPanel.deleteAsk"), danger: true, disabled: running, ...(running ? { note: t("studioPanel.stopFirst") } : {}), run: () => (setError(undefined), setAsking(true)) },
   ];
   const all = view.items.length;
   return (
     <>
-      <div className="mhrow plan" role="group" aria-label={`Plan: ${name}`}>
+      <div className="mhrow plan" role="group" aria-label={t("studioPanel.plan", { title: name })}>
         <span className="pic">
           <Icon name="list" />
         </span>
         <span className="tx">
-          <b>Plan: {name}</b>
+          <b>{t("studioPanel.plan", { title: name })}</b>
           <small className={`making-st ${state}`}>
             <span className="dot" aria-hidden="true" />
             {word}
             <span className="rest">
               {" "}
-              · {made} of {enabled.length} made
+              {t("studioPanel.madeOf", { made, n: enabled.length })}
             </span>
           </small>
         </span>
-        <OutlineButton aria-label={`Open ${name}`} onClick={onOpen}>
-          Open
+        <OutlineButton aria-label={t("studioPanel.openNamed", { title: name })} onClick={onOpen}>
+          {t("studioPanel.open")}
         </OutlineButton>
-        <RowMenu name={`plan ${name}`} items={items} />
+        <RowMenu name={t("studioPanel.planMenuName", { title: name })} items={items} />
       </div>
       {asking && (
-        <Confirm title={`Delete the plan “${name}” for good?`} action="Delete plan" busy={busy} error={error} onConfirm={() => void remove()} onCancel={() => (setAsking(false), setError(undefined))}>
+        <Confirm title={t("studioPanel.deletePlanTitle", { title: name })} action={t("studioPanel.deletePlan")} busy={busy} error={error} onConfirm={() => void remove()} onCancel={() => (setAsking(false), setError(undefined))}>
           <p>
             {made > 0
-              ? `Its ${count(all, "item")} and the ${count(made, "thing")} made from it go for good: they leave Made here and the Library.`
-              : `Its ${count(all, "item")} ${all === 1 ? "goes" : "go"} for good. Nothing was made from it yet.`}{" "}
-            This can't be undone.
+              ? t("studioPanel.deletePlanMade", { items: count(all, "item"), things: count(made, "thing") })
+              : all === 1 ? t("studioPanel.deletePlanOne", { items: count(all, "item") }) : t("studioPanel.deletePlanMany", { items: count(all, "item") })}{" "}
+            {t("studioPanel.cantUndo")}
           </p>
         </Confirm>
       )}
@@ -351,13 +352,14 @@ function PlanRow({ view, onOpen, onChange, onRemoved }: { view: PlanView; onOpen
 }
 
 /** "1 item", "3 things". */
-function count(n: number, one: string): string {
-  return `${n} ${one}${n === 1 ? "" : "s"}`;
+function count(n: number, one: "item" | "thing"): string {
+  if (one === "item") return n === 1 ? t("studioPanel.itemOne", { n }) : t("studioPanel.itemMany", { n });
+  return n === 1 ? t("studioPanel.thingOne", { n }) : t("studioPanel.thingMany", { n });
 }
 
 /** What a refused delete says: a thing still being made is stopped first. */
 function deleteError(e: unknown): unknown {
-  return isApiError(e, "plan_running") ? new Error("It is still being made. Stop it first, then delete it.") : e;
+  return isApiError(e, "plan_running") ? new Error(t("studioPanel.stillMaking")) : e;
 }
 
 /** One line at the foot of Made here: deletes every thing that failed or was stopped before it made anything, at once. */
@@ -377,7 +379,7 @@ function ClearUnmade({ views, onRemoved }: { views: PlanView[]; onRemoved: (plan
   return (
     <div className="mclear">
       <button className="mclear-b" type="button" disabled={busy} onClick={() => void clear()}>
-        Clear failed and stopped
+        {t("studioPanel.clearUnmade")}
       </button>
       <ErrorNotice error={error} />
     </div>

@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { citeLink } from "./progress";
 import type { Cite } from "./blockData";
 import { quoteWords } from "./inlineMarks";
+import { t } from "../strings";
 
 /** Opens a cited spot where the player is shown (a project opens it beside the Studio); without it a mark is a link. */
 export type OpenCite = (cite: Cite) => void;
@@ -23,7 +24,7 @@ export function CiteMark({ n, cite, name, onOpen }: { n: number; cite: Cite; nam
   const hide = () => setTip(undefined);
   const page = cite.locator?.page;
   const quote = cite.quote ? quoteWords(cite.quote) : "";
-  const label = `Source ${n}: ${name}${quote ? `, “${quote}”` : ""}`;
+  const label = quote ? t("citeMarks.labelQuote", { n, name, quote }) : t("citeMarks.label", { n, name });
   const events = { onMouseEnter: show, onMouseLeave: hide, onFocus: show, onBlur: hide };
   return (
     <>
@@ -50,9 +51,9 @@ export function CiteMark({ n, cite, name, onOpen }: { n: number; cite: Cite; nam
         createPortal(
           <span role="tooltip" className={`pcitetip${tip.below ? " below" : ""}`} style={{ left: tip.x, top: tip.y }}>
             <b>{name}</b>
-            {page !== undefined && <small> · p. {page}</small>}
+            {page !== undefined && <small>{t("citeMarks.page", { page })}</small>}
             {quote && <q>{quote}</q>}
-            <small className="go">Click to open the spot</small>
+            <small className="go">{t("citeMarks.open")}</small>
           </span>,
           document.body,
         )}
@@ -66,7 +67,7 @@ export function CiteMarks({ marks, names, onOpen }: { marks: Array<{ cite: Cite;
   return (
     <span className="pcites" data-copy="skip">
       {marks.map(({ cite, n }) => (
-        <CiteMark key={n} n={n} cite={cite} name={names.get(cite.sourceId) ?? "a source"} onOpen={onOpen} />
+        <CiteMark key={n} n={n} cite={cite} name={names.get(cite.sourceId) ?? t("citeMarks.aSource")} onOpen={onOpen} />
       ))}
     </span>
   );
@@ -83,7 +84,7 @@ export function CiteNotes({ marks, names, onOpen }: { marks: Array<{ cite: Cite;
   return (
     <ul className="pcitenotes" data-copy="skip">
       {seen.map(({ cite, n }) => {
-        const name = names.get(cite.sourceId) ?? "a source";
+        const name = names.get(cite.sourceId) ?? t("citeMarks.aSource");
         const page = cite.locator?.page;
         const quote = cite.quote ? quoteWords(cite.quote) : "";
         return (
@@ -91,7 +92,7 @@ export function CiteNotes({ marks, names, onOpen }: { marks: Array<{ cite: Cite;
             <CiteMark n={n} cite={cite} name={name} onOpen={onOpen} />
             <span>
               {name}
-              {page !== undefined && `, page ${page}`}
+              {page !== undefined && t("citeMarks.notePage", { page })}
               {quote && <>: <q>{quote}</q></>}
             </span>
           </li>

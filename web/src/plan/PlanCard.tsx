@@ -15,6 +15,7 @@ import { buildStages, canEditItems, conditionText, FOLD_ITEMS, formatWords, part
 import { usePlanStart } from "./usePlanStart";
 import { waitingLine } from "./waiting";
 import { dayInWords, dueWords, hasLeft, localDay, missedStages, whenOf } from "./days";
+import { t } from "../strings";
 import "./planCard.css";
 
 export type Selection = { kind: "item"; id: string; edit?: boolean; /** Opens the editor at its sources. */ sources?: boolean } | { kind: "add"; level: number } | null;
@@ -45,9 +46,9 @@ export function PlanCard({ focused, inThisChat = true, onPlay }: { focused?: boo
   const toggle = (level: number) => setPicked(new Set(unfolded.has(level) ? [...unfolded].filter((l) => l !== level) : [...unfolded, level]));
 
   return (
-    <article className={`plancard${focused ? " focused" : ""}`} id={`plan-${view.plan.id}`} aria-label={`Plan: ${view.plan.title || "Untitled plan"}`}>
+    <article className={`plancard${focused ? " focused" : ""}`} id={`plan-${view.plan.id}`} aria-label={t("planCard.plan", { title: view.plan.title || t("planCard.untitled") })}>
       <Header inThisChat={inThisChat} />
-      {editable && view.items.length > 0 && <p className="edhint">Tick what you want made, open an item to change it, then press Start.</p>}
+      {editable && view.items.length > 0 && <p className="edhint">{t("planCard.hint")}</p>}
       {parts.flatMap((part) => {
         const folded = foldable ? !unfolded.has(part.first) : undefined;
         const shown = folded ? part.stages.slice(0, 1) : part.stages;
@@ -73,8 +74,8 @@ export function PlanCard({ focused, inThisChat = true, onPlay }: { focused?: boo
       {editable && !addingStage && (
         <button className="addstage" type="button" onClick={() => setSelection({ kind: "add", level: lastLevel })}>
           <Icon name="plus" />
-          {stages.length === 0 ? "Add the first item" : "Add a stage after these"}
-          {stages.length > 0 && <small>made after the ones above</small>}
+          {stages.length === 0 ? t("planCard.addFirst") : t("planCard.addStage")}
+          {stages.length > 0 && <small>{t("planCard.madeAfter")}</small>}
         </button>
       )}
       <CatchUp stages={stages} />
@@ -90,12 +91,12 @@ function CatchUp({ stages }: { stages: StageGroup[] }) {
   const today = localDay();
   const missed = missedStages(stages, today);
   if (missed.length === 0 || view.plan.status === "discarded" || view.plan.status === "cancelled") return null;
-  const words = missed.length === 1 ? `${stageName(missed[0]!, stages.length)} was meant for ${dayInWords(missed[0]!.dueOn!, today)}.` : `${missed.length} stages' days have passed.`;
+  const words = missed.length === 1 ? t("planCard.meantFor", { stage: stageName(missed[0]!, stages.length), day: dayInWords(missed[0]!.dueOn!, today) }) : t("planCard.daysPassed", { n: missed.length });
   return (
     <div className="catchup" role="status">
       <span>{words}</span>
       <button className="mini go" type="button" disabled={busy} onClick={() => void edit(() => client.catchUp(view.plan.id, today))}>
-        Move the days on
+        {t("planCard.moveDays")}
       </button>
     </div>
   );
@@ -105,16 +106,16 @@ function CatchUp({ stages }: { stages: StageGroup[] }) {
 function StageDay({ stage, onChange }: { stage: StageGroup; onChange: () => void }) {
   if (!stage.dueOn) {
     return (
-      <button className="setday" type="button" title="Give this stage a day" aria-label="Set a day" onClick={onChange}>
+      <button className="setday" type="button" title={t("planCard.giveDay")} aria-label={t("planCard.setDay")} onClick={onChange}>
         <Icon name="calendar" />
-        <span>Set a day</span>
+        <span>{t("planCard.setDay")}</span>
       </button>
     );
   }
   const today = localDay();
   const when = hasLeft(stage) ? whenOf(stage.dueOn, today) : "later";
   return (
-    <button className={`day ${when}`} type="button" title="Change this stage's day" onClick={onChange}>
+    <button className={`day ${when}`} type="button" title={t("planCard.changeDay")} onClick={onChange}>
       <Icon name="calendar" />
       {dueWords(stage.dueOn, when === "missed", today)}
     </button>
@@ -124,7 +125,7 @@ function StageDay({ stage, onChange }: { stage: StageGroup; onChange: () => void
 /** Where the plan came from, said only when it is not this chat. */
 function origin(chatId: string | undefined, inThisChat: boolean): string | undefined {
   if (chatId && inThisChat) return undefined;
-  return chatId ? "From another chat" : "Made outside a chat";
+  return chatId ? t("planCard.fromOtherChat") : t("planCard.madeOutside");
 }
 
 function Header({ inThisChat }: { inThisChat: boolean }) {
@@ -152,18 +153,18 @@ function Header({ inThisChat }: { inThisChat: boolean }) {
       <div className="tt">
         {renaming ? (
           <form className="rename" onSubmit={rename}>
-            <input className="ipt" autoFocus aria-label="Plan title" maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === "Escape" && (setTitle(plan.title ?? ""), setRenaming(false))} />
+            <input className="ipt" autoFocus aria-label={t("planCard.planTitle")} maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === "Escape" && (setTitle(plan.title ?? ""), setRenaming(false))} />
             <button className="mini go" type="submit">
-              Save
+              {t("planCard.save")}
             </button>
             <button className="mini" type="button" onClick={() => setRenaming(false)}>
-              Cancel
+              {t("planCard.cancel")}
             </button>
           </form>
         ) : (
           <h3>
-            <button type="button" title="Rename" onClick={() => setRenaming(true)}>
-              {plan.title || "Untitled plan"}
+            <button type="button" title={t("planCard.rename")} onClick={() => setRenaming(true)}>
+              {plan.title || t("planCard.untitled")}
             </button>
           </h3>
         )}
@@ -172,19 +173,19 @@ function Header({ inThisChat }: { inThisChat: boolean }) {
           {started && plan.status === "cancelled" ? (
             // Stopped part way, what matters is how much was made before Resume.
             <span>
-              {items.filter((i) => i.enabled && i.outputId).length} of {included} made
+              {t("planCard.madeOf", { made: items.filter((i) => i.enabled && i.outputId).length, total: included })}
             </span>
           ) : started ? (
             <>
               <span>
-                {counts.done} of {counts.total} gone through
+                {t("planCard.goneThrough", { done: counts.done, total: counts.total })}
               </span>
-              {making > 0 && <span> · {making} being made</span>}
+              {making > 0 && <span> · {t("planCard.beingMade", { n: making })}</span>}
             </>
           ) : plan.status === "discarded" ? (
-            <span>Never started</span>
+            <span>{t("planCard.neverStarted")}</span>
           ) : (
-            <span>{size || `${included} thing${included === 1 ? "" : "s"} to make`}</span>
+            <span>{size || t(included === 1 ? "planCard.thingsOne" : "planCard.thingsMany", { n: included })}</span>
           )}
         </small>
         {started && size && <small className="size">{size}</small>}
@@ -211,12 +212,12 @@ function Header({ inThisChat }: { inThisChat: boolean }) {
  * all gone through says "All made", so it never reads "Done · 0 of 3 done".
  */
 function planStatus(status: string, counts: { done: number; total: number }, started: boolean): { text: string; cls: string } | undefined {
-  if (status === "failed") return { text: "Failed", cls: "fail" };
+  if (status === "failed") return { text: t("planCard.failed"), cls: "fail" };
   // Stopped part way can be resumed; discarded before Start is final.
-  if (status === "cancelled") return { text: "Stopped", cls: "" };
-  if (status === "discarded") return { text: "Discarded", cls: "" };
+  if (status === "cancelled") return { text: t("planCard.stopped"), cls: "" };
+  if (status === "discarded") return { text: t("planCard.discarded"), cls: "" };
   if (status !== "done" || !started) return undefined;
-  return counts.total > 0 && counts.done >= counts.total ? { text: "Done", cls: "done" } : { text: "All made", cls: "" };
+  return counts.total > 0 && counts.done >= counts.total ? { text: t("planCard.done"), cls: "done" } : { text: t("planCard.allMade"), cls: "" };
 }
 
 function Ring({ done, total }: { done: number; total: number }) {
@@ -224,7 +225,7 @@ function Ring({ done, total }: { done: number; total: number }) {
   const c = 2 * Math.PI * r;
   const f = total ? done / total : 0;
   return (
-    <svg className={`ring${f === 1 ? " full" : ""}`} viewBox="0 0 28 28" role="progressbar" aria-label="Items done" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
+    <svg className={`ring${f === 1 ? " full" : ""}`} viewBox="0 0 28 28" role="progressbar" aria-label={t("planCard.itemsDone")} aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
       <circle cx="14" cy="14" r={r} className="track" />
       {f > 0 && <circle cx="14" cy="14" r={r} className="fill" strokeDasharray={`${c * f} ${c}`} transform="rotate(-90 14 14)" />}
     </svg>
@@ -288,25 +289,25 @@ function StageBlock({
   );
   const doneHere = partRows.filter((r) => r.item.done).length;
   return (
-    <section className={`pst${allDone ? " done" : ""}${folded ? " folded" : ""}${continued && !stage.label && !stage.dueOn ? " cont" : ""}`} aria-label={`Stage ${stage.number}`}>
+    <section className={`pst${allDone ? " done" : ""}${folded ? " folded" : ""}${continued && !stage.label && !stage.dueOn ? " cont" : ""}`} aria-label={t("planCard.stage", { n: stage.number })}>
       <div className="lab">
         {folded !== undefined && (
-          <button className="fold" type="button" aria-expanded={!folded} aria-label={`${folded ? "Show" : "Hide"} ${name}`} onClick={onFold}>
+          <button className="fold" type="button" aria-expanded={!folded} aria-label={t(folded ? "planCard.show" : "planCard.hide", { name })} onClick={onFold}>
             <Icon name="chev-r" />
           </button>
         )}
         {labelling ? (
           <form className="rename" onSubmit={saveLabel}>
-            <input className="ipt" autoFocus aria-label="Stage label" maxLength={200} value={label} onChange={(e) => setLabel(e.target.value)} onKeyDown={(e) => e.key === "Escape" && (setLabel(stage.label ?? ""), setLabelling(false))} />
+            <input className="ipt" autoFocus aria-label={t("planCard.stageLabel")} maxLength={200} value={label} onChange={(e) => setLabel(e.target.value)} onKeyDown={(e) => e.key === "Escape" && (setLabel(stage.label ?? ""), setLabelling(false))} />
             <button className="mini go" type="submit">
-              Save
+              {t("planCard.save")}
             </button>
             <button className="mini" type="button" onClick={() => setLabelling(false)}>
-              Cancel
+              {t("planCard.cancel")}
             </button>
           </form>
         ) : (
-          <button className="lbl" type="button" title="Name this stage" onClick={() => setLabelling(true)}>
+          <button className="lbl" type="button" title={t("planCard.nameStage")} onClick={() => setLabelling(true)}>
             {name}
           </button>
         )}
@@ -318,17 +319,17 @@ function StageBlock({
               if (day) void saveDay(day);
             }}
           >
-            <input className="ipt" type="date" autoFocus aria-label="Stage day" value={day} onChange={(e) => setDay(e.target.value)} onKeyDown={(e) => e.key === "Escape" && (setDay(stage.dueOn ?? ""), setDating(false))} />
+            <input className="ipt" type="date" autoFocus aria-label={t("planCard.stageDay")} value={day} onChange={(e) => setDay(e.target.value)} onKeyDown={(e) => e.key === "Escape" && (setDay(stage.dueOn ?? ""), setDating(false))} />
             <button className="mini go" type="submit" disabled={!day}>
-              Save
+              {t("planCard.save")}
             </button>
             {stage.dueOn && (
               <button className="mini" type="button" onClick={() => void saveDay(null)}>
-                No day
+                {t("planCard.noDay")}
               </button>
             )}
             <button className="mini" type="button" onClick={() => (setDay(stage.dueOn ?? ""), setDating(false))}>
-              Cancel
+              {t("planCard.cancel")}
             </button>
           </form>
         ) : (
@@ -337,13 +338,13 @@ function StageBlock({
         {folded !== undefined && !labelling && (
           <span className="sz">
             {size}
-            {started && doneHere > 0 ? ` · ${doneHere} done` : ""}
+            {started && doneHere > 0 ? ` · ${t("planCard.doneHere", { n: doneHere })}` : ""}
           </span>
         )}
         {editable && !folded && !(selection?.kind === "add" && selection.level === stage.level) && (
-          <button className="addn" type="button" aria-label={`Add an item to ${name}`} onClick={() => onSelect({ kind: "add", level: stage.level })}>
+          <button className="addn" type="button" aria-label={t("planCard.addTo", { name })} onClick={() => onSelect({ kind: "add", level: stage.level })}>
             <Icon name="plus" />
-            Add
+            {t("planCard.add")}
           </button>
         )}
       </div>
@@ -392,7 +393,7 @@ function ItemRow({ row, selected, onSelect, onPlay }: { row: Row; selected: bool
   const canRetry = failed && (view.plan.status === "running" || view.plan.status === "failed");
   const st = rowState(item, started);
   const made = Boolean(item.outputId);
-  const word = started && !made && item.enabled ? st.text : !item.enabled ? "left out" : undefined;
+  const word = started && !made && item.enabled ? st.text : !item.enabled ? t("planCard.leftOut") : undefined;
   const changed = useTickChange(item.done);
   return (
     <div className="itw">
@@ -405,14 +406,14 @@ function ItemRow({ row, selected, onSelect, onPlay }: { row: Row; selected: bool
             <span>{plannedLine(item, lookFor(formats, item.type).label)}</span>
           </PlayLink>
         ) : (
-          <button id={`item-${item.id}`} className="body" type="button" aria-expanded={selected} aria-label={`Details for ${item.title}`} onClick={() => onSelect(selected ? null : { kind: "item", id: item.id })} onKeyDown={(e) => selected && e.key === "Escape" && onSelect(null)}>
+          <button id={`item-${item.id}`} className="body" type="button" aria-expanded={selected} aria-label={t("planCard.details", { title: item.title })} onClick={() => onSelect(selected ? null : { kind: "item", id: item.id })} onKeyDown={(e) => selected && e.key === "Escape" && onSelect(null)}>
             <b>{item.title}</b>
             <span>{plannedLine(item, lookFor(formats, item.type).label)}</span>
           </button>
         )}
         <span className="rt">
           {made && (
-            <button id={`item-${item.id}`} className="more" type="button" aria-expanded={selected} aria-label={`Details for ${item.title}`} title="What it is for and what it reads" onClick={() => onSelect(selected ? null : { kind: "item", id: item.id })}>
+            <button id={`item-${item.id}`} className="more" type="button" aria-expanded={selected} aria-label={t("planCard.details", { title: item.title })} title={t("planCard.whatItIs")} onClick={() => onSelect(selected ? null : { kind: "item", id: item.id })}>
               <Icon name="more" />
             </button>
           )}
@@ -427,8 +428,8 @@ function ItemRow({ row, selected, onSelect, onPlay }: { row: Row; selected: bool
               type="button"
               role="checkbox"
               aria-checked={item.enabled}
-              aria-label={`Include ${item.title}`}
-              title={item.enabled ? "Will be made. Untick to leave it out." : "Left out. Tick to make it."}
+              aria-label={t("planCard.include", { title: item.title })}
+              title={item.enabled ? t("planCard.willMake") : t("planCard.leftOutTip")}
               className={`inc${item.enabled ? " on" : ""}`}
               disabled={busy}
               onClick={() => edit(() => client.updateItem(view.plan.id, item.id, { enabled: !item.enabled }))}
@@ -442,8 +443,8 @@ function ItemRow({ row, selected, onSelect, onPlay }: { row: Row; selected: bool
               type="button"
               role="checkbox"
               aria-checked
-              aria-label={`Done: ${item.title}`}
-              title="Done. Click to undo."
+              aria-label={t("planCard.doneItem", { title: item.title })}
+              title={t("planCard.doneTip")}
               className="dn on"
               disabled={busy}
               onClick={() => act(() => client.markDone(view.plan.id, item.id, { done: false }))}
@@ -461,9 +462,9 @@ function ItemRow({ row, selected, onSelect, onPlay }: { row: Row; selected: bool
       )}
       {changed !== undefined && started && made && (
         <div className="itnote tick" role="status">
-          <span>{changed ? "Marked done." : "Marked not done."}</span>
+          <span>{changed ? t("planCard.markedDone") : t("planCard.markedNotDone")}</span>
           <button className="mini" type="button" disabled={busy} onClick={() => act(() => client.markDone(view.plan.id, item.id, changed ? { done: false } : { done: true, outputId: item.outputId! }))}>
-            Undo
+            {t("planCard.undo")}
           </button>
         </div>
       )}
@@ -503,11 +504,11 @@ function ItemRow({ row, selected, onSelect, onPlay }: { row: Row; selected: bool
       {started && item.job?.files && <JobFiles jobId={item.job.id} />}
       {failed && (
         <div className="itnote fail" role="status">
-          <span>{item.errorMessage ?? "It could not be made."}</span>
+          <span>{item.errorMessage ?? t("planCard.couldNotMake")}</span>
           {canRetry && (
             <button className="mini" type="button" disabled={busy} onClick={() => edit(() => client.retryItem(view.plan.id, item.id))}>
               <Icon name="retry" />
-              Try again
+              {t("planCard.tryAgain")}
             </button>
           )}
           {canRetry && item.job?.choice && <ChoiceButton choice={item.job.choice} busy={busy} onChoose={(id) => edit(() => client.retryItem(view.plan.id, item.id, id))} />}
@@ -515,12 +516,12 @@ function ItemRow({ row, selected, onSelect, onPlay }: { row: Row; selected: bool
       )}
       {item.asking && view.plan.status === "running" && (
         <div className="asking">
-          <span>{item.asking.question || "Make this one?"}</span>
+          <span>{item.asking.question || t("planCard.makeThisOne")}</span>
           <button className="mini go" type="button" disabled={busy} onClick={() => act(() => client.answer(view.plan.id, item.id, true))}>
-            Yes
+            {t("planCard.yes")}
           </button>
           <button className="mini" type="button" disabled={busy} onClick={() => act(() => client.answer(view.plan.id, item.id, false))}>
-            Skip
+            {t("planCard.skip")}
           </button>
         </div>
       )}
@@ -563,7 +564,7 @@ export function PlanUnderway({ view, onPlay }: { view: PlanView; onPlay?: (outpu
       <span>{said}</span>
       {next && (
         <PlayLink outputId={next.outputId!} label={playLabel(next.title)} onPlay={onPlay}>
-          Play
+          {t("planCard.play")}
         </PlayLink>
       )}
     </div>
@@ -614,7 +615,7 @@ function Footer({ onPlay }: { onPlay?: (outputId: string) => void }) {
       {editing && issues.length > 0 && items.length > 0 && (
         <div className="notice warn" role="status">
           <div>
-            Before it can start:
+            {t("planCard.beforeStart")}
             <ul>
               {issues.map((i) => (
                 <li key={i}>{i}</li>
@@ -627,42 +628,42 @@ function Footer({ onPlay }: { onPlay?: (outputId: string) => void }) {
       <div className="ft">
         {editing && (
           <button className="quiet" type="button" disabled={busy} onClick={() => setDiscarding(true)}>
-            Discard
+            {t("planCard.discard")}
           </button>
         )}
         {discarding && (
           <Confirm
-            title={`Discard “${plan.title || "Untitled plan"}”?`}
-            action="Discard plan"
+            title={t("planCard.discardTitle", { title: plan.title || t("planCard.untitled") })}
+            action={t("planCard.discardPlan")}
             busy={busy}
             onConfirm={() => void edit(() => client.cancel(plan.id)).then(() => setDiscarding(false))}
             onCancel={() => setDiscarding(false)}
           >
-            <p>It stays in the chat, marked discarded, and can't be edited or started. Nothing has been made from it yet.</p>
+            <p>{t("planCard.discardBody")}</p>
           </Confirm>
         )}
         {picker}
         {plan.status === "running" && (
           <button className="quiet" type="button" disabled={busy} onClick={() => edit(() => client.cancel(plan.id))}>
-            Stop
+            {t("planCard.stop")}
           </button>
         )}
         <span className="sp" />
         {stopped && (
-          <button className={showNext ? "btn ghost" : "btn"} type="button" disabled={busy} title="Makes what is not made yet" onClick={() => edit(() => client.resume(plan.id))}>
+          <button className={showNext ? "btn ghost" : "btn"} type="button" disabled={busy} title={t("planCard.resumeTip")} onClick={() => edit(() => client.resume(plan.id))}>
             <Icon name="play" />
-            Resume
+            {t("planCard.resume")}
           </button>
         )}
         {editing && (
           <button className="btn" type="button" disabled={busy || included === 0} onClick={start}>
             <Icon name="play" />
-            Start
+            {t("planCard.start")}
           </button>
         )}
         {showNext && (
           <PlayLink outputId={next.outputId!} label={playLabel(next.title)} onPlay={onPlay}>
-            Play
+            {t("planCard.play")}
           </PlayLink>
         )}
       </div>

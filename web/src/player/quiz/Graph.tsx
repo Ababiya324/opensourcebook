@@ -1,6 +1,7 @@
 import { useState, type MouseEvent } from "react";
 import type { Axis, Response } from "../quizGrade";
 import type { PieceProps } from "./piece";
+import { t } from "../../strings";
 
 type Point = [number, number];
 
@@ -75,7 +76,7 @@ export function Graph({ q, response, reveal, onAnswer }: PieceProps) {
   const steps = (axis: Axis) => Array.from({ length: Math.round((axis.max - axis.min) / axis.step) + 1 }, (_, i) => round(axis.min + i * axis.step));
   return (
     <div className="qkind">
-      <svg className="qgraph" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`A grid, ${x.label ?? "x"} from ${x.min} to ${x.max}, ${y.label ?? "y"} from ${y.min} to ${y.max}. Tap two points to draw a line.`} onClick={onTap}>
+      <svg className="qgraph" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t("quizPieces.grid", { x: x.label ?? "x", xMin: x.min, xMax: x.max, y: y.label ?? "y", yMin: y.min, yMax: y.max })} onClick={onTap}>
         <defs>
           <clipPath id={`grid-${q.id}`}>
             <rect x={sx(x.min)} y={sy(y.max)} width={sx(x.max) - sx(x.min)} height={sy(y.min) - sy(y.max)} />
@@ -123,7 +124,7 @@ export function Graph({ q, response, reveal, onAnswer }: PieceProps) {
             Point {i + 1}: (
             <input
               className="ipt"
-              aria-label={`Point ${i + 1} ${x.label ?? "x"}`}
+              aria-label={t("quizPieces.pointAxis", { n: i + 1, axis: x.label ?? "x" })}
               inputMode="decimal"
               disabled={!!given}
               value={given ? String(given[i]?.[0] ?? "") : boxes[i]![0]}
@@ -132,7 +133,7 @@ export function Graph({ q, response, reveal, onAnswer }: PieceProps) {
             ,
             <input
               className="ipt"
-              aria-label={`Point ${i + 1} ${y.label ?? "y"}`}
+              aria-label={t("quizPieces.pointAxis", { n: i + 1, axis: y.label ?? "y" })}
               inputMode="decimal"
               disabled={!!given}
               value={given ? String(given[i]?.[1] ?? "") : boxes[i]![1]}
@@ -144,7 +145,7 @@ export function Graph({ q, response, reveal, onAnswer }: PieceProps) {
       </div>
       {!given && (
         <button className="btn small" type="button" disabled={placed.length < 2} onClick={() => onAnswer({ points: placed })}>
-          Check the line
+          {t("quizPieces.checkLine")}
         </button>
       )}
     </div>

@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { t } from "../strings";
 
 type Seen =
   | { state: "asking" }
@@ -10,9 +11,9 @@ type Reopen = { state: "idle" } | { state: "asking" } | { state: "opened" } | { 
 /** How to open Open Sourcebook without a terminal, on this computer's system: its shortcut. */
 function shortcutWords(): string {
   const platform = typeof navigator === "undefined" ? "" : `${navigator.platform} ${navigator.userAgent}`;
-  if (/Win/i.test(platform)) return "Find Open Sourcebook in the Start menu and open it.";
-  if (/Mac/i.test(platform)) return "Open Open Sourcebook from your Applications folder (or the Dock).";
-  return "Open Open Sourcebook with its shortcut in your apps.";
+  if (/Win/i.test(platform)) return t("openGate.shortcutWindows");
+  if (/Mac/i.test(platform)) return t("openGate.shortcutMac");
+  return t("openGate.shortcutOther");
 }
 
 /**
@@ -50,9 +51,9 @@ export function OpenGate({ children, fetchImpl }: { children: ReactNode; fetchIm
       const r = await f("/api/reopen", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ to }) });
       if (r.ok) return setReopen({ state: "opened" });
       const body = (await r.json().catch(() => ({}))) as { message?: string };
-      setReopen({ state: "failed", message: body.message ?? "Open Sourcebook did not open a new page." });
+      setReopen({ state: "failed", message: body.message ?? t("openGate.noNewPage") });
     } catch {
-      setReopen({ state: "failed", message: "Open Sourcebook did not answer." });
+      setReopen({ state: "failed", message: t("openGate.noAnswer") });
     }
   }
 
@@ -61,10 +62,10 @@ export function OpenGate({ children, fetchImpl }: { children: ReactNode; fetchIm
   const ways = (
     <>
       <p>
-        {shortcutWords()} {seen.earlier ? "It is already running, so this only opens a fresh page." : "If it is already running, that opens a fresh page for you."}
+        {shortcutWords()} {seen.earlier ? t("openGate.alreadyRunning") : t("openGate.ifRunning")}
       </p>
       <p>
-        If you use a terminal, the command is <code>opensourcebook open</code>, or <code>npm run open</code> in its folder.
+        {t("openGate.terminalStart")} <code>opensourcebook open</code>{t("openGate.terminalOr")} <code>npm run open</code> {t("openGate.terminalEnd")}
       </p>
     </>
   );
@@ -72,28 +73,27 @@ export function OpenGate({ children, fetchImpl }: { children: ReactNode; fetchIm
     <main className="open-gate" style={{ maxWidth: "34rem", margin: "15vh auto", padding: "0 20px" }}>
       {seen.reason === "not_opened" && seen.earlier ? (
         <>
-          <h1>Open Sourcebook is running. Let this tab in again</h1>
-          <p>Open Sourcebook was started again since this tab was opened, and each start lets in only the pages it opens itself.</p>
+          <h1>{t("openGate.runningTitle")}</h1>
+          <p>{t("openGate.startedAgain")}</p>
           {seen.canReopen && (
             <p>
               <button type="button" className="mini go" disabled={reopen.state === "asking" || reopen.state === "opened"} onClick={() => void askLauncher()}>
-                {reopen.state === "asking" ? "Opening…" : "Open a fresh page"}
+                {reopen.state === "asking" ? t("openGate.opening") : t("openGate.openFresh")}
               </button>
             </p>
           )}
-          {reopen.state === "opened" && <p role="status">A fresh page of Open Sourcebook is opening in this browser. You can close this tab.</p>}
+          {reopen.state === "opened" && <p role="status">{t("openGate.opened")}</p>}
           {reopen.state === "failed" && <p role="alert">{reopen.message}</p>}
           {ways}
         </>
       ) : (
         <>
-          <h1>Open this page from Open Sourcebook</h1>
+          <h1>{t("openGate.openTitle")}</h1>
           {seen.reason === "not_opened" ? ways : <p>{seen.message}</p>}
         </>
       )}
       <p>
-        An address typed by hand, or kept from an earlier day, shows this page. Open Sourcebook works only in the browser it opened
-        itself, so no other program and no other person on this computer can reach your projects.
+        {t("openGate.why")}
       </p>
     </main>
   );

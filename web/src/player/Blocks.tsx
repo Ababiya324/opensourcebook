@@ -17,6 +17,7 @@ import { pieceOf } from "./quiz/pieces";
 import { outcomeOf, sameAnswer, type Response } from "./quizGrade";
 import { TeX } from "./TeX";
 import { withoutVerdict } from "./verdict";
+import { t } from "../strings";
 
 const str = (v: Json | undefined): string | undefined => (typeof v === "string" && v.trim() ? v : undefined);
 const num = (v: Json | undefined): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
@@ -151,7 +152,7 @@ function Cloze({ text, tail }: { text: string; tail?: ReactNode }) {
             <Inline text={part} />
           </mark>
         ) : (
-          <span key={i} className="gap" aria-label="hidden">
+          <span key={i} className="gap" aria-label={t("playerBlocks.hidden")}>
             {"\u2009".repeat(Math.min(24, Math.max(6, part.length)))}
           </span>
         ),
@@ -166,7 +167,7 @@ function Said({ right, verdict, why, tail }: { right: boolean; verdict?: string;
   const explanation = withoutVerdict(why);
   return (
     <p className={`expl ${right ? "right" : "wrong"}`} role="status">
-      <b>{verdict ?? (right ? "Right." : "Not quite.")}</b>
+      <b>{verdict ?? (right ? t("quizVerdict.right") : t("quizVerdict.notQuite"))}</b>
       {explanation && <> <Inline text={explanation} /></>}
       {tail}
     </p>
@@ -234,20 +235,20 @@ function FillIn({ block, tail }: { block: Block; tail?: ReactNode }) {
             if (typed.trim()) give(typed);
           }}
         >
-          <input className="ipt" aria-label="Your answer" value={typed} disabled={given !== undefined} onChange={(e) => setTyped(e.target.value)} />
+          <input className="ipt" aria-label={t("playerBlocks.yourAnswer")} value={typed} disabled={given !== undefined} onChange={(e) => setTyped(e.target.value)} />
           {given === undefined && (
             <button type="submit" className="btn small soft" disabled={!typed.trim()}>
-              Check
+              {t("playerBlocks.check")}
             </button>
           )}
         </form>
       )}
       {given === undefined && options.length === 0 && (
         <button type="button" className="link small" onClick={() => give("")}>
-          Show the answer
+          {t("playerBlocks.showAnswer")}
         </button>
       )}
-      {given !== undefined && <Said right={right} verdict={given === "" ? `The answer: ${answer}.` : right ? "Right." : `Not quite. The answer: ${answer}.`} why={str(block.explanation)} tail={tail} />}
+      {given !== undefined && <Said right={right} verdict={given === "" ? t("playerBlocks.theAnswer", { answer }) : right ? t("quizVerdict.right") : t("playerBlocks.notQuiteAnswer", { answer })} why={str(block.explanation)} tail={tail} />}
     </div>
   );
 }
@@ -270,7 +271,7 @@ function Matching({ block, tail }: { block: Block; tail?: ReactNode }) {
             <span><Inline text={p.left} /></span>
             <select value={chosen[i] ?? ""} disabled={checked} onChange={(e) => setChosen({ ...chosen, [i]: Number(e.target.value) })}>
               <option value="" disabled>
-                Pick…
+                {t("playerBlocks.pick")}
               </option>
               {order.map((k) => (
                 <option key={k} value={k}>
@@ -284,10 +285,10 @@ function Matching({ block, tail }: { block: Block; tail?: ReactNode }) {
       </div>
       {!checked ? (
         <button type="button" className="btn small soft" disabled={!all} onClick={() => { setChecked(true); answered?.(right === pairs.length); }}>
-          Check
+          {t("playerBlocks.check")}
         </button>
       ) : (
-        <Said right={right === pairs.length} verdict={right === pairs.length ? "Right." : `${right} of ${pairs.length} matched.`} tail={tail} />
+        <Said right={right === pairs.length} verdict={right === pairs.length ? t("quizVerdict.right") : t("playerBlocks.matched", { right, total: pairs.length })} tail={tail} />
       )}
     </div>
   );
@@ -304,7 +305,7 @@ function AskedBlock({ block, tail }: { block: Block; tail?: ReactNode }) {
   const { answered } = useContext(CardSideContext);
   const asked = blockQuestion(block);
   const piece = asked && pieceOf(asked.question.kind);
-  if (!asked || !piece) return <p className="bunknown">This part ({block.type}) has no web view yet.</p>;
+  if (!asked || !piece) return <p className="bunknown">{t("playerBlocks.noView", { type: block.type })}</p>;
   const q = { ...asked.question, id: `${asked.question.id}${id.replace(/[^A-Za-z0-9_-]/g, "")}` };
   const outcome = response ? outcomeOf(q, response) : undefined;
   return (
@@ -327,10 +328,10 @@ function AskedBlock({ block, tail }: { block: Block; tail?: ReactNode }) {
 function Card({ front, back }: { front: string; back: string }) {
   const [flipped, setFlipped] = useState(false);
   return (
-    <button type="button" className={`flash${flipped ? " back" : ""}`} onClick={() => setFlipped(!flipped)} aria-label={flipped ? `Back: ${back}` : `Front: ${front}. Show the back`}>
+    <button type="button" className={`flash${flipped ? " back" : ""}`} onClick={() => setFlipped(!flipped)} aria-label={flipped ? t("playerBlocks.cardBack", { back }) : t("playerBlocks.cardFront", { front })}>
       {flipped ? back : front}
       <span className="side" aria-hidden="true">
-        {flipped ? "Back · tap to turn over" : "Tap to turn over"}
+        {flipped ? t("playerBlocks.backTurnOver") : t("playerBlocks.tapTurnOver")}
       </span>
     </button>
   );
@@ -359,10 +360,10 @@ function OrderExercise({ block, tail }: { block: Block; tail?: ReactNode }) {
             <span><Inline text={items[k] ?? ""} /></span>
             {!checked && (
               <span className="mv">
-                <button type="button" aria-label={`Move up: ${items[k]}`} disabled={i === 0} onClick={() => move(i, -1)}>
+                <button type="button" aria-label={t("playerBlocks.moveUp", { item: items[k] ?? "" })} disabled={i === 0} onClick={() => move(i, -1)}>
                   ↑
                 </button>
-                <button type="button" aria-label={`Move down: ${items[k]}`} disabled={i === now.length - 1} onClick={() => move(i, 1)}>
+                <button type="button" aria-label={t("playerBlocks.moveDown", { item: items[k] ?? "" })} disabled={i === now.length - 1} onClick={() => move(i, 1)}>
                   ↓
                 </button>
               </span>
@@ -372,11 +373,11 @@ function OrderExercise({ block, tail }: { block: Block; tail?: ReactNode }) {
       </ol>
       {!checked ? (
         <button type="button" className="btn small soft" onClick={() => { setChecked(true); answered?.(right); }}>
-          Check the order
+          {t("playerBlocks.checkOrder")}
         </button>
       ) : (
         <>
-          <Said right={right} verdict={right ? "Right." : "Not quite. The right order:"} tail={tail} />
+          <Said right={right} verdict={right ? t("quizVerdict.right") : t("playerBlocks.notQuiteOrder")} tail={tail} />
           {!right && <ol className="order">{correct.map((k) => <li key={k}><Inline text={items[k] ?? ""} /></li>)}</ol>}
         </>
       )}
@@ -429,7 +430,7 @@ export function BlockView({ block, tail, from }: { block: Block; tail?: ReactNod
     case "video":
       return str(b.youtubeID) ? (
         <div className="bvid">
-          <iframe src={youtubeEmbed(str(b.youtubeID)!)} title={str(b.title) ?? "Video"} allowFullScreen loading="lazy" />
+          <iframe src={youtubeEmbed(str(b.youtubeID)!)} title={str(b.title) ?? t("playerBlocks.video")} allowFullScreen loading="lazy" />
         </div>
       ) : null;
     case "audio":
@@ -444,7 +445,7 @@ export function BlockView({ block, tail, from }: { block: Block; tail?: ReactNod
     case "embed":
       return (
         <p className="blink">
-          <ExtLink href={str(b.url)}>{str(b.title) ?? str(b.url) ?? "Open"}</ExtLink>
+          <ExtLink href={str(b.url)}>{str(b.title) ?? str(b.url) ?? t("playerBlocks.open")}</ExtLink>
         </p>
       );
     case "linkCard":
@@ -474,7 +475,7 @@ export function BlockView({ block, tail, from }: { block: Block; tail?: ReactNod
       return <ol className="blist">{strs(b.items).map((t, i, all) => <li key={i}><Inline text={t} />{i === all.length - 1 && tail}</li>)}</ol>;
     case "toc":
       return (
-        <nav className="card btoc" aria-label={str(b.title) ?? "Contents"}>
+        <nav className="card btoc" aria-label={str(b.title) ?? t("playerBlocks.contents")}>
           {str(b.title) && <b>{str(b.title)}</b>}
           <ol>{strs(b.items).map((t, i) => <li key={i}>{t}</li>)}</ol>
         </nav>
@@ -537,8 +538,8 @@ export function BlockView({ block, tail, from }: { block: Block; tail?: ReactNod
     case "background":
       // What the maker added to help, not from the person's source: its own look, its own label, never a cite.
       return (
-        <aside className="bbg" aria-label="Background, not from your source">
-          <span className="bbg-tag">Background · not from your source</span>
+        <aside className="bbg" aria-label={t("playerBlocks.backgroundLabel")}>
+          <span className="bbg-tag">{t("playerBlocks.backgroundTag")}</span>
           {str(b.title) && <b>{str(b.title)}</b>}
           <p>
             <Inline text={str(b.text)} />
@@ -562,11 +563,11 @@ export function BlockView({ block, tail, from }: { block: Block; tail?: ReactNod
       return (
         <div className="bpc">
           <div>
-            <b>{str(pros.title) ?? "For"}</b>
+            <b>{str(pros.title) ?? t("playerBlocks.for")}</b>
             <ul>{strs(pros.items).map((t, i) => <li key={i}><Inline text={t} /></li>)}</ul>
           </div>
           <div>
-            <b>{str(cons.title) ?? "Against"}</b>
+            <b>{str(cons.title) ?? t("playerBlocks.against")}</b>
             <ul>{strs(cons.items).map((t, i) => <li key={i}><Inline text={t} /></li>)}</ul>
           </div>
         </div>
@@ -596,7 +597,7 @@ export function BlockView({ block, tail, from }: { block: Block; tail?: ReactNod
     case "reveal":
       return (
         <details className="breveal">
-          <summary>{str(b.title) ?? "Show more"}</summary>
+          <summary>{str(b.title) ?? t("playerBlocks.showMore")}</summary>
           <Blocks blocks={asBlocks(b.blocks)} />
         </details>
       );
@@ -647,12 +648,12 @@ export function BlockView({ block, tail, from }: { block: Block; tail?: ReactNod
     case "timer":
       return (
         <p className="d">
-          {str(b.label)}: {Math.round((num(b.seconds) ?? 0) / 60)} min
+          {t("playerBlocks.timer", { label: str(b.label) ?? "", minutes: Math.round((num(b.seconds) ?? 0) / 60) })}
         </p>
       );
     case "servingsScaler":
       return <ul className="blist">{arr(b.ingredients).map(obj).map((g, i) => <li key={i}>{[num(g.quantity), str(g.unit), str(g.name)].filter((x) => x !== undefined).join(" ")}</li>)}</ul>;
     default:
-      return <p className="bunknown">This part ({b.type}) has no web view yet.</p>;
+      return <p className="bunknown">{t("playerBlocks.noView", { type: b.type })}</p>;
   }
 }

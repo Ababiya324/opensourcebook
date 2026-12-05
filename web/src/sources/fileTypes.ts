@@ -1,5 +1,6 @@
 import type { ApiClient } from "../api/client";
 import { isApiError } from "../api/errors";
+import { t } from "../strings";
 
 /** Whether a file found in a folder is one to add, by its name. */
 export type IsReadable = (name: string) => boolean;
@@ -50,5 +51,5 @@ export function readableFiles(client: ApiClient): Promise<IsReadable> {
 
 /** "3 files", "1 file". */
 export function countFiles(n: number): string {
-  return `${n} ${n === 1 ? "file" : "files"}`;
+  return t(n === 1 ? "sourceAdder.fileOne" : "sourceAdder.fileMany", { n });
 }

@@ -1,5 +1,6 @@
 import type { Json, JsonObject } from "../api/types";
 import { parseInline } from "./inlineMarks";
+import { t } from "../strings";
 
 /** One block of a card: an object with a string `type` (engine/src/cards/blocks.ts). */
 export type Block = JsonObject & { type: string };
@@ -96,7 +97,7 @@ export function cardTitle(card: Card, index: number): string {
   const raw = (h?.text ?? h?.question ?? h?.prompt ?? h?.term) as string | undefined;
   const s = raw === undefined ? undefined : plainText(raw.replace(/\[\[([^[\]]+)\]\]/g, "…")).replace(/\s+/g, " ").trim();
   if (s) return s.length > 56 ? `${s.slice(0, 54)}…` : s;
-  return card.section ?? `Card ${index + 1}`;
+  return card.section ?? t("playerWords.card", { n: index + 1 });
 }
 
 /** Where in a source a cite points, in a few words: "p. 4", "slide 3", "1:20". */

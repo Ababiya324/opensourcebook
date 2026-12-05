@@ -11,6 +11,7 @@ import { projectSlot } from "./projectFace";
 import { folderTitle } from "./folderTitle";
 import { kindIcon } from "../sources/kindWords";
 import { SourcePicture } from "../design/SourcePicture";
+import { t } from "../strings";
 import { EXAMPLES, exampleCounts, openExample, type Example, type ExampleBundle } from "./examples";
 
 /**
@@ -55,7 +56,7 @@ export function ProjectCardFace({
       )}
       {example && (
         <span className="ptags">
-          <span className="ptag">Example</span>
+          <span className="ptag">{t("projectCard.example")}</span>
         </span>
       )}
     </div>
@@ -74,19 +75,19 @@ export function ProjectCardFooter({ sources, made, folder }: { sources: number; 
         <span className="pstat pfolder" title={folder}>
           <Icon name="folder" />
           <span className="ppath">{folderTitle(folder)}</span>
-          <span className="psynced">Synced</span>
+          <span className="psynced">{t("projectCard.synced")}</span>
         </span>
       ) : (
-        <span className="pstat" title={`${sources} ${sources === 1 ? "source" : "sources"}`}>
+        <span className="pstat" title={t(sources === 1 ? "projectCard.sourceOne" : "projectCard.sourceMany", { n: sources })}>
           <Icon name="page" />
           {sources}
-          <span className="sr-only"> {sources === 1 ? "source" : "sources"}</span>
+          <span className="sr-only"> {sources === 1 ? t("projectCard.sourceWordOne") : t("projectCard.sourceWordMany")}</span>
         </span>
       )}
-      <span className="pstat" title={`${made} ${made === 1 ? "item made" : "items made"}`}>
+      <span className="pstat" title={t(made === 1 ? "projectCard.madeOne" : "projectCard.madeMany", { n: made })}>
         <Icon name="layers" />
         {made}
-        <span className="sr-only"> {made === 1 ? "item made" : "items made"}</span>
+        <span className="sr-only"> {made === 1 ? t("projectCard.madeWordOne") : t("projectCard.madeWordMany")}</span>
       </span>
     </div>
   );

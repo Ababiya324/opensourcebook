@@ -4,6 +4,7 @@ import { Inline } from "../inline";
 import type { Response } from "../quizGrade";
 import type { PieceProps } from "./piece";
 import { ordinal } from "./rules";
+import { t } from "../../strings";
 
 const orderOf = (r: Response | undefined) => (r as { order?: number[] } | undefined)?.order;
 
@@ -25,7 +26,7 @@ export function Order({ q, response, reveal, onAnswer }: PieceProps) {
   };
   return (
     <div className="qkind">
-      <ol className="order" aria-label="Your order">
+      <ol className="order" aria-label={t("quizPieces.yourOrder")}>
         {shown.map((k, i) => {
           const state = given && reveal ? (k === i ? "right" : "wrong") : "";
           return (
@@ -37,13 +38,13 @@ export function Order({ q, response, reveal, onAnswer }: PieceProps) {
                 <Inline text={items[k] ?? ""} />
               </span>
               {state === "right" && <Icon name="check" />}
-              {state === "wrong" && <small className="goes">goes {ordinal(k + 1)}</small>}
+              {state === "wrong" && <small className="goes">{t("quizPieces.goes", { place: ordinal(k + 1) })}</small>}
               {!given && (
                 <span className="mv">
-                  <button type="button" aria-label={`Move up: ${items[k]}`} disabled={i === 0} onClick={() => move(i, -1)}>
+                  <button type="button" aria-label={t("quizPieces.moveUp", { item: items[k] ?? "" })} disabled={i === 0} onClick={() => move(i, -1)}>
                     ↑
                   </button>
-                  <button type="button" aria-label={`Move down: ${items[k]}`} disabled={i === now.length - 1} onClick={() => move(i, 1)}>
+                  <button type="button" aria-label={t("quizPieces.moveDown", { item: items[k] ?? "" })} disabled={i === now.length - 1} onClick={() => move(i, 1)}>
                     ↓
                   </button>
                 </span>
@@ -54,7 +55,7 @@ export function Order({ q, response, reveal, onAnswer }: PieceProps) {
       </ol>
       {!given && (
         <button className="btn small" type="button" onClick={() => onAnswer({ order: now })}>
-          Check the order
+          {t("quizPieces.checkOrder")}
         </button>
       )}
     </div>

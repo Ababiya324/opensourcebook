@@ -5,6 +5,7 @@ import { MakePieceView } from "./chat/MakeProposal";
 import { MindMapPieceView } from "./chat/MindMap";
 import { TeachBackPieceView } from "./chat/TeachBack";
 import { VERDICT_GROUPS } from "./verdicts";
+import { t } from "../strings";
 
 /** What a piece's view gets besides the piece itself. */
 export interface PieceProps<P extends Piece = Piece> {
@@ -84,7 +85,7 @@ export const pieceViews = new PieceViews()
   .register("table", { view: TablePieceView as ComponentType<PieceProps> })
   .register("note", { view: NotePieceView as ComponentType<PieceProps>, copy: words })
   .register("math", { view: MathPieceView as ComponentType<PieceProps>, copy: (piece) => `$$${String(piece.text ?? "")}$$` })
-  .register("background", { view: BackgroundPieceView as ComponentType<PieceProps>, copy: (piece) => `Background, not from the sources: ${words(piece)}` })
+  .register("background", { view: BackgroundPieceView as ComponentType<PieceProps>, copy: (piece) => t("pieces.backgroundCopy", { words: words(piece) }) })
   .register("code", { view: CodePieceView as ComponentType<PieceProps>, copy: (piece) => `\`\`\`\n${String(piece.text ?? "")}\n\`\`\`` })
   .register("teachback", { view: TeachBackPieceView as ComponentType<PieceProps>, copy: teachBackCopy })
   .register("mindmap", { view: MindMapPieceView as ComponentType<PieceProps> })
@@ -172,10 +173,10 @@ export function canRetry(failed: FailedReply): boolean {
  * limit says so without the amount (the apps show no money).
  */
 export function failedText(failed: FailedReply, text: string): string {
-  if (failed.reason === "budget") return "Open Sourcebook stopped this reply: it reached the limit set for it.";
+  if (failed.reason === "budget") return t("pieces.budget");
   const own = text.trim();
   if (own) return own;
-  return failed.reason === "outOfCredit" ? "Open Sourcebook couldn't reply: the model account is out of credit." : "Open Sourcebook couldn't reply: the model account's key was refused.";
+  return failed.reason === "outOfCredit" ? t("pieces.outOfCredit") : t("pieces.keyRefused");
 }
 
 /** A reply the person's own agent is still writing. */
@@ -190,20 +191,20 @@ export function runningReply(message: Message): boolean {
  * as a plain failure.
  */
 const AGENT_PROBLEMS: Record<string, { text: string; retry: boolean }> = {
-  agentUnreachable: { text: "Open Sourcebook can't reach your agent. Start Open Sourcebook's connector on your computer, then try again.", retry: true },
-  agentMissing: { text: "Open Sourcebook can't find your agent on your computer. Install it, then try again.", retry: true },
-  agentSignedOut: { text: "Your agent isn't signed in. Sign in to it on your computer, then try again.", retry: true },
-  agentLimit: { text: "Your agent's plan has reached its limit for now. Ask again once it is available again.", retry: true },
-  timedOut: { text: "Your agent took too long, so Open Sourcebook stopped it.", retry: true },
-  stopped: { text: "You stopped this reply.", retry: false },
+  agentUnreachable: { get text() { return t("pieces.agentUnreachable"); }, retry: true },
+  agentMissing: { get text() { return t("pieces.agentMissing"); }, retry: true },
+  agentSignedOut: { get text() { return t("pieces.agentSignedOut"); }, retry: true },
+  agentLimit: { get text() { return t("pieces.agentLimit"); }, retry: true },
+  timedOut: { get text() { return t("pieces.timedOut"); }, retry: true },
+  stopped: { get text() { return t("pieces.stopped"); }, retry: false },
 };
 
 export function agentProblem(message: Message): { text: string; retry: boolean } | undefined {
   const reason = message.role === "assistant" && message.agent ? message.failed?.reason : undefined;
   if (!reason) return undefined;
-  const problem = AGENT_PROBLEMS[reason] ?? { text: "Your agent couldn't finish this reply.", retry: true };
+  const problem = AGENT_PROBLEMS[reason] ?? { text: t("pieces.agentFailed"), retry: true };
   // Part of the reply was shown before it ended: it stays, and says it is cut short.
-  return message.failed?.cutShort ? { ...problem, text: reason === "stopped" ? "You stopped this reply, so it is cut short." : `${problem.text} The reply above is cut short.` } : problem;
+  return message.failed?.cutShort ? { ...problem, text: reason === "stopped" ? t("pieces.stoppedCut") : t("pieces.cutShort", { text: problem.text }) } : problem;
 }
 
 /** The words of a person's message that picks options: the labels, one line per question. */

@@ -9,6 +9,7 @@ Everyone is welcome here, and you are encouraged to open a pull request. Fix wha
 - **A better video.** A bad video is worth a report, and a new piece or style makes every video better.
 - **More variety.** A style, a piece, a kind of card, a kind of quiz question, a skill, a pack, an agent or a voice is one file or one folder each. The steps for each are in [`docs/EXTENDING.md`](docs/EXTENDING.md).
 - **Clearer words.** The README, the guides and the words on screen.
+- **A translation.** Every word the app shows is in one file; a new language is a copy of it with the words translated. The steps are in [`docs/TRANSLATING.md`](docs/TRANSLATING.md).
 
 Work is tracked as issues. The labels are `bug`, `install`, `video`, `idea`, `docs`, `agents`, `platform`, `good first issue` and `help wanted`, and [`.github/labels.yml`](.github/labels.yml) says what each is for. `good first issue` and `help wanted` mark the ones that are ready for someone new. A bug fix, a clearer error message or a test is welcome without asking first. For something bigger, open an issue first and say what you want to change.
 

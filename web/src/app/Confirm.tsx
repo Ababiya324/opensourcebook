@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ErrorNotice } from "./Status";
+import { t } from "../strings";
 
 /**
  * Asks once before something is lost: what goes, in plain words, and one red
@@ -50,7 +51,7 @@ export function Confirm({
         <ErrorNotice error={error} />
         <div className="acts">
           <button ref={cancel} className="btn ghost" type="button" disabled={busy} onClick={onCancel}>
-            Cancel
+            {t("confirm.cancel")}
           </button>
           {alt && (
             <button className="btn ghost" type="button" disabled={busy} onClick={alt.onClick}>

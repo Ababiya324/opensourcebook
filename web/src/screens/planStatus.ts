@@ -1,5 +1,6 @@
 import type { ItemStatus, PlanStatus, PlanView } from "../api/types";
 import { findFormat, type FormatLike } from "../design/formatLook";
+import { t } from "../strings";
 
 export type Tone = "run" | "done" | "fail" | "idle";
 
@@ -37,19 +38,19 @@ export function makingNow(plans: readonly PlanView[], formats: readonly FormatLi
 export function planStatusText(status: PlanStatus): { text: string; tone: Tone } {
   switch (status) {
     case "draft":
-      return { text: "Draft", tone: "idle" };
+      return { text: t("planStatusWords.draft"), tone: "idle" };
     case "approved":
-      return { text: "Approved, not started", tone: "idle" };
+      return { text: t("planStatusWords.approved"), tone: "idle" };
     case "running":
-      return { text: "Plan running", tone: "run" };
+      return { text: t("planStatusWords.running"), tone: "run" };
     case "done":
-      return { text: "Done", tone: "done" };
+      return { text: t("planStatusWords.done"), tone: "done" };
     case "failed":
-      return { text: "Failed", tone: "fail" };
+      return { text: t("planStatusWords.failed"), tone: "fail" };
     case "cancelled":
-      return { text: "Stopped", tone: "idle" };
+      return { text: t("planStatusWords.stopped"), tone: "idle" };
     case "discarded":
-      return { text: "Discarded", tone: "idle" };
+      return { text: t("planStatusWords.discarded"), tone: "idle" };
     default:
       return { text: status, tone: "idle" };
   }
@@ -58,19 +59,19 @@ export function planStatusText(status: PlanStatus): { text: string; tone: Tone }
 export function itemStatusText(status: ItemStatus): { text: string; tone: Tone } {
   switch (status) {
     case "pending":
-      return { text: "Not started", tone: "idle" };
+      return { text: t("itemStatusWords.notStarted"), tone: "idle" };
     case "queued":
-      return { text: "Queued", tone: "run" };
+      return { text: t("itemStatusWords.queued"), tone: "run" };
     case "running":
-      return { text: "Making", tone: "run" };
+      return { text: t("itemStatusWords.making"), tone: "run" };
     case "done":
-      return { text: "Ready", tone: "done" };
+      return { text: t("itemStatusWords.ready"), tone: "done" };
     case "failed":
-      return { text: "Failed", tone: "fail" };
+      return { text: t("planStatusWords.failed"), tone: "fail" };
     case "skipped":
-      return { text: "Skipped", tone: "idle" };
+      return { text: t("itemStatusWords.skipped"), tone: "idle" };
     case "cancelled":
-      return { text: "Cancelled", tone: "idle" };
+      return { text: t("itemStatusWords.cancelled"), tone: "idle" };
     default:
       return { text: status, tone: "idle" };
   }

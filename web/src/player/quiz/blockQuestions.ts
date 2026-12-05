@@ -8,6 +8,7 @@
  */
 import { mixedOrder, type Block } from "../blockData";
 import { nameRight, type Axis, type Outcome, type Question, type Response } from "../quizGrade";
+import { t } from "../../strings";
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -42,7 +43,7 @@ export const BLOCK_QUESTIONS: Readonly<Record<string, BlockQuestion>> = {
       const labels = (r as { labels?: Array<number | null> }).labels ?? [];
       const marks = q.marks ?? [];
       const right = marks.filter((m, i) => nameRight(m, labels[i] === null || labels[i] === undefined ? undefined : q.names?.[labels[i]!])).length;
-      return `${right} of ${marks.length} named.`;
+      return t("quizPieces.named", { right, total: marks.length });
     },
   },
   drawLine: {
@@ -51,7 +52,7 @@ export const BLOCK_QUESTIONS: Readonly<Record<string, BlockQuestion>> = {
       const line = (Array.isArray(b.line) ? (b.line as unknown[]) : []).filter((p): p is [number, number] => Array.isArray(p) && p.length === 2 && p.every((n) => typeof n === "number"));
       return { ...base(b, "graph"), axes: { x: axis(axes.x), y: axis(axes.y) }, line };
     },
-    verdict: (_q, _r, outcome) => (outcome === "wrong" ? "Not quite. The right line is drawn beside yours." : undefined),
+    verdict: (_q, _r, outcome) => (outcome === "wrong" ? t("quizPieces.wrongLine") : undefined),
   },
 };
 

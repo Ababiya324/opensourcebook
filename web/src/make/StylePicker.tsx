@@ -5,6 +5,7 @@ import { Icon } from "../design/Icon";
 import { previewUrl } from "../player/media";
 import { Picker } from "./Picker";
 import { firstSentence, styleList, styleOf } from "./styles";
+import { t } from "../strings";
 import "./make.css";
 
 export interface StylePickerProps {
@@ -47,8 +48,8 @@ function StyleCard({ option, on, onPick }: { option: SettingOption; on: boolean;
         {said && <span className={`st-say${whole ? " whole" : ""}`}>{whole ? option.description : said.first}</span>}
       </button>
       {said?.more && (
-        <button type="button" className="st-more" aria-expanded={whole} aria-label={`${whole ? "Less" : "More"} about ${option.label}`} onClick={() => setWhole(!whole)}>
-          {whole ? "Less" : "More"}
+        <button type="button" className="st-more" aria-expanded={whole} aria-label={t(whole ? "makeStyles.lessAbout" : "makeStyles.moreAbout", { label: option.label })} onClick={() => setWhole(!whole)}>
+          {whole ? t("makeStyles.less") : t("makeStyles.more")}
         </button>
       )}
     </div>
@@ -65,8 +66,8 @@ export function StylePicker({ value, onChange, onClose, format, title }: StylePi
   if (first === undefined && list) setFirst(styleOf(list, value)?.value ?? null);
   if (!list) {
     return (
-      <Picker title="Pick a style" onClose={onClose} primary={{ label: "Use it", disabled: true, onClick: () => undefined }}>
-        <p className="mk-empty">No styles are offered on this computer now.</p>
+      <Picker title={t("makeStyles.pickStyle")} onClose={onClose} primary={{ label: t("makeStyles.useIt"), disabled: true, onClick: () => undefined }}>
+        <p className="mk-empty">{t("makeStyles.noStyles")}</p>
       </Picker>
     );
   }
@@ -76,11 +77,11 @@ export function StylePicker({ value, onChange, onClose, format, title }: StylePi
   return (
     <Picker
       className="style-picker"
-      title={title ?? `Pick a style for this ${list.format.singular ?? list.format.label}`}
+      title={title ?? t("makeStyles.pickFor", { one: list.format.singular ?? list.format.label })}
       onClose={onClose}
-      footNote="These are the styles the maker offers today. A new style shows up here when its file is added."
+      footNote={t("makeStyles.footNote")}
       primary={{
-        label: chosen ? `Use ${chosen.label}` : "Use it",
+        label: chosen ? t("makeStyles.useStyle", { label: chosen.label }) : t("makeStyles.useIt"),
         disabled: !chosen,
         onClick: () => {
           if (!chosen) return;

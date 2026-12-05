@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Step, StepLine } from "../api/types";
+import { t } from "../strings";
 
 /**
  * What the person's agent is doing, quietly: one line that says the step it
@@ -18,7 +19,7 @@ export function AgentSteps({ steps, lines, running, startedAt, onStop }: { steps
   const current = steps.at(-1);
   const seconds = Math.max(0, Math.round(((running ? now : Date.parse(current?.endedAt ?? current?.startedAt ?? startedAt)) - Date.parse(startedAt)) / 1000));
   const shown = !running && lines?.length ? lines : sameInARow(steps);
-  const line = running ? `${current?.label ?? "Getting started"}…` : `Worked in ${steps.length} step${steps.length === 1 ? "" : "s"}`;
+  const line = running ? t("agentSteps.running", { label: current?.label ?? t("agentSteps.gettingStarted") }) : steps.length === 1 ? t("agentSteps.workedOne", { n: steps.length }) : t("agentSteps.workedMany", { n: steps.length });
   return (
     <div className={`steps${running ? " live" : ""}`} data-copy="skip">
       <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
@@ -29,7 +30,7 @@ export function AgentSteps({ steps, lines, running, startedAt, onStop }: { steps
           {seconds > 0 && <small className="muted">{duration(seconds)}</small>}
         </summary>
         {open && shown.length > 0 && (
-          <ol aria-label="What your agent did">
+          <ol aria-label={t("agentSteps.did")}>
             {shown.map((entry, i) => (
               <li key={i} className={entry.state}>
                 {entry.text}
@@ -41,7 +42,7 @@ export function AgentSteps({ steps, lines, running, startedAt, onStop }: { steps
       </details>
       {running && onStop && (
         <button className="mini stop" type="button" onClick={onStop}>
-          Stop
+          {t("agentSteps.stop")}
         </button>
       )}
     </div>
@@ -62,7 +63,7 @@ function sameInARow(steps: Step[]): Array<{ text: string; steps: number; state: 
 }
 
 function duration(seconds: number): string {
-  return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, "0")}s`;
+  return seconds < 60 ? t("agentSteps.seconds", { s: seconds }) : t("agentSteps.minutes", { m: Math.floor(seconds / 60), s: String(seconds % 60).padStart(2, "0") });
 }
 
 /** The time, ticking each second while `live`. */

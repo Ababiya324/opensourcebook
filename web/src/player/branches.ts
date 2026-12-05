@@ -1,5 +1,6 @@
 import type { JsonObject } from "../api/types";
 import type { Branch } from "./players";
+import { t } from "../strings";
 
 /**
  * The branches a result takes: each whose condition reads a number in the
@@ -26,11 +27,11 @@ export function becauseWords(condition: Branch["condition"]): string {
   const pct = (v: number) => (c.metric === "score" && v >= 0 && v <= 1 ? `${Math.round(v * 100)}%` : undefined);
   if (typeof c.below === "number") {
     const p = pct(c.below);
-    return p ? `you scored under ${p}` : `${String(c.metric)} was below ${c.below}`;
+    return p ? t("quizBranch.scoredUnder", { p }) : t("quizBranch.below", { metric: String(c.metric), value: c.below });
   }
   if (typeof c.atLeast === "number") {
     const p = pct(c.atLeast);
-    return p ? `you scored ${p} or more` : `${String(c.metric)} was ${c.atLeast} or more`;
+    return p ? t("quizBranch.scoredAtLeast", { p }) : t("quizBranch.atLeast", { metric: String(c.metric), value: c.atLeast });
   }
-  return "of your result";
+  return t("quizBranch.ofResult");
 }

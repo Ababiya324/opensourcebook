@@ -1,9 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useApi } from "../app/context";
 
-/** What a voice's play button says when its sample cannot be played. */
-export const SAMPLE_FAILED = "This voice's sample can't be played right now.";
-
 /**
  * Plays one voice's sample at a time: which voice is playing, and which one
  * could not be played (the sample did not load or the browser refused it).

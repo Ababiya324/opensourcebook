@@ -14,6 +14,7 @@ import { asQuiz, gradeQuiz, outcomeOf, type Outcome, type Question, type Quiz, t
 import { pieceOf } from "./quiz/pieces";
 import { clockNow, clockWords, minutesWords, msLeft, timing, warningFor } from "./quizClock";
 import { useChrome } from "./useChrome";
+import { t } from "../strings";
 import "./stage.css";
 import "./quiz.css";
 const isBoolean = (v: unknown): v is boolean => typeof v === "boolean";
@@ -153,7 +154,7 @@ export function QuizPlayer({ output, sources, active = true, record, done, progr
     return (
       <div className="pstage qz" style={tint}>
         <div className="pstage-in">
-          <p className="qznone">This quiz has no questions.</p>
+          <p className="qznone">{t("quizPlayer.noQuestions")}</p>
         </div>
       </div>
     );
@@ -183,14 +184,14 @@ export function QuizPlayer({ output, sources, active = true, record, done, progr
             }}
           />
         ) : waiting ? (
-          <div className="qzstart" aria-label="Before you start">
+          <div className="qzstart" aria-label={t("quizPlayer.beforeStart")}>
             {quiz.title && <p className="qzkick">{quiz.title}</p>}
             <h2>
-              {count} question{count === 1 ? "" : "s"} in {limit} minute{limit === 1 ? "" : "s"}
+              {t("quizPlayer.startHeading", { questions: count === 1 ? t("quizPlayer.questionOne", { n: count }) : t("quizPlayer.questionMany", { n: count }), minutes: limit === 1 ? t("quizClock.minuteOne", { n: limit }) : t("quizClock.minuteMany", { n: limit ?? "" }) })}
             </h2>
             <p className="qzd">
-              The clock starts when you press Start and keeps running if you leave. When it runs out, the quiz ends with the answers you have given.
-              {quiz.feedback === "atEnd" ? " Feedback comes at the end." : ""}
+              {t("quizPlayer.clockRule")}
+              {quiz.feedback === "atEnd" ? t("quizPlayer.feedbackAtEndSentence") : ""}
             </p>
             <span className="pstage-gap" />
             <div className="pstage-foot">
@@ -201,24 +202,24 @@ export function QuizPlayer({ output, sources, active = true, record, done, progr
                   setStartedAt(t);
                 }}
               >
-                Start
+                {t("quizPlayer.start")}
               </PrimaryButton>
             </div>
           </div>
         ) : (
           q && (
-            <div className="qzq" aria-label={`Question ${at + 1} of ${count}`} {...swipe}>
+            <div className="qzq" aria-label={t("quizPlayer.questionOf", { n: at + 1, count })} {...swipe}>
               <div className="pline">
                 <span>
-                  {locked ? "Looking back · " : ""}Question {at + 1} of {count}
+                  {locked ? t("quizPlayer.lookingBack") : ""}{t("quizPlayer.questionOf", { n: at + 1, count })}
                 </span>
                 <span className="grow" />
                 {left !== undefined ? (
-                  <span className={left < 60_000 ? "warn" : undefined} role="timer" aria-label={`${clockWords(left)} left`}>
-                    {clockWords(left)} left
+                  <span className={left < 60_000 ? "warn" : undefined} role="timer" aria-label={t("quizPlayer.timeLeft", { time: clockWords(left) })}>
+                    {t("quizPlayer.timeLeft", { time: clockWords(left) })}
                   </span>
                 ) : locked || quiz.feedback !== "afterEach" ? null : sofar > 0 ? (
-                  <span>{right} right so far</span>
+                  <span>{t("quizPlayer.rightSoFar", { right })}</span>
                 ) : null}
                 {limit !== undefined && (
                   <span className="sr" aria-live="polite">
@@ -237,7 +238,7 @@ export function QuizPlayer({ output, sources, active = true, record, done, progr
                 // Keyed by question, so what one question's piece holds while answering never carries to the next.
                 <piece.View key={q.id} q={q} response={responses[q.id]} reveal={reveal} onAnswer={answer} />
               ) : (
-                <p className="qzd">This kind of question ({q.kind}) has no web view yet; it counts as not answered.</p>
+                <p className="qzd">{t("quizPlayer.noView", { kind: q.kind })}</p>
               )}
               {showFeedback && (
                 <div ref={feedback} className={`fb2 ${outcomes[at]}`}>
@@ -246,11 +247,11 @@ export function QuizPlayer({ output, sources, active = true, record, done, progr
                   {aboutHere?.({ at, responses: responses as Json, ended: false })}
                 </div>
               )}
-              {quiz.feedback !== "afterEach" && !locked && <p className="qzd">Feedback comes at the end</p>}
+              {quiz.feedback !== "afterEach" && !locked && <p className="qzd">{t("quizPlayer.feedbackAtEnd")}</p>}
               <span className="pstage-gap" />
               <div className="pstage-foot">
                 <PrimaryButton disabled={!!piece && !canGo} onClick={advance}>
-                  {!last ? "Next question" : locked ? "Back to your result" : "See your result"}
+                  {!last ? t("quizPlayer.nextQuestion") : locked ? t("quizPlayer.backToResult") : t("quizPlayer.seeResult")}
                 </PrimaryButton>
               </div>
             </div>
@@ -314,19 +315,19 @@ function Result({ quiz, outcomes, names, onOpenCite, note, responses, branches, 
   const taken = branchesTaken(branches, graded);
   const missed = quiz.questions.filter((_, i) => outcomes[i] !== "right");
   return (
-    <div className="qzres" aria-label="Your result">
+    <div className="qzres" aria-label={t("quizPlayer.yourResult")}>
       <h2 className="qzbig">
-        {result.correct} of {result.count}
+        {t("quizPlayer.score", { correct: result.correct, count: result.count })}
       </h2>
       <p className={`qzpct${result.passed ? " good" : ""}`}>
-        {Math.round(result.score * 100)}% · the pass mark is {Math.round(quiz.passMark * 100)}%
+        {t("quizPlayer.percent", { pct: Math.round(result.score * 100), pass: Math.round(quiz.passMark * 100) })}
       </p>
       {time && quiz.timeLimit !== undefined && (
-        <p className="qzd qzc">{time.timedOut ? `Time ran out after ${quiz.timeLimit} minute${quiz.timeLimit === 1 ? "" : "s"}; what was left unanswered counts as skipped.` : `Done in ${minutesWords(time.seconds)} of ${quiz.timeLimit}.`}</p>
+        <p className="qzd qzc">{time.timedOut ? t("quizPlayer.timedOut", { minutes: quiz.timeLimit === 1 ? t("quizClock.minuteOne", { n: quiz.timeLimit }) : t("quizClock.minuteMany", { n: quiz.timeLimit }) }) : t("quizPlayer.doneIn", { time: minutesWords(time.seconds), limit: quiz.timeLimit })}</p>
       )}
       {missed.length > 0 && (
         <div className="qzmiss">
-          <h3 id="qz-missed">What you missed</h3>
+          <h3 id="qz-missed">{t("quizPlayer.missed")}</h3>
           <ul aria-labelledby="qz-missed">
             {missed.map((x) => (
               <li key={x.id}>
@@ -339,15 +340,15 @@ function Result({ quiz, outcomes, names, onOpenCite, note, responses, branches, 
       )}
       {taken.map((b) => (
         <p key={b.title} className="qzd qznext">
-          Since {becauseWords(b.condition)}, your plan goes on to <b>{b.title}</b>
-          {b.made ? ", ready now." : ", made from this result."}
+          {t("quizPlayer.goesOnTo", { because: becauseWords(b.condition) })}<b>{b.title}</b>
+          {b.made ? t("quizPlayer.readyNow") : t("quizPlayer.madeFromResult")}
         </p>
       ))}
       {note && <p className="qzd qznote">{note}</p>}
       <span className="pstage-gap" />
       <div className="pstage-foot two">
-        <OutlineButton onClick={onAgain}>Try again</OutlineButton>
-        <PrimaryButton onClick={onAnswers}>See the answers</PrimaryButton>
+        <OutlineButton onClick={onAgain}>{t("quizPlayer.tryAgain")}</OutlineButton>
+        <PrimaryButton onClick={onAnswers}>{t("quizPlayer.seeAnswers")}</PrimaryButton>
       </div>
     </div>
   );

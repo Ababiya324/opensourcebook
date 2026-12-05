@@ -1,5 +1,6 @@
 import type { Chat, Json, Mention, PlanView, Source } from "../api/types";
 import { clock } from "../player/audioData";
+import { t } from "../strings";
 import { viewShowsAsItem } from "./studio";
 
 /** Where a mentionable shows in the @ list. */
@@ -27,8 +28,8 @@ export interface Mentionable {
 export function momentWords(at: Json | undefined): string | undefined {
   if (!at || typeof at !== "object" || Array.isArray(at)) return undefined;
   const { time, at: question } = at as { time?: unknown; at?: unknown };
-  if (typeof time === "number" && Number.isFinite(time)) return `at ${clock(time)}`;
-  if (typeof question === "number" && Number.isInteger(question) && question >= 0) return `question ${question + 1}`;
+  if (typeof time === "number" && Number.isFinite(time)) return t("mentions.atTime", { time: clock(time) });
+  if (typeof question === "number" && Number.isInteger(question) && question >= 0) return t("mentions.question", { n: question + 1 });
   return undefined;
 }
 
@@ -42,12 +43,28 @@ export function detailOf(m: Mentionable): string {
 
 /** The tabs over the @ list, each with the groups it shows. */
 export const MENTION_TABS: ReadonlyArray<{ label: string; groups: readonly MentionGroup[] }> = [
-  { label: "All", groups: ["Playing now", "Sources", "Made", "Plans", "Chats"] },
-  { label: "Sources", groups: ["Sources"] },
-  { label: "Made", groups: ["Playing now", "Made"] },
-  { label: "Plans", groups: ["Plans"] },
-  { label: "Chats", groups: ["Chats"] },
+  { get label() { return t("mentions.tabAll"); }, groups: ["Playing now", "Sources", "Made", "Plans", "Chats"] },
+  { get label() { return t("mentions.groupSources"); }, groups: ["Sources"] },
+  { get label() { return t("mentions.groupMade"); }, groups: ["Playing now", "Made"] },
+  { get label() { return t("mentions.groupPlans"); }, groups: ["Plans"] },
+  { get label() { return t("mentions.groupChats"); }, groups: ["Chats"] },
 ];
+
+/** A group's name over its rows in the @ list. */
+export function groupWords(group: MentionGroup): string {
+  switch (group) {
+    case "Playing now":
+      return t("mentions.groupPlaying");
+    case "Sources":
+      return t("mentions.groupSources");
+    case "Made":
+      return t("mentions.groupMade");
+    case "Plans":
+      return t("mentions.groupPlans");
+    case "Chats":
+      return t("mentions.groupChats");
+  }
+}
 
 /** What the @ list knows besides the things themselves. */
 export interface MentionContext {
@@ -68,7 +85,7 @@ export interface MentionContext {
  */
 export function mentionables(sources: Source[], views: PlanView[], chats: Chat[] = [], playingItem?: string, ctx: MentionContext = {}): Mentionable[] {
   const label = ctx.label ?? ((f: string) => f);
-  const where = (v: PlanView) => (viewShowsAsItem(v) ? "" : ` · in Plan: ${v.plan.title || "Untitled plan"}`);
+  const where = (v: PlanView) => (viewShowsAsItem(v) ? "" : t("mentions.inPlan", { title: v.plan.title || t("mentions.untitledPlan") }));
   const out: Mentionable[] = [];
   for (const v of views)
     for (const i of v.items) {
@@ -79,16 +96,16 @@ export function mentionables(sources: Source[], views: PlanView[], chats: Chat[]
   out.push(
     ...sources.map((s): Mentionable => {
       const off = ctx.ticked !== undefined && !ctx.ticked.has(s.id);
-      const state = ctx.ticked === undefined ? "" : off ? " · not ticked: picking it ticks it" : " · ticked";
+      const state = ctx.ticked === undefined ? "" : off ? t("mentions.notTicked") : t("mentions.ticked");
       return { group: "Sources", key: `s:${s.id}`, name: s.title, detail: `${s.kind}${state}`, kind: s.kind, ...(off ? { unticked: true } : {}) };
     }),
   );
   for (const v of views)
-    for (const i of v.items) if (i.id !== playingItem) out.push({ group: "Made", key: `i:${i.id}`, name: i.title, detail: `${label(i.type)}${i.outputId ? "" : " · not made yet"}${where(v)}`, format: i.type });
-  for (const v of views) if (!viewShowsAsItem(v)) out.push({ group: "Plans", key: `p:${v.plan.id}`, name: v.plan.title || "Untitled plan", detail: `${v.items.length} item${v.items.length === 1 ? "" : "s"}` });
+    for (const i of v.items) if (i.id !== playingItem) out.push({ group: "Made", key: `i:${i.id}`, name: i.title, detail: `${label(i.type)}${i.outputId ? "" : t("mentions.notMadeYet")}${where(v)}`, format: i.type });
+  for (const v of views) if (!viewShowsAsItem(v)) out.push({ group: "Plans", key: `p:${v.plan.id}`, name: v.plan.title || t("mentions.untitledPlan"), detail: v.items.length === 1 ? t("mentions.itemOne", { n: v.items.length }) : t("mentions.itemMany", { n: v.items.length }) });
   for (const c of chats) {
-    const n = `${c.messageCount} message${c.messageCount === 1 ? "" : "s"}`;
-    out.push({ group: "Chats", key: `c:${c.id}`, name: c.title || "Untitled chat", detail: c.id === ctx.chatId ? `this chat · ${n}` : n });
+    const n = c.messageCount === 1 ? t("mentions.messageOne", { n: c.messageCount }) : t("mentions.messageMany", { n: c.messageCount });
+    out.push({ group: "Chats", key: `c:${c.id}`, name: c.title || t("mentions.untitledChat"), detail: c.id === ctx.chatId ? t("mentions.thisChat", { n }) : n });
   }
   return out;
 }

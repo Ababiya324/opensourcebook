@@ -1,5 +1,6 @@
 import type { Json, JsonObject } from "../api/types";
 import type { Cite } from "./blockData";
+import { t } from "../strings";
 
 /** One scene of a video (engine/docs/video.md, "Scene"). */
 export interface Scene {
@@ -93,13 +94,13 @@ export function madeByLine(payload: JsonObject): string | undefined {
   const writer = agent ? str(agent.label) || str(agent.id) : "";
   const model = agent ? str(agent.model) : "";
   const effort = agent ? str(agent.effort) : "";
-  const spec = [model, effort && `${effort} effort`].filter(Boolean).join(", ");
+  const spec = [model, effort && t("playerWords.effort", { effort })].filter(Boolean).join(", ");
   const voice = isObj(maker.voice) ? str(maker.voice.label) : "";
   return [
     str(maker.label),
-    style && `${style} style`,
-    writer && `written by ${writer}${spec ? ` (${spec})` : ""}`,
-    voice && `voice: ${voice}`,
+    style && t("playerWords.style", { style }),
+    writer && (spec ? t("playerWords.writtenBySpec", { writer, spec }) : t("playerWords.writtenBy", { writer })),
+    voice && t("playerWords.voice", { voice }),
   ]
     .filter(Boolean)
     .join(", ");

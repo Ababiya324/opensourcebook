@@ -4,6 +4,7 @@ import { Inline } from "../player/inline";
 import { quoteWords } from "../player/inlineMarks";
 import { TeX } from "../player/TeX";
 import type { PieceProps } from "./pieces";
+import { t } from "../strings";
 
 /**
  * The citation chips at the end of a block, list item or table row, each
@@ -21,8 +22,8 @@ export function Cites({ of, message, sourceById, citeNumber, onOpenCite }: { of:
         <CiteChip key={c} index={c} cite={cites[c]!} number={citeNumber.get(c)} message={message} sourceById={sourceById} onOpenCite={onOpenCite} />
       ))}
       {of.unchecked && (
-        <small className="unchecked" title="This cited your sources, but the quote wasn't found word for word, so it isn't shown as cited.">
-          not checked against your sources
+        <small className="unchecked" title={t("pieceViews.uncheckedWhy")}>
+          {t("pieceViews.unchecked")}
         </small>
       )}
     </span>
@@ -32,7 +33,7 @@ export function Cites({ of, message, sourceById, citeNumber, onOpenCite }: { of:
 function CiteChip({ index, cite, number, message, sourceById, onOpenCite }: { index: number; cite: Cite; number: number | undefined; message: Message; sourceById: Map<string, Source>; onOpenCite: (cite: Cite, n?: number) => void }) {
   const [tip, setTip] = useState<{ x: number; y: number; below: boolean }>();
   const source = sourceById.get(cite.sourceId);
-  const name = source ? source.title : "a source";
+  const name = source ? source.title : t("pieceViews.aSource");
   const quote = cite.quote ? quoteWords(cite.quote) : "";
   const tipId = `cite-${message.id}-${index}`;
   const show = (e: { currentTarget: HTMLElement }) => {
@@ -46,7 +47,7 @@ function CiteChip({ index, cite, number, message, sourceById, onOpenCite }: { in
       <button
         type="button"
         className="cite"
-        aria-label={`Source ${number}: ${name}`}
+        aria-label={t("pieceViews.citeLabel", { n: String(number), name })}
         aria-describedby={tip ? tipId : undefined}
         onMouseEnter={show}
         onMouseLeave={hide}
@@ -62,9 +63,9 @@ function CiteChip({ index, cite, number, message, sourceById, onOpenCite }: { in
       {tip && (
         <span id={tipId} role="tooltip" className={`citetip${tip.below ? " below" : ""}`} style={{ left: tip.x, top: tip.y }}>
           <b>{name}</b>
-          {cite.locator?.page !== undefined && <small> · p. {cite.locator.page}</small>}
+          {cite.locator?.page !== undefined && <small>{t("pieceViews.page", { page: cite.locator.page })}</small>}
           {quote && <q>{quote}</q>}
-          <small className="go">Click to open the spot</small>
+          <small className="go">{t("pieceViews.openSpot")}</small>
         </span>
       )}
     </>
@@ -81,7 +82,7 @@ export function Words({ text, message, onOpenCite }: { text: string } & Pick<Pie
         const cite = cites[c];
         if (!cite) return words;
         return (
-          <button key={key} type="button" className="spot" title="Open the spot in your source" onClick={() => onOpenCite(cite)}>
+          <button key={key} type="button" className="spot" title={t("pieceViews.openSpotTitle")} onClick={() => onOpenCite(cite)}>
             {words}
           </button>
         );
@@ -129,7 +130,7 @@ export function TablePieceView(props: PieceProps<TablePiece>) {
   const header = Array.isArray(piece.header) ? piece.header : [];
   const rows = Array.isArray(piece.rows) ? piece.rows : [];
   return (
-    <div className="blk tbl" role="region" aria-label="Table" tabIndex={0}>
+    <div className="blk tbl" role="region" aria-label={t("pieceViews.table")} tabIndex={0}>
       <table>
         <thead>
           <tr>
@@ -182,8 +183,8 @@ export function MathPieceView(props: PieceProps<MathPiece>) {
 export function BackgroundPieceView(props: PieceProps) {
   const { piece } = props;
   return (
-    <div className="blk bg" role="note" aria-label="Background, not from your sources">
-      <span className="bgtag">Background · not from your sources</span>
+    <div className="blk bg" role="note" aria-label={t("pieceViews.background")}>
+      <span className="bgtag">{t("pieceViews.backgroundTag")}</span>
       <Words text={String(piece.text ?? "")} {...props} />
     </div>
   );
@@ -202,7 +203,7 @@ export function PlanPieceView({ piece, planCard }: PieceProps<PlanPiece>) {
   return (
     <>
       {!piece.made && piece.changes && piece.changes.length > 0 && (
-        <ul className="changes" aria-label="What changed">
+        <ul className="changes" aria-label={t("pieceViews.changed")}>
           {piece.changes.map((c, k) => (
             <li key={k}>{c}</li>
           ))}
@@ -228,12 +229,12 @@ export function QuestionPieceView({ piece, picked, answered, onPick, disabled }:
           ))}
         </div>
       )}
-      {piece.multiple && !answered && <small className="muted">Pick any that fit.</small>}
+      {piece.multiple && !answered && <small className="muted">{t("pieceViews.pickAny")}</small>}
     </div>
   );
 }
 
 /** A kind of piece this app does not know yet: its words if it has them, else a plain note. Never dropped. */
 export function UnknownPieceView({ piece }: PieceProps): ReactNode {
-  return typeof piece.text === "string" ? <p className="blk plain">{piece.text}</p> : <p className="blk muted">This part of the reply can't be shown here yet.</p>;
+  return typeof piece.text === "string" ? <p className="blk plain">{piece.text}</p> : <p className="blk muted">{t("pieceViews.unknown")}</p>;
 }

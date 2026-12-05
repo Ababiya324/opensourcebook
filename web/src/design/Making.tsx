@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { OutlineButton } from "./Buttons";
+import { t } from "../strings";
 
 /** Where a thing being made stands. The same five everywhere: Home card, Made here, a plan, the phone. */
 export type MakingState = "waiting" | "making" | "stopped" | "failed" | "done";
@@ -30,7 +31,7 @@ export interface MakingProps {
 const LIVE: ReadonlySet<MakingState> = new Set(["waiting", "making"]);
 
 /** The one progress look: an amber dot, the status words, a thin line, and one Stop. */
-export function Making({ state, text, title, lead, progress, progressLabel, onStop, stopLabel = "Stop", action, menu, look = "row" }: MakingProps) {
+export function Making({ state, text, title, lead, progress, progressLabel, onStop, stopLabel = t("making.stop"), action, menu, look = "row" }: MakingProps) {
   const live = LIVE.has(state);
   const stop = live && onStop && (
     <OutlineButton icon="stop" onClick={onStop}>

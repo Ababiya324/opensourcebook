@@ -6,21 +6,22 @@ import { countFiles, readableFiles } from "./fileTypes";
 import { fromDataTransfer, fromFolderPick } from "./dropped";
 import { linkKind } from "./linkKind";
 import { paperName } from "./paperName";
-import { CAN_ADD_LINE } from "./canAdd";
+import { canAddLine } from "./canAdd";
 import { WhatCanIAdd } from "./WhatCanIAdd";
 import { fileEntry, linkEntry, textEntry, type NewEntry } from "./useAddQueue";
 import { useNarrow } from "./useNarrow";
 import type { QueueEntry } from "./addFiles";
 import "./sourceAdder.css";
+import { t } from "../strings";
 
 /** The ways to add something other than a file from this computer. */
 export type Tile = "youtube" | "drive" | "github" | "paper" | "link" | "text";
 
-const TILES: ReadonlyArray<{ id: Tile; label: string; short: string; icon: ReactNode }> = [
+const tiles = (): ReadonlyArray<{ id: Tile; label: string; short: string; icon: ReactNode }> => [
   {
     id: "youtube",
-    label: "YouTube",
-    short: "YouTube",
+    label: t("sourceAdder.youtube"),
+    short: t("sourceAdder.youtube"),
     icon: (
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <rect x="2" y="5" width="20" height="14" rx="4" fill="#FF0033" />
@@ -30,8 +31,8 @@ const TILES: ReadonlyArray<{ id: Tile; label: string; short: string; icon: React
   },
   {
     id: "drive",
-    label: "Google Drive",
-    short: "Drive",
+    label: t("sourceAdder.googleDrive"),
+    short: t("sourceAdder.drive"),
     icon: (
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M8.2 3h7.6l6.2 10.6h-7.6z" fill="#FFC107" />
@@ -42,8 +43,8 @@ const TILES: ReadonlyArray<{ id: Tile; label: string; short: string; icon: React
   },
   {
     id: "github",
-    label: "GitHub",
-    short: "GitHub",
+    label: t("sourceAdder.github"),
+    short: t("sourceAdder.github"),
     icon: (
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path
@@ -53,9 +54,9 @@ const TILES: ReadonlyArray<{ id: Tile; label: string; short: string; icon: React
       </svg>
     ),
   },
-  { id: "paper", label: "Paper", short: "Paper", icon: <Icon name="doc" /> },
-  { id: "link", label: "Link", short: "Link", icon: <Icon name="link" /> },
-  { id: "text", label: "Paste text", short: "Paste", icon: <Icon name="context" /> },
+  { id: "paper", label: t("sourceAdder.paper"), short: t("sourceAdder.paper"), icon: <Icon name="doc" /> },
+  { id: "link", label: t("sourceAdder.link"), short: t("sourceAdder.link"), icon: <Icon name="link" /> },
+  { id: "text", label: t("sourceAdder.pasteText"), short: t("sourceAdder.paste"), icon: <Icon name="context" /> },
 ];
 
 interface Field {
@@ -71,26 +72,26 @@ interface Field {
   bad: string;
 }
 
-const FIELD: Record<Exclude<Tile, "text">, Field> = {
-  youtube: { label: "YouTube link", placeholder: "https://www.youtube.com/watch?v=…", hosts: /(^|\.)(youtube\.com|youtu\.be)$/i, bad: "That is not a YouTube link." },
-  drive: { label: "Google Drive link", placeholder: "https://drive.google.com/…", help: "The file or folder must be shared by link.", hosts: /(^|\.)(drive|docs)\.google\.com$/i, bad: "That is not a Google Drive link." },
-  github: { label: "GitHub link", placeholder: "https://github.com/owner/repo", help: "A whole repo, a folder in it, or one file. Public repos only.", hosts: /(^|\.)github\.com$/i, bad: "That is not a GitHub link." },
+const field = (): Record<Exclude<Tile, "text">, Field> => ({
+  youtube: { label: t("sourceAdder.youtubeLabel"), placeholder: "https://www.youtube.com/watch?v=…", hosts: /(^|\.)(youtube\.com|youtu\.be)$/i, bad: t("sourceAdder.youtubeBad") },
+  drive: { label: t("sourceAdder.driveLabel"), placeholder: "https://drive.google.com/…", help: t("sourceAdder.driveHelp"), hosts: /(^|\.)(drive|docs)\.google\.com$/i, bad: t("sourceAdder.driveBad") },
+  github: { label: t("sourceAdder.githubLabel"), placeholder: "https://github.com/owner/repo", help: t("sourceAdder.githubHelp"), hosts: /(^|\.)github\.com$/i, bad: t("sourceAdder.githubBad") },
   paper: {
-    label: "Paper",
-    placeholder: "DOI, arXiv ID, or Zotero link",
-    help: "Read from its free copy, or kept as its title and abstract when there is none.",
+    label: t("sourceAdder.paper"),
+    placeholder: t("sourceAdder.paperPlaceholder"),
+    help: t("sourceAdder.paperHelp"),
     hosts: /(^|\.)(arxiv\.org|doi\.org)$/i,
     names: true,
-    bad: "That is not a DOI, an arXiv ID or a Zotero link.",
+    bad: t("sourceAdder.paperBad"),
   },
   link: {
-    label: "Link",
-    placeholder: "Web page, GitHub repo, arXiv ID, DOI, podcast, Dropbox, or Zotero link",
-    short: "Page, repo, arXiv ID, DOI or podcast link",
+    label: t("sourceAdder.link"),
+    placeholder: t("sourceAdder.linkPlaceholder"),
+    short: t("sourceAdder.linkShort"),
     names: true,
-    bad: "That is not a web address, a DOI or an arXiv ID.",
+    bad: t("sourceAdder.linkBad"),
   },
-};
+});
 
 /** What the tiles with their own field read as, so a pill there says what was recognized. */
 const PILL_FIELDS: ReadonlySet<Tile> = new Set(["github", "paper", "link"]);
@@ -142,7 +143,7 @@ export function SourceAdder({ onEntries, disabled = false, initial, noFolder = f
 
   function took(found: { files: File[]; skipped: number }) {
     if (found.files.length > 0) onEntries(found.files.map(fileEntry));
-    setNote(found.skipped > 0 ? `Skipped ${countFiles(found.skipped)} Open Sourcebook cannot read.` : found.files.length === 0 ? "Nothing here that Open Sourcebook can read." : undefined);
+    setNote(found.skipped > 0 ? t("sourceAdder.skipped", { files: countFiles(found.skipped) }) : found.files.length === 0 ? t("sourceAdder.nothingReadable") : undefined);
   }
 
   function pick(tile: Tile) {
@@ -158,7 +159,7 @@ export function SourceAdder({ onEntries, disabled = false, initial, noFolder = f
       if (!value.trim()) return;
       onEntries([textEntry(value, title)]);
     } else {
-      const spec = FIELD[open];
+      const spec = field()[open];
       // A bare DOI reads as an address too (10.1038 is a host), so a paper's name is asked about first.
       const address = (spec.names ? paperName(value) : undefined) ?? readAddress(value, spec.hosts);
       if (!address) {
@@ -205,13 +206,13 @@ export function SourceAdder({ onEntries, disabled = false, initial, noFolder = f
   }
 
   const fieldId = `${ids}-field`;
-  const spec = open && open !== "text" ? FIELD[open] : undefined;
+  const spec = open && open !== "text" ? field()[open] : undefined;
   const recognized = open && PILL_FIELDS.has(open) ? linkKind(value) : undefined;
 
   return (
     <div className={`sadder${narrow ? " compact" : ""}`} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={(e) => void onDrop(e)}>
       <div className="sadder-sec">
-        <span className="sadder-lbl">{narrow ? "From this phone" : "From this computer"}</span>
+        <span className="sadder-lbl">{narrow ? t("sourceAdder.fromPhone") : t("sourceAdder.fromComputer")}</span>
         <div className={`sadder-drop${over ? " over" : ""}`}>
           {!narrow && (
             <>
@@ -219,21 +220,21 @@ export function SourceAdder({ onEntries, disabled = false, initial, noFolder = f
                 <Icon name="upload" />
               </span>
               <div className="sadder-txt">
-                <b>Drop files or a whole folder here</b>
-                <span>{CAN_ADD_LINE}</span>
+                <b>{t("sourceAdder.dropHere")}</b>
+                <span>{canAddLine()}</span>
               </div>
             </>
           )}
-          {narrow && <span className="sadder-hint">{CAN_ADD_LINE}</span>}
+          {narrow && <span className="sadder-hint">{canAddLine()}</span>}
           <div className="sadder-btns">
             <button type="button" className="btn soft" disabled={disabled} onClick={() => files.current?.click()}>
               <Icon name="doc" />
-              Choose files
+              {t("sourceAdder.chooseFiles")}
             </button>
             {!noFolder && (
               <button type="button" className="btn ghost" disabled={disabled} onClick={() => folder.current?.click()}>
                 <Icon name="folder" />
-                Choose a folder
+                {t("sourceAdder.chooseFolder")}
               </button>
             )}
           </div>
@@ -242,7 +243,7 @@ export function SourceAdder({ onEntries, disabled = false, initial, noFolder = f
             type="file"
             multiple
             hidden
-            aria-label="Files"
+            aria-label={t("sourceAdder.filesLabel")}
             disabled={disabled}
             onChange={(e) => {
               const picked = Array.from(e.target.files ?? []);
@@ -258,7 +259,7 @@ export function SourceAdder({ onEntries, disabled = false, initial, noFolder = f
             type="file"
             multiple
             hidden
-            aria-label="Folder"
+            aria-label={t("sourceAdder.folderLabel")}
             disabled={disabled}
             onChange={(e) => {
               const list = Array.from(e.target.files ?? []);
@@ -279,20 +280,20 @@ export function SourceAdder({ onEntries, disabled = false, initial, noFolder = f
       </div>
 
       <div className="sadder-sec">
-        <span className="sadder-lbl">From somewhere else</span>
+        <span className="sadder-lbl">{t("sourceAdder.fromElsewhere")}</span>
         <div className="sadder-tiles">
-          {TILES.map((t) => (
+          {tiles().map((tile) => (
             <button
-              key={t.id}
+              key={tile.id}
               type="button"
-              className={`sadder-tile${open === t.id ? " on" : ""}`}
-              aria-expanded={open === t.id}
-              aria-controls={open === t.id ? fieldId : undefined}
+              className={`sadder-tile${open === tile.id ? " on" : ""}`}
+              aria-expanded={open === tile.id}
+              aria-controls={open === tile.id ? fieldId : undefined}
               disabled={disabled}
-              onClick={() => pick(t.id)}
+              onClick={() => pick(tile.id)}
             >
-              <span className={`sadder-ic ${t.id}`}>{t.icon}</span>
-              <b>{narrow ? t.short : t.label}</b>
+              <span className={`sadder-ic ${tile.id}`}>{tile.icon}</span>
+              <b>{narrow ? tile.short : tile.label}</b>
             </button>
           ))}
         </div>
@@ -329,7 +330,7 @@ export function SourceAdder({ onEntries, disabled = false, initial, noFolder = f
                     <span className="sadder-kindat" aria-live="polite">
                       {recognized && (
                         <span className="sadder-kind">
-                          <span className="sr-only">Reads as </span>
+                          <span className="sr-only">{t("sourceAdder.readsAs")}</span>
                           {recognized}
                         </span>
                       )}
@@ -340,8 +341,8 @@ export function SourceAdder({ onEntries, disabled = false, initial, noFolder = f
               </>
             ) : (
               <>
-                <input className="ipt" aria-label="Title" placeholder="Title (optional)" value={title} disabled={disabled} onChange={(e) => setTitle(e.target.value)} />
-                <textarea className="ipt" autoFocus aria-label="Text" rows={4} placeholder="Paste notes or any text" value={value} disabled={disabled} onChange={(e) => setValue(e.target.value)} />
+                <input className="ipt" aria-label={t("sourceAdder.titleLabel")} placeholder={t("sourceAdder.titlePlaceholder")} value={title} disabled={disabled} onChange={(e) => setTitle(e.target.value)} />
+                <textarea className="ipt" autoFocus aria-label={t("sourceAdder.textLabel")} rows={4} placeholder={t("sourceAdder.textPlaceholder")} value={value} disabled={disabled} onChange={(e) => setValue(e.target.value)} />
               </>
             )}
             {bad && (
@@ -351,7 +352,7 @@ export function SourceAdder({ onEntries, disabled = false, initial, noFolder = f
             )}
             <div className="sadder-add">
               <button type="button" className="btn soft" disabled={disabled || !value.trim()} onClick={submitField}>
-                Add
+                {t("sourceAdder.add")}
               </button>
             </div>
           </div>
@@ -364,7 +365,7 @@ export function SourceAdder({ onEntries, disabled = false, initial, noFolder = f
 }
 
 /** The things being added, one row each: its name, what it is, where it stands; a waiting one can be taken out. */
-export function AddingList({ entries, onRemove, label = "Adding" }: { entries: readonly QueueEntry[]; onRemove?: (id: string) => void; label?: string }) {
+export function AddingList({ entries, onRemove, label = t("sourceAdder.adding") }: { entries: readonly QueueEntry[]; onRemove?: (id: string) => void; label?: string }) {
   if (entries.length === 0) return null;
   return (
     <div className="sadder-sec">
@@ -380,7 +381,7 @@ export function AddingList({ entries, onRemove, label = "Adding" }: { entries: r
                 <span>{state === "waiting" || !text ? e.kind : `${e.kind} · ${text}`}</span>
               </div>
               {onRemove && state === "waiting" && (
-                <button type="button" className="ib" aria-label={`Remove ${e.label}`} onClick={() => onRemove(e.id)}>
+                <button type="button" className="ib" aria-label={t("sourceAdder.removeEntry", { name: e.label })} onClick={() => onRemove(e.id)}>
                   <Icon name="x" />
                 </button>
               )}

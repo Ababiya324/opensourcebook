@@ -6,6 +6,7 @@ import type { PlayerProps } from "./players";
 import { isNumber, progressField } from "./progress";
 import { useChrome } from "./useChrome";
 import { asVideo, sceneAt, videoFileName } from "./videoData";
+import { t } from "../strings";
 
 // How far ← and → move a video, in seconds.
 const JUMP = 5;
@@ -126,7 +127,7 @@ export function VideoPlayer({ output, complete, active = true, autoplay = false,
       {/* Saving the file is a tool in the chrome's bar, never something drawn over the video. */}
       {src && (
         <ChromeTools>
-          <a className="pc-ib" href={src} download={videoFileName(output.title)} aria-label="Download the video" title="Download the video">
+          <a className="pc-ib" href={src} download={videoFileName(output.title)} aria-label={t("videoPlayer.download")} title={t("videoPlayer.download")}>
             <Icon name="download" />
           </a>
         </ChromeTools>
@@ -170,25 +171,25 @@ export function VideoPlayer({ output, complete, active = true, autoplay = false,
               <div className="vquiet">
                 <button type="button" aria-expanded={why} onClick={() => setWhy(!why)}>
                   <Icon name="sound" />
-                  No sound
+                  {t("videoPlayer.noSound")}
                 </button>
-                {why && <p role="note">{render.silent.note ?? "This video was made without a voice; its captions carry the words."}</p>}
+                {why && <p role="note">{render.silent.note ?? t("videoPlayer.silentNote")}</p>}
               </div>
             )}
             {!render?.silent && playing && muted && (
-              <button className="vsound" type="button" aria-label="Turn the sound on" title="Turn the sound on" onClick={toggle}>
+              <button className="vsound" type="button" aria-label={t("videoPlayer.soundOn")} title={t("videoPlayer.soundOn")} onClick={toggle}>
                 <Icon name="mute" />
               </button>
             )}
             {!playing && (
-              <button className="vplay" type="button" aria-label="Play" onClick={toggle}>
+              <button className="vplay" type="button" aria-label={t("videoPlayer.play")} onClick={toggle}>
                 <Icon name="play" />
               </button>
             )}
             {!inChrome && <ProgressLine progress={at} onSeek={seekTo} />}
           </>
         ) : (
-          <p className="vnone">This video has no file yet.</p>
+          <p className="vnone">{t("videoPlayer.noFile")}</p>
         )}
       </div>
     </div>

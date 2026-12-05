@@ -1,5 +1,6 @@
 import type { Ref } from "react";
 import { formatTime, type TimeMark } from "./timestamps";
+import { t } from "../../strings";
 
 /** One line of a transcript: the time it starts at (none for words before the first time) and where its words are in the text. */
 export interface TranscriptLine {
@@ -63,8 +64,8 @@ export function Transcript({ text, marks, now, seek, marked, mark, cite }: {
   const on = (l: TranscriptLine) => marked !== undefined && marked[1] > l.start && marked[0] < l.end;
   const first = lines.findIndex(on);
   return (
-    <section className="vw-transcript" aria-label="Transcript">
-      <p className="vw-transcript-hint">Transcript · tap a time to jump there</p>
+    <section className="vw-transcript" aria-label={t("sourceViewer.transcript")}>
+      <p className="vw-transcript-hint">{t("sourceViewer.transcriptHint")}</p>
       <ol>
         {lines.map((l, i) => {
           const cited = on(l);
@@ -73,7 +74,7 @@ export function Transcript({ text, marks, now, seek, marked, mark, cite }: {
           return (
             <li key={l.start} className={`vw-line${i === playing ? " now" : ""}${cited ? " cited" : ""}`} aria-current={i === playing ? "true" : undefined}>
               {l.seconds !== undefined ? (
-                <button type="button" className="vw-time" aria-label={`Play from ${formatTime(l.seconds)}`} onClick={() => seek(l.seconds!)}>
+                <button type="button" className="vw-time" aria-label={t("sourceViewer.playFrom", { time: formatTime(l.seconds) })} onClick={() => seek(l.seconds!)}>
                   {formatTime(l.seconds)}
                 </button>
               ) : (

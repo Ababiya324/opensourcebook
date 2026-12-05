@@ -2,6 +2,7 @@ import type { Output } from "../api/types";
 import { OutlineButton } from "../design/Buttons";
 import { useRemake } from "./remake";
 import "./remake.css";
+import { t } from "../strings";
 
 /**
  * Over a made thing being watched, once a scene of it was made again and
@@ -15,9 +16,9 @@ export function RemakeReady({ output, onPlay }: { output: Output; onPlay: (outpu
   if (!can || !newer) return null;
   return (
     <div className="rready" role="status">
-      <span>The new one is ready</span>
+      <span>{t("remake.ready")}</span>
       <OutlineButton icon="play" onClick={() => onPlay(newer, output.itemId!)}>
-        Play
+        {t("remake.play")}
       </OutlineButton>
     </div>
   );

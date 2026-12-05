@@ -26,6 +26,7 @@ import {
   withBranches,
 } from "./planModel";
 import { SettingsForm } from "./SettingsForm";
+import { t } from "../strings";
 
 /**
  * An item's details under its row: what it is for (the brief's first
@@ -43,7 +44,7 @@ function ItemEditor({ item, onClose, toSources = false }: { item: Item; onClose:
   const client = useApi();
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
-    if (toSources) form.current?.querySelector('[aria-label="Sources"]')?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+    if (toSources) form.current?.querySelector(`[aria-label="${t("planItemForm.sources")}"]`)?.scrollIntoView?.({ block: "center", behavior: "smooth" });
   }, [toSources]);
   const before = draftOf(item);
   const [draft, setDraft] = useState(before);
@@ -66,25 +67,25 @@ function ItemEditor({ item, onClose, toSources = false }: { item: Item; onClose:
   }
 
   return (
-    <form ref={form} className="ed" onSubmit={save} aria-label="Item details">
+    <form ref={form} className="ed" onSubmit={save} aria-label={t("planItemForm.itemDetails")}>
       <Fields item={item} draft={draft} setDraft={setDraft}>
         <Edges item={item} />
-        <div className="fl">Place in the plan</div>
+        <div className="fl">{t("planItemForm.place")}</div>
         <div className="moves">
-          <button className="mini" type="button" disabled={busy || up.length === 0} aria-label={`Move ${item.title} up`} onClick={() => move(up)}>
+          <button className="mini" type="button" disabled={busy || up.length === 0} aria-label={t("planItemForm.moveUp", { title: item.title })} onClick={() => move(up)}>
             <Icon name="up" />
-            Up
+            {t("planItemForm.up")}
           </button>
-          <button className="mini" type="button" disabled={busy || down.length === 0} aria-label={`Move ${item.title} down`} onClick={() => move(down)}>
+          <button className="mini" type="button" disabled={busy || down.length === 0} aria-label={t("planItemForm.moveDown", { title: item.title })} onClick={() => move(down)}>
             <Icon name="down" />
-            Down
+            {t("planItemForm.down")}
           </button>
-          <button className="mini" type="button" disabled={busy || earlier === undefined} aria-label={`Move ${item.title} to an earlier stage`} onClick={() => earlier !== undefined && move(moveToStage(view.items, item.id, earlier))}>
+          <button className="mini" type="button" disabled={busy || earlier === undefined} aria-label={t("planItemForm.moveEarlier", { title: item.title })} onClick={() => earlier !== undefined && move(moveToStage(view.items, item.id, earlier))}>
             <Icon name="chev-l" />
-            Earlier stage
+            {t("planItemForm.earlierStage")}
           </button>
-          <button className="mini" type="button" disabled={busy || later === undefined} aria-label={`Move ${item.title} to a later stage`} onClick={() => later !== undefined && move(moveToStage(view.items, item.id, later))}>
-            Later stage
+          <button className="mini" type="button" disabled={busy || later === undefined} aria-label={t("planItemForm.moveLater", { title: item.title })} onClick={() => later !== undefined && move(moveToStage(view.items, item.id, later))}>
+            {t("planItemForm.laterStage")}
             <Icon name="chev-r" />
           </button>
         </div>
@@ -95,25 +96,25 @@ function ItemEditor({ item, onClose, toSources = false }: { item: Item; onClose:
         <div>
           {removing ? (
             <span className="confirm">
-              {removes.length > 1 ? `Remove it and ${removes.length - 1} branch${removes.length > 2 ? "es" : ""} under it?` : "Remove this item?"}
+              {removes.length > 1 ? t(removes.length > 2 ? "planItemForm.removeBranchMany" : "planItemForm.removeBranchOne", { n: removes.length - 1 }) : t("planItemForm.removeThis")}
               <button className="mini" type="button" onClick={() => setRemoving(false)}>
-                Keep
+                {t("planItemForm.keep")}
               </button>
               <button className="mini go" type="button" onClick={() => edit(() => client.deleteItem(view.plan.id, item.id)).then((ok) => ok && onClose())}>
-                Remove
+                {t("planItemForm.remove")}
               </button>
             </span>
           ) : (
             <>
               <button className="quiet" type="button" onClick={() => setRemoving(true)}>
-                Remove
+                {t("planItemForm.remove")}
               </button>
               <span className="sp" />
               <button className="btn ghost" type="button" onClick={onClose}>
-                Cancel
+                {t("planItemForm.cancel")}
               </button>
               <button className="btn" type="submit" disabled={busy}>
-                Save
+                {t("planItemForm.save")}
               </button>
             </>
           )}
@@ -156,7 +157,7 @@ export function AddItem({ level, onDone }: { level: number; onDone: (id?: string
   }
 
   return (
-    <form className="ed" onSubmit={add} aria-label="Add an item">
+    <form className="ed" onSubmit={add} aria-label={t("planItemForm.addAnItem")}>
       <Fields item={ghost} draft={draft} setDraft={setDraft} focusTitle>
         <RunsIn item={ghost} />
       </Fields>
@@ -165,10 +166,10 @@ export function AddItem({ level, onDone }: { level: number; onDone: (id?: string
         <div>
           <span className="sp" />
           <button className="btn ghost" type="button" onClick={() => onDone()}>
-            Cancel
+            {t("planItemForm.cancel")}
           </button>
           <button className="btn" type="submit" disabled={busy || !draft.title.trim() || !draft.type}>
-            Add item
+            {t("planItemForm.addItem")}
           </button>
         </div>
       </div>
@@ -179,10 +180,10 @@ export function AddItem({ level, onDone }: { level: number; onDone: (id?: string
 function RunsIn({ item }: { item: Item }) {
   const { view } = usePlan();
   const stage = buildStages(view.items, view.stages).find((s) => s.level === item.level);
-  const name = stage ? (stage.label ?? `Stage ${stage.number}`) : "a new stage";
+  const name = stage ? (stage.label ?? t("planItemForm.stage", { n: stage.number })) : t("planItemForm.newStage");
   return (
     <span>
-      Runs in <b>{name}</b> · can assume <b>stages above</b>
+      {t("planItemForm.runsIn")} <b>{name}</b> {t("planItemForm.canAssume")} <b>{t("planItemForm.stagesAbove")}</b>
     </span>
   );
 }
@@ -201,20 +202,20 @@ function Fields({ item, draft, setDraft, children, focusTitle = false }: { item:
   return (
     <>
       <label className="fld">
-        <span>Title</span>
+        <span>{t("planItemForm.title")}</span>
         <input required autoFocus={focusTitle} maxLength={200} value={draft.title} onChange={(e) => set({ title: e.target.value })} />
       </label>
-      <div className="fl">Made as</div>
-      <div className="types" role="group" aria-label="Format">
+      <div className="fl">{t("planItemForm.madeAs")}</div>
+      <div className="types" role="group" aria-label={t("planItemForm.format")}>
         {!format && draft.type && <FormatChoice f={undefined} id={draft.type} on onPick={() => undefined} />}
         {formats.map((f) => (
           <FormatChoice key={f.id} f={f} id={f.id} on={f.id === format?.id} onPick={() => set({ type: f.id, settings: seedRememberedPicks(f, app?.providers?.picks) })} />
         ))}
       </div>
-      {format && !format.ready && <small className="d">{format.problem ? `${format.problem} An item in it blocks Start while it is included.` : `${format.label} is not made yet: an item in it blocks Start while it is included.`}</small>}
-      <div className="fl">Reads</div>
-      <div className="chips" role="group" aria-label="Sources">
-        {sources.length === 0 && <small className="d">The project has no sources yet.</small>}
+      {format && !format.ready && <small className="d">{format.problem ? t("planItemForm.problemBlocks", { problem: format.problem }) : t("planItemForm.notMadeYet", { format: format.label })}</small>}
+      <div className="fl">{t("planItemForm.reads")}</div>
+      <div className="chips" role="group" aria-label={t("planItemForm.sources")}>
+        {sources.length === 0 && <small className="d">{t("planItemForm.noSources")}</small>}
         {/* A source that could not be read is offered only if the item already reads it, so it can be taken off. */}
         {sources.filter((s) => s.status !== "failed" || chosen.has(s.id)).map((s) => (
           <button
@@ -231,21 +232,21 @@ function Fields({ item, draft, setDraft, children, focusTitle = false }: { item:
           .filter((s) => !known.has(s.sourceId))
           .map((s) => (
             <span key={s.sourceId} className="chip">
-              a source no longer in this project
+              {t("planItemForm.goneSource")}
             </span>
           ))}
       </div>
       <SettingsForm format={format} settings={draft.settings} onChange={(settings) => set({ settings })} />
       <details className="more">
-        <summary>Brief, condition and place in the plan</summary>
+        <summary>{t("planItemForm.more")}</summary>
         <label className="fld">
-          <span>Brief</span>
+          <span>{t("planItemForm.brief")}</span>
           <textarea rows={5} maxLength={20000} value={draft.prompt} onChange={(e) => set({ prompt: e.target.value })} />
         </label>
         <label className="fld">
-          <span>Branch under</span>
+          <span>{t("planItemForm.branchUnder")}</span>
           <select value={draft.parentId} onChange={(e) => set({ parentId: e.target.value })}>
-            <option value="">Not a branch</option>
+            <option value="">{t("planItemForm.notBranch")}</option>
             {parents.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.title}
@@ -255,11 +256,10 @@ function Fields({ item, draft, setDraft, children, focusTitle = false }: { item:
         </label>
         {draft.parentId && (
           <label className="fld" style={{ marginTop: 10 }}>
-            <span>Condition</span>
+            <span>{t("planItemForm.condition")}</span>
             <textarea className="mono" rows={2} placeholder='{"kind": "…"}' value={draft.conditionText} onChange={(e) => set({ conditionText: e.target.value })} />
             <small>
-              {parsed.ok ? (parsed.condition ? conditionText(parsed.condition as Condition, parentTitle) : "No condition: it always runs after its parent.") : parsed.message} A tagged
-              object the engine's condition registry reads.
+              {parsed.ok ? (parsed.condition ? conditionText(parsed.condition as Condition, parentTitle) : t("planItemForm.noCondition")) : parsed.message} {t("planItemForm.conditionHelp")}
             </small>
           </label>
         )}
@@ -277,7 +277,7 @@ function FormatChoice({ f, id, on, onPick }: { f: FormatDescriptor | undefined; 
       type="button"
       className={`b${f && !f.ready ? " notready" : ""}`}
       aria-pressed={on}
-      title={f && !f.ready ? `${look.label}: not made yet` : look.label}
+      title={f && !f.ready ? t("planItemForm.notMadeTitle", { format: look.label }) : look.label}
       style={{ "--fmt-bg": `var(--fmt-${look.colorSlot}-bg)`, "--fmt-fg": `var(--fmt-${look.colorSlot}-fg)` } as CSSProperties}
       onClick={onPick}
     >
@@ -296,7 +296,7 @@ function ItemSummary({ item, onEdit, onClose }: { item: Item; onEdit?: () => voi
   const format = findFormat(formats, item.type);
   // A source no longer in the project (removed, still read by a started plan) is read by id for its name.
   const missing = item.sources.map((s) => s.sourceId).filter((id) => !sources.some((s) => s.id === id));
-  const gone = useLoad(() => Promise.all(missing.map((id) => client.getSource(id).then((d) => [id, `${d.source.title}${d.source.removedAt ? " (removed)" : ""}`] as const, () => [id, "A source"] as const))), [client, missing.join(",")]);
+  const gone = useLoad(() => Promise.all(missing.map((id) => client.getSource(id).then((d) => [id, d.source.removedAt ? t("planItemForm.removed", { title: d.source.title }) : d.source.title] as const, () => [id, t("planItemForm.aSource")] as const))), [client, missing.join(",")]);
   const names = new Map([...sources.map((s) => [s.id, s.title] as const), ...(gone.data ?? [])]);
   const settings = settingsLines(format, item.settings);
   const result = resultText(item.result, format);
@@ -309,7 +309,7 @@ function ItemSummary({ item, onEdit, onClose }: { item: Item; onEdit?: () => voi
     <div
       className="px"
       role="region"
-      aria-label="Item details"
+      aria-label={t("planItemForm.itemDetails")}
       onKeyDown={(e) => {
         // Escape folds the details away and puts focus back on the item's row.
         if (e.key !== "Escape") return;
@@ -317,14 +317,14 @@ function ItemSummary({ item, onEdit, onClose }: { item: Item; onEdit?: () => voi
         requestAnimationFrame(() => document.getElementById(`item-${item.id}`)?.focus());
       }}
     >
-      {whole ? <p className="brief">{item.prompt}</p> : <p className="why">{why || "No brief yet."}</p>}
+      {whole ? <p className="brief">{item.prompt}</p> : <p className="why">{why || t("planItemForm.noBrief")}</p>}
       {item.sources.length > 0 && (
         <>
-          <div className="fl">Reads</div>
+          <div className="fl">{t("planItemForm.reads")}</div>
           <div className="chips">
             {item.sources.map((s) => (
               <Link key={s.sourceId} className="chip" to={`/sources/${s.sourceId}`}>
-                {names.get(s.sourceId) ?? "A source"}
+                {names.get(s.sourceId) ?? t("planItemForm.aSource")}
               </Link>
             ))}
           </div>
@@ -332,11 +332,11 @@ function ItemSummary({ item, onEdit, onClose }: { item: Item; onEdit?: () => voi
       )}
       {into.length > 0 && (
         <>
-          <div className="fl">Uses</div>
+          <div className="fl">{t("planItemForm.uses")}</div>
           <div className="chips">
             {into.map((e) => (
               <span key={`${e.from}-${e.kind}`} className="chip" title={kinds.find((k) => k.id === e.kind)?.about}>
-                {edgeKindLabel(kinds, e.kind)} “{titleOf(e.from)}”
+                {t("planItemForm.usesItem", { kind: edgeKindLabel(kinds, e.kind), title: titleOf(e.from) })}
               </span>
             ))}
           </div>
@@ -352,30 +352,30 @@ function ItemSummary({ item, onEdit, onClose }: { item: Item; onEdit?: () => voi
           ))}
         </div>
       )}
-      {result && <div className="set">Result: {result}</div>}
+      {result && <div className="set">{t("planItemForm.result", { result })}</div>}
       <div className="acts">
         {onEdit && (
           <button className="mini go" type="button" onClick={onEdit}>
-            Edit
+            {t("planItemForm.edit")}
           </button>
         )}
         {onEdit && (
-          <button className="mini" type="button" disabled={busy} title={item.enabled ? "Skip this one when the plan starts. You can put it back." : "Make this one again when the plan starts."} onClick={() => edit(() => client.updateItem(view.plan.id, item.id, { enabled: !item.enabled }))}>
-            {item.enabled ? "Leave out of the plan" : "Put back in the plan"}
+          <button className="mini" type="button" disabled={busy} title={item.enabled ? t("planItemForm.skipTip") : t("planItemForm.againTip")} onClick={() => edit(() => client.updateItem(view.plan.id, item.id, { enabled: !item.enabled }))}>
+            {item.enabled ? t("planItemForm.leaveOut") : t("planItemForm.putBack")}
           </button>
         )}
         {markable && (
           <button className="mini" type="button" disabled={busy} onClick={() => act(() => client.markDone(view.plan.id, item.id, item.done ? { done: false } : { done: true, outputId: item.outputId! }))}>
-            {item.done ? "Mark not done" : "Mark done"}
+            {item.done ? t("planItemForm.markNotDone") : t("planItemForm.markDone")}
           </button>
         )}
         <span className="sp" />
         {more && (
           <button className="quiet" type="button" onClick={() => setWhole(!whole)}>
-            {whole ? "Less" : "Full brief"}
+            {whole ? t("planItemForm.less") : t("planItemForm.fullBrief")}
           </button>
         )}
-        <button className="x" type="button" aria-label="Close" onClick={onClose}>
+        <button className="x" type="button" aria-label={t("planItemForm.close")} onClick={onClose}>
           <Icon name="x" />
         </button>
       </div>
@@ -398,12 +398,12 @@ function Edges({ item }: { item: Item }) {
   if (from.length === 0 && into.length === 0) return null;
   return (
     <>
-      <div className="fl">Uses earlier items</div>
+      <div className="fl">{t("planItemForm.usesEarlier")}</div>
       <div className="edges">
         {into.map((e) => (
           <div className="row" key={`${e.from}-${e.kind}`}>
             <span className="chip">{edgeKindLabel(known, e.kind)}</span> {titleOf(e.from)}
-            <button className="x" type="button" aria-label={`Stop using ${titleOf(e.from)}`} disabled={busy} onClick={() => edit(() => client.deleteEdge(view.plan.id, e))}>
+            <button className="x" type="button" aria-label={t("planItemForm.stopUsing", { title: titleOf(e.from) })} disabled={busy} onClick={() => edit(() => client.deleteEdge(view.plan.id, e))}>
               <Icon name="x" />
             </button>
           </div>
@@ -411,9 +411,9 @@ function Edges({ item }: { item: Item }) {
         {from.length > 0 && picked && (
           <div className="edgeadd">
             <label className="fld">
-              <span>Earlier item</span>
+              <span>{t("planItemForm.earlierItem")}</span>
               <select value={source} onChange={(e) => setSource(e.target.value)}>
-                <option value="">Choose…</option>
+                <option value="">{t("planItemForm.choose")}</option>
                 {from.map((i) => (
                   <option key={i.id} value={i.id}>
                     {i.title}
@@ -422,7 +422,7 @@ function Edges({ item }: { item: Item }) {
               </select>
             </label>
             <label className="fld">
-              <span>How it uses it</span>
+              <span>{t("planItemForm.howUses")}</span>
               <select value={picked.id} onChange={(e) => setKind(e.target.value)}>
                 {kinds.map((k) => (
                   <option key={k.id} value={k.id}>
@@ -442,9 +442,9 @@ function Edges({ item }: { item: Item }) {
                 }
               }}
             >
-              Use it
+              {t("planItemForm.useIt")}
             </button>
-            <small className="d">Pick an earlier item and how this one uses it, then press Use it.</small>
+            <small className="d">{t("planItemForm.useItHelp")}</small>
             {picked.about && <small className="d">{picked.about}</small>}
           </div>
         )}

@@ -1,5 +1,6 @@
 import type { ChatCommand, Message } from "../../api/types";
 import { splitCommand } from "../mentions";
+import { t } from "../../strings";
 
 /**
  * How the `/` list and the Tools list are grouped (engine/docs/api.md,
@@ -8,9 +9,9 @@ import { splitCommand } from "../mentions";
  * in the order the engine lists them.
  */
 export const COMMAND_GROUPS: ReadonlyArray<{ id: ChatCommand["group"]; title: string; note: string }> = [
-  { id: "make", title: "Make", note: "opens its sheet, filled in" },
-  { id: "plan", title: "Plan", note: "opens a plan to look over before Start" },
-  { id: "chat", title: "In the chat", note: "makes nothing" },
+  { id: "make", get title() { return t("slashMenu.groupMake"); }, get note() { return t("slashMenu.groupMakeNote"); } },
+  { id: "plan", get title() { return t("slashMenu.groupPlan"); }, get note() { return t("slashMenu.groupPlanNote"); } },
+  { id: "chat", get title() { return t("slashMenu.groupChat"); }, get note() { return t("slashMenu.groupChatNote"); } },
 ];
 
 /** The commands a query finds, in group order: by the word after `/`, or by a word of the title. */
@@ -84,5 +85,5 @@ export function proposalLine(kind: string, plannedAs: string, maker: string | un
     .split("·")
     .map((w) => w.trim())
     .filter((w) => w && w.toLowerCase() !== "your agent" && !said.includes(w.toLowerCase()));
-  return [kind, ...rest, ...(maker ? [maker] : []), "not made yet"].join(" · ");
+  return [kind, ...rest, ...(maker ? [maker] : []), t("makeProposal.notMadeYet")].join(" · ");
 }

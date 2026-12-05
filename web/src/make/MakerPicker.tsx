@@ -10,6 +10,7 @@ import { choices, onRail, said, usable, type Choice } from "../project/providers
 import { timeResult, timeWords, useMakeTimes } from "./makeTime";
 import { aToZ, defaultEffortId, timeKey, TIER_WORDS, turnKindOf, type MakerPick } from "./makerKey";
 import { Picker } from "./Picker";
+import { t } from "../strings";
 import "./make.css";
 
 export type { MakerPick } from "./makerKey";
@@ -47,7 +48,7 @@ export interface MakerPickerProps {
  * with that effort (and length), or "no time yet". Nothing is picked for the
  * person: with no pick, the first agent A to Z is open and no model is on.
  */
-export function MakerPicker({ scope, role = "maker", value, allowNone, onChange, onClose, settings, note, confirmLabel = "Use this", title: ownTitle, noTimes }: MakerPickerProps) {
+export function MakerPicker({ scope, role = "maker", value, allowNone, onChange, onClose, settings, note, confirmLabel = t("makeMakerPicker.useThis"), title: ownTitle, noTimes }: MakerPickerProps) {
   const { formats } = useAppData();
   const { providers, status, retry } = useProviders();
   const format = scope === "chat" ? undefined : formats.find((f) => f.id === scope);
@@ -64,7 +65,7 @@ export function MakerPicker({ scope, role = "maker", value, allowNone, onChange,
   const provider = rail.find((p) => p.id === current);
 
   const plural = format ? (format.plural ?? `${format.label}s`) : undefined;
-  const title = ownTitle ?? (role === "reviewer" ? `Reviewed by${plural ? `, for ${plural}` : ""}` : format ? `Made by, for ${plural}` : "Answers the chat");
+  const title = ownTitle ?? (role === "reviewer" ? (plural ? t("makeMakerPicker.reviewedByFor", { plural }) : t("makeMakerPicker.reviewedBy")) : format ? t("makeMakerPicker.madeByFor", { plural: plural! }) : t("makeMakerPicker.answersChat"));
 
   const effortOn = (p: Provider) => (draft?.agent === p.id ? draft.effort : undefined) ?? defaultEffortId(p, turnKind);
   const keyOf = (p: Provider, model: string | undefined) => timeKey(timeScope, p, { model, effort: effortOn(p) }, turnKind, bucket);
@@ -98,31 +99,31 @@ export function MakerPicker({ scope, role = "maker", value, allowNone, onChange,
     >
       {status === "failed" && !providers ? (
         <div className="mk-empty" role="status">
-          <p>Couldn't reach the engine.</p>
+          <p>{t("makeMakerPicker.cantReach")}</p>
           <button type="button" className="mk-retry" onClick={retry}>
-            Try again
+            {t("makeMakerPicker.tryAgain")}
           </button>
         </div>
       ) : !providers ? (
         <p className="mk-empty" role="status">
-          Looking for your agents…
+          {t("makeMakerPicker.looking")}
         </p>
       ) : rail.length === 0 ? (
         <div className="mk-empty">
-          <p>{providers.connector.configured && !providers.connector.reachable ? "Your agent can't be reached." : "No agent is set up on this computer yet."}</p>
+          <p>{providers.connector.configured && !providers.connector.reachable ? t("makeMakerPicker.unreachable") : t("makeMakerPicker.noAgent")}</p>
           <Link to="/settings#providers" onClick={onClose}>
-            Open providers
+            {t("makeMakerPicker.openProviders")}
           </Link>
         </div>
       ) : (
         <div className="mk-grid">
-          <div className="mk-rail" role="tablist" aria-label="Your agents" aria-orientation="vertical">
+          <div className="mk-rail" role="tablist" aria-label={t("makeMakerPicker.yourAgents")} aria-orientation="vertical">
             {allowNone && (
               <button type="button" role="tab" aria-selected={off} className={off ? "on" : ""} onClick={() => setTab(OFF)}>
                 <span className="mk-off" aria-hidden="true">
                   <Icon name="x" />
                 </span>
-                <span className="mk-who">Off</span>
+                <span className="mk-who">{t("makeMakerPicker.off")}</span>
               </button>
             )}
             {rail.map((p) => (
@@ -134,20 +135,20 @@ export function MakerPicker({ scope, role = "maker", value, allowNone, onChange,
           </div>
           <div className="mk-main" role="tabpanel">
             {off ? (
-              <p className="mk-say">Nothing reviews it: it is done once the maker finishes.</p>
+              <p className="mk-say">{t("makeMakerPicker.nothingReviews")}</p>
             ) : provider && !usable(provider) ? (
               <div className="mk-say">
                 <p>{said(provider)}</p>
                 <Link to={`/settings?provider=${encodeURIComponent(provider.id)}#providers`} onClick={onClose}>
-                  How to connect
+                  {t("makeMakerPicker.howToConnect")}
                 </Link>
               </div>
             ) : (
               provider && (
                 <>
                   <div className="mk-sec">
-                    <span className="mk-lbl">{noTimes ? "Model" : lengthWords ? `Model · time for ${lengthWords}` : "Model · time"}</span>
-                    <div className="mk-models" role="listbox" aria-label="Models">
+                    <span className="mk-lbl">{noTimes ? t("makeMakerPicker.model") : lengthWords ? t("makeMakerPicker.modelTimeFor", { length: lengthWords }) : t("makeMakerPicker.modelTime")}</span>
+                    <div className="mk-models" role="listbox" aria-label={t("makeMakerPicker.models")}>
                       {choices(provider).map((c) => {
                         const on = picked(c);
                         const words = noTimes ? undefined : timeWords(timeResult(times, keyOf(provider, c.model?.id)));
@@ -170,13 +171,13 @@ export function MakerPicker({ scope, role = "maker", value, allowNone, onChange,
                   </div>
                   {provider.efforts.length > 0 && (
                     <div className="mk-sec">
-                      <span className="mk-lbl">Effort</span>
+                      <span className="mk-lbl">{t("makeMakerPicker.effort")}</span>
                       {/* Up to three levels fit a switch on one line at any width; more is a compact list, so no label wraps. */}
                       {provider.efforts.length <= EFFORT_SWITCH_MOST ? (
-                        <Segmented label="Effort" options={provider.efforts.map((e) => ({ value: e.id, label: e.label }))} value={effortOn(provider) ?? ""} onChange={(e) => pickEffort(provider, e)} />
+                        <Segmented label={t("makeMakerPicker.effort")} options={provider.efforts.map((e) => ({ value: e.id, label: e.label }))} value={effortOn(provider) ?? ""} onChange={(e) => pickEffort(provider, e)} />
                       ) : (
-                        <select className="ipt mk-effort" aria-label="Effort" value={effortOn(provider) ?? ""} onChange={(e) => pickEffort(provider, e.target.value)}>
-                          {!effortOn(provider) && <option value="">Pick an effort</option>}
+                        <select className="ipt mk-effort" aria-label={t("makeMakerPicker.effort")} value={effortOn(provider) ?? ""} onChange={(e) => pickEffort(provider, e.target.value)}>
+                          {!effortOn(provider) && <option value="">{t("makeMakerPicker.pickEffort")}</option>}
                           {provider.efforts.map((e) => (
                             <option key={e.id} value={e.id}>
                               {e.label}
@@ -204,6 +205,6 @@ function lengthOf(format: FormatDescriptor | undefined, settings: JsonObject | u
   const own = settings?.[timing.setting];
   const n = typeof own === "number" ? own : format.defaults[timing.setting];
   if (typeof n !== "number" || field?.kind !== "number") return undefined;
-  if (n === 0) return "Auto length";
+  if (n === 0) return t("makeMakerPicker.autoLength");
   return `${n}${field.unit ? ` ${field.unit}` : ""}`;
 }

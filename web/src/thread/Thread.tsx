@@ -7,7 +7,7 @@ import { useLoad } from "../app/useLoad";
 import { PrimaryButton } from "../design/Buttons";
 import { Icon } from "../design/Icon";
 import { MakerPicker, type MakerPick } from "../make/MakerPicker";
-import { isPickNeeded, PICK_MAKER } from "../make/pickNeeded";
+import { isPickNeeded, pickMaker } from "../make/pickNeeded";
 import { citeLink } from "../player/progress";
 import { AgentSteps } from "../project/AgentSteps";
 import { Reply } from "../project/ChatPanel";
@@ -17,6 +17,7 @@ import { RemakeMaking } from "./RemakeMaking";
 import { useThread } from "./useThread";
 import "../project/project.css";
 import "./thread.css";
+import { t } from "../strings";
 
 /** A dragged sheet further down than this lets go and closes. */
 const DISMISS_PX = 90;
@@ -157,20 +158,20 @@ export function Thread({
   const busy = isApiError(thread.error) && thread.error.code === "chat_busy";
   const chat = thread.chat;
   return (
-    <div ref={sheet} className={`thread ${variant}`} role={variant === "sheet" ? "dialog" : "complementary"} aria-label={`Talk about ${title}`} aria-describedby={headId}>
+    <div ref={sheet} className={`thread ${variant}`} role={variant === "sheet" ? "dialog" : "complementary"} aria-label={t("thread.talkAboutName", { title })} aria-describedby={headId}>
       <header className="thd" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
         {variant === "sheet" && <span className="grab" aria-hidden="true" />}
         <div className="tht">
-          <b id={headId}>Talk about this</b>
+          <b id={headId}>{t("thread.talkAbout")}</b>
           <small className="tmoment">{thread.here ?? title}</small>
         </div>
-        <button type="button" className="tclose" aria-label="Close" title="Close" onClick={onClose}>
+        <button type="button" className="tclose" aria-label={t("thread.close")} title={t("thread.close")} onClick={onClose}>
           <Icon name="x" />
         </button>
       </header>
       <div className="tlist" ref={list} aria-live="polite">
-        {!thread.loaded && <p className="tnote">Reading…</p>}
-        {thread.loaded && thread.messages.length === 0 && <p className="tnote">Ask about where you are in it, or say what looks wrong. Open Sourcebook checks the source and answers here and in its chat.</p>}
+        {!thread.loaded && <p className="tnote">{t("thread.reading")}</p>}
+        {thread.loaded && thread.messages.length === 0 && <p className="tnote">{t("thread.empty")}</p>}
         {thread.messages.map((m) => (
           <ThreadMessage key={m.id} m={m} sourceById={sourceById} onOpenCite={openCite} {...(onJump ? { onJump } : {})} />
         ))}
@@ -198,29 +199,29 @@ export function Thread({
             className="tarea"
             rows={1}
             value={text}
-            placeholder="Ask about this moment, or disagree"
-            aria-label={`Write about ${title}`}
+            placeholder={t("thread.placeholder")}
+            aria-label={t("thread.writeAbout", { title })}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={onKey}
           />
           <div className="tfoot">
-            <span className="tsaved">{chat ? `Also saved in your chats as “${chat.title ?? "Untitled chat"}”` : "Also saved in your chats"}</span>
+            <span className="tsaved">{chat ? t("thread.savedAs", { title: chat.title ?? t("thread.untitledChat") }) : t("thread.saved")}</span>
             {chat &&
               (onOpenChat ? (
                 <button type="button" className="link" onClick={() => onOpenChat(chat.id)}>
-                  Open in the chat
+                  {t("thread.openInChat")}
                 </button>
               ) : (
                 <a className="link" href={`/projects/${encodeURIComponent(projectId)}?chat=${encodeURIComponent(chat.id)}`}>
-                  Open in the chat
+                  {t("thread.openInChat")}
                 </a>
               ))}
-            <button type="submit" className="tsend" aria-label="Send" disabled={!text.trim() || thread.sending}>
+            <button type="submit" className="tsend" aria-label={t("thread.send")} disabled={!text.trim() || thread.sending}>
               <Icon name="up" />
             </button>
           </div>
         </div>
-        {thread.error !== undefined && <small className="terr">{busy ? "Its chat is answering something else. Send again in a moment." : errorText(thread.error)}</small>}
+        {thread.error !== undefined && <small className="terr">{busy ? t("thread.chatBusy") : errorText(thread.error)}</small>}
       </form>
     </div>
   );
@@ -288,25 +289,25 @@ function RemakeFoot({ planId, itemId, outputId, scene, said, onGrow }: { planId:
     <div className="tremake">
       {scene && !remake.remaking && !asking && (
         <button type="button" className="mini tremake-go" disabled={busy} onClick={press}>
-          Remake this scene
+          {t("remake.button")}
         </button>
       )}
       {asking && (
         <form
           className="tremake-box"
-          aria-label="What should change?"
+          aria-label={t("remake.whatChange")}
           onSubmit={(e) => {
             e.preventDefault();
             if (note.trim()) void start(note.trim());
           }}
         >
           <label>
-            <b>What should change?</b>
+            <b>{t("remake.whatChange")}</b>
             <textarea
               rows={2}
               value={note}
               autoFocus
-              placeholder={`What is wrong in ${sceneWords(n)}, or how it should be`}
+              placeholder={t("remake.placeholder", { scene: sceneWords(n) })}
               onChange={(e) => setNote(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Escape") {
@@ -320,20 +321,20 @@ function RemakeFoot({ planId, itemId, outputId, scene, said, onGrow }: { planId:
               }}
             />
           </label>
-          {said && <small className="tremake-hint">Your last message is the note. Change it if you like.</small>}
+          {said && <small className="tremake-hint">{t("remake.lastMessage")}</small>}
           <div className="tremake-row">
             <button type="button" className="link" onClick={() => setAsking(false)}>
-              Cancel
+              {t("remake.cancel")}
             </button>
             <PrimaryButton type="submit" disabled={!note.trim() || busy}>
-              Remake {sceneWords(n)}
+              {t("remake.remakeScene", { scene: sceneWords(n) })}
             </PrimaryButton>
           </div>
         </form>
       )}
       {started && going && (
         <p className="tremake-said">
-          Making {started} again. The {thingWord} you have stays until the new one is ready.
+          {t("remake.started", { scene: started, thing: thingWord })}
         </p>
       )}
       {remake.remaking && <RemakeMaking planId={planId} itemId={itemId} remaking={remake.remaking} {...(remake.remaking.outputId === output.id ? { payload: output.payload } : {})} onChanged={remake.read} />}
@@ -342,7 +343,7 @@ function RemakeFoot({ planId, itemId, outputId, scene, said, onGrow }: { planId:
         <MakerPicker
           scope={output.type}
           value={null}
-          note={PICK_MAKER}
+          note={pickMaker()}
           onChange={(pick) => pick && void start(picking.note, pick)}
           onClose={() => setPicking(undefined)}
         />
@@ -353,7 +354,7 @@ function RemakeFoot({ planId, itemId, outputId, scene, said, onGrow }: { planId:
 
 /** What a refused remake says: the engine's own words when it cannot, and that one is being made when it is. */
 function remakeError(e: unknown): string {
-  if (isApiError(e, "being_made")) return "One is already being made. Wait for it to be ready, or stop it, then try again.";
+  if (isApiError(e, "being_made")) return t("remake.beingMade");
   return errorText(e);
 }
 
@@ -365,8 +366,8 @@ function ThreadMessage({ m, sourceById, onOpenCite, onJump }: { m: Message; sour
       <div className="tme">
         <div className="m me">{m.text}</div>
         {at !== undefined && (
-          <button type="button" className="tat" disabled={!onJump} onClick={() => onJump?.(at)} title="Go there">
-            {m.about?.label ?? "where you were"}
+          <button type="button" className="tat" disabled={!onJump} onClick={() => onJump?.(at)} title={t("thread.goThere")}>
+            {m.about?.label ?? t("thread.whereYouWere")}
           </button>
         )}
       </div>
@@ -392,7 +393,7 @@ function ThreadMessage({ m, sourceById, onOpenCite, onJump }: { m: Message; sour
 
 /** A thing the reply made or remade, as one line here; the chat and the Studio show it whole. */
 function madeLine(piece: { made?: "made" | "remade" }): ReactNode {
-  return <small className="tmade">{piece.made === "remade" ? "Being remade: the new one shows in the Studio when it is ready." : "Made in its chat; see it there."}</small>;
+  return <small className="tmade">{piece.made === "remade" ? t("thread.beingRemade") : t("thread.madeInChat")}</small>;
 }
 
 /**
@@ -403,7 +404,7 @@ export function AskHere({ onAsk }: { onAsk: () => void }) {
   return (
     <button type="button" className="askhere" onClick={onAsk}>
       <Icon name="chat" />
-      Ask about this, or disagree
+      {t("thread.askHere")}
     </button>
   );
 }
@@ -411,7 +412,7 @@ export function AskHere({ onAsk }: { onAsk: () => void }) {
 /** The button that opens and closes a thing's thread, with how many messages it holds. */
 export function ThreadButton({ count, open, onToggle, className = "" }: { count: number; open: boolean; onToggle: () => void; className?: string }) {
   return (
-    <button type="button" className={`tbtn ${className}`} aria-pressed={open} aria-label={count ? `Talk about this: ${count} message${count === 1 ? "" : "s"}` : "Talk about this"} title="Talk about this" onClick={onToggle}>
+    <button type="button" className={`tbtn ${className}`} aria-pressed={open} aria-label={count ? t(count === 1 ? "thread.countOne" : "thread.countMany", { n: count }) : t("thread.talkAbout")} title={t("thread.talkAbout")} onClick={onToggle}>
       <Icon name="chat" />
       {count > 0 && <span className="tcount">{count}</span>}
     </button>
@@ -420,9 +421,9 @@ export function ThreadButton({ count, open, onToggle, className = "" }: { count:
 
 /** Where a chat message written in a thread came from, with a way back to that spot ("On the quiz X · question 2"). */
 export function ThreadMark({ about, kind, onOpen }: { about: ThreadAbout; kind: string; onOpen?: (about: ThreadAbout) => void }) {
-  const words = `On the ${kind} “${about.title}”${about.label ? `, ${about.label}` : ""}`;
+  const words = about.label ? t("thread.markWithLabel", { kind, title: about.title, label: about.label }) : t("thread.mark", { kind, title: about.title });
   return onOpen && about.output ? (
-    <button type="button" className="tmark" onClick={() => onOpen(about)} title="Open it there">
+    <button type="button" className="tmark" onClick={() => onOpen(about)} title={t("thread.openThere")}>
       <Icon name="chat" />
       {words}
     </button>
@@ -437,7 +438,7 @@ export function ThreadMark({ about, kind, onOpen }: { about: ThreadAbout; kind: 
 /** How many messages a thing's thread holds, quietly, on a row of a list. */
 export function TalkCount({ n }: { n: number }) {
   return (
-    <span className="tsmall" title={`${n} message${n === 1 ? "" : "s"} about it`} aria-label={`${n} message${n === 1 ? "" : "s"} about it`}>
+    <span className="tsmall" title={t(n === 1 ? "thread.aboutOne" : "thread.aboutMany", { n })} aria-label={t(n === 1 ? "thread.aboutOne" : "thread.aboutMany", { n })}>
       <Icon name="chat" />
       {n}
     </span>

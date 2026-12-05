@@ -12,6 +12,7 @@ import { Icon } from "../design/Icon";
 import { Making } from "../design/Making";
 import { Empty } from "../design/ui";
 import { ACTIVITY_REFRESH_MS, duration, linkOf, tokens } from "./activityWords";
+import { t } from "../strings";
 import "./activity.css";
 
 /**
@@ -20,7 +21,7 @@ import "./activity.css";
  * (docs/DECISIONS.md #45).
  */
 export function Activity() {
-  useTitle("Activity");
+  useTitle(t("activity.title"));
   const client = useApi();
   const formats = useFormats();
   const [params, setParams] = useSearchParams();
@@ -68,30 +69,30 @@ export function Activity() {
 
   return (
     <div className="act">
-      <Link className="sx-back" to="/settings#advanced" aria-label="Back to Settings">
+      <Link className="sx-back" to="/settings#advanced" aria-label={t("activity.backToSettings")}>
         <Icon name="chev-l" />
-        Settings
+        {t("activity.settings")}
       </Link>
       <header className="act-head">
         <div>
-          <h1>Activity</h1>
-          <p>What your agents are doing and what each run took, on this computer.</p>
+          <h1>{t("activity.title")}</h1>
+          <p>{t("activity.lead")}</p>
         </div>
         <OutlineButton icon="retry" disabled={first.loading} onClick={() => void first.reload()}>
-          {first.loading && data ? "Refreshing…" : "Refresh"}
+          {first.loading && data ? t("activity.refreshing") : t("activity.refresh")}
         </OutlineButton>
       </header>
 
-      {!data && <LoadState loading={first.loading} error={first.error} what="the activity" onRetry={() => void first.reload()} />}
+      {!data && <LoadState loading={first.loading} error={first.error} what={t("activity.what")} onRetry={() => void first.reload()} />}
       {data && (
         <>
           {data.totals && <Totals today={data.totals.today} week={data.totals.week} />}
           <Filters data={data} formats={formats} shape={shape} project={project} onChange={setFilter} />
 
           <section className="act-sec" aria-labelledby="act-making">
-            <h2 id="act-making">Being made now</h2>
+            <h2 id="act-making">{t("activity.beingMade")}</h2>
             {making.length === 0 ? (
-              <p className="act-quiet">Nothing is being made right now.</p>
+              <p className="act-quiet">{t("activity.nothingMaking")}</p>
             ) : (
               <ul className="act-making">
                 {making.map((thing) => (
@@ -104,22 +105,22 @@ export function Activity() {
           </section>
 
           <section className="act-sec" aria-labelledby="act-turns">
-            <h2 id="act-turns">Agent turns</h2>
+            <h2 id="act-turns">{t("activity.agentTurns")}</h2>
             <ConnectorWords data={data} />
             {data.connector === "ready" && turns.length === 0 && (
-              <Empty title={shape || project ? "No turns for this filter" : "No agent turns yet"}>
-                {shape || project ? "Try all shapes or all projects." : "Each chat reply and each thing made shows up here once your agent finishes its turn."}
+              <Empty title={shape || project ? t("activity.noTurnsFilter") : t("activity.noTurnsYet")}>
+                {shape || project ? t("activity.tryAll") : t("activity.noTurnsHint")}
               </Empty>
             )}
             {turns.length > 0 && <TurnTable turns={turns} formats={formats} />}
             {olderError !== undefined && (
               <p className="notice error" role="alert">
-                The older turns couldn't be loaded. Try again.
+                {t("activity.olderFailed")}
               </p>
             )}
             {cursor && (
               <div className="act-more">
-                <OutlineButton onClick={() => void showOlder()}>Show older turns</OutlineButton>
+                <OutlineButton onClick={() => void showOlder()}>{t("activity.showOlder")}</OutlineButton>
               </div>
             )}
           </section>
@@ -132,28 +133,28 @@ export function Activity() {
 /** Today and the last 7 days, in three small numbers each. */
 function Totals({ today, week }: { today: ActivityTotals; week: ActivityTotals }) {
   return (
-    <section className="act-totals" aria-label="Totals">
+    <section className="act-totals" aria-label={t("activity.totals")}>
       {[
-        { label: "Today", totals: today },
-        { label: "Last 7 days", totals: week },
+        { label: t("activity.today"), totals: today },
+        { label: t("activity.last7"), totals: week },
       ].map(({ label, totals }) => (
         <div key={label} className="act-total card">
           <span className="act-total-l">{label}</span>
           <dl>
             <div>
-              <dt>Turns</dt>
+              <dt>{t("activity.turns")}</dt>
               <dd>{totals.turns}</dd>
             </div>
             <div>
-              <dt>Time</dt>
+              <dt>{t("activity.time")}</dt>
               <dd>{duration(totals.seconds)}</dd>
             </div>
             <div>
-              <dt>Tokens read</dt>
+              <dt>{t("activity.tokensRead")}</dt>
               <dd>{tokens(totals.inputTokens + totals.cacheReadTokens + totals.cacheWriteTokens)}</dd>
             </div>
             <div>
-              <dt>Tokens written</dt>
+              <dt>{t("activity.tokensWritten")}</dt>
               <dd>{tokens(totals.outputTokens)}</dd>
             </div>
           </dl>
@@ -166,19 +167,19 @@ function Totals({ today, week }: { today: ActivityTotals; week: ActivityTotals }
 function Filters({ data, formats, shape, project, onChange }: { data: ActivityData; formats: readonly FormatLike[]; shape: string; project: string; onChange: (name: "shape" | "project", value: string) => void }) {
   // A filter picked from a link keeps its option, even when nothing of it is listed now.
   const shapes = shape && !data.shapes.some((s) => s.id === shape) ? [...data.shapes, { id: shape, label: shape }] : data.shapes;
-  const projects = project && !data.projects.some((p) => p.id === project) ? [...data.projects, { id: project, title: "This project" }] : data.projects;
+  const projects = project && !data.projects.some((p) => p.id === project) ? [...data.projects, { id: project, title: t("activity.thisProject") }] : data.projects;
   return (
-    <div className="act-filters" role="group" aria-label="Filter">
-      <select className="ipt" aria-label="Shape" value={shape} onChange={(e) => onChange("shape", e.target.value)}>
-        <option value="">All shapes</option>
+    <div className="act-filters" role="group" aria-label={t("activity.filter")}>
+      <select className="ipt" aria-label={t("activity.shape")} value={shape} onChange={(e) => onChange("shape", e.target.value)}>
+        <option value="">{t("activity.allShapes")}</option>
         {shapes.map((s) => (
           <option key={s.id} value={s.id}>
             {shapeWords(formats, s.id, s.label)}
           </option>
         ))}
       </select>
-      <select className="ipt" aria-label="Project" value={project} onChange={(e) => onChange("project", e.target.value)}>
-        <option value="">All projects</option>
+      <select className="ipt" aria-label={t("activity.project")} value={project} onChange={(e) => onChange("project", e.target.value)}>
+        <option value="">{t("activity.allProjects")}</option>
         {projects.map((p) => (
           <option key={p.id} value={p.id}>
             {p.title}
@@ -191,10 +192,10 @@ function Filters({ data, formats, shape, project, onChange }: { data: ActivityDa
 
 function MakingRow({ thing, formats }: { thing: ActivityMaking; formats: readonly FormatLike[] }) {
   const so = duration(thing.seconds);
-  const lead = thing.status === "running" ? `Making · ${so} so far` : thing.status === "waiting" ? "Waiting" : "Waiting to start";
+  const lead = thing.status === "running" ? t("activity.makingSoFar", { so }) : thing.status === "waiting" ? t("activity.waiting") : t("activity.waitingToStart");
   const words = [lead, thing.waiting?.words ?? thing.step].filter(Boolean).join(" · ");
-  const maker = thing.maker ? [thing.maker.agent, thing.maker.model, thing.maker.effort && `${thing.maker.effort} effort`].filter(Boolean).join(", ") : undefined;
-  const title = thing.title ?? `A ${lookFor(formats, thing.shape).label}`;
+  const maker = thing.maker ? [thing.maker.agent, thing.maker.model, thing.maker.effort && t("activity.effort", { effort: thing.maker.effort })].filter(Boolean).join(", ") : undefined;
+  const title = thing.title ?? t("activity.aThing", { what: lookFor(formats, thing.shape).label });
   const href = linkOf(thing.open);
   return (
     <div className="act-mk">
@@ -203,13 +204,13 @@ function MakingRow({ thing, formats }: { thing: ActivityMaking; formats: readonl
         title={title}
         text={words}
         lead={<FormatTile id={thing.shape} formats={formats} size="sm" />}
-        {...(thing.status === "running" && thing.progress > 0 ? { progress: thing.progress, progressLabel: `${title}: ${Math.round(thing.progress * 100)}%` } : {})}
+        {...(thing.status === "running" && thing.progress > 0 ? { progress: thing.progress, progressLabel: t("activity.progress", { title, pct: Math.round(thing.progress * 100) }) } : {})}
       />
       <div className="act-mk-meta">
-        <span>{[thing.project?.title, maker && `on ${maker}`].filter(Boolean).join(" · ")}</span>
+        <span>{[thing.project?.title, maker && t("activity.onMaker", { maker })].filter(Boolean).join(" · ")}</span>
         {href && (
           <Link className={OUTLINE_BUTTON} to={href}>
-            Open
+            {t("activity.open")}
           </Link>
         )}
       </div>
@@ -222,25 +223,25 @@ function ConnectorWords({ data }: { data: ActivityData }) {
   if (data.connector === "notSetUp")
     return (
       <p className="notice">
-        The agent connector isn't set up, so there are no agent turns to show. <Link to="/settings#advanced">Settings › Advanced</Link> says how to start it.
+        {t("activity.notSetUp")} <Link to="/settings#advanced">{t("activity.settingsAdvanced")}</Link> {t("activity.notSetUpHow")}
       </p>
     );
   if (data.connector === "unreachable")
     return (
       <p className="notice warn">
-        The agent connector can't be reached right now, so its turns aren't shown. Start Open Sourcebook again, then Refresh.
+        {t("activity.unreachable")}
       </p>
     );
   if (data.log === "off")
     return (
       <p className="notice">
-        The connector keeps no record of its turns: <code>OPENSOURCEBOOK_USAGE_LOG</code> is off where it runs.
+        {t("activity.logOff")} <code>OPENSOURCEBOOK_USAGE_LOG</code> {t("activity.logOffWhere")}
       </p>
     );
   return null;
 }
 
-const ENDED: Record<ActivityTurn["outcome"], string> = { done: "Done", stopped: "Stopped", failed: "Didn't finish" };
+const ENDED = (): Record<ActivityTurn["outcome"], string> => ({ done: t("activity.done"), stopped: t("activity.stopped"), failed: t("activity.didntFinish") });
 
 /** The finished turns: a plain table on a computer, stacked rows on a phone (activity.css). */
 function TurnTable({ turns, formats }: { turns: ActivityTurn[]; formats: readonly FormatLike[] }) {
@@ -249,22 +250,22 @@ function TurnTable({ turns, formats }: { turns: ActivityTurn[]; formats: readonl
       <table className="act-table">
         <thead>
           <tr>
-            <th scope="col">When</th>
-            <th scope="col">What for</th>
-            <th scope="col">Agent</th>
+            <th scope="col">{t("activity.when")}</th>
+            <th scope="col">{t("activity.whatFor")}</th>
+            <th scope="col">{t("activity.agent")}</th>
             <th scope="col" className="num">
-              Took
+              {t("activity.took")}
             </th>
             <th scope="col" className="num">
-              Tokens read
+              {t("activity.tokensRead")}
             </th>
             <th scope="col" className="num">
-              Tokens written
+              {t("activity.tokensWritten")}
             </th>
             <th scope="col" className="num">
-              Tool calls
+              {t("activity.toolCalls")}
             </th>
-            <th scope="col">How it ended</th>
+            <th scope="col">{t("activity.howEnded")}</th>
           </tr>
         </thead>
         <tbody>
@@ -279,20 +280,20 @@ function TurnTable({ turns, formats }: { turns: ActivityTurn[]; formats: readonl
 
 function TurnRow({ turn, formats }: { turn: ActivityTurn; formats: readonly FormatLike[] }) {
   const href = linkOf(turn.open);
-  const what = turn.shape ? shapeWords(formats, turn.shape) : "an agent turn";
-  const kind = turn.review ? `fresh look at a ${what}` : what;
-  const title = turn.title ?? (turn.shape ? `A ${kind}` : "Not named");
+  const what = turn.shape ? shapeWords(formats, turn.shape) : t("activity.anAgentTurn");
+  const kind = turn.review ? t("activity.freshLook", { what }) : what;
+  const title = turn.title ?? (turn.shape ? t("activity.aThing", { what: kind }) : t("activity.notNamed"));
   const read = (turn.inputTokens ?? 0) + (turn.cacheReadTokens ?? 0) + (turn.cacheWriteTokens ?? 0);
   const anyRead = turn.inputTokens !== undefined || turn.cacheReadTokens !== undefined || turn.cacheWriteTokens !== undefined;
-  const spec = [turn.model, turn.effort && `${turn.effort} effort`].filter(Boolean).join(" · ");
+  const spec = [turn.model, turn.effort && t("activity.effort", { effort: turn.effort })].filter(Boolean).join(" · ");
   return (
     <tr>
-      <td data-label="When" className="act-when">
+      <td data-label={t("activity.when")} className="act-when">
         <time dateTime={turn.at} title={new Date(turn.at).toLocaleString()}>
           {when(turn.at)}
         </time>
       </td>
-      <td data-label="What for" className="act-what">
+      <td data-label={t("activity.whatFor")} className="act-what">
         <span className="act-what-in">
           {turn.shape && <FormatTile id={turn.shape} formats={formats} size="sm" />}
           <span className="act-two">
@@ -301,45 +302,45 @@ function TurnRow({ turn, formats }: { turn: ActivityTurn; formats: readonly Form
           </span>
         </span>
       </td>
-      <td data-label="Agent">
+      <td data-label={t("activity.agent")}>
         <span className="act-two">
           <b>{turn.agentLabel ?? turn.agent}</b>
           {spec && <span>{spec}</span>}
         </span>
       </td>
-      <td data-label="Took" className="num">
-        <span className="act-ph">took </span>
+      <td data-label={t("activity.took")} className="num">
+        <span className="act-ph">{t("activity.tookPh")} </span>
         {duration(turn.seconds)}
       </td>
-      <td data-label="Tokens read" className="num">
+      <td data-label={t("activity.tokensRead")} className="num">
         {anyRead ? (
           <span className="act-two">
             <span className="act-strong">
               {tokens(read)}
-              <span className="act-ph"> tokens read</span>
+              <span className="act-ph"> {t("activity.tokensReadPh")}</span>
             </span>
-            {turn.cacheReadTokens ? <span>{tokens(turn.cacheReadTokens)} from cache</span> : null}
+            {turn.cacheReadTokens ? <span>{t("activity.fromCache", { n: tokens(turn.cacheReadTokens) })}</span> : null}
           </span>
         ) : (
-          <NotReported what="tokens read" />
+          <NotReported what={t("activity.tokensReadPh")} />
         )}
       </td>
-      <td data-label="Tokens written" className="num">
+      <td data-label={t("activity.tokensWritten")} className="num">
         {turn.outputTokens !== undefined ? (
           <>
             {tokens(turn.outputTokens)}
-            <span className="act-ph"> tokens written</span>
+            <span className="act-ph"> {t("activity.tokensWrittenPh")}</span>
           </>
         ) : (
-          <NotReported what="tokens written" />
+          <NotReported what={t("activity.tokensWrittenPh")} />
         )}
       </td>
-      <td data-label="Tool calls" className="num">
+      <td data-label={t("activity.toolCalls")} className="num">
         {turn.toolCalls}
-        <span className="act-ph"> {turn.toolCalls === 1 ? "tool call" : "tool calls"}</span>
+        <span className="act-ph"> {turn.toolCalls === 1 ? t("activity.toolCallOne") : t("activity.toolCallMany")}</span>
       </td>
-      <td data-label="How it ended">
-        <span className={`act-end ${turn.outcome}`}>{ENDED[turn.outcome]}</span>
+      <td data-label={t("activity.howEnded")}>
+        <span className={`act-end ${turn.outcome}`}>{ENDED()[turn.outcome]}</span>
       </td>
     </tr>
   );
@@ -349,15 +350,15 @@ function TurnRow({ turn, formats }: { turn: ActivityTurn; formats: readonly Form
 function NotReported({ what }: { what: string }) {
   return (
     <span className="act-none">
-      <span className="act-dt">Not reported</span>
-      <span className="act-ph">{what} not reported</span>
+      <span className="act-dt">{t("activity.notReported")}</span>
+      <span className="act-ph">{t("activity.whatNotReported", { what })}</span>
     </span>
   );
 }
 
 /** A shape in words: the format's own label, "chat" for a chat reply, else the id as it came. */
 function shapeWords(formats: readonly FormatLike[], id: string, fallback?: string): string {
-  if (id === "chat") return "chat reply";
+  if (id === "chat") return t("activity.chatReply");
   const look = lookFor(formats, id);
   return look.label !== id ? look.label : (fallback ?? id);
 }

@@ -18,6 +18,7 @@ import { YoutubeViewer } from "./YoutubeViewer";
 import { readTables } from "./tables";
 import type { SourceViewer, ViewerContext } from "./types";
 import { youtubeId } from "./youtube";
+import { t } from "../../strings";
 
 export type { AboveTextViewer, SourcePlayer, SourceViewer, TabsViewer, ViewerContext, ViewerProps } from "./types";
 
@@ -38,7 +39,9 @@ export const SOURCE_VIEWERS: readonly SourceViewer[] = [
   {
     id: "pdf",
     mode: "tabs",
-    label: "Page",
+    get label() {
+      return t("sourceViewer.pageTab");
+    },
     icon: "page",
     matches: (c) => c.fileUrl !== undefined && (c.source.kind === "pdf" || c.fileType === "application/pdf"),
     View: PdfViewer,
@@ -46,7 +49,9 @@ export const SOURCE_VIEWERS: readonly SourceViewer[] = [
   {
     id: "table",
     mode: "tabs",
-    label: "Table",
+    get label() {
+      return t("sourceViewer.tableTab");
+    },
     icon: "table",
     matches: (c) => (c.source.kind === "spreadsheet" || TABLE_TYPES.test(c.fileType ?? "") || TABLE_NAMES.test(c.source.filePath ?? "")) && readTables(c.text).length > 0,
     View: TableViewer,
@@ -69,7 +74,9 @@ export const SOURCE_VIEWERS: readonly SourceViewer[] = [
   {
     id: "chat",
     mode: "tabs",
-    label: "Conversation",
+    get label() {
+      return t("sourceViewer.conversationTab");
+    },
     icon: "chat",
     // An uploaded file is a chat only once it is known not to be a recording, whose times would look like turns.
     matches: (c) => (c.fileUrl === undefined || c.fileType !== undefined) && looksLikeChatTranscript(c.source.title, c.source.kind, c.text),
@@ -78,7 +85,9 @@ export const SOURCE_VIEWERS: readonly SourceViewer[] = [
   {
     id: "note",
     mode: "tabs",
-    label: "Note",
+    get label() {
+      return t("sourceViewer.noteTab");
+    },
     icon: "note",
     drawsText: true,
     // A note written in Markdown, or text with maths or `[[links]]` in it; an uploaded file only once it is known not to be a recording.

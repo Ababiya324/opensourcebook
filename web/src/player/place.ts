@@ -3,6 +3,7 @@ import type { Json, Output, PlanView } from "../api/types";
 import { useApi } from "../app/context";
 import { useLoad } from "../app/useLoad";
 import { asCards } from "./blockData";
+import { t } from "../strings";
 import type { Branch, Neighbour, PlayerProps, SourceRef, Waiting } from "./players";
 
 /**
@@ -110,6 +111,6 @@ export function useSources(output: Output | undefined): SourceRef[] {
     const d = loaded.data?.find((x) => x?.source.id === sid);
     // A removed source still opens, and says so; so does one whose file changed after this was made (a linked folder's).
     const changed = d?.source.changedAt && output && d.source.changedAt > output.createdAt;
-    return { id: sid, name: d ? `${d.source.title}${d.source.removedAt ? " (removed)" : changed ? " (its file changed since)" : ""}` : "A source" };
+    return { id: sid, name: d ? `${d.source.title}${d.source.removedAt ? t("playerWords.sourceRemoved") : changed ? t("playerWords.sourceChanged") : ""}` : t("playerWords.aSource") };
   });
 }

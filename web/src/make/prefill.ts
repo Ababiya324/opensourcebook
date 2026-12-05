@@ -1,4 +1,5 @@
 import type { FormatDescriptor, JsonObject } from "../api/types";
+import { t } from "../strings";
 
 /**
  * What a make sheet opens filled in with, when a chat proposal or a plan item
@@ -51,10 +52,10 @@ export function proposalOf(p: MakePrefill): { chatId: string; messageId: string;
 /** "Make a video", "Make an audio": from the shape's own words. */
 export function sheetTitle(format: FormatDescriptor): string {
   const one = format.singular ?? format.label;
-  return `Make ${/^[aeiou]/i.test(one) ? "an" : "a"} ${one}`;
+  return t(/^[aeiou]/i.test(one) ? "makeSheet.makeAn" : "makeSheet.makeA", { one });
 }
 
 /** "Make the video", "Make the flashcards". */
 export function makeLabel(format: FormatDescriptor): string {
-  return `Make the ${format.label}`;
+  return t("makeSheet.makeThe", { label: format.label });
 }

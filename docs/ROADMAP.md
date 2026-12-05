@@ -76,7 +76,7 @@ All twelve steps are built (style worlds for 4 styles so far), each behind its o
 - ✅ A one-item plan made outside Make shows as a plan, not as the thing it made ([#155](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/pull/155))
 - ✅ Use an API key: paste a key from OpenRouter, DeepSeek, OpenAI, Anthropic or others, and the app sets up what it needs on its own, with that key's models in the picker ([#31](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/31))
 - ✅ More agents: Mistral Vibe, Gemini CLI and Qwen Code
-- ⬜ All the app's words in one English file, so anyone can translate it
+- ✅ All the app’s words in one English file, so anyone can translate it ([#153](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/pull/153), [how](TRANSLATING.md))
 - ⬜ A docs page on how cite-checking works: what is checked, what happens when a cite fails, and what isn't checked
 
 ## 0.3.x: Loose ends

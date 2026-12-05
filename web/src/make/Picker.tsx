@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { Icon } from "../design/Icon";
 import { OutlineButton, PrimaryButton } from "../design/Buttons";
+import { t } from "../strings";
 
 /**
  * The frame of a picker opened from a row: a dialog over a dimmed page with
@@ -59,7 +60,7 @@ export function Picker({
             <h2 id={heading}>{title}</h2>
             {note && <p>{note}</p>}
           </div>
-          <button type="button" className="ib" aria-label="Close" onClick={onClose}>
+          <button type="button" className="ib" aria-label={t("makePicker.close")} onClick={onClose}>
             <Icon name="x" />
           </button>
         </header>
@@ -67,7 +68,7 @@ export function Picker({
         {footNote && <p className="picker-note">{footNote}</p>}
         <footer className="picker-foot">
           <OutlineButton className="picker-cancel" onClick={onClose}>
-            Cancel
+            {t("makePicker.cancel")}
           </OutlineButton>
           <PrimaryButton onClick={primary.onClick} disabled={primary.disabled}>
             {primary.label}

@@ -7,8 +7,9 @@ import { useApi } from "../app/context";
 import { useLoad } from "../app/useLoad";
 import { Icon } from "../design/Icon";
 import { serviceReady, setUpLink } from "./ready";
-import { SAMPLE_FAILED, useSample } from "./useSample";
+import { useSample } from "./useSample";
 import "./voice-picker.css";
+import { t } from "../strings";
 
 export interface VoicePickerProps {
   /** What was clicked; the popover sits under it, and focus goes back to it on close. */
@@ -96,22 +97,22 @@ export function VoicePicker({ anchor, setup: known, onChange, onClose }: VoicePi
   return createPortal(
     <div className="vp-layer">
       <div className="vp-scrim" aria-hidden="true" onClick={onClose} />
-      <div ref={box} className="vp" role="dialog" aria-label="Voice" style={place}>
+      <div ref={box} className="vp" role="dialog" aria-label={t("voice.voice")} style={place}>
         <span className="vp-grab" aria-hidden="true" />
         <div className="vp-head">
-          <b>Voice</b>
-          <button type="button" className="ib vp-x" aria-label="Close" onClick={onClose}>
+          <b>{t("voice.voice")}</b>
+          <button type="button" className="ib vp-x" aria-label={t("voicePicker.close")} onClick={onClose}>
             <Icon name="x" />
           </button>
         </div>
-        <p className="vp-quiet">One voice speaks every video and audio.</p>
+        <p className="vp-quiet">{t("voicePicker.oneVoice")}</p>
         <div className="vp-body">
           {!setup ? (
             <p className="vp-quiet vp-pad" role="status">
-              {load.error !== undefined ? errorText(load.error) : "Checking…"}
+              {load.error !== undefined ? errorText(load.error) : t("voice.checking")}
             </p>
           ) : (
-            <ul className="vp-list" role="radiogroup" aria-label="Voice service">
+            <ul className="vp-list" role="radiogroup" aria-label={t("voicePicker.service")}>
               {setup.services.map((s) => (
                 <Service key={s.id} service={s} setup={setup} busy={busy} onChoose={choose} />
               ))}
@@ -125,7 +126,7 @@ export function VoicePicker({ anchor, setup: known, onChange, onClose }: VoicePi
         </div>
         <p className="vp-foot">
           <Link to="/settings#voice" onClick={onClose}>
-            Keys and more in Settings, under Voice
+            {t("voicePicker.keysInSettings")}
           </Link>
         </p>
       </div>
@@ -139,13 +140,13 @@ function Service({ service: s, setup, busy, onChoose }: { service: VoiceServiceV
   if (!serviceReady(s)) {
     return (
       <li>
-        <Link className="vp-svc off" to={setUpLink(s.id)} aria-label={`${s.label}, not set up. Set up`}>
+        <Link className="vp-svc off" to={setUpLink(s.id)} aria-label={t("voicePicker.notSetUpName", { name: s.label })}>
           <span className="vp-tick" aria-hidden="true" />
           <span className="vp-who">
             <b>{s.label}</b>
-            <span>Not set up</span>
+            <span>{t("voicePicker.notSetUp")}</span>
           </span>
-          <span className="vp-setup">Set up</span>
+          <span className="vp-setup">{t("voicePicker.setUp")}</span>
         </Link>
       </li>
     );
@@ -175,18 +176,18 @@ function Voices({ service: s, setup, busy, onPick }: { service: VoiceServiceView
   if (!voices.data) {
     return (
       <p className="vp-quiet vp-sub" role="status">
-        {voices.error !== undefined ? errorText(voices.error) : "Asking for your voices…"}
+        {voices.error !== undefined ? errorText(voices.error) : t("voice.asking")}
       </p>
     );
   }
   return (
-    <ul className="vp-voices" role="radiogroup" aria-label={`${s.label} voices`}>
+    <ul className="vp-voices" role="radiogroup" aria-label={t("voice.voicesOf", { name: s.label })}>
       {voices.data.map((v) => {
         const picked = setup.voice?.id === v.id;
         return (
           <li key={v.id} className={picked ? "on" : ""}>
             {s.samples && v.sample ? (
-              <button type="button" className="ib vp-play" aria-label={`${playing === v.id ? "Stop" : "Play"} ${v.label}`} aria-pressed={playing === v.id} onClick={() => play(v.id)}>
+              <button type="button" className="ib vp-play" aria-label={t(playing === v.id ? "voice.stopName" : "voice.playName", { name: v.label })} aria-pressed={playing === v.id} onClick={() => play(v.id)}>
                 <Icon name={playing === v.id ? "pause" : "play"} />
               </button>
             ) : (
@@ -201,7 +202,7 @@ function Voices({ service: s, setup, busy, onPick }: { service: VoiceServiceView
             </button>
             {failed === v.id && (
               <p className="vp-fail" role="status">
-                {SAMPLE_FAILED}
+                {t("voice.sampleFailed")}
               </p>
             )}
           </li>

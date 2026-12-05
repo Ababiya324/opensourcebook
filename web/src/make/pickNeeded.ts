@@ -1,4 +1,5 @@
 import { isApiError } from "../api/errors";
+import { t } from "../strings";
 
 /**
  * Several of the person's agents are ready and none is picked for this, so
@@ -10,6 +11,6 @@ export function isPickNeeded(error: unknown): boolean {
 }
 
 /** The line in the picker opened for a thing to make or a plan to start. */
-export const PICK_MAKER = "Pick who makes this";
+export const pickMaker = (): string => t("pickNeeded.maker");
 /** The line in the picker opened for a chat message. */
-export const PICK_CHAT = "Pick who answers the chat";
+export const pickChat = (): string => t("pickNeeded.chat");

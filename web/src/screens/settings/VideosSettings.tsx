@@ -3,6 +3,7 @@ import { useAppData } from "../../app/context";
 import { useLoad } from "../../app/useLoad";
 import { Switch } from "../../design/ui";
 import { SectionHead } from "./SectionHead";
+import { t } from "../../strings";
 
 /** Settings › Videos: how much of this computer drawing a video may take. */
 export function VideosSettings() {
@@ -25,24 +26,24 @@ export function VideosSettings() {
   }
   return (
     <section className="sx-sec" aria-labelledby={heading}>
-      <SectionHead id={heading} title="Videos">
-        How much of this computer drawing a video may take.
+      <SectionHead id={heading} title={t("settings.videos")}>
+        {t("videosSettings.lead")}
       </SectionHead>
       <div className="card sx-row">
         <span className="sx-two">
-          <b>Use more of my computer to make videos faster</b>
+          <b>{t("videosSettings.faster")}</b>
           <span>
             {on
-              ? "Videos draw with most of this computer, as fast as it can. Other apps may be slow meanwhile, so it suits a video you start and walk away from."
-              : "Videos draw with about half of this computer, after your own apps, so it stays usable meanwhile. A video takes a little longer."}{" "}
-            Only one video draws at a time.
+              ? t("videosSettings.fasterOn")
+              : t("videosSettings.fasterOff")}{" "}
+            {t("videosSettings.oneAtATime")}
           </span>
         </span>
-        <Switch checked={on} disabled={busy || (drawing.loading && !drawing.data)} label="Use more of my computer to make videos faster" onChange={(next) => void flip(next)} />
+        <Switch checked={on} disabled={busy || (drawing.loading && !drawing.data)} label={t("videosSettings.faster")} onChange={(next) => void flip(next)} />
       </div>
       {failed && (
         <p className="sx-banner warn" role="status">
-          That didn't save. Try again.
+          {t("videosSettings.didntSave")}
         </p>
       )}
     </section>

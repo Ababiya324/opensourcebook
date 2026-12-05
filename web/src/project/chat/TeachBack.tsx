@@ -4,6 +4,7 @@ import { Cites, Words } from "../pieceViews";
 import type { PieceProps } from "../pieces";
 import { VERDICT_GROUPS } from "../verdicts";
 import { useChatActions } from "./actions";
+import { t } from "../../strings";
 
 const MARK: Record<string, string> = { right: "check", missing: "plus", wrong: "alert" };
 
@@ -25,11 +26,11 @@ export function TeachBackPieceView(props: PieceProps<TeachBackPiece>) {
   const cites = message.cites ?? [];
   const first = [...shown.flatMap((item) => item.cites ?? []), ...(piece.cites ?? [])].find((c) => cites[c]);
   return (
-    <div className="blk tb" role="group" aria-label="Your explanation, checked against your sources">
+    <div className="blk tb" role="group" aria-label={t("teachBack.label")}>
       {items.length > 0 && (
         <div className="tb-hd">
           <b>
-            You got {right} of the {items.length} main point{items.length === 1 ? "" : "s"}
+            {items.length === 1 ? t("teachBack.gotOne", { right, n: items.length }) : t("teachBack.gotMany", { right, n: items.length })}
           </b>
           <span className="tb-bar" aria-hidden="true">
             {shown.map((item, k) => (
@@ -63,12 +64,12 @@ export function TeachBackPieceView(props: PieceProps<TeachBackPiece>) {
         <div className="tb-ft" data-copy="skip">
           {chat?.canAgain(message) && (
             <button type="button" className="tb-again" onClick={() => chat.again(message)}>
-              Explain it again
+              {t("teachBack.again")}
             </button>
           )}
           {first !== undefined && (
             <button type="button" className="obtn" onClick={() => onOpenCite(cites[first]!)}>
-              Open the passages
+              {t("teachBack.openPassages")}
             </button>
           )}
         </div>

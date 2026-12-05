@@ -1,5 +1,6 @@
 import { useImperativeHandle, useRef, type SyntheticEvent } from "react";
 import type { ViewerProps } from "./types";
+import { t } from "../../strings";
 
 /**
  * An uploaded recording's own player above its transcript: sound or
@@ -34,11 +35,11 @@ export function MediaViewer({ source, fileUrl, fileType, startMs, player, onTime
   const time = (e: SyntheticEvent<HTMLMediaElement>) => onTime?.(e.currentTarget.currentTime);
   return fileType?.startsWith("audio/") ? (
     <div className="vw-media audio">
-      <audio ref={keep} onTimeUpdate={time} controls preload="metadata" src={src} aria-label={`${source.title}, sound`} />
+      <audio ref={keep} onTimeUpdate={time} controls preload="metadata" src={src} aria-label={t("sourceViewer.sound", { title: source.title })} />
     </div>
   ) : (
     <div className="vw-media video">
-      <video ref={keep} onTimeUpdate={time} controls preload="metadata" playsInline src={src} aria-label={`${source.title}, video`} />
+      <video ref={keep} onTimeUpdate={time} controls preload="metadata" playsInline src={src} aria-label={t("sourceViewer.video", { title: source.title })} />
     </div>
   );
 }

@@ -16,6 +16,8 @@
 .sx .card { border: 0; border-radius: 16px; box-shadow: 0 0 0 1px rgb(var(--edge) / .07); }
 .sx-card { display: flex; flex-direction: column; gap: var(--space-12); padding: var(--space-16); max-width: 760px; }
 .sx-lbl { font-size: 12.5px; font-weight: 600; color: var(--mutedText); }
+.sx-lang { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.sx-lang select { padding: 6px 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); }
 .sx-row { display: flex; align-items: center; gap: var(--space-16); padding: var(--space-16); max-width: 760px; }
 .sx-two { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .sx-two b { font-size: 14px; line-height: 20px; color: var(--text); }

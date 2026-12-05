@@ -2,6 +2,7 @@ import { useApi } from "../app/context";
 import { useLoad } from "../app/useLoad";
 import { ApiError } from "../api/errors";
 import type { MakeTime } from "../api/types";
+import { t } from "../strings";
 
 /**
  * How long making takes, said only from runs on this computer with the same
@@ -79,16 +80,16 @@ export interface TimeWords {
 
 /** About how long, rounded the way a person says it. */
 function about(seconds: number): string {
-  if (seconds < 45) return `about ${Math.max(5, Math.round(seconds / 5) * 5)} sec`;
-  return `about ${Math.max(1, Math.round(seconds / 60))} min`;
+  if (seconds < 45) return t("makeTime.aboutSec", { n: Math.max(5, Math.round(seconds / 5) * 5) });
+  return t("makeTime.aboutMin", { n: Math.max(1, Math.round(seconds / 60)) });
 }
 
 /** A result in words; undefined while it loads or when the engine could not say. */
 export function timeWords(result: MakeTimeResult): TimeWords | undefined {
-  if (result.status === "none") return { text: "no time yet", sub: "none made here", muted: true };
+  if (result.status === "none") return { text: t("makeTime.noTime"), sub: t("makeTime.noneHere"), muted: true };
   if (result.status !== "found") return undefined;
   const { runs, seconds } = result.time;
-  return { text: about(seconds), sub: runs === 1 ? "from your last run" : `from your last ${runs}`, muted: false };
+  return { text: about(seconds), sub: runs === 1 ? t("makeTime.lastRun") : t("makeTime.lastRuns", { n: runs }), muted: false };
 }
 
 /**
@@ -97,7 +98,7 @@ export function timeWords(result: MakeTimeResult): TimeWords | undefined {
  */
 export function totalWords(results: readonly MakeTimeResult[]): TimeWords | undefined {
   if (results.some((r) => r.status === "loading" || r.status === "unknown")) return undefined;
-  if (results.some((r) => r.status === "none")) return { text: "no time yet", sub: "none made here", muted: true };
+  if (results.some((r) => r.status === "none")) return { text: t("makeTime.noTime"), sub: t("makeTime.noneHere"), muted: true };
   const found = results.filter((r): r is Extract<MakeTimeResult, { status: "found" }> => r.status === "found");
   if (found.length === 0) return undefined;
   return { text: about(found.reduce((sum, r) => sum + r.time.seconds, 0)), muted: false };

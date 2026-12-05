@@ -1,5 +1,6 @@
 import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { Icon } from "./Icon";
+import { t } from "../strings";
 
 /** The outlined small pill (Play, Open, Stop). The class is exported so a link can wear it too. */
 export const OUTLINE_BUTTON = "obtn";
@@ -51,7 +52,7 @@ export function CopyButton({ text, label, className }: { text: string; label?: s
       }}
     >
       <Icon name={copied ? "check" : "copy"} key={copied ? "check" : "copy"} />
-      <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>
+      <span aria-live="polite">{copied ? t("copyButton.copied") : t("copyButton.copy")}</span>
     </button>
   );
 }

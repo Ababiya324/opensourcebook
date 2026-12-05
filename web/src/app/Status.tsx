@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import { Link } from "react-router";
 import { errorText, isApiError, isUnreachable } from "../api/errors";
 import { Icon } from "../design/Icon";
+import { t } from "../strings";
 
 /** How often a screen that could not reach Open Sourcebook asks again by itself. */
 const RECONNECT_MS = 10_000;
@@ -29,7 +30,7 @@ export function LoadState({ loading, error, what, onRetry, page }: { loading: bo
         {onRetry && (
           <button className="btn ghost small" type="button" disabled={loading} onClick={onRetry}>
             <Icon name="retry" />
-            {loading ? "Trying…" : "Try again"}
+            {loading ? t("loadState.trying") : t("loadState.tryAgain")}
           </button>
         )}
       </div>
@@ -41,7 +42,7 @@ export function LoadState({ loading, error, what, onRetry, page }: { loading: bo
         {onRetry && (
           <button className="btn ghost small" type="button" onClick={onRetry}>
             <Icon name="retry" />
-            Try again
+            {t("loadState.tryAgain")}
           </button>
         )}
       </div>
@@ -49,7 +50,7 @@ export function LoadState({ loading, error, what, onRetry, page }: { loading: bo
   if (loading)
     return (
       <div className="loading" role="status">
-        Loading {what}…
+        {t("loadState.loading", { what })}
       </div>
     );
   return null;
@@ -81,16 +82,16 @@ function Unreachable({ onRetry, busy }: { onRetry?: (() => void) | undefined; bu
       <span className="gi">
         <Icon name="clock" />
       </span>
-      <b>Can't reach Open Sourcebook right now</b>
-      <p>Your work is safe. This page comes back by itself as soon as Open Sourcebook answers again.</p>
+      <b>{t("loadState.unreachableTitle")}</b>
+      <p>{t("loadState.unreachableBody")}</p>
       <div className="gone-acts">
         {onRetry && (
           <button className="btn ghost" type="button" disabled={busy} onClick={onRetry}>
-            {busy ? "Trying…" : "Try now"}
+            {busy ? t("loadState.trying") : t("loadState.tryNow")}
           </button>
         )}
         <Link className="btn ghost" to="/">
-          Go home
+          {t("loadState.goHome")}
         </Link>
       </div>
     </div>
@@ -104,10 +105,10 @@ export function Missing({ what }: { what?: string }) {
       <span className="gi">
         <Icon name="search" />
       </span>
-      <b>{what ? `Can't find ${what}` : "Nothing here"}</b>
-      <p>It may have been removed, or the link is not quite right.</p>
+      <b>{what ? t("loadState.cantFind", { what }) : t("loadState.nothingHere")}</b>
+      <p>{t("loadState.mayBeRemoved")}</p>
       <Link className="btn ghost" to="/">
-        Go home
+        {t("loadState.goHome")}
       </Link>
     </div>
   );

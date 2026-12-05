@@ -11,6 +11,7 @@ import { said, tone } from "../project/providers";
 import { KeyForm } from "../firstrun/KeyForm";
 import { SectionHead } from "./settings/SectionHead";
 import { useNarrow } from "./settings/useNarrow";
+import { t } from "../strings";
 
 /**
  * Settings › Providers (engine/docs/api.md, "Providers"; DECISIONS #58):
@@ -51,27 +52,26 @@ export function ProvidersSettings({
     <>
       <SectionHead
         id={headingId}
-        title="Providers"
+        title={t("providersSettings.title")}
         action={
           data?.connector.configured && (
-            <button type="button" className="pv-check" disabled={checking} onClick={onCheck} title="Check every provider again">
+            <button type="button" className="pv-check" disabled={checking} onClick={onCheck} title={t("providersSettings.checkEvery")}>
               <Icon name="retry" />
-              {checking ? "Checking…" : data.connector.checkedAt ? `Checked ${ago(data.connector.checkedAt)}` : "Check again"}
+              {checking ? t("providersSettings.checking") : data.connector.checkedAt ? t("providersSettings.checked", { ago: ago(data.connector.checkedAt) }) : t("providersSettings.checkAgain")}
             </button>
           )
         }
       >
-        Your own agents answer the chat and make things, on your computer, with your own sign-in or an API key you paste in. Open Sourcebook never holds their sign-ins.
+        {t("providersSettings.lead")}
       </SectionHead>
       {body}
     </>
   );
-  if (!data) return head(<p className="pv-note card">{failed ? "Couldn't ask the engine about your providers." : "Checking…"}</p>);
+  if (!data) return head(<p className="pv-note card">{failed ? t("providersSettings.couldntAsk") : t("providersSettings.checking")}</p>);
   if (!data.connector.configured) {
     return head(
       <p className="pv-note card">
-        No agent is connected to this engine. Start Open Sourcebook's connector on your computer (<code>services/agent-connector</code>) and give the engine its address
-        and token (<code>CHAT_AGENT_URL</code>, <code>CHAT_AGENT_TOKEN</code>).
+        {t("providersSettings.noConnector")} (<code>services/agent-connector</code>) {t("providersSettings.noConnectorToken")} (<code>CHAT_AGENT_URL</code>, <code>CHAT_AGENT_TOKEN</code>).
       </p>,
     );
   }
@@ -83,9 +83,9 @@ export function ProvidersSettings({
   if (narrow && chosen && data.connector.reachable) {
     return (
       <>
-        <button type="button" className="sx-back pv-backbar" aria-label="Back to Providers" onClick={onBack}>
+        <button type="button" className="sx-back pv-backbar" aria-label={t("providersSettings.backToProviders")} onClick={onBack}>
           <Icon name="chev-l" />
-          Providers
+          {t("providersSettings.title")}
         </button>
         <ProviderDetail key={chosen.id} provider={chosen} chatPick={chat === chosen.id} checking={checking} onChange={(patch) => onChange(chosen.id, patch)} onCheck={onCheck} />
       </>
@@ -95,12 +95,12 @@ export function ProvidersSettings({
     <>
       {!data.connector.reachable ? (
         <div className="pv-note card">
-          <span className="dot warn" aria-hidden="true" /> Your agent can't be reached. Start Open Sourcebook's connector on your computer, then check again.
+          <span className="dot warn" aria-hidden="true" /> {t("providersSettings.unreachable")}
         </div>
       ) : (
         <div className="pv card">
           <div className="pv-list">
-            <ul aria-label="Your providers">
+            <ul aria-label={t("providersSettings.yourProviders")}>
               {listed.map((p) => (
                 <li key={p.id} className={p.id === chosen?.id ? "on" : ""}>
                   <button type="button" className="pv-item" aria-current={p.id === chosen?.id} onClick={() => onSelect(p.id)}>
@@ -112,18 +112,18 @@ export function ProvidersSettings({
                       </b>
                       <span title={p.enabled ? said(p) : undefined}>
                         <span className={`dot ${tone(p)}`} aria-hidden="true" />
-                        {p.enabled ? said(p) : "Off"}
+                        {p.enabled ? said(p) : t("providersSettings.off")}
                       </span>
                     </span>
                   </button>
-                  <Switch checked={p.enabled} label={`Use ${p.label}`} onChange={(enabled) => void onChange(p.id, { enabled })} />
+                  <Switch checked={p.enabled} label={t("providersSettings.useNamed", { label: p.label })} onChange={(enabled) => void onChange(p.id, { enabled })} />
                 </li>
               ))}
             </ul>
-            {listed.length === 0 && <p className="pv-empty">No providers yet. Add the agent you use on your computer.</p>}
-            <button type="button" className="obtn pv-add" disabled={offered.length === 0} onClick={() => setAdding(true)} title={offered.length === 0 ? "Every agent the connector can run is in your list" : undefined}>
+            {listed.length === 0 && <p className="pv-empty">{t("providersSettings.noneYet")}</p>}
+            <button type="button" className="obtn pv-add" disabled={offered.length === 0} onClick={() => setAdding(true)} title={offered.length === 0 ? t("providersSettings.allListed") : undefined}>
               <Icon name="plus" />
-              Add provider
+              {t("providersSettings.addProvider")}
             </button>
           </div>
           {narrow ? null : chosen ? (
@@ -153,9 +153,9 @@ export function ProvidersSettings({
 /** "just now", "3m ago", "2h ago". */
 function ago(at: string): string {
   const s = Math.max(0, Math.round((Date.now() - new Date(at).getTime()) / 1000));
-  if (s < 45) return "just now";
-  if (s < 3600) return `${Math.round(s / 60)}m ago`;
-  return `${Math.round(s / 3600)}h ago`;
+  if (s < 45) return t("providersSettings.justNow");
+  if (s < 3600) return t("providersSettings.minutesAgo", { n: Math.round(s / 60) });
+  return t("providersSettings.hoursAgo", { n: Math.round(s / 3600) });
 }
 
 function Command({ text }: { text: string }) {
@@ -177,7 +177,7 @@ function Setup({ provider: p, checking, onCheck }: { provider: Provider; checkin
   if (p.takesKey) {
     return (
       <div className="pv-setup">
-        {p.state !== "ready" && <p>Paste an API key from a model provider, or try free models with no key.</p>}
+        {p.state !== "ready" && <p>{t("providersSettings.pasteKey")}</p>}
         <KeyForm onReady={onCheck} />
       </div>
     );
@@ -188,35 +188,35 @@ function Setup({ provider: p, checking, onCheck }: { provider: Provider; checkin
     <div className="pv-setup">
       <p>{p.detail ?? p.headline}</p>
       {(install || p.signIn) && (
-        <ol className="pv-how" aria-label={`How to connect ${p.label}`}>
+        <ol className="pv-how" aria-label={t("providersSettings.howToConnect", { label: p.label })}>
           {install && (
             <li>
-              {install.command ? "Install it:" : "Install it from "}
+              {install.command ? t("providersSettings.installIt") : t("providersSettings.installItFrom")}
               {install.command ? (
                 <Command text={install.command} />
               ) : (
                 <a href={install.url} target="_blank" rel="noreferrer">
-                  its install page
+                  {t("providersSettings.itsInstallPage")}
                 </a>
               )}
               {install.command && (
                 <a href={install.url} target="_blank" rel="noreferrer">
-                  Its install page
+                  {t("providersSettings.itsInstallPageCap")}
                 </a>
               )}
             </li>
           )}
           {p.signIn && (
             <li>
-              Sign in once in a terminal:
+              {t("providersSettings.signInOnce")}
               <Command text={p.signIn} />
             </li>
           )}
-          <li>Come back here and press Check again.</li>
+          <li>{t("providersSettings.comeBack")}</li>
         </ol>
       )}
       <button className="mini" type="button" disabled={checking} onClick={onCheck}>
-        {checking ? "Checking…" : "Check again"}
+        {checking ? t("providersSettings.checking") : t("providersSettings.checkAgain")}
       </button>
     </div>
   );
@@ -238,92 +238,91 @@ function ProviderDetail({ provider: p, chatPick, checking, onChange, onCheck }: 
       </div>
 
       <div className="pv-two">
-        <section className="pv-sec" aria-label="Status">
-          <h4>Status</h4>
+        <section className="pv-sec" aria-label={t("providersSettings.status")}>
+          <h4>{t("providersSettings.status")}</h4>
           <p className="pv-state">
             <span className={`dot ${tone(p)}`} aria-hidden="true" />
-            {p.enabled ? p.headline : `Off. The chat doesn't use ${p.label}.`}
-            {chatPick && p.enabled && <small>Picked for the chat in What makes what</small>}
-            {p.workDefault && p.enabled && <small> · Default for longer work</small>}
+            {p.enabled ? p.headline : t("providersSettings.offNotUsed", { label: p.label })}
+            {chatPick && p.enabled && <small>{t("providersSettings.pickedForChat")}</small>}
+            {p.workDefault && p.enabled && <small> · {t("providersSettings.defaultLonger")}</small>}
           </p>
         </section>
 
         {(p.state === "ready" || p.state === "signedOut") && (
-          <section className="pv-sec" aria-label="Account">
-            <h4>Account</h4>
+          <section className="pv-sec" aria-label={t("providersSettings.account")}>
+            <h4>{t("providersSettings.account")}</h4>
             <p className="pv-d">
               {p.state === "ready"
-                ? (p.detail ?? (p.takesKey ? "Your key is saved on this computer." : `Signed in on your computer. ${p.label} answers with your own account; Open Sourcebook never holds its credentials.`))
-                : `Sign in on your computer with the command below, then check again.`}
+                ? (p.detail ?? (p.takesKey ? t("providersSettings.keySaved") : t("providersSettings.signedIn", { label: p.label })))
+                : t("providersSettings.signInBelow")}
             </p>
           </section>
         )}
       </div>
       <Setup provider={p} checking={checking} onCheck={onCheck} />
 
-      <section className="pv-sec" aria-label="Models">
+      <section className="pv-sec" aria-label={t("providersSettings.models")}>
         <div className="pv-sech">
-          <h4>Models</h4>
-          {p.models.length > 0 && <small>{p.models.length === 1 ? "1 model" : `${p.models.length} models`}</small>}
+          <h4>{t("providersSettings.models")}</h4>
+          {p.models.length > 0 && <small>{p.models.length === 1 ? t("providersSettings.modelOne") : t("providersSettings.modelMany", { n: p.models.length })}</small>}
         </div>
-        <p className="pv-d">The pickers show the models switched on here. Star one to keep it at the top of the pickers.</p>
+        <p className="pv-d">{t("providersSettings.pickersShow")}</p>
         {p.models.length === 0 ? (
-          <p className="pv-d">{p.label} lists no models of its own; it answers with its default.</p>
+          <p className="pv-d">{t("providersSettings.noModels", { label: p.label })}</p>
         ) : (
           <>
             <div className="pv-tools">
               <label className="pv-filter">
                 <Icon name="search" />
-                <input type="search" placeholder="Filter models" aria-label="Filter models" value={filter} onChange={(e) => setFilter(e.target.value)} />
+                <input type="search" placeholder={t("providersSettings.filterModels")} aria-label={t("providersSettings.filterModels")} value={filter} onChange={(e) => setFilter(e.target.value)} />
               </label>
               <button className="mini" type="button" onClick={() => void onChange({ hiddenModels: allOff ? [] : p.models.map((m) => m.id) })}>
-                {allOff ? "Turn all on" : "Turn all off"}
+                {allOff ? t("providersSettings.turnAllOn") : t("providersSettings.turnAllOff")}
               </button>
             </div>
-            <ul className="pv-models" aria-label={`${p.label} models`}>
+            <ul className="pv-models" aria-label={t("providersSettings.modelsOf", { label: p.label })}>
               {models.map((m) => (
                 <li key={m.id}>
                   <button
                     type="button"
                     className={`pv-star${m.favorite ? " on" : ""}`}
                     aria-pressed={m.favorite}
-                    aria-label={`${m.favorite ? "Unstar" : "Star"} ${m.label}`}
+                    aria-label={t(m.favorite ? "providersSettings.unstarNamed" : "providersSettings.starNamed", { label: m.label })}
                     onClick={() => void onChange({ favoriteModels: m.favorite ? favorites.filter((id) => id !== m.id) : [...favorites, m.id] })}
                   >
                     <Icon name="star" />
                   </button>
                   <span className="pv-mname">{m.label}</span>
                   <code>{m.id}</code>
-                  {p.defaultModel && (m.id === p.defaultModel || m.label.toLowerCase() === p.defaultModel.toLowerCase()) && <small>default</small>}
-                  {p.workDefaultModel && (m.id === p.workDefaultModel || m.label.toLowerCase() === p.workDefaultModel.toLowerCase()) && <small>work default</small>}
+                  {p.defaultModel && (m.id === p.defaultModel || m.label.toLowerCase() === p.defaultModel.toLowerCase()) && <small>{t("providersSettings.defaultTag")}</small>}
+                  {p.workDefaultModel && (m.id === p.workDefaultModel || m.label.toLowerCase() === p.workDefaultModel.toLowerCase()) && <small>{t("providersSettings.workDefaultTag")}</small>}
                   <Switch
                     checked={m.shown}
-                    label={`Show ${m.label} in the pickers`}
+                    label={t("providersSettings.showInPickers", { label: m.label })}
                     onChange={(show) => void onChange({ hiddenModels: show ? hidden.filter((id) => id !== m.id) : [...hidden, m.id] })}
                   />
                 </li>
               ))}
-              {models.length === 0 && <li className="pv-none">No model matches “{filter.trim()}”.</li>}
+              {models.length === 0 && <li className="pv-none">{t("providersSettings.noModelMatch", { filter: filter.trim() })}</li>}
             </ul>
           </>
         )}
       </section>
 
       {p.efforts.length > 0 && (
-        <section className="pv-sec" aria-label="Effort">
-          <h4>Effort</h4>
+        <section className="pv-sec" aria-label={t("providersSettings.effort")}>
+          <h4>{t("providersSettings.effort")}</h4>
           <p className="pv-d">
-            {p.label} can think {p.efforts.map((e) => e.label.toLowerCase()).join(", ")}
-            {p.defaultEffort ? `; without a pick it uses ${p.efforts.find((e) => e.id === p.defaultEffort)?.label.toLowerCase() ?? p.defaultEffort}.` : "."}
-            {p.workDefaultEffort ? ` For longer work it defaults to ${p.efforts.find((e) => e.id === p.workDefaultEffort)?.label.toLowerCase() ?? p.workDefaultEffort}.` : ""} You pick it per chat and
-            per thing. Which agent, model and effort each one starts with is set in <Link to={{ hash: "#makers" }}>What makes what</Link>.
+            {t("providersSettings.canThink", { label: p.label, efforts: p.efforts.map((e) => e.label.toLowerCase()).join(", ") })}
+            {p.defaultEffort ? t("providersSettings.withoutPick", { effort: p.efforts.find((e) => e.id === p.defaultEffort)?.label.toLowerCase() ?? p.defaultEffort }) : "."}
+            {p.workDefaultEffort ? t("providersSettings.longerWork", { effort: p.efforts.find((e) => e.id === p.workDefaultEffort)?.label.toLowerCase() ?? p.workDefaultEffort }) : ""} {t("providersSettings.pickPer")} <Link to={{ hash: "#makers" }}>{t("providersSettings.whatMakesWhat")}</Link>.
           </p>
         </section>
       )}
 
       <div className="pv-foot">
         <button className="obtn" type="button" onClick={() => void onChange({ added: false })}>
-          Remove from your providers
+          {t("providersSettings.removeFromProviders")}
         </button>
       </div>
     </section>
@@ -365,22 +364,22 @@ function AddProvider({
     <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onCancel()}>
       <div className="pv-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <div className="pv-dh">
-          <h2 id={titleId}>Add provider</h2>
-          <button type="button" className="pv-x" aria-label="Close" onClick={onCancel}>
+          <h2 id={titleId}>{t("providersSettings.addProvider")}</h2>
+          <button type="button" className="pv-x" aria-label={t("providersSettings.close")} onClick={onCancel}>
             <Icon name="x" />
           </button>
         </div>
-        <p className="pv-d">Connect an agent on your computer to answer and make things with your own account.</p>
+        <p className="pv-d">{t("providersSettings.connectLead")}</p>
         <ol className="pv-steps">
           <li className={step === 1 ? "on" : "done"}>
-            <span>{step === 1 ? "1" : <Icon name="check" />}</span>Provider
+            <span>{step === 1 ? "1" : <Icon name="check" />}</span>{t("providersSettings.stepProvider")}
           </li>
           <li className={step === 2 ? "on" : ""}>
-            <span>2</span>Connect
+            <span>2</span>{t("providersSettings.stepConnect")}
           </li>
         </ol>
         {step === 1 ? (
-          <div className="pv-grid" role="radiogroup" aria-label="Provider">
+          <div className="pv-grid" role="radiogroup" aria-label={t("providersSettings.stepProvider")}>
             {offered.map((p, i) => (
               <button
                 key={p.id}
@@ -393,7 +392,7 @@ function AddProvider({
               >
                 <ProviderMark mark={p.mark} label={p.label} size={18} />
                 <span>{p.label}</span>
-                <small>{p.state === "ready" ? "Ready" : p.headline}</small>
+                <small>{p.state === "ready" ? t("providersSettings.ready") : p.headline}</small>
                 {p.id === pickedId && <Icon name="check" />}
               </button>
             ))}
@@ -407,29 +406,29 @@ function AddProvider({
                 {picked.version && <code>v{picked.version}</code>}
                 <span className={`pv-chip ${picked.state === "ready" ? "on" : "warn"}`}>
                   <span className="dot" aria-hidden="true" />
-                  {picked.state === "ready" ? "Ready" : picked.headline}
+                  {picked.state === "ready" ? t("providersSettings.ready") : picked.headline}
                 </span>
               </div>
-              {picked.state === "ready" && <p className="pv-d">{picked.detail ?? "Installed and signed in on your computer. Ready to answer."}</p>}
+              {picked.state === "ready" && <p className="pv-d">{picked.detail ?? t("providersSettings.installedReady")}</p>}
               <Setup provider={picked} checking={checking} onCheck={onCheck} />
             </div>
           )
         )}
         <div className="acts">
-          {step === 2 && picked && picked.state !== "ready" && <p className="pv-later">You can add it now and sign in later.</p>}
+          {step === 2 && picked && picked.state !== "ready" && <p className="pv-later">{t("providersSettings.addNowSignInLater")}</p>}
           {step === 1 ? (
             <>
               <button className="btn ghost" type="button" onClick={onCancel}>
-                Cancel
+                {t("providersSettings.cancel")}
               </button>
               <button className="btn" type="button" disabled={!picked} onClick={() => setStep(2)}>
-                Next
+                {t("providersSettings.next")}
               </button>
             </>
           ) : (
             <>
               <button className="btn ghost" type="button" onClick={() => setStep(1)}>
-                Back
+                {t("providersSettings.back")}
               </button>
               <button
                 className="btn"
@@ -444,7 +443,7 @@ function AddProvider({
                   }
                 }}
               >
-                Add {picked?.label ?? "provider"}
+                {t("providersSettings.addNamed", { label: picked?.label ?? t("providersSettings.providerWord") })}
               </button>
             </>
           )}

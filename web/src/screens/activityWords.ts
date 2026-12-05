@@ -1,5 +1,6 @@
 /** Words and links for the Activity page (Activity.tsx): times, token counts and where a row opens. */
 import type { ActivityOpen } from "../api/types";
+import { t } from "../strings";
 
 /** How often the page reads again by itself while something is being made. */
 export const ACTIVITY_REFRESH_MS = 4000;
@@ -16,12 +17,12 @@ export function linkOf(open: ActivityOpen | undefined): string | undefined {
 
 /** "8 s", "4 min", "1 h 5 min". */
 export function duration(seconds: number): string {
-  if (seconds < 60) return `${Math.max(0, Math.round(seconds))} s`;
+  if (seconds < 60) return t("activityDuration.seconds", { n: Math.max(0, Math.round(seconds)) });
   const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes} min`;
+  if (minutes < 60) return t("activityDuration.minutes", { n: minutes });
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
-  return rest ? `${hours} h ${rest} min` : `${hours} h`;
+  return rest ? t("activityDuration.hoursMinutes", { h: hours, m: rest }) : t("activityDuration.hours", { h: hours });
 }
 
 /** "950", "12k", "1.2M". */

@@ -6,8 +6,9 @@ import { useLoad } from "../app/useLoad";
 import { CopyButton } from "../design/Buttons";
 import { Icon } from "../design/Icon";
 import { serviceReady as ready } from "./ready";
-import { SAMPLE_FAILED, useSample } from "./useSample";
+import { useSample } from "./useSample";
 import "./voice.css";
+import { t } from "../strings";
 
 export interface VoiceSetupProps {
   /** Called once a voice service is in use with its voice: the setup is done. */
@@ -41,15 +42,15 @@ export function VoiceSetup({ onDone, compact = false, start }: VoiceSetupProps) 
         <div className="vs-card">
           <p className="vs-d" role="status">
             {setup.loading
-              ? "Checking…"
+              ? t("voice.checking")
               : off
-                ? "The voice is kept by the scenes service, which isn't running. Start Open Sourcebook again, then check again."
+                ? t("voiceSetup.serviceOff")
                 : errorText(setup.error)}
           </p>
           {!setup.loading && (
             <button className="mini" type="button" onClick={() => void setup.reload()}>
               <Icon name="retry" />
-              Check again
+              {t("voice.checkAgain")}
             </button>
           )}
         </div>
@@ -92,7 +93,7 @@ export function VoiceSetup({ onDone, compact = false, start }: VoiceSetupProps) 
           }}
         />
         {!service ? (
-          <p className="vs-d">Pick one to see what it needs.</p>
+          <p className="vs-d">{t("voiceSetup.pickOne")}</p>
         ) : service.where === "local" ? (
           <LocalSetup service={service} checking={setup.loading} onCheck={() => void setup.reload()} />
         ) : service.needsKey ? (
@@ -124,8 +125,8 @@ export function VoiceSetup({ onDone, compact = false, start }: VoiceSetupProps) 
 
       {!compact && (
         <p className="vs-foot">
-          The voice list comes from your own account.
-          {local ? ` "${local.label}" needs no key; it is set up once from here.` : ""}
+          {t("voiceSetup.fromAccount")}
+          {local ? ` ${t("voiceSetup.localNoKey", { name: local.label })}` : ""}
         </p>
       )}
     </div>
@@ -153,7 +154,7 @@ function KeyField({
   const [replacing, setReplacing] = useState(false);
   const [busy, setBusy] = useState(false);
   // The engine's own words ("Your ElevenLabs key"), once.
-  const name = s.keyLabel ?? `Your ${s.label} key`;
+  const name = s.keyLabel ?? t("voiceSetup.yourKey", { name: s.label });
 
   async function save() {
     const typed = key.trim();
@@ -191,13 +192,13 @@ function KeyField({
         <span className="vs-lbl">{name}</span>
         <div className="vs-keyset">
           <span>
-            Set{s.keyHint ? <>, ending in <code>{s.keyHint}</code></> : ""}
+            {t("voiceSetup.keyIsSet")}{s.keyHint ? <>{t("voiceSetup.endingIn")} <code>{s.keyHint}</code></> : ""}
           </span>
           <button className="mini" type="button" disabled={busy} onClick={() => setReplacing(true)}>
-            Replace key
+            {t("voiceSetup.replaceKey")}
           </button>
           <button className="mini" type="button" disabled={busy} onClick={() => void clear()}>
-            Remove key
+            {t("voiceSetup.removeKey")}
           </button>
         </div>
         <KeyNote service={s} />
@@ -221,17 +222,17 @@ function KeyField({
           type="password"
           autoComplete="off"
           spellCheck={false}
-          placeholder="Paste your key"
+          placeholder={t("voiceSetup.pasteKey")}
           value={key}
           maxLength={400}
           onChange={(e) => setKey(e.target.value)}
         />
         <button className="btn soft" type="submit" disabled={busy || !key.trim()}>
-          {busy ? "Checking…" : "Save and check"}
+          {busy ? t("voice.checking") : t("voiceSetup.saveAndCheck")}
         </button>
         {replacing && (
           <button className="btn ghost" type="button" disabled={busy} onClick={() => (setKey(""), setReplacing(false))}>
-            Cancel
+            {t("voiceSetup.cancel")}
           </button>
         )}
       </div>
@@ -243,12 +244,12 @@ function KeyField({
 function KeyNote({ service: s }: { service: VoiceServiceView }) {
   return (
     <p className="vs-d">
-      Kept on this computer only, in the scenes service's settings.
+      {t("voiceSetup.keptHere")}
       {s.keyHelpUrl && (
         <>
           {" "}
           <a href={s.keyHelpUrl} target="_blank" rel="noreferrer">
-            Where to get a key
+            {t("voiceSetup.whereKey")}
           </a>
         </>
       )}
@@ -281,7 +282,7 @@ function LocalSetup({ service: s, checking, onCheck }: { service: VoiceServiceVi
       if (now.state === "done") {
         setInstall({ state: "idle" });
         onCheck();
-      } else setInstall({ state: "failed", message: now.state === "failed" ? now.message : "It stopped before it finished. Press Install again." });
+      } else setInstall({ state: "failed", message: now.state === "failed" ? now.message : t("voiceSetup.installStopped") });
       return;
     }
   }
@@ -299,14 +300,14 @@ function LocalSetup({ service: s, checking, onCheck }: { service: VoiceServiceVi
   const installing = install.state === "installing";
   return (
     <div className="vs-local">
-      <p className="vs-d">It isn't installed yet.</p>
+      <p className="vs-d">{t("voiceSetup.notInstalledYet")}</p>
       <div className="vs-install">
         <button className="mini go" type="button" disabled={installing || checking} onClick={() => void start()}>
-          {installing ? "Installing…" : "Install it"}
+          {installing ? t("voiceSetup.installing") : t("voiceSetup.install")}
         </button>
         {installing && (
           <span className="vs-d" role="status">
-            This downloads a few hundred MB once and can take several minutes. You can keep using Open Sourcebook meanwhile.
+            {t("voiceSetup.installNote")}
           </span>
         )}
       </div>
@@ -317,7 +318,7 @@ function LocalSetup({ service: s, checking, onCheck }: { service: VoiceServiceVi
       )}
       {s.install && (
         <>
-          <p className="vs-d">Or run this once in a terminal{s.install.folder ? <>, in <code>{s.install.folder}</code></> : ""}, then check again:</p>
+          <p className="vs-d">{t("voiceSetup.runOnce")}{s.install.folder ? <>{t("voiceSetup.inFolder")} <code>{s.install.folder}</code></> : ""}{t("voiceSetup.thenCheck")}</p>
           <div className="vs-cmd">
             <code>{s.install.command}</code>
             <CopyButton text={s.install.command} />
@@ -325,7 +326,7 @@ function LocalSetup({ service: s, checking, onCheck }: { service: VoiceServiceVi
         </>
       )}
       <button className="mini" type="button" disabled={checking || installing} onClick={onCheck}>
-        {checking ? "Checking…" : "Check again"}
+        {checking ? t("voice.checking") : t("voice.checkAgain")}
       </button>
     </div>
   );
@@ -333,16 +334,16 @@ function LocalSetup({ service: s, checking, onCheck }: { service: VoiceServiceVi
 
 /** Where a service runs and what it needs, in a few words. */
 function whereLine(s: VoiceServiceView): string {
-  if (s.where === "local") return "Runs on this computer · no key";
-  return s.needsKey ? "Hosted · needs a key" : "Hosted";
+  if (s.where === "local") return t("voiceSetup.whereLocal");
+  return s.needsKey ? t("voiceSetup.whereHostedKey") : t("voiceSetup.whereHosted");
 }
 
 /** A service's state in one short word or two, with its tone; none when there is nothing to set up. */
 function statusOf(s: VoiceServiceView): { text: string; tone: "ok" | "warn" | "plain" } | undefined {
-  if (s.where === "local") return s.installed ? { text: "Installed", tone: "ok" } : { text: "Not installed", tone: "plain" };
+  if (s.where === "local") return s.installed ? { text: t("voiceSetup.installed"), tone: "ok" } : { text: t("voiceSetup.notInstalled"), tone: "plain" };
   if (!s.needsKey) return undefined;
-  if (!s.keySet) return { text: "Key not set", tone: "plain" };
-  return s.health && !s.health.ok ? { text: "Key has a problem", tone: "warn" } : { text: "Key set", tone: "ok" };
+  if (!s.keySet) return { text: t("voiceSetup.keyNotSet"), tone: "plain" };
+  return s.health && !s.health.ok ? { text: t("voiceSetup.keyProblem"), tone: "warn" } : { text: t("voiceSetup.keySet"), tone: "ok" };
 }
 
 /** "Who speaks": each service the engine lists as a card to pick, with where it runs, what it is and its state. */
@@ -352,7 +353,7 @@ function ServiceCards({ setup, shown, onShow }: { setup: Setup; shown: string | 
   return (
     <div className="vs-who-speaks">
       <span className="vs-lbl" id={label}>
-        Who speaks
+        {t("voiceSetup.whoSpeaks")}
       </span>
       <div className="vs-svcs" role="radiogroup" aria-labelledby={label}>
         {setup.services.map((x) => {
@@ -376,7 +377,7 @@ function ServiceCards({ setup, shown, onShow }: { setup: Setup; shown: string | 
                         {status.text}
                       </span>
                     )}
-                    {setup.service === x.id && <span className="vs-pill use">In use</span>}
+                    {setup.service === x.id && <span className="vs-pill use">{t("voice.inUse")}</span>}
                   </span>
                 )}
               </span>
@@ -412,17 +413,17 @@ function Voices({ service: s, setup, busy, onPick }: { service: VoiceServiceView
   if (picked && !shown.includes(picked)) shown = [...shown, picked];
 
   return (
-    <section className="vs-card vs-voices" aria-label="Pick a voice">
+    <section className="vs-card vs-voices" aria-label={t("voiceSetup.pickVoice")}>
       <div className="vs-vh">
         <div className="vs-vt">
-          <span className="vs-lbl">Voice</span>
-          {s.listsVoices && s.samples && <span className="vs-d">Press play to hear a sample.</span>}
+          <span className="vs-lbl">{t("voice.voice")}</span>
+          {s.listsVoices && s.samples && <span className="vs-d">{t("voiceSetup.pressPlay")}</span>}
         </div>
         {health &&
           (health.ok ? (
             <span className="vs-ok">
               <span className="dot" aria-hidden="true" />
-              {s.where === "hosted" ? "Key works" : "Works"}
+              {s.where === "hosted" ? t("voiceSetup.keyWorks") : t("voiceSetup.works")}
             </span>
           ) : (
             <span className="vs-warn">
@@ -432,9 +433,9 @@ function Voices({ service: s, setup, busy, onPick }: { service: VoiceServiceView
           ))}
       </div>
       {languages.length > 1 && (
-        <div className="vs-chips" role="group" aria-label="Show voices">
+        <div className="vs-chips" role="group" aria-label={t("voiceSetup.showVoices")}>
           <button type="button" className="vs-chip" aria-pressed={!filter} onClick={() => setOnly(undefined)}>
-            All {list.length}
+            {t("voiceSetup.all", { n: list.length })}
           </button>
           {languages.map((l) => (
             <button key={l} type="button" className="vs-chip" aria-pressed={filter === l} onClick={() => setOnly(l)}>
@@ -450,22 +451,22 @@ function Voices({ service: s, setup, busy, onPick }: { service: VoiceServiceView
             <span>{s.about}</span>
           </span>
           {inUse ? (
-            <span className="mini on">In use</span>
+            <span className="mini on">{t("voice.inUse")}</span>
           ) : (
             <button className="mini" type="button" disabled={busy} onClick={() => onPick(null)}>
-              Use {s.label}
+              {t("voiceSetup.use", { name: s.label })}
             </button>
           )}
         </div>
       ) : voices.data === undefined ? (
         <p className="vs-d" role="status">
-          {voices.error !== undefined ? errorText(voices.error) : "Asking for your voices…"}
+          {voices.error !== undefined ? errorText(voices.error) : t("voice.asking")}
         </p>
       ) : voices.data.length === 0 ? (
-        <p className="vs-d">{s.label} lists no voices for this account.</p>
+        <p className="vs-d">{t("voiceSetup.noVoices", { name: s.label })}</p>
       ) : (
         <>
-          <ul className="vs-list" role="radiogroup" aria-label={`${s.label} voices`}>
+          <ul className="vs-list" role="radiogroup" aria-label={t("voice.voicesOf", { name: s.label })}>
             {shown.map((v) => {
               const on = pickedId === v.id;
               const sounding = playing === v.id;
@@ -473,7 +474,7 @@ function Voices({ service: s, setup, busy, onPick }: { service: VoiceServiceView
               return (
                 <li key={v.id} className={`${on ? "on" : ""}${sounding ? " playing" : ""}`}>
                   {s.samples && v.sample ? (
-                    <button type="button" className="vs-play" aria-label={`${sounding ? "Stop" : "Play"} ${v.label}`} aria-pressed={sounding} onClick={() => play(v.id)}>
+                    <button type="button" className="vs-play" aria-label={t(sounding ? "voice.stopName" : "voice.playName", { name: v.label })} aria-pressed={sounding} onClick={() => play(v.id)}>
                       <Icon name={sounding ? "pause" : "play"} />
                     </button>
                   ) : (
@@ -500,7 +501,7 @@ function Voices({ service: s, setup, busy, onPick }: { service: VoiceServiceView
                   </button>
                   {failed === v.id && (
                     <p className="vs-fail" role="status">
-                      {SAMPLE_FAILED}
+                      {t("voice.sampleFailed")}
                     </p>
                   )}
                 </li>
@@ -509,7 +510,7 @@ function Voices({ service: s, setup, busy, onPick }: { service: VoiceServiceView
           </ul>
           {matching.length > FIRST && (
             <button type="button" className="vs-more" aria-expanded={all} onClick={() => setAll(!all)}>
-              {all ? "Show fewer" : `Show all ${matching.length} voices`}
+              {all ? t("voiceSetup.showFewer") : t("voiceSetup.showAll", { n: matching.length })}
               <Icon name={all ? "up" : "down"} />
             </button>
           )}

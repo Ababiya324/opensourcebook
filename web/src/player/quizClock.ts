@@ -1,3 +1,5 @@
+import { t } from "../strings";
+
 /**
  * The clock of a quiz with a time limit (engine quiz schema `timeLimit`):
  * it starts when the person presses Start, keeps running while they are
@@ -34,8 +36,8 @@ export function timing(startedAt: number, endedAt: number, limitMinutes: number)
 /** "34 minutes", "1 minute", "under a minute". */
 export function minutesWords(seconds: number): string {
   const m = Math.floor(seconds / 60);
-  if (m === 0) return "under a minute";
-  return `${m} minute${m === 1 ? "" : "s"}`;
+  if (m === 0) return t("quizClock.underAMinute");
+  return m === 1 ? t("quizClock.minuteOne", { n: m }) : t("quizClock.minuteMany", { n: m });
 }
 
 /**
@@ -46,5 +48,5 @@ export function minutesWords(seconds: number): string {
 export function warningFor(left: number, limitMinutes: number): string {
   const marks = [1, 5].filter((m) => m < limitMinutes);
   const mark = marks.find((m) => left <= m * 60_000);
-  return mark === undefined ? "" : `${mark} minute${mark === 1 ? "" : "s"} left`;
+  return mark === undefined ? "" : t("quizClock.left", { minutes: mark === 1 ? t("quizClock.minuteOne", { n: mark }) : t("quizClock.minuteMany", { n: mark }) });
 }

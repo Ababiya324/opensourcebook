@@ -5,6 +5,7 @@
  */
 import { stepRight, type Outcome, type Question, type Response } from "../quizGrade";
 import { verdictWord, withoutVerdict } from "../verdict";
+import { t } from "../../strings";
 
 export type WorkedResponse = { steps: Array<{ value: number | string[]; revealed?: boolean }> };
 
@@ -29,10 +30,10 @@ export function workedVerdict(q: Question, response: Response | undefined, outco
   const given = (response as WorkedResponse | undefined)?.steps ?? [];
   const shown = given.filter((g) => g?.revealed).length;
   if (outcome === "right") return verdictWord(outcome);
-  if (steps.length === 1) return shown ? "Shown, so this one doesn't count." : verdictWord(outcome);
+  if (steps.length === 1) return shown ? t("quizPieces.shownOne") : verdictWord(outcome);
   const right = steps.filter((s, i) => given[i] && !given[i]!.revealed && stepRight(s, given[i]!.value)).length;
-  const cost = shown === 0 ? "" : shown === 1 ? " The step you were shown doesn't count; the others do." : ` The ${shown} steps you were shown don't count; the others do.`;
-  return `${right} of ${steps.length} steps right.${cost}`;
+  const cost = shown === 0 ? "" : shown === 1 ? t("quizPieces.shownCostOne") : t("quizPieces.shownCostMany", { n: shown });
+  return t("quizPieces.stepsRight", { right, total: steps.length }) + cost;
 }
 
 
@@ -41,7 +42,7 @@ export function orderVerdict(q: Question, response: Response | undefined, outcom
   if (outcome === "right") return verdictWord(outcome);
   const order = (response as { order?: number[] } | undefined)?.order ?? [];
   const placed = order.filter((k, i) => k === i).length;
-  return `${placed} of ${q.items?.length ?? order.length} in place`;
+  return t("quizPieces.inPlace", { placed, total: q.items?.length ?? order.length });
 }
 
 /** A question counts as answered once every step is checked. */

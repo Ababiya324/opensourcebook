@@ -15,6 +15,7 @@ import { draftOf, toPatch, type Draft } from "./itemDraft";
 import { usePlan } from "./PlanContext";
 import { fieldValue, setField, visibleFields } from "./planModel";
 import { SceneList } from "./SceneList";
+import { t } from "../strings";
 
 /**
  * The scene planning settings a maker with scene planning offers
@@ -31,7 +32,6 @@ const NOTES_KEY = "scenePlan";
  */
 const SHAPE_KEY = "aspect";
 const SHAPES_READY: ReadonlySet<string> = new Set(["portrait"]);
-const SHAPES_SOON_WORDS = "Landscape and square videos are planned for 0.3.x.";
 const SHAPES_SOON_LINK = "https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/47";
 
 /** Plans whose stopped item can be made again at once (`POST .../retry`). */
@@ -70,21 +70,21 @@ export function StoppedRequest({ item, onClose }: { item: Item; onClose: () => v
   }
 
   return (
-    <form className="plp-req" onSubmit={save} aria-label={`Change ${item.title}`}>
+    <form className="plp-req" onSubmit={save} aria-label={t("planStoppedRequest.change", { title: item.title })}>
       <div className="plp-req-head">
         <FormatTile id={item.type} formats={formats} size="sm" />
-        <b>Change this request</b>
+        <b>{t("planStoppedRequest.heading")}</b>
         <span className="plp-pill stopped">
           <span className="dot" aria-hidden="true" />
-          Stopped
+          {t("planStoppedRequest.stopped")}
         </span>
       </div>
       <label className="plp-f">
-        <span>Title</span>
+        <span>{t("planStoppedRequest.title")}</span>
         <input className="ipt" required maxLength={200} value={draft.title} onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))} />
       </label>
       <label className="plp-f">
-        <span>What it covers</span>
+        <span>{t("planStoppedRequest.covers")}</span>
         <textarea className="ipt" rows={3} maxLength={20000} value={draft.prompt} onChange={(e) => setDraft((d) => ({ ...d, prompt: e.target.value }))} />
       </label>
       {format &&
@@ -106,7 +106,7 @@ export function StoppedRequest({ item, onClose }: { item: Item; onClose: () => v
               <div key={field.key} className="plp-f">
                 {field.key === NOTES_KEY && item.job?.sceneList && (
                   <details className="plp-scenes-so-far">
-                    <summary>The scene list so far</summary>
+                    <summary>{t("planStoppedRequest.sceneListSoFar")}</summary>
                     <SceneList text={item.job.sceneList} />
                   </details>
                 )}
@@ -126,15 +126,15 @@ export function StoppedRequest({ item, onClose }: { item: Item; onClose: () => v
       )}
       <p className="plp-lock">
         <Icon name="lock" />
-        Sources, format and its place in the plan stay as they are.
+        {t("planStoppedRequest.lock")}
       </p>
       {problem && <div className="notice error">{problem}</div>}
       <ErrorNotice error={error} />
       <div className="plp-edf">
         <span className="sp" />
-        <OutlineButton onClick={onClose}>Cancel</OutlineButton>
+        <OutlineButton onClick={onClose}>{t("planStoppedRequest.cancel")}</OutlineButton>
         <PrimaryButton type="submit" disabled={busy || !draft.title.trim()}>
-          {goesOn ? "Save and make it again" : "Save"}
+          {goesOn ? t("planStoppedRequest.saveAgain") : t("planStoppedRequest.save")}
         </PrimaryButton>
       </div>
     </form>
@@ -165,7 +165,7 @@ function RequestField({ format, field, value, onChange }: { format: FormatDescri
             step={step}
             unit={field.unit ?? field.label.toLowerCase()}
             autoLabel={zero.label}
-            customLabel={field.unit === "min" ? "Minutes" : "Custom"}
+            customLabel={field.unit === "min" ? t("planStoppedRequest.minutes") : t("planStoppedRequest.custom")}
           />
         </div>
       );
@@ -237,13 +237,13 @@ function ShapeRow({ field, value, onChange }: { field: SettingField & { kind: "c
                 onFocus={() => setSoon(o.value)}
                 onClick={() => setSoon(o.value)}
               >
-                {shortName(o.label)} <small>Soon</small>
+                {shortName(o.label)} <small>{t("planStoppedRequest.soon")}</small>
               </button>
               {open && (
                 <span className="plp-soon-note" id={noteId} role="note">
-                  {SHAPES_SOON_WORDS}{" "}
+                  {t("planStoppedRequest.shapesSoon")}{" "}
                   <a href={SHAPES_SOON_LINK} target="_blank" rel="noreferrer">
-                    Help build it
+                    {t("planStoppedRequest.helpBuild")}
                   </a>
                 </span>
               )}

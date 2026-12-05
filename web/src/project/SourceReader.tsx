@@ -21,6 +21,7 @@ import { MathSourceText, hasRichMarkup } from "../sources/viewers/MathSourceText
 import { SavedFilesBar } from "../sources/viewers/SavedFilesBar";
 import { savedFiles } from "../sources/viewers/savedFiles";
 import { Transcript } from "../sources/viewers/Transcript";
+import { t } from "../strings";
 
 interface ReaderProps {
   sourceId: string;
@@ -52,12 +53,12 @@ export function SourceReader(props: ReaderProps) {
   const client = useApi();
   const detail = useLoad(() => client.getSource(props.sourceId), [client, props.sourceId]);
   return (
-    <section className="col reader" aria-label="Source">
+    <section className="col reader" aria-label={t("sourceReader.source")}>
       {detail.data ? (
         <Reader {...props} detail={detail.data} reload={() => void detail.reload()} />
       ) : (
         <div className="sc">
-          <LoadState loading={detail.loading} error={detail.error} what="the source" />
+          <LoadState loading={detail.loading} error={detail.error} what={t("sourceReader.loadWhat")} />
         </div>
       )}
     </section>
@@ -109,14 +110,14 @@ function Reader({ detail, reload, views, onClose, spot, onRenamed, sources, onOp
   const email = parseEmailHeaders(text);
   const from = email ? senderName(email.headers) : undefined;
   const icon = view.viewer ? viewerIcon(view.viewer, view.ctx) : email ? "mail" : kindIcon(source.kind);
-  const status = extraction.status === "ready" ? (partly ? partly.toLowerCase() : "read") : extractionText(extraction.status).text.toLowerCase();
-  const meta = [from ? "Email" : sourceKind(source), from ? `from ${from}` : undefined, status].filter(Boolean).join(" · ");
+  const status = extraction.status === "ready" ? (partly ? partly.toLowerCase() : t("sourceReader.read")) : extractionText(extraction.status).text.toLowerCase();
+  const meta = [from ? t("sourceReader.email") : sourceKind(source), from ? t("sourceReader.from", { from }) : undefined, status].filter(Boolean).join(" · ");
   const cite = spot?.n !== undefined ? { cite: spot.n } : {};
   const links = { ...(sources ? { sources } : {}), ...(onOpenSource ? { onOpenSource } : {}) };
 
   const paper = (plain: boolean) => (
     <div className="paper">
-      {text ? <SourceText text={text} title={title} kind={source.kind} marked={marked} mark={mark} plain={plain} {...cite} {...links} /> : <p className="body">No text was extracted from this source.</p>}
+      {text ? <SourceText text={text} title={title} kind={source.kind} marked={marked} mark={mark} plain={plain} {...cite} {...links} /> : <p className="body">{t("sourceReader.noText")}</p>}
       <ScrollTo target={mark} when={marked?.join("-")} />
     </div>
   );
@@ -126,20 +127,20 @@ function Reader({ detail, reload, views, onClose, spot, onRenamed, sources, onOp
       <header className="rd-head">
         <div className="rd-nav">
           {onClose && (
-            <button className="rd-back" type="button" title="Back to sources" onClick={onClose}>
+            <button className="rd-back" type="button" title={t("sourceReader.backToSources")} onClick={onClose}>
               <Icon name="back" />
-              Sources
+              {t("sourceReader.sources")}
             </button>
           )}
           <span className="sp" />
           {used.length > 0 && (
             <button className="usedby" type="button" aria-expanded={showUsed} onClick={() => setShowUsed(!showUsed)}>
-              Used by {used.length} item{used.length === 1 ? "" : "s"}
+              {used.length === 1 ? t("sourceReader.usedByOne", { n: used.length }) : t("sourceReader.usedByMany", { n: used.length })}
               <Icon name="down" />
             </button>
           )}
           {!full && (
-            <Link className="ib" to={fullPage(source.id, spot)} aria-label="Open on its own page" title="Open on its own page">
+            <Link className="ib" to={fullPage(source.id, spot)} aria-label={t("sourceReader.ownPage")} title={t("sourceReader.ownPage")}>
               <Icon name="expand" />
             </Link>
           )}
@@ -164,7 +165,7 @@ function Reader({ detail, reload, views, onClose, spot, onRenamed, sources, onOp
               <h2 className="ttl">{title}</h2>
             ) : (
               <h2 className="ttl">
-                <button type="button" title="Rename" onClick={() => setRenaming(true)}>
+                <button type="button" title={t("sourceReader.rename")} onClick={() => setRenaming(true)}>
                   {title}
                 </button>
               </h2>
@@ -176,14 +177,14 @@ function Reader({ detail, reload, views, onClose, spot, onRenamed, sources, onOp
         <SavedFilesBar files={kept} {...(file ? { originalUrl: file, originalDownloads: downloads } : {})} />
         {removed && (
           <div className="notice" role="status">
-            This source was removed. Its text stays here so answers and things made from it can still open it.
+            {t("sourceReader.removed")}
           </div>
         )}
         {extraction.errorMessage && <div className="notice error">{extraction.errorMessage}</div>}
         {extraction.limitations && extraction.limitations.length > 0 && (
           <div className="notice warn">
             <div>
-              What could not be read
+              {t("sourceReader.couldNotRead")}
               {extraction.limitations.length === 1 ? (
                 <>: {extraction.limitations[0]}</>
               ) : (
@@ -202,7 +203,7 @@ function Reader({ detail, reload, views, onClose, spot, onRenamed, sources, onOp
               <Link key={item.id} to={item.outputId ? `/outputs/${item.outputId}` : `/projects/${plan.projectId}?plan=${plan.id}`}>
                 <FormatTile id={item.type} formats={formats} size="sm" />
                 <span className="nm">{item.title}</span>
-                <small>{plan.title || "Untitled plan"}</small>
+                <small>{plan.title || t("sourceReader.untitledPlan")}</small>
               </Link>
             ))}
           </div>
@@ -260,7 +261,7 @@ function SourceText(props: SourceTextProps) {
 }
 
 function TextBody({ text, title, kind, marked, mark, cite, plain, sources, onOpenSource }: SourceTextProps) {
-  if (!text) return <p className="body">No text was extracted from this source.</p>;
+  if (!text) return <p className="body">{t("sourceReader.noText")}</p>;
   if (!marked && !plain && hasRichMarkup(title, kind, text)) return <MathSourceText text={text} {...(sources ? { sources } : {})} {...(onOpenSource ? { onOpenSource } : {})} />;
   if (looksLikeMarkdown(title, kind, text)) return <Markdown text={text} {...(marked ? { marked } : {})} mark={mark} {...(cite !== undefined ? { cite } : {})} />;
   return <PaperText text={text} marked={marked} mark={mark} title={title} {...(cite !== undefined ? { cite } : {})} />;

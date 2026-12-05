@@ -1,5 +1,6 @@
 import { Icon } from "../design/Icon";
 import { OutlineButton, PrimaryButton } from "../design/Buttons";
+import { t } from "../strings";
 
 /**
  * What a plan or a feed ends on, after its last made thing: how many it
@@ -27,11 +28,11 @@ export function EndCard({
   left?: { onClick: () => void } | undefined;
 }) {
   const open = total - done;
-  const heading = total === 1 ? `That's the one in this ${whole}` : `That's all ${total} in this ${whole}`;
-  const counts = open === 0 ? (total === 1 ? "It's done." : "All of them done.") : `${done} done, ${open} left for later.`;
-  const more = coming === undefined ? "" : coming ? ` More is coming in this ${whole}.` : ` Nothing more is coming in this ${whole}.`;
+  const heading = total === 1 ? t("endCard.headingOne", { whole }) : t("endCard.headingMany", { total, whole });
+  const counts = open === 0 ? (total === 1 ? t("endCard.allDoneOne") : t("endCard.allDoneMany")) : t("endCard.counts", { done, open });
+  const more = coming === undefined ? "" : coming ? t("endCard.moreComing", { whole }) : t("endCard.nothingComing", { whole });
   return (
-    <section className="endcard" aria-label="The end">
+    <section className="endcard" aria-label={t("endCard.label")}>
       <span className="ec-tick" aria-hidden="true">
         <Icon name="check" />
       </span>
@@ -46,7 +47,7 @@ export function EndCard({
         </PrimaryButton>
         {left && open > 0 && (
           <OutlineButton className="wide" onClick={left.onClick}>
-            {open === 1 ? "Go to the one left" : "Go to the first one left"}
+            {open === 1 ? t("endCard.goOneLeft") : t("endCard.goFirstLeft")}
           </OutlineButton>
         )}
       </div>

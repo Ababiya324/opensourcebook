@@ -4,6 +4,7 @@ import { PrimaryButton } from "../../design/Buttons";
 import { mediaUrl } from "../media";
 import { nameRight, type Response } from "../quizGrade";
 import type { PieceProps } from "./piece";
+import { t } from "../../strings";
 
 const labelsOf = (r: Response | undefined) => (r as { labels?: Array<number | null> } | undefined)?.labels;
 
@@ -60,7 +61,7 @@ export function Label({ q, response, reveal, onAnswer }: PieceProps) {
       <figure className="qpic">
         {src && (
           <div className="qpic-box">
-            <img src={src} alt={caption ?? `A picture with the marks ${marks.map((m) => m.mark).join(", ")}`} />
+            <img src={src} alt={caption ?? t("quizPieces.pictureMarks", { marks: marks.map((m) => m.mark).join(", ") })} />
           </div>
         )}
         {caption && <figcaption>{caption}</figcaption>}
@@ -80,12 +81,12 @@ export function Label({ q, response, reveal, onAnswer }: PieceProps) {
               <button
                 type="button"
                 className="qslot-in"
-                aria-label={`What ${m.mark} is: ${name ?? (waiting ? "tap a name" : "not named yet")}`}
+                aria-label={t("quizPieces.whatMarkIs", { mark: m.mark, name: name ?? (waiting ? t("quizPieces.tapANameLower") : t("quizPieces.notNamedYet")) })}
                 aria-pressed={given ? undefined : waiting}
                 disabled={!!given}
                 onClick={() => onSlot(i)}
               >
-                <span>{name ?? (waiting ? "Tap a name" : "")}</span>
+                <span>{name ?? (waiting ? t("quizPieces.tapAName") : "")}</span>
                 {verdict === "right" && <Icon name="check" />}
               </button>
               {verdict === "wrong" && <small>{m.answer}</small>}
@@ -95,7 +96,7 @@ export function Label({ q, response, reveal, onAnswer }: PieceProps) {
       </ul>
       {!given && (
         <>
-          <div className="qbank" role="group" aria-label="Names">
+          <div className="qbank" role="group" aria-label={t("quizPieces.names")}>
             {names.map((n, k) => {
               const used = chosen.includes(k);
               return (
@@ -105,9 +106,9 @@ export function Label({ q, response, reveal, onAnswer }: PieceProps) {
               );
             })}
           </div>
-          {extra > 0 && <p className="qnote">{extra === 1 ? "One name is not on the figure." : `${extra} names are not on the figure.`}</p>}
+          {extra > 0 && <p className="qnote">{extra === 1 ? t("quizPieces.extraOne") : t("quizPieces.extraMany", { n: extra })}</p>}
           <PrimaryButton wide className="qcheck" disabled={!all} onClick={() => onAnswer({ labels: chosen })}>
-            Check
+            {t("quizPieces.check")}
           </PrimaryButton>
         </>
       )}

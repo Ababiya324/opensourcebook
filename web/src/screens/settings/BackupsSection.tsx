@@ -8,22 +8,23 @@ import { useThisComputer } from "../../app/thisComputer";
 import { useLoad } from "../../app/useLoad";
 import { Switch } from "../../design/ui";
 import { SectionHead } from "./SectionHead";
+import { t, type StringKey } from "../../strings";
 import "./backups.css";
 
-const CHOICES: ReadonlyArray<{ value: RestoreChoice; label: string }> = [
-  { value: "keep-both", label: "Keep both" },
-  { value: "replace", label: "Replace" },
-  { value: "skip", label: "Skip" },
+const CHOICES = (): ReadonlyArray<{ value: RestoreChoice; label: string }> => [
+  { value: "keep-both", label: t("backups.keepBoth") },
+  { value: "replace", label: t("backups.replace") },
+  { value: "skip", label: t("backups.skip") },
 ];
 
-function plural(n: number, word: string): string {
-  return `${n} ${word}${n === 1 ? "" : "s"}`;
+function plural(n: number, one: StringKey, many: StringKey): string {
+  return t(n === 1 ? one : many, { n });
 }
 
 /** What a project of a backup holds, in a few words. */
 function holds(p: RestoreProject): string {
-  const parts = [plural(p.sources, "source"), plural(p.chats, "chat"), `${p.outputs} made`];
-  return `${parts.join(", ")}${p.archived ? ", archived" : ""}`;
+  const parts = [plural(p.sources, "backups.sourceOne", "backups.sourceMany"), plural(p.chats, "backups.chatOne", "backups.chatMany"), t("backups.made", { n: p.outputs })];
+  return `${parts.join(", ")}${p.archived ? t("backups.archivedTail") : ""}`;
 }
 
 /** How many backups the weekly one may keep, as offered here. */
@@ -54,20 +55,20 @@ function WeeklyRow() {
   const w = weekly.data;
   const keepChoices = w && !KEEP_CHOICES.includes(w.keep) ? [...KEEP_CHOICES, w.keep].sort((a, b) => a - b) : KEEP_CHOICES;
   return (
-    <section className="sx-arow" aria-label="Every week">
+    <section className="sx-arow" aria-label={t("backups.everyWeek")}>
       <span className="bk-weekly">
-        <b>Back up every week</b>
-        {w && <Switch checked={w.on} label="Back up every week" disabled={busy} onChange={(on) => void change(() => client.setWeeklyBackup(on))} />}
+        <b>{t("backups.backUpWeekly")}</b>
+        {w && <Switch checked={w.on} label={t("backups.backUpWeekly")} disabled={busy} onChange={(on) => void change(() => client.setWeeklyBackup(on))} />}
       </span>
       {!w ? (
         <p>{weekly.error !== undefined ? errorText(weekly.error) : "…"}</p>
       ) : (
         <>
           <p>
-            Saves a backup in <code>{w.folder}</code> once a week while Open Sourcebook runs, and catches up when it starts. Each one holds every video you made, so it can be large.
+            {t("backups.savesIn")} <code>{w.folder}</code> {t("backups.savesInRest")}
           </p>
           <label className="bk-keep">
-            Keep the newest
+            {t("backups.keepNewest")}
             <select value={w.keep} disabled={busy} onChange={(e) => void change(() => client.keepBackups(Number(e.target.value)))}>
               {keepChoices.map((n) => (
                 <option key={n} value={n}>
@@ -75,10 +76,10 @@ function WeeklyRow() {
                 </option>
               ))}
             </select>
-            {w.keep === 1 ? "backup" : "backups"}; older ones are deleted.
+            {w.keep === 1 ? t("backups.keepTailOne") : t("backups.keepTailMany")}
           </label>
-          <p>{w.saving ? "Backing up now…" : w.last ? `Last backup: ${new Date(w.last).toLocaleString()}.` : "Last backup: none yet."}</p>
-          {w.failed && <p role="alert">The last try, {new Date(w.failed.at).toLocaleString()}, did not work: {w.failed.message}</p>}
+          <p>{w.saving ? t("backups.backingUpNow") : w.last ? t("backups.lastBackup", { date: new Date(w.last).toLocaleString() }) : t("backups.lastBackupNone")}</p>
+          {w.failed && <p role="alert">{t("backups.lastTryFailed", { date: new Date(w.failed.at).toLocaleString(), message: w.failed.message })}</p>}
         </>
       )}
       <ErrorNotice error={error} />
@@ -157,38 +158,38 @@ export function BackupsSection() {
 
   return (
     <section className="sx-sec" aria-labelledby={heading}>
-      <SectionHead id={heading} title="Backups">
-        Every project in one file: its sources, chats, plans and everything made, videos included. Restore it here or on another computer.
+      <SectionHead id={heading} title={t("settings.backups")}>
+        {t("backups.lead")}
       </SectionHead>
       <div className="card sx-rows">
-        <section className="sx-arow" aria-label="Back up">
-          <b>Back up every project</b>
+        <section className="sx-arow" aria-label={t("backups.backUp")}>
+          <b>{t("backups.backUpEvery")}</b>
           {here ? (
             <>
-              <p>Saves one .zip file where your browser saves downloads, or where you choose. Files of a linked folder stay where they are; the backup keeps where they are.</p>
+              <p>{t("backups.backUpBody")}</p>
               <a className="btn" href={client.backupUrl()} download>
-                Back up now
+                {t("backups.backUpNow")}
               </a>
             </>
           ) : (
-            <p>Only in the browser on the computer Open Sourcebook runs on.</p>
+            <p>{t("backups.onlyHere")}</p>
           )}
         </section>
         {here && <WeeklyRow />}
         {here && (
-          <section className="sx-arow" aria-label="Restore">
-            <b>Restore from a backup</b>
-            <p>Adds the projects you do not have. For a project you have already, you choose whether to keep both or replace it.</p>
+          <section className="sx-arow" aria-label={t("backups.restore")}>
+            <b>{t("backups.restoreFrom")}</b>
+            <p>{t("backups.restoreBody")}</p>
             {!restore && (
               <label className={`btn ghost bk-pick${busy ? " is-busy" : ""}`}>
-                {busy ? "Reading the backup…" : "Choose a backup file…"}
+                {busy ? t("backups.reading") : t("backups.chooseFile")}
                 <input ref={input} className="sr-only" type="file" accept=".zip,application/zip" disabled={busy} onChange={(e) => void chosen(e.target.files?.[0])} />
               </label>
             )}
             {restore && (
               <div className="bk-restore">
                 <p>
-                  Made {new Date(restore.madeAt).toLocaleString()}, with {plural(restore.projects.length, "project")}.
+                  {t("backups.madeWith", { date: new Date(restore.madeAt).toLocaleString(), projects: plural(restore.projects.length, "backups.projectOne", "backups.projectMany") })}
                 </p>
                 <ul className="bk-list">
                   {restore.projects.map((p) => (
@@ -196,11 +197,11 @@ export function BackupsSection() {
                       <div className="bk-name">
                         <b>{p.title}</b>
                         <span>{holds(p)}</span>
-                        {p.here && <span className="bk-here">You have this project already{p.here.title !== p.title ? `, as “${p.here.title}”` : ""}.</span>}
+                        {p.here && <span className="bk-here">{p.here.title !== p.title ? t("backups.haveAlreadyAs", { title: p.here.title }) : t("backups.haveAlready")}</span>}
                       </div>
                       {p.here ? (
-                        <div className="seg" role="group" aria-label={`What to do with ${p.title}`}>
-                          {CHOICES.map((c) => (
+                        <div className="seg" role="group" aria-label={t("backups.whatToDo", { title: p.title })}>
+                          {CHOICES().map((c) => (
                             <button key={c.value} type="button" aria-pressed={choices[p.id] === c.value} onClick={() => choose(p.id, c.value)}>
                               {c.label}
                             </button>
@@ -209,20 +210,20 @@ export function BackupsSection() {
                       ) : (
                         <label className="bk-take">
                           <input type="checkbox" checked={choices[p.id] !== "skip"} onChange={(e) => choose(p.id, e.target.checked ? undefined : "skip")} />
-                          Restore
+                          {t("backups.restore")}
                         </label>
                       )}
                     </li>
                   ))}
                 </ul>
-                {linked.length > 0 && <p>{plural(linked.reduce((n, p) => n + p.linkedFiles, 0), "file")} of a linked folder are read where they were; any not on this computer show as missing.</p>}
-                {unchosen.length > 0 && <p className="bk-ask">Choose for {plural(unchosen.length, "project")} you have already.</p>}
+                {linked.length > 0 && <p>{t("backups.linkedFiles", { files: plural(linked.reduce((n, p) => n + p.linkedFiles, 0), "backups.fileOne", "backups.fileMany") })}</p>}
+                {unchosen.length > 0 && <p className="bk-ask">{t("backups.chooseFor", { projects: plural(unchosen.length, "backups.projectOne", "backups.projectMany") })}</p>}
                 <span className="fl-acts">
                   <button className="btn solid" type="button" disabled={busy || unchosen.length > 0 || restoring === 0} onClick={() => (replacing.length ? setAsking(true) : void finish())}>
-                    {busy ? "Restoring…" : `Restore ${plural(restoring, "project")}`}
+                    {busy ? t("backups.restoring") : t("backups.restoreN", { projects: plural(restoring, "backups.projectOne", "backups.projectMany") })}
                   </button>
                   <button className="btn ghost" type="button" disabled={busy} onClick={() => void cancel()}>
-                    Cancel
+                    {t("backups.cancel")}
                   </button>
                 </span>
               </div>
@@ -230,14 +231,15 @@ export function BackupsSection() {
             {done && (
               <div className="bk-done" role="status">
                 <p>
-                  Restored {plural(done.restored.length, "project")}
-                  {done.skipped.length ? `, skipped ${done.skipped.length}` : ""}.
+                  {done.skipped.length
+                    ? t("backups.restoredSkipped", { projects: plural(done.restored.length, "backups.projectOne", "backups.projectMany"), n: done.skipped.length })
+                    : t("backups.restored", { projects: plural(done.restored.length, "backups.projectOne", "backups.projectMany") })}
                 </p>
                 <ul>
                   {done.restored.map((r) => (
                     <li key={r.projectId}>
                       <a href={`/projects/${encodeURIComponent(r.projectId)}`}>{r.title}</a>
-                      {r.as === "copy" ? " (a copy beside yours)" : r.as === "replaced" ? " (replaced yours)" : ""}
+                      {r.as === "copy" ? t("backups.asCopy") : r.as === "replaced" ? t("backups.asReplaced") : ""}
                     </li>
                   ))}
                 </ul>
@@ -248,8 +250,8 @@ export function BackupsSection() {
         )}
       </div>
       {asking && (
-        <Confirm title={`Replace ${plural(replacing.length, "project")}?`} action="Replace" busy={busy} onConfirm={() => void finish()} onCancel={() => setAsking(false)}>
-          <p>The one you have is deleted, with everything in it, and the backup’s is put in its place:</p>
+        <Confirm title={t("backups.replaceTitle", { projects: plural(replacing.length, "backups.projectOne", "backups.projectMany") })} action={t("backups.replace")} busy={busy} onConfirm={() => void finish()} onCancel={() => setAsking(false)}>
+          <p>{t("backups.replaceBody")}</p>
           <ul>
             {replacing.map((p) => (
               <li key={p.id}>{p.here?.title ?? p.title}</li>

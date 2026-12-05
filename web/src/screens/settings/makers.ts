@@ -5,6 +5,7 @@ import { useLoad } from "../../app/useLoad";
 import { timeResult, timeWords, totalWords, type LoadedTimes, type MakeTimeResult, type TimeWords } from "../../make/makeTime";
 import { agentField, defaultEffortId, defaultModelId, timeKey, turnKindOf, type MakerPick } from "../../make/makerKey";
 import { timeBucket } from "../../plan/timing";
+import { t } from "../../strings";
 
 /**
  * "What makes what" (Settings): one row for the chat and one for each shape
@@ -58,7 +59,7 @@ export function reviewOf(providers: Providers | undefined, scope: string): Revie
 /** The words of a picked agent, model and effort: its model's name, and "Agent · effort" under it. */
 export function pickWords(list: readonly Provider[], pick: MakerPick, turnKind: "chat" | "work"): { provider?: Provider; title: string; sub: string } {
   const provider = list.find((p) => p.id === pick.agent);
-  if (!provider) return { title: pick.model ?? pick.agent, sub: "Not in your providers" };
+  if (!provider) return { title: pick.model ?? pick.agent, sub: t("makersSettings.notInProviders") };
   const modelId = pick.model ?? defaultModelId(provider, turnKind);
   const model = provider.models.find((m) => m.id === modelId);
   const effortId = provider.efforts.length > 0 ? (pick.effort ?? defaultEffortId(provider, turnKind)) : undefined;
@@ -108,7 +109,7 @@ export function lengthWords(format: FormatDescriptor | undefined): string | unde
   const field = format.settings.find((f) => f.key === timing.setting);
   const n = format.defaults[timing.setting];
   if (typeof n !== "number" || field?.kind !== "number") return undefined;
-  if (n === 0) return "Auto length";
+  if (n === 0) return t("makersSettings.autoLength");
   return `${n}${field.unit ? ` ${field.unit}` : ""}`;
 }
 
@@ -145,5 +146,5 @@ export function rowTime(row: MakerRow, providers: Providers | undefined, times: 
 export function voiceWords(setup: VoiceSetup | undefined): { title: string; sub: string } | undefined {
   if (!setup?.service) return undefined;
   const service = setup.services.find((s) => s.id === setup.service);
-  return { title: service?.label ?? setup.service, sub: setup.voice ? setup.voice.label.trim() || "the voice you picked" : "default voice" };
+  return { title: service?.label ?? setup.service, sub: setup.voice ? setup.voice.label.trim() || t("makersSettings.voiceYouPicked") : t("makersSettings.defaultVoice") };
 }

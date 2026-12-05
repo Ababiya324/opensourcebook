@@ -7,6 +7,7 @@ import type { SourcePlayer, SourceViewer, ViewerContext } from "./types";
 import { useFileType } from "./useFileType";
 import "./viewers.css";
 import "./rich-viewers.css";
+import { t } from "../../strings";
 
 /** What the reader needs to draw a source with its viewer (`useSourceView`). */
 export interface SourceView {
@@ -72,10 +73,10 @@ export function ViewSwitch({ view }: { view: SourceView }) {
   return (
     <div className="vw-switch">
       <Segmented
-        label="Show"
+        label={t("sourceViewer.show")}
         options={[
           { value: "view", label: viewer.label },
-          { value: "text", label: "Text" },
+          { value: "text", label: t("sourceViewer.text") },
         ]}
         value={view.tab}
         onChange={view.setTab}

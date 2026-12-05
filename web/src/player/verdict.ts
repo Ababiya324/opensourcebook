@@ -1,3 +1,5 @@
+import { t } from "../strings";
+
 /**
  * A question's verdict is said once, by the player, in one voice. Feedback a
  * maker wrote may still open with its own ("Right.", "Wrong:", "Not quite,"),
@@ -17,5 +19,5 @@ export function withoutVerdict(text: string | undefined): string {
 
 /** The player's own verdict for an answer. */
 export function verdictWord(outcome: "right" | "partial" | "wrong" | "skipped"): string {
-  return outcome === "right" ? "Right." : outcome === "partial" ? "Partly right." : "Not quite.";
+  return outcome === "right" ? t("quizVerdict.right") : outcome === "partial" ? t("quizVerdict.partlyRight") : t("quizVerdict.notQuite");
 }

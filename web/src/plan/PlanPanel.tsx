@@ -31,6 +31,7 @@ import { SceneList } from "./SceneList";
 import { StoppedRequest } from "./StoppedRequest";
 import { usePlanStart } from "./usePlanStart";
 import { waitingLine } from "./waiting";
+import { t } from "../strings";
 import "./planPanel.css";
 
 /** How often a running plan is read again while its panel is open. */
@@ -77,15 +78,15 @@ export function PlanPanel({ planId, projectId, onClose, onPlanChange, onPlay }: 
 
   if (!data)
     return (
-      <section className="plp" aria-label="Plan">
+      <section className="plp" aria-label={t("planPanel.plan")}>
         <header className="plp-head">
           <div className="plp-top">
             <BackButton onClose={onClose} />
-            <h2>Plan</h2>
+            <h2>{t("planPanel.plan")}</h2>
           </div>
         </header>
         <div className="plp-body">
-          <LoadState loading={plan.loading} error={plan.error} what="this plan" onRetry={() => void reload()} />
+          <LoadState loading={plan.loading} error={plan.error} what={t("planPanel.thisPlan")} onRetry={() => void reload()} />
         </div>
       </section>
     );
@@ -98,7 +99,7 @@ export function PlanPanel({ planId, projectId, onClose, onPlanChange, onPlay }: 
 
 function BackButton({ onClose }: { onClose: () => void }) {
   return (
-    <button className="ib" type="button" aria-label="Back to Made here" onClick={onClose}>
+    <button className="ib" type="button" aria-label={t("planPanel.back")} onClick={onClose}>
       <Icon name="chev-l" />
     </button>
   );
@@ -144,7 +145,7 @@ function PanelView({ onClose, onPlay }: { onClose: () => void; onPlay: (outputId
       <header className="plp-head">
         <div className="plp-top">
           <BackButton onClose={onClose} />
-          <h2 id={heading}>Plan: {view.plan.title || "Untitled plan"}</h2>
+          <h2 id={heading}>{t("planPanel.title", { title: view.plan.title || t("planPanel.untitled") })}</h2>
           <span className={`making-st ${status.state}`}>
             <span className="dot" aria-hidden="true" />
             {status.text}
@@ -163,14 +164,14 @@ function PanelView({ onClose, onPlay }: { onClose: () => void; onPlay: (outputId
       </header>
       <div className="plp-body">
         {phase === "draft" && <PlanStyle />}
-        {view.items.length === 0 && <p className="plp-note">Nothing in this plan yet.</p>}
+        {view.items.length === 0 && <p className="plp-note">{t("planPanel.empty")}</p>}
         {stages.map((stage) => (
           <StageBlock key={stage.level} stage={stage} count={stages.length} phase={phase} makers={makers} open={open} setOpen={setOpen} onPlay={onPlay} />
         ))}
         {phase === "draft" && open?.kind !== "add" && (
           <button type="button" className="plp-addbtn" onClick={() => setOpen({ kind: "add" })}>
             <Icon name="plus" />
-            Add an item
+            {t("planPanel.addItem")}
           </button>
         )}
         {open?.kind === "add" && (
@@ -180,7 +181,7 @@ function PanelView({ onClose, onPlay }: { onClose: () => void; onPlay: (outputId
         )}
         {dated && (
           <p className="plp-note">
-            Days only show when you gave one. A day never changes what is made or in what order. Reminders for due stages are in <Link to="/settings#reminders">Settings</Link>.
+            {t("planPanel.daysNoteBefore")} <Link to="/settings#reminders">{t("planPanel.daysNoteLink")}</Link>{t("planPanel.daysNoteAfter")}
           </p>
         )}
       </div>
@@ -197,13 +198,13 @@ function Summary({ phase, makers, onChangeAll }: { phase: Phase; makers: Map<str
   const { items } = view;
   const ticked = items.filter((i) => i.enabled);
   const watch = watchMinutes(items, formats);
-  const watchText = watch !== undefined ? `${durationText(watch)} to watch` : undefined;
+  const watchText = watch !== undefined ? t("planPanel.toWatch", { time: durationText(watch) }) : undefined;
   if (phase === "draft") {
     const make = planTimeWords(ticked.map((i) => makers.get(i.id)));
     return (
       <>
         <p className="plp-line">
-          {items.length} item{items.length === 1 ? "" : "s"}, {ticked.length} ticked
+          {t(items.length === 1 ? "planPanel.itemsTickedOne" : "planPanel.itemsTickedMany", { n: items.length, ticked: ticked.length })}
           {watchText && (
             <>
               {" · "}
@@ -213,7 +214,7 @@ function Summary({ phase, makers, onChangeAll }: { phase: Phase; makers: Map<str
           {make && (
             <>
               {" · "}
-              {make.muted ? "no time yet to make" : <b>{make.text} to make</b>}
+              {make.muted ? t("planPanel.noTimeToMake") : <b>{t("planPanel.toMake", { time: make.text })}</b>}
             </>
           )}
         </p>
@@ -226,11 +227,11 @@ function Summary({ phase, makers, onChangeAll }: { phase: Phase; makers: Map<str
   const rest = planTimeWords(left.map((i) => makers.get(i.id)));
   const pct = ticked.length ? Math.round((made / ticked.length) * 100) : 0;
   const bar = (
-    <div className="making-line" role="progressbar" aria-label={`${made} of ${ticked.length} made`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+    <div className="making-line" role="progressbar" aria-label={t("planPanel.madeOf", { made, total: ticked.length })} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
       <i style={{ width: `${pct}%` }} />
     </div>
   );
-  const madeWords = <b>{`${made} of ${ticked.length} made`}</b>;
+  const madeWords = <b>{t("planPanel.madeOf", { made, total: ticked.length })}</b>;
   if (phase === "running")
     return (
       <>
@@ -238,11 +239,11 @@ function Summary({ phase, makers, onChangeAll }: { phase: Phase; makers: Map<str
         <div className="plp-row">
           <p className="plp-line">
             {madeWords}
-            {rest && !rest.muted && ` · ${rest.text} left`}
-            {made > 0 && " · you can play what's made"}
+            {rest && !rest.muted && ` · ${t("planPanel.timeLeft", { time: rest.text })}`}
+            {made > 0 && ` · ${t("planPanel.canPlay")}`}
           </p>
           <OutlineButton icon="x" disabled={busy} onClick={() => void edit(() => client.cancel(view.plan.id))}>
-            Stop all
+            {t("planPanel.stopAll")}
           </OutlineButton>
         </div>
       </>
@@ -253,18 +254,18 @@ function Summary({ phase, makers, onChangeAll }: { phase: Phase; makers: Map<str
         {bar}
         <p className="plp-line">
           {madeWords}
-          {watchText && ` · ${watchText} in all`}
-          {rest && left.length > 0 && ` · ${rest.muted ? "no time yet for the rest" : `${rest.text} to make the rest`}`}
+          {watchText && ` · ${t("planPanel.inAll", { watch: watchText })}`}
+          {rest && left.length > 0 && ` · ${rest.muted ? t("planPanel.noTimeRest") : t("planPanel.toMakeRest", { time: rest.text })}`}
         </p>
         <div className="plp-acts">
           {view.plan.status === "cancelled" && (
             <PrimaryButton icon="play" disabled={busy} onClick={() => void edit(() => client.resume(view.plan.id))}>
-              Resume
+              {t("planPanel.resume")}
             </PrimaryButton>
           )}
           {left.some((i) => makers.get(i.id)?.maker) && (
             <OutlineButton disabled={busy} onClick={onChangeAll}>
-              Change maker for what's left
+              {t("planPanel.changeMakerLeft")}
             </OutlineButton>
           )}
         </div>
@@ -276,11 +277,11 @@ function Summary({ phase, makers, onChangeAll }: { phase: Phase; makers: Map<str
         {bar}
         <p className="plp-line">
           {madeWords}
-          {watchText && ` · ${watchText} in all`}
+          {watchText && ` · ${t("planPanel.inAll", { watch: watchText })}`}
         </p>
       </>
     );
-  return <p className="plp-line">Discarded before Start. Nothing was made from it.</p>;
+  return <p className="plp-line">{t("planPanel.discardedNote")}</p>;
 }
 
 /** Before Start: one style for every video, picked from the styles' own pictures; each video can still pick its own. */
@@ -291,14 +292,14 @@ function PlanStyle() {
   if (!list || !view.items.some((item) => item.type === list.format.id)) return null;
   const plural = list.format.plural ?? `${list.format.label}s`;
   return (
-    <section className="plp-style" aria-label={`Style for all ${plural}`}>
+    <section className="plp-style" aria-label={t("planPanel.styleForAll", { plural })}>
       <p>
-        <b>Style for all {plural}</b>
-        <span>Each {list.format.singular ?? list.format.label} can still pick its own.</span>
+        <b>{t("planPanel.styleForAll", { plural })}</b>
+        <span>{t("planPanel.eachOwn", { one: list.format.singular ?? list.format.label })}</span>
       </p>
       <StyleStrip
         format={list.format.id}
-        label={`Style for all ${plural}`}
+        label={t("planPanel.styleForAll", { plural })}
         value={view.plan.videoStyle ?? null}
         disabled={busy}
         onChange={(videoStyle) => void edit(() => client.updatePlan(view.plan.id, { videoStyle }))}
@@ -316,9 +317,9 @@ function Defaults({ makers, onChangeAll }: { makers: Map<string, ItemMaker>; onC
   return (
     <div className="plp-defaults">
       <span>
-        <b>{allDefaults(view.items, formats, providers?.picks) ? "Made by your defaults:" : "Made by:"}</b> {shapes.map((s) => `${s.shape} ${s.words}`).join("; ")}
+        <b>{allDefaults(view.items, formats, providers?.picks) ? t("planPanel.madeByDefaults") : t("planPanel.madeBy")}</b> {shapes.map((s) => `${s.shape} ${s.words}`).join("; ")}
       </span>
-      <OutlineButton onClick={onChangeAll}>Change for all</OutlineButton>
+      <OutlineButton onClick={onChangeAll}>{t("planPanel.changeForAll")}</OutlineButton>
     </div>
   );
 }
@@ -331,14 +332,14 @@ function CatchUp({ stages }: { stages: StageGroup[] }) {
   const missed = missedStages(stages, today);
   if (missed.length === 0 || view.plan.status === "discarded" || view.plan.status === "cancelled") return null;
   const due = stages.filter((s) => s.dueOn && whenOf(s.dueOn, today) === "today" && hasLeft(s)).length;
-  const words = `${missed.length} stage${missed.length === 1 ? "" : "s"} missed${due > 0 ? `, ${due} due today` : ""}.`;
+  const words = due > 0 ? t(missed.length === 1 ? "planPanel.missedOneDue" : "planPanel.missedManyDue", { n: missed.length, due }) : t(missed.length === 1 ? "planPanel.missedOne" : "planPanel.missedMany", { n: missed.length });
   return (
     <div className="plp-catchup" role="status">
       <span>
-        <b>{words}</b> Moving the days on keeps the same gaps and starts from today.
+        <b>{words}</b> {t("planPanel.catchUpNote")}
       </span>
       <PrimaryButton disabled={busy} onClick={() => void edit(() => client.catchUp(view.plan.id, today))}>
-        Move the days on
+        {t("planPanel.moveDays")}
       </PrimaryButton>
     </div>
   );
@@ -349,13 +350,13 @@ function StageDay({ stage }: { stage: StageGroup }) {
   if (!stage.dueOn) return null;
   const today = localDay();
   const words = dayWords(stage.dueOn, today);
-  if (!hasLeft(stage)) return <span className="plp-day done">{words} · done</span>;
+  if (!hasLeft(stage)) return <span className="plp-day done">{t("planPanel.dayDone", { day: words })}</span>;
   const when = whenOf(stage.dueOn, today);
-  return <span className={`plp-day ${when}`}>{when === "missed" ? `${words} · missed` : words}</span>;
+  return <span className={`plp-day ${when}`}>{when === "missed" ? t("planPanel.dayMissed", { day: words }) : words}</span>;
 }
 
 function StageBlock({ stage, count, phase, makers, open, setOpen, onPlay }: { stage: StageGroup; count: number; phase: Phase; makers: Map<string, ItemMaker>; open: Open; setOpen: (o: Open) => void; onPlay: (outputId: string) => void }) {
-  const name = stage.label ? `${stage.number} · ${stage.label}` : count > 1 ? `Stage ${stage.number}` : "To make";
+  const name = stage.label ? `${stage.number} · ${stage.label}` : count > 1 ? t("planPanel.stage", { n: stage.number }) : t("planPanel.toMakeStage");
   return (
     <section className="plp-stage" aria-label={name}>
       <div className="plp-lbl">
@@ -415,8 +416,8 @@ function DraftRow({ row, maker, open, onOpen }: { row: Row; maker: ItemMaker; op
           type="button"
           role="checkbox"
           aria-checked={item.enabled}
-          aria-label={`Make ${item.title}`}
-          title={item.enabled ? "Will be made. Untick to leave it out." : "Left out. Tick to make it."}
+          aria-label={t("planPanel.makeItem", { title: item.title })}
+          title={item.enabled ? t("planPanel.willMake") : t("planPanel.leftOutTip")}
           className={`plp-tick${item.enabled ? " on" : ""}`}
           disabled={busy}
           onClick={() => void edit(() => client.updateItem(view.plan.id, item.id, { enabled: !item.enabled }))}
@@ -430,19 +431,19 @@ function DraftRow({ row, maker, open, onOpen }: { row: Row; maker: ItemMaker; op
         </div>
         {style && (
           <span className="plp-stylepill">
-            <span className={`plp-pill${style.own ? "" : " plan"}`} aria-label={`Style: ${style.label}${style.own ? ", its own" : ""}`}>
+            <span className={`plp-pill${style.own ? "" : " plan"}`} aria-label={t(style.own ? "planPanel.styleOwn" : "planPanel.style", { label: style.label })}>
               {style.label}
             </span>
-            {style.own && <span className="plp-own" aria-hidden="true">own</span>}
+            {style.own && <span className="plp-own" aria-hidden="true">{t("planPanel.own")}</span>}
           </span>
         )}
         {open ? (
-          <button className="ib" type="button" aria-label={`Close ${item.title}`} aria-expanded onClick={() => onOpen(false)}>
+          <button className="ib" type="button" aria-label={t("planPanel.closeItem", { title: item.title })} aria-expanded onClick={() => onOpen(false)}>
             <Icon name="up" />
           </button>
         ) : (
-          <OutlineButton aria-label={`Change ${item.title}`} aria-expanded={false} onClick={() => onOpen(true)}>
-            Change
+          <OutlineButton aria-label={t("planPanel.changeItem", { title: item.title })} aria-expanded={false} onClick={() => onOpen(true)}>
+            {t("planPanel.change")}
           </OutlineButton>
         )}
       </div>
@@ -485,14 +486,14 @@ function ItemEditor({ item, onClose }: { item: Item; onClose: () => void }) {
   }
 
   return (
-    <form className="plp-ed" onSubmit={save} aria-label={`Change ${item.title}`}>
+    <form className="plp-ed" onSubmit={save} aria-label={t("planPanel.changeItem", { title: item.title })}>
       <div className="plp-two">
         <label className="plp-f">
-          <span>Title</span>
+          <span>{t("planPanel.fieldTitle")}</span>
           <input className="ipt" required maxLength={200} value={draft.title} onChange={(e) => set({ title: e.target.value })} />
         </label>
         <label className="plp-f">
-          <span>Made as</span>
+          <span>{t("planPanel.madeAs")}</span>
           <select className="ipt" disabled={Boolean(view.plan.kickedOffAt)} value={draft.type} onChange={(e) => set({ type: e.target.value, settings: {} })}>
             {!format && <option value={draft.type}>{draft.type}</option>}
             {formats.map((f) => (
@@ -504,13 +505,13 @@ function ItemEditor({ item, onClose }: { item: Item; onClose: () => void }) {
         </label>
       </div>
       <label className="plp-f">
-        <span>What it covers</span>
+        <span>{t("planPanel.covers")}</span>
         <textarea className="ipt" rows={3} maxLength={20000} value={draft.prompt} onChange={(e) => set({ prompt: e.target.value })} />
       </label>
       {!view.plan.kickedOffAt && <div className="plp-f" role="group" aria-labelledby={`${ids}-reads`}>
-        <span id={`${ids}-reads`}>Reads</span>
+        <span id={`${ids}-reads`}>{t("planPanel.reads")}</span>
         <div className="chips">
-          {sources.length === 0 && <small>The project has no sources yet.</small>}
+          {sources.length === 0 && <small>{t("planPanel.noSources")}</small>}
           {/* A source that could not be read is offered only if the item already reads it, so it can be taken off. */}
           {sources
             .filter((s) => s.status !== "failed" || chosen.has(s.id))
@@ -530,20 +531,20 @@ function ItemEditor({ item, onClose }: { item: Item; onClose: () => void }) {
       }
       {format && <ShapeSettings format={format} settings={draft.settings} onChange={(settings) => set({ settings })} />}
       {format && <MadeByBox format={format} settings={draft.settings} onChange={(settings) => set({ settings })} />}
-      {format && !format.ready && <small className="plp-note">{format.problem ?? `${format.label} can't be made yet: an item in it blocks Start while it is ticked.`}</small>}
+      {format && !format.ready && <small className="plp-note">{format.problem ?? t("planPanel.cantMakeYet", { format: format.label })}</small>}
       {problem && <div className="notice error">{problem}</div>}
       <ErrorNotice error={error} />
       <div className="plp-edf">
-        {!view.plan.kickedOffAt && <button className="plp-link danger" type="button" onClick={() => setRemoving(true)}>Remove</button>}
+        {!view.plan.kickedOffAt && <button className="plp-link danger" type="button" onClick={() => setRemoving(true)}>{t("planPanel.remove")}</button>}
         <span className="sp" />
-        <OutlineButton onClick={onClose}>Cancel</OutlineButton>
+        <OutlineButton onClick={onClose}>{t("planPanel.cancel")}</OutlineButton>
         <PrimaryButton type="submit" disabled={busy || !draft.title.trim()}>
-          Save
+          {t("planPanel.save")}
         </PrimaryButton>
       </div>
       {removing && (
-        <Confirm title={`Remove “${item.title}”?`} action="Remove" busy={busy} onConfirm={() => void edit(() => client.deleteItem(view.plan.id, item.id)).then((ok) => ok && onClose())} onCancel={() => setRemoving(false)}>
-          <p>{removes.length > 1 ? `The ${removes.length - 1} item${removes.length > 2 ? "s" : ""} under it go too.` : "It is taken out of the plan."}</p>
+        <Confirm title={t("planPanel.removeTitle", { title: item.title })} action={t("planPanel.remove")} busy={busy} onConfirm={() => void edit(() => client.deleteItem(view.plan.id, item.id)).then((ok) => ok && onClose())} onCancel={() => setRemoving(false)}>
+          <p>{removes.length > 1 ? t(removes.length > 2 ? "planPanel.removeUnderMany" : "planPanel.removeUnderOne", { n: removes.length - 1 }) : t("planPanel.removeOnly")}</p>
         </Confirm>
       )}
     </form>
@@ -562,8 +563,8 @@ function StartedRow({ row, phase, maker, onPlay, onChangeMaker, onChangeRequest 
   const what = maker.format && agentField(maker.format, "maker") ? plannedLineByAgent(item, label) : plannedLine(item, label);
   const retry = (choice?: string) => void edit(() => client.retryItem(view.plan.id, item.id, choice));
   const changeRequest = (
-    <OutlineButton aria-label={`Change request for ${item.title}`} disabled={busy} onClick={onChangeRequest}>
-      Change request
+    <OutlineButton aria-label={t("planPanel.changeRequestFor", { title: item.title })} disabled={busy} onClick={onChangeRequest}>
+      {t("planPanel.changeRequest")}
     </OutlineButton>
   );
 
@@ -575,9 +576,9 @@ function StartedRow({ row, phase, maker, onPlay, onChangeMaker, onChangeRequest 
           {tile}
           <div className="plp-nm">
             <b>{item.title}</b>
-            <span>{[what, ...(item.done ? ["gone through"] : [])].join(" · ")}</span>
+            <span>{[what, ...(item.done ? [t("planPanel.goneThrough")] : [])].join(" · ")}</span>
           </div>
-          <OutlineButton aria-label={verb === "Play" ? playLabel(item.title) : `Open ${item.title}`} onClick={() => onPlay(item.outputId!)}>
+          <OutlineButton aria-label={verb === "Play" ? playLabel(item.title) : t("planPanel.openItem", { title: item.title })} onClick={() => onPlay(item.outputId!)}>
             {verb}
           </OutlineButton>
         </div>
@@ -590,12 +591,12 @@ function StartedRow({ row, phase, maker, onPlay, onChangeMaker, onChangeRequest 
       <Making
         state="failed"
         title={item.title}
-        text={`Couldn't be made: ${item.errorMessage ?? "it stopped part way"}`}
+        text={t("planPanel.couldntMake", { why: item.errorMessage ?? t("planPanel.stoppedPartWay") })}
         lead={tile}
         action={
           canRetry ? (
             <OutlineButton icon="retry" disabled={busy} onClick={() => retry()}>
-              Try again
+              {t("planPanel.tryAgain")}
             </OutlineButton>
           ) : undefined
         }
@@ -609,13 +610,13 @@ function StartedRow({ row, phase, maker, onPlay, onChangeMaker, onChangeRequest 
           {tile}
           <div className="plp-nm">
             <b>{item.title}</b>
-            <span>{item.asking.question || "Make this one?"}</span>
+            <span>{item.asking.question || t("planPanel.makeThisOne")}</span>
           </div>
           <OutlineButton disabled={busy} onClick={() => void act(() => client.answer(view.plan.id, item.id, false))}>
-            Skip
+            {t("planPanel.skip")}
           </OutlineButton>
           <PrimaryButton disabled={busy} onClick={() => void act(() => client.answer(view.plan.id, item.id, true))}>
-            Yes
+            {t("planPanel.yes")}
           </PrimaryButton>
         </div>
       </div>
@@ -627,13 +628,13 @@ function StartedRow({ row, phase, maker, onPlay, onChangeMaker, onChangeRequest 
       <Making
         state="stopped"
         title={item.title}
-        text="Stopped"
+        text={t("planPanel.stopped")}
         lead={tile}
         action={
           <>
             {changeRequest}
             <OutlineButton icon="play" disabled={busy} onClick={() => retry()}>
-              Go on
+              {t("planPanel.goOn")}
             </OutlineButton>
           </>
         }
@@ -643,17 +644,17 @@ function StartedRow({ row, phase, maker, onPlay, onChangeMaker, onChangeRequest 
   if (phase === "running" && item.enabled && item.status !== "skipped" && item.job?.waiting?.reason === "approval") {
     const job = item.job;
     return (
-      <section className="plp-approve" aria-label={`Scene list for ${item.title}`}>
+      <section className="plp-approve" aria-label={t("planPanel.sceneListFor", { title: item.title })}>
         <div className="plp-approve-head">
           {tile}
           <div className="plp-nm">
             <b>{item.title}</b>
-            <span className="plp-approve-say">The scene list is ready. Nothing is drawn yet.</span>
+            <span className="plp-approve-say">{t("planPanel.sceneListReady")}</span>
           </div>
         </div>
         {job.sceneList ? <SceneList text={job.sceneList} /> : <p className="plp-line">{job.waiting?.words}</p>}
         <div className="plp-approve-foot">
-          <span>Something off? Stop it and add scene list notes.</span>
+          <span>{t("planPanel.somethingOff")}</span>
           <OutlineButton
             disabled={busy}
             onClick={() =>
@@ -662,10 +663,10 @@ function StartedRow({ row, phase, maker, onPlay, onChangeMaker, onChangeRequest 
               })
             }
           >
-            Stop and change
+            {t("planPanel.stopAndChange")}
           </OutlineButton>
           <PrimaryButton icon="check" disabled={busy} onClick={() => retry(job.choice?.id ?? "approve-scenes")}>
-            {job.choice?.label ?? "Approve scene list"}
+            {job.choice?.label ?? t("planPanel.approveScenes")}
           </PrimaryButton>
         </div>
       </section>
@@ -677,12 +678,12 @@ function StartedRow({ row, phase, maker, onPlay, onChangeMaker, onChangeRequest 
     const branch = branchWords(row);
     const time = itemTimeWords(maker);
     const text = live
-      ? ["Making", job?.step, timeLeft(job)].filter(Boolean).join(" · ")
+      ? [t("planPanel.makingStep"), job?.step, timeLeft(job)].filter(Boolean).join(" · ")
       : job?.waiting
-        ? ["Waiting", job.step, waitingLine(job)].filter(Boolean).join(" · ")
+        ? [t("planPanel.waitingStep"), job.step, waitingLine(job)].filter(Boolean).join(" · ")
         : branch.length > 0
-          ? ["waits", ...branch].join(" · ")
-          : ["waiting", ...(time && !time.muted ? [time.text] : [])].join(" · ");
+          ? [t("planPanel.waits"), ...branch].join(" · ")
+          : [t("planPanel.waiting"), ...(time && !time.muted ? [time.text] : [])].join(" · ");
     return (
       <>
         <Making
@@ -695,9 +696,9 @@ function StartedRow({ row, phase, maker, onPlay, onChangeMaker, onChangeRequest 
         />
         {job?.sceneList && (
           <details className="plp-scenes-so-far">
-            <summary>Scene list</summary>
+            <summary>{t("planPanel.sceneList")}</summary>
             <SceneList text={job.sceneList} />
-            <p className="plp-note">To change it, stop this item, then change its request or scene list notes.</p>
+            <p className="plp-note">{t("planPanel.sceneListChange")}</p>
           </details>
         )}
         {job?.choice && (
@@ -710,9 +711,9 @@ function StartedRow({ row, phase, maker, onPlay, onChangeMaker, onChangeRequest 
       </>
     );
   }
-  const words = !item.enabled ? ["left out"] : item.status === "skipped" ? ["skipped"] : phase === "done"
+  const words = !item.enabled ? [t("planPanel.leftOut")] : item.status === "skipped" ? [t("planPanel.skipped")] : phase === "done"
         ? branchWords(row)
-        : ["Not made", ...branchWords(row), ...makerWords(maker, providers?.providers ?? [])];
+        : [t("planPanel.notMade"), ...branchWords(row), ...makerWords(maker, providers?.providers ?? [])];
   const canChange = phase === "stopped" && item.enabled && item.status !== "skipped" && maker.maker !== undefined;
   return (
     <div className={`plp-item wait${item.enabled ? "" : " off"}`}>
@@ -724,8 +725,8 @@ function StartedRow({ row, phase, maker, onPlay, onChangeMaker, onChangeRequest 
         </div>
         {item.status === "cancelled" && item.enabled && changeRequest}
         {canChange && (
-          <OutlineButton aria-label={`Change who makes ${item.title}`} disabled={busy} onClick={onChangeMaker}>
-            Change
+          <OutlineButton aria-label={t("planPanel.changeWho", { title: item.title })} disabled={busy} onClick={onChangeMaker}>
+            {t("planPanel.change")}
           </OutlineButton>
         )}
       </div>
@@ -749,30 +750,30 @@ function DraftFoot({ makers }: { makers: Map<string, ItemMaker> }) {
     <footer className="plp-foot">
       {issues.length > 0 && view.items.length > 0 && (
         <div className="notice warn" role="status">
-          Before it can start: {issues.join(" ")}
+          {t("planPanel.beforeStart", { issues: issues.join(" ") })}
         </div>
       )}
       <ErrorNotice error={error} />
       <div className="plp-ft">
-        <span className="plp-nothing">Nothing is made until you start.</span>
+        <span className="plp-nothing">{t("planPanel.nothingUntilStart")}</span>
         <button type="button" className="plp-ghost" disabled={busy} onClick={() => setDiscarding(true)}>
-          Discard
+          {t("planPanel.discard")}
         </button>
         {/* The time sits on Start's own line, the way "Start plan · about 22 min" reads; with none yet, a quiet note to its right. */}
         <span className="plp-go">
           <PrimaryButton icon="play" disabled={busy || ticked.length === 0} onClick={() => void start()}>
-            {time && !time.muted ? `Start plan · ${time.text}` : "Start plan"}
+            {time && !time.muted ? t("planPanel.startPlanTime", { time: time.text }) : t("planPanel.startPlan")}
           </PrimaryButton>
           {time?.muted && (
-            <span className="plp-notime" title="Some of it has not been made here with these picks.">
-              no time yet
+            <span className="plp-notime" title={t("planPanel.noTimeTip")}>
+              {t("planPanel.noTime")}
             </span>
           )}
         </span>
       </div>
       {discarding && (
-        <Confirm title={`Discard “${view.plan.title || "Untitled plan"}”?`} action="Discard plan" busy={busy} onConfirm={() => void edit(() => client.cancel(view.plan.id)).then(() => setDiscarding(false))} onCancel={() => setDiscarding(false)}>
-          <p>It stays in the chat, marked discarded, and can't be edited or started. Nothing has been made from it yet.</p>
+        <Confirm title={t("planPanel.discardTitle", { title: view.plan.title || t("planPanel.untitled") })} action={t("planPanel.discardPlan")} busy={busy} onConfirm={() => void edit(() => client.cancel(view.plan.id)).then(() => setDiscarding(false))} onCancel={() => setDiscarding(false)}>
+          <p>{t("planPanel.discardBody")}</p>
         </Confirm>
       )}
       {picker}
@@ -795,7 +796,7 @@ function ChangeMaker({ itemId, onSaid, onClose }: { itemId?: string; onSaid: (wo
   const first = makers[0];
   if (!first?.m.format) return null;
   // For the whole plan, the picker is titled for it, not for the first item's shape, and shows times only when every item is one shape.
-  const whole = itemId ? undefined : phase === "draft" ? { title: "Made by, for every item in this plan", note: "Each item's own settings change; your defaults stay." } : { title: "Made by, for every item not made yet", note: "Resume makes them with it." };
+  const whole = itemId ? undefined : phase === "draft" ? { title: t("planPanel.wholeDraftTitle"), note: t("planPanel.wholeDraftNote") } : { title: t("planPanel.wholeLeftTitle"), note: t("planPanel.wholeLeftNote") };
   const shapes = new Set(makers.map((x) => x.m.format?.id));
   return (
     <MakerPicker
@@ -811,7 +812,7 @@ function ChangeMaker({ itemId, onSaid, onClose }: { itemId?: string; onSaid: (wo
         void edit(async () => {
           const r = await client.changePlanMaker(view.plan.id, { agent: pickIdOf(pick), effort: pick.effort ?? null, ...(itemId ? { items: [itemId] } : {}) });
           const kept = [...new Set(r.unchanged.map((u) => u.why))];
-          if (r.unchanged.length > 0) onSaid(`${r.unchanged.length} left as ${r.unchanged.length === 1 ? "it was" : "they were"}: ${kept.join("; ")}.`);
+          if (r.unchanged.length > 0) onSaid(t(r.unchanged.length === 1 ? "planPanel.keptOne" : "planPanel.keptMany", { n: r.unchanged.length, why: kept.join("; ") }));
           return r;
         });
       }}

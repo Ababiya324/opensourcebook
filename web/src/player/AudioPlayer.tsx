@@ -8,6 +8,7 @@ import { mediaUrl } from "./media";
 import type { PlayerProps } from "./players";
 import { isNumber, progressField } from "./progress";
 import { useChrome } from "./useChrome";
+import { t } from "../strings";
 import "./audio.css";
 
 /** The speeds the speed button steps through, in order. */
@@ -264,7 +265,7 @@ export function AudioPlayer({ output, sources, complete, active = true, onOpenCi
   const inChrome = useChrome({ behind: "themed", ...(src ? { progress: through, marks, onSeek: seekTo } : {}) });
   return (
     <div className="astage">
-      <div className="ascript" ref={script} aria-label={`Words of ${title}`} onWheel={byHand} onTouchMove={byHand} onPointerDown={byHand}>
+      <div className="ascript" ref={script} aria-label={t("audioPlayer.wordsOf", { title })} onWheel={byHand} onTouchMove={byHand} onPointerDown={byHand}>
         {audio.lengthNote && <p className="anote">{audio.lengthNote}</p>}
         {audio.parts.map((p, i) => (
           <Part key={p.id} part={p} index={i} of={audio.parts.length} word={cur && cur.part === i ? cur.word : -1} names={names} onOpenCite={onOpenCite} onPlayFrom={src ? playFrom : undefined} />
@@ -318,24 +319,24 @@ export function AudioPlayer({ output, sources, complete, active = true, onOpenCi
               complete?.();
             }}
           />
-          <span className="aclock" aria-label={`${clock(time.at)} of ${clock(length)}`}>
+          <span className="aclock" aria-label={t("audioPlayer.clock", { at: clock(time.at), length: clock(length) })}>
             {clock(time.at)}
           </span>
-          <button type="button" className="abtn" aria-label="Back 15 seconds" title="Back 15 seconds" onClick={() => jump(-JUMP)}>
+          <button type="button" className="abtn" aria-label={t("audioPlayer.back15")} title={t("audioPlayer.back15")} onClick={() => jump(-JUMP)}>
             <Icon name="retry" />
           </button>
-          <button type="button" className="aplay" aria-label={playing ? "Pause" : "Play"} onClick={toggle}>
+          <button type="button" className="aplay" aria-label={playing ? t("audioPlayer.pause") : t("audioPlayer.play")} onClick={toggle}>
             <Icon name={playing ? "pause" : "play"} />
           </button>
-          <button type="button" className="abtn afwd" aria-label="Forward 15 seconds" title="Forward 15 seconds" onClick={() => jump(JUMP)}>
+          <button type="button" className="abtn afwd" aria-label={t("audioPlayer.forward15")} title={t("audioPlayer.forward15")} onClick={() => jump(JUMP)}>
             <Icon name="retry" />
           </button>
-          <button type="button" className="aspeed" aria-label={`Speed: ${speedLabel(speed)}`} title="Speed" onClick={cycleSpeed}>
+          <button type="button" className="aspeed" aria-label={t("audioPlayer.speedIs", { speed: speedLabel(speed) })} title={t("audioPlayer.speed")} onClick={cycleSpeed}>
             {speedLabel(speed)}
           </button>
         </div>
       ) : (
-        <p className="vnone anone">This audio has no file yet.</p>
+        <p className="vnone anone">{t("audioPlayer.noFile")}</p>
       )}
       {src && !inChrome && <ProgressLine progress={through} marks={marks} onSeek={seekTo} />}
     </div>
@@ -361,10 +362,10 @@ const Part = memo(function Part({
   onPlayFrom?: ((ms: number) => void) | undefined;
 }) {
   return (
-    <section className={`apart${part.background ? " bg" : ""}${word >= 0 ? " now" : ""}`} aria-label={part.title || `Part ${index + 1}`}>
-      {(of > 1 || part.title) && <h4>{[of > 1 ? `Part ${index + 1} of ${of}` : "", part.title].filter(Boolean).join(" · ")}</h4>}
+    <section className={`apart${part.background ? " bg" : ""}${word >= 0 ? " now" : ""}`} aria-label={part.title || t("audioPlayer.part", { n: index + 1 })}>
+      {(of > 1 || part.title) && <h4>{[of > 1 ? t("audioPlayer.partOf", { n: index + 1, of }) : "", part.title].filter(Boolean).join(" · ")}</h4>}
       <p>
-        {part.background && <span className="abgtag">Background, not from your sources: </span>}
+        {part.background && <span className="abgtag">{t("audioPlayer.background")}</span>}
         {part.sentences.map((s, si) => {
           const words = part.words.slice(s.from, s.to);
           const on = word >= s.from && word < s.to;
@@ -376,7 +377,7 @@ const Part = memo(function Part({
                 data-s={`${index}-${si}`}
                 role={onPlayFrom ? "button" : undefined}
                 tabIndex={onPlayFrom ? 0 : undefined}
-                title={onPlayFrom ? "Play from here" : undefined}
+                title={onPlayFrom ? t("audioPlayer.playFromHere") : undefined}
                 onClick={onPlayFrom ? playHere : undefined}
                 onKeyDown={
                   onPlayFrom

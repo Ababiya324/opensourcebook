@@ -12,6 +12,7 @@ import { timeResult, timeWords, totalWords, useMakeTimes, type MakeTimeResult } 
 import { VoicePicker } from "../voice/VoicePicker";
 import { MakerPicker } from "./MakerPicker";
 import { noAgentSetUp, rowPick, withPick } from "./madeBy";
+import { t } from "../strings";
 import "./sheet.css";
 
 export interface MadeByBoxProps {
@@ -60,18 +61,18 @@ export function MadeByBox({ format, settings, onChange }: MadeByBoxProps) {
     return (
       <div className="mb-box">
         <div className="mb-head">
-          <h3>Made by</h3>
+          <h3>{t("makeMadeBy.madeBy")}</h3>
         </div>
         <div className="mb-none" role="status">
           <span className="mb-none-mark quiet" aria-hidden="true">
             <Icon name="sparkle" />
           </span>
           <div className="mb-none-tx">
-            {status === "failed" ? <b>Couldn't reach the engine</b> : <span>Looking for your agents…</span>}
+            {status === "failed" ? <b>{t("makeMadeBy.cantReach")}</b> : <span>{t("makeMadeBy.looking")}</span>}
           </div>
           {status === "failed" && (
             <button type="button" className="mb-setup" onClick={retry}>
-              Try again
+              {t("makeMadeBy.tryAgain")}
             </button>
           )}
         </div>
@@ -84,18 +85,18 @@ export function MadeByBox({ format, settings, onChange }: MadeByBoxProps) {
     return (
       <div className="mb-box">
         <div className="mb-head">
-          <h3>Made by</h3>
+          <h3>{t("makeMadeBy.madeBy")}</h3>
         </div>
         <div className="mb-none" role="status">
           <span className="mb-none-mark" aria-hidden="true">
             !
           </span>
           <div className="mb-none-tx">
-            <b>No agent is set up yet</b>
-            <span>Add the coding agent you use, signed in on this computer.</span>
+            <b>{t("makeMadeBy.noAgent")}</b>
+            <span>{t("makeMadeBy.addAgent")}</span>
           </div>
           <Link className="mb-setup" to="/settings#providers">
-            Set one up
+            {t("makeMadeBy.setUp")}
           </Link>
         </div>
         {format.voiced && <VoiceRow />}
@@ -105,16 +106,16 @@ export function MadeByBox({ format, settings, onChange }: MadeByBoxProps) {
   return (
     <div className="mb-box">
       <div className="mb-head">
-        <h3>Made by</h3>
-        {hasMaker && allDefault && <span className="mb-tag">Your default for {plural}</span>}
+        <h3>{t("makeMadeBy.madeBy")}</h3>
+        {hasMaker && allDefault && <span className="mb-tag">{t("makeMadeBy.yourDefault", { plural })}</span>}
       </div>
       {hasMaker && (
         <PickRow
           mark={makerRow.provider ? <ProviderMark mark={makerRow.provider.mark} label={makerRow.provider.label} size={18} /> : <Icon name="sparkle" />}
-          title={makerRow.provider?.label ?? "Made by"}
-          sub={makerRow.provider ? makerRow.sub : "Pick who makes it"}
+          title={makerRow.provider?.label ?? t("makeMadeBy.madeBy")}
+          sub={makerRow.provider ? makerRow.sub : t("makeMadeBy.pickWho")}
           time={makerRow.words?.text}
-          timeSub={makerRow.words && !makerRow.words.muted ? [lengthWords && `for ${lengthWords}`, makerRow.words.sub].filter(Boolean).join(" · ") : makerRow.words?.sub}
+          timeSub={makerRow.words && !makerRow.words.muted ? [lengthWords && t("makeMadeBy.forLength", { length: lengthWords }), makerRow.words.sub].filter(Boolean).join(" · ") : makerRow.words?.sub}
           timeMuted={makerRow.words?.muted}
           onClick={() => setOpen("maker")}
         />
@@ -122,11 +123,11 @@ export function MadeByBox({ format, settings, onChange }: MadeByBoxProps) {
       {reviewer && reviewRow && (
         <PickRow
           mark={reviewerUses && reviewRow.provider ? <ProviderMark mark={reviewRow.provider.mark} label={reviewRow.provider.label} size={18} /> : <Icon name="eye" />}
-          title="Reviewed by"
+          title={t("makeMadeBy.reviewedBy")}
           sub={
             reviewerUses
-              ? [reviewRow.provider?.label, reviewRow.sub, reviewer.from === "none" ? "the maker's own pick" : undefined].filter(Boolean).join(" · ")
-              : "None · add one if you want a second look"
+              ? [reviewRow.provider?.label, reviewRow.sub, reviewer.from === "none" ? t("makeMadeBy.makersPick") : undefined].filter(Boolean).join(" · ")
+              : t("makeMadeBy.noReviewer")
           }
           time={reviewerUses ? reviewRow.words?.text : undefined}
           timeSub={reviewerUses ? reviewRow.words?.sub : undefined}
@@ -139,10 +140,10 @@ export function MadeByBox({ format, settings, onChange }: MadeByBoxProps) {
         <div className="mb-total" aria-live="polite">
           {total && !total.muted ? (
             <span>
-              In all <b>{total.text}</b>
+              {t("makeMadeBy.inAll")} <b>{total.text}</b>
             </span>
           ) : (
-            <span className="muted">{total ? `In all: ${total.text}` : "In all: …"}</span>
+            <span className="muted">{total ? t("makeMadeBy.inAllTime", { time: total.text }) : t("makeMadeBy.inAllLoading")}</span>
           )}
         </div>
       )}
@@ -189,7 +190,7 @@ function describe(
   const model = provider.models.find((m) => m.id === modelId)?.label ?? modelId;
   const effortId = pick.effort ?? defaultEffortId(provider, turnKind);
   const effort = provider.efforts.find((e) => e.id === effortId)?.label;
-  const sub = [model, effort && `${effort.toLowerCase()} effort`].filter(Boolean).join(" · ");
+  const sub = [model, effort && t("makeMadeBy.effort", { effort: effort.toLowerCase() })].filter(Boolean).join(" · ");
   const result = timeResult(times, timeKey(scope, provider, pick, turnKind, bucket));
   return { provider, sub, result, words: timeWords(result) };
 }
@@ -206,13 +207,13 @@ function VoiceRow() {
     <>
       <PickRow
         mark={<Icon name="sound" />}
-        title="Voice"
-        sub={voice.loading && !setup ? "…" : ready ? [service?.label ?? setup?.service, setup?.voice?.label].filter(Boolean).join(" · ") : "Not set up"}
+        title={t("makeMadeBy.voice")}
+        sub={voice.loading && !setup ? t("makeMadeBy.loading") : ready ? [service?.label ?? setup?.service, setup?.voice?.label].filter(Boolean).join(" · ") : t("makeMadeBy.notSetUp")}
         onClick={(e) => setAnchor(e.currentTarget)}
       />
       {!voice.loading && !ready && (
         <p className="mb-voice-off">
-          <Link to="/settings#voice">Set up voice</Link>
+          <Link to="/settings#voice">{t("makeMadeBy.setUpVoice")}</Link>
         </p>
       )}
       {anchor !== undefined && <VoicePicker anchor={anchor} {...(setup ? { setup } : {})} onChange={voice.set} onClose={() => setAnchor(undefined)} />}

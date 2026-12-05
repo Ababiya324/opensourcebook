@@ -6,6 +6,7 @@ import { Icon } from "../design/Icon";
 import { useDismiss } from "../design/useDismiss";
 import { splitReason, updateShown, useUpdates } from "./updatesSource";
 import "./updates.css";
+import { t } from "../strings";
 
 /**
  * "Update available", at the top right of every screen once a newer version is out, the way most apps say so. It
@@ -20,7 +21,7 @@ export function UpdateButton({ className }: { className?: string }) {
     <>
       <button type="button" className={`upd-btn${updating ? " busy" : ""}${className ? ` ${className}` : ""}`} aria-haspopup="dialog" onClick={() => setOpen(true)}>
         <span className={updating ? "upd-spin" : "upd-dot"} aria-hidden="true" />
-        {updating ? "Updating…" : "Update available"}
+        {updating ? t("updateDialog.updating") : t("updateDialog.available")}
       </button>
       {open && <UpdateDialog onClose={() => setOpen(false)} />}
     </>
@@ -62,7 +63,7 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
     <>
       {failed && (
         <p className="upd-say" role="alert">
-          The last update, {new Date(failed.at).toLocaleString()}, did not finish{failed.message ? `: ${failed.message}` : "."}
+          {failed.message ? t("updateDialog.failedWith", { at: new Date(failed.at).toLocaleString(), message: failed.message }) : t("updateDialog.failed", { at: new Date(failed.at).toLocaleString() })}
         </p>
       )}
       {error !== undefined && (
@@ -82,9 +83,9 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
           </span>
           <div className="upd-ht">
             <h2 id={titleId}>{dialogTitle(latest?.label, Boolean(blocked))}</h2>
-            {view && <p className="upd-sub">You have {view.current}</p>}
+            {view && <p className="upd-sub">{t("updateDialog.youHave", { version: view.current })}</p>}
           </div>
-          <button type="button" className="ib" aria-label="Close" onClick={onClose}>
+          <button type="button" className="ib" aria-label={t("updateDialog.close")} onClick={onClose}>
             <Icon name="x" />
           </button>
         </div>
@@ -95,15 +96,15 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
             <div className="upd-acts">
               {latest?.link && (
                 <a className="upd-link upd-grow" href={latest.link} target="_blank" rel="noreferrer">
-                  See what is new
+                  {t("updateDialog.seeNew")}
                   <Icon name="share" />
                 </a>
               )}
               <OutlineButton className="upd-big" disabled={checking} onClick={() => void look()}>
-                {checking ? "Checking…" : "Check again"}
+                {checking ? t("updateDialog.checking") : t("updateDialog.checkAgain")}
               </OutlineButton>
               <button type="button" className="btn soft" onClick={onClose}>
-                Close
+                {t("updateDialog.close")}
               </button>
             </div>
           </>
@@ -114,20 +115,20 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
                 {latest.notes.length > 0 ? (
                   <>
                     <span className="upd-lbl" aria-hidden="true">
-                      What is new
+                      {t("updateDialog.whatIsNew")}
                     </span>
-                    <ul className="upd-notes" aria-label="What is new">
+                    <ul className="upd-notes" aria-label={t("updateDialog.whatIsNew")}>
                       {latest.notes.map((line, i) => (
                         <li key={i}>{line}</li>
                       ))}
                     </ul>
                   </>
                 ) : (
-                  <p className="upd-sub">This version came without notes.</p>
+                  <p className="upd-sub">{t("updateDialog.noNotes")}</p>
                 )}
                 {latest.link && (
                   <a className="upd-link" href={latest.link} target="_blank" rel="noreferrer">
-                    Everything that changed
+                    {t("updateDialog.everything")}
                     <Icon name="share" />
                   </a>
                 )}
@@ -136,24 +137,24 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
             {updating ? (
               <p className="upd-calm" role="status">
                 <span className="upd-spin" aria-hidden="true" />
-                <span>{view?.kind === "desktop" ? "Open Sourcebook closes and opens again with the new version." : "Updating. Open Sourcebook stops, updates and opens again by itself in a minute or two."}</span>
+                <span>{view?.kind === "desktop" ? t("updateDialog.desktopUpdating") : t("updateDialog.launcherUpdating")}</span>
               </p>
             ) : (
               <>
                 {alerts}
                 <p className="upd-calm">
                   <Icon name="check" />
-                  <span>Open Sourcebook closes while it updates and opens again by itself. Your projects stay as they are.</span>
+                  <span>{t("updateDialog.closesWhile")}</span>
                 </p>
               </>
             )}
             <div className="upd-acts">
               <OutlineButton className="upd-big" onClick={onClose}>
-                {updating ? "Close" : "Later"}
+                {updating ? t("updateDialog.close") : t("updateDialog.later")}
               </OutlineButton>
               {!updating && (
                 <PrimaryButton disabled={pressed || !view?.canUpdate} onClick={() => void go()}>
-                  {pressed ? "Starting…" : "Update and restart"}
+                  {pressed ? t("updateDialog.starting") : t("updateDialog.updateRestart")}
                 </PrimaryButton>
               )}
             </div>
@@ -166,8 +167,8 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
 }
 
 function dialogTitle(label: string | undefined, blocked: boolean): string {
-  if (!label) return "Open Sourcebook";
-  return blocked ? `${label} is out, but this copy can't update itself` : `Open Sourcebook ${label} is out`;
+  if (!label) return t("updateDialog.titleBare");
+  return blocked ? t("updateDialog.titleBlocked", { label }) : t("updateDialog.titleOut", { label });
 }
 
 /** Why this copy cannot update, in a bordered box with its first sentence as a short title. */

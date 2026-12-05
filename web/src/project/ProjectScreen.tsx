@@ -23,6 +23,7 @@ import { useProjectPlans } from "./useProjectPlans";
 import { UpdateButton } from "../app/UpdateButton";
 import { useTitle } from "../app/useTitle";
 import "./project.css";
+import { t } from "../strings";
 
 /**
  * A project: Sources, the chat, and Make with Made here, side by side and
@@ -140,14 +141,14 @@ function ProjectView({ id }: { id: string }) {
     return (
       <div className="pw">
         <header className="ptop">
-          <Link to="/" className="plogo" aria-label="Home" title="Home">
+          <Link to="/" className="plogo" aria-label={t("projectScreen.home")} title={t("projectScreen.home")}>
             <Logo markOnly />
           </Link>
           <span className="sp" />
           <UpdateButton />
         </header>
         <main className="pload">
-          <LoadState loading={project.loading} error={project.error} what="this project" onRetry={() => void project.reload()} page />
+          <LoadState loading={project.loading} error={project.error} what={t("projectScreen.loadWhat")} onRetry={() => void project.reload()} page />
         </main>
       </div>
     );
@@ -169,13 +170,12 @@ function ProjectView({ id }: { id: string }) {
   const playingItem = playing ? plans.views?.flatMap((v) => v.items).find((i) => i.outputId === playing)?.id : undefined;
   const madeCount = studioRows(plans.views ?? []).length;
   const ctx: RightPanelContext = { projectId: p.id, sources: selected.map((s) => s.id), close: panel.close, onPlanChange: plans.set, onPlay: play, ask: (text) => (setTab("chat"), setOutbox({ id: Date.now(), text })) };
-  const tabName = (t: Tab) => (t === "chat" ? "Chat" : t === "sources" ? `Sources · ${selected.length}` : `Made · ${madeCount}`);
 
   return (
     <div className="pw">
       <TopBar project={p} onChange={project.set} outside={unstartedOutsideChats(plans.views ?? [])} onOpenPlan={(pid) => setParam("plan", pid)} />
       {p.archivedAt && <ArchivedNotice project={p} onChange={project.set} />}
-      <div className="ptabs" role="tablist" aria-label="Panels">
+      <div className="ptabs" role="tablist" aria-label={t("projectScreen.panels")}>
         {(["chat", "sources", "made"] as const).map((t) => (
           <button
             key={t}
@@ -188,7 +188,7 @@ function ProjectView({ id }: { id: string }) {
               if (t === "sources" && reading) setParam("source", null);
             }}
           >
-            {tabName(t)}
+            <TabName tab={t} sources={selected.length} made={madeCount} />
           </button>
         ))}
       </div>
@@ -241,6 +241,10 @@ function ProjectView({ id }: { id: string }) {
   );
 }
 
+function TabName({ tab, sources, made }: { tab: Tab; sources: number; made: number }) {
+  return <>{tab === "chat" ? t("projectScreen.tabChat") : tab === "sources" ? t("projectScreen.tabSources", { n: sources }) : t("projectScreen.tabMade", { n: made })}</>;
+}
+
 function TopBar({ project, onChange, outside, onOpenPlan }: { project: Project; onChange: (p: Project) => void; /** Plans never started that no chat made. */ outside: PlanView[]; onOpenPlan: (planId: string) => void }) {
   const client = useApi();
   const [menu, setMenu] = useState<"projects" | "project" | null>(null);
@@ -269,14 +273,14 @@ function TopBar({ project, onChange, outside, onOpenPlan }: { project: Project; 
 
   return (
     <header className="ptop" ref={box}>
-      <Link to="/" className="plogo" aria-label="Home" title="Home">
+      <Link to="/" className="plogo" aria-label={t("projectScreen.home")} title={t("projectScreen.home")}>
         <Logo markOnly />
       </Link>
-      <Link to="/" className="pback ib" aria-label="Back to projects" title="Projects">
+      <Link to="/" className="pback ib" aria-label={t("projectScreen.backToProjects")} title={t("projectScreen.projects")}>
         <Icon name="chev-l" />
       </Link>
       <Link to="/" className="pcrumb">
-        Projects
+        {t("projectScreen.projects")}
       </Link>
       <span className="pslash" aria-hidden="true">
         /
@@ -286,36 +290,36 @@ function TopBar({ project, onChange, outside, onOpenPlan }: { project: Project; 
           <input
             className="ipt"
             autoFocus
-            aria-label="Project title"
+            aria-label={t("projectScreen.projectTitle")}
             maxLength={200}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             onKeyDown={(e) => e.key === "Escape" && (setTitle(project.title), setRenaming(false))}
           />
-          <button className="mini go" type="submit">Save</button>
-          <button className="mini" type="button" onClick={() => (setTitle(project.title), setRenaming(false))}>Cancel</button>
+          <button className="mini go" type="submit">{t("projectScreen.save")}</button>
+          <button className="mini" type="button" onClick={() => (setTitle(project.title), setRenaming(false))}>{t("projectScreen.cancel")}</button>
         </form>
       ) : (
         <span className="anchor">
           {/* The heading holds the button: inside a button a heading is not read as one. */}
           <h1 className="pname-h">
-            <button className="pname" type="button" aria-expanded={menu === "projects"} aria-label={`${project.title}, switch project`} onClick={() => setMenu(menu === "projects" ? null : "projects")}>
+            <button className="pname" type="button" aria-expanded={menu === "projects"} aria-label={t("projectScreen.switchProject", { title: project.title })} onClick={() => setMenu(menu === "projects" ? null : "projects")}>
               <span>{project.title}</span>
               <Icon name="down" />
             </button>
           </h1>
           {menu === "projects" && (
             <div className="menu" style={{ left: 0 }}>
-              <div className="pt">Projects</div>
+              <div className="pt">{t("projectScreen.projects")}</div>
               {(others.data ?? []).map((o) => (
                 <Link key={o.id} to={`/projects/${o.id}`} className={o.id === project.id ? "on" : undefined} onClick={() => setMenu(null)}>
                   {o.title}
                   {o.category && <small>{o.category}</small>}
                 </Link>
               ))}
-              {!others.data && <div className="muted">Loading…</div>}
+              {!others.data && <div className="muted">{t("projectScreen.loading")}</div>}
               <Link to="/?new" className="new" onClick={() => setMenu(null)}>
-                <span>New project</span>
+                <span>{t("projectScreen.newProject")}</span>
                 <Icon name="plus" />
               </Link>
             </div>
@@ -325,29 +329,29 @@ function TopBar({ project, onChange, outside, onOpenPlan }: { project: Project; 
       <span className="sp" />
       <UpdateButton />
       <Link to="/library" className="plib">
-        Library
+        {t("projectScreen.library")}
       </Link>
       <span className="anchor">
-        <button className="ib" type="button" aria-label="Project menu" aria-expanded={menu === "project"} onClick={() => setMenu(menu === "project" ? null : "project")}>
+        <button className="ib" type="button" aria-label={t("projectScreen.projectMenu")} aria-expanded={menu === "project"} onClick={() => setMenu(menu === "project" ? null : "project")}>
           <Icon name="more" />
         </button>
         {menu === "project" && (
           <div className="menu" style={{ right: 0 }}>
             <button className="mi" type="button" onClick={() => { setRenaming(true); setMenu(null); }}>
-              Rename
+              {t("projectScreen.rename")}
             </button>
             {project.archivedAt ? (
               <button className="mi" type="button" onClick={() => act(() => client.unarchiveProject(project.id))}>
-                Restore
+                {t("projectScreen.restore")}
               </button>
             ) : (
               <button className="mi" type="button" onClick={() => act(() => client.archiveProject(project.id))}>
-                Archive <small>keeps everything</small>
+                {t("projectScreen.archive")} <small>{t("projectScreen.archiveNote")}</small>
               </button>
             )}
             {outside.length > 0 && (
               <>
-                <div className="pt">Plans not started, made outside a chat</div>
+                <div className="pt">{t("projectScreen.plansOutside")}</div>
                 {outside.map((v) => (
                   <button
                     key={v.plan.id}
@@ -358,14 +362,14 @@ function TopBar({ project, onChange, outside, onOpenPlan }: { project: Project; 
                       setMenu(null);
                     }}
                   >
-                    {v.plan.title || "Untitled plan"}
+                    {v.plan.title || t("projectScreen.untitledPlan")}
                   </button>
                 ))}
               </>
             )}
             <hr />
             <button className="mi danger" type="button" onClick={() => (setMenu(null), setDeleting(true))}>
-              Delete…
+              {t("projectScreen.delete")}
             </button>
           </div>
         )}
@@ -402,9 +406,9 @@ function ArchivedNotice({ project, onChange }: { project: Project; onChange: (p:
   }
   return (
     <div className="notice warn archnote" role="status">
-      <span>This project is archived. Its plans can still be opened; it takes no new sources or plans.</span>
+      <span>{t("projectScreen.archivedNotice")}</span>
       <button className="mini" type="button" disabled={busy} onClick={() => void restore()}>
-        Restore
+        {t("projectScreen.restore")}
       </button>
       <ErrorNotice error={error} />
     </div>

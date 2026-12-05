@@ -5,6 +5,7 @@ import { useApi } from "../app/context";
 import { useLoad } from "../app/useLoad";
 import { OutlineButton, PrimaryButton } from "../design/Buttons";
 import "./keyform.css";
+import { t } from "../strings";
 
 /** How often setting up what runs the key is asked how it is going. */
 const POLL_MS = 2000;
@@ -54,7 +55,7 @@ export function KeyForm({ onReady, pollMs = POLL_MS }: { onReady: () => void; po
       </p>
     );
   }
-  if (!view) return <p className="fr-key-note">Loading…</p>;
+  if (!view) return <p className="fr-key-note">{t("keyForm.loading")}</p>;
 
   const chosen = view.providers.find((p) => p.id === (provider ?? view.saved?.provider ?? view.providers[0]?.id));
   const asking = !view.saved || changing;
@@ -95,7 +96,7 @@ export function KeyForm({ onReady, pollMs = POLL_MS }: { onReady: () => void; po
   }
 
   return (
-    <div className="fr-key" role="group" aria-label="Use an API key">
+    <div className="fr-key" role="group" aria-label={t("keyForm.group")}>
       {asking ? (
         <form
           className="fr-key-form"
@@ -104,7 +105,7 @@ export function KeyForm({ onReady, pollMs = POLL_MS }: { onReady: () => void; po
             void save();
           }}
         >
-          <label htmlFor={`${id}-who`}>Who your key is from</label>
+          <label htmlFor={`${id}-who`}>{t("keyForm.who")}</label>
           <select id={`${id}-who`} value={chosen?.id ?? ""} onChange={(e) => setProvider(e.target.value)}>
             {view.providers.map((p) => (
               <option key={p.id} value={p.id}>
@@ -114,28 +115,28 @@ export function KeyForm({ onReady, pollMs = POLL_MS }: { onReady: () => void; po
           </select>
           {chosen?.needsKey ? (
             <>
-              <label htmlFor={`${id}-key`}>Your key</label>
-              <input id={`${id}-key`} type="password" autoComplete="off" spellCheck={false} placeholder="Paste it here" value={key} onChange={(e) => setKey(e.target.value)} />
+              <label htmlFor={`${id}-key`}>{t("keyForm.yourKey")}</label>
+              <input id={`${id}-key`} type="password" autoComplete="off" spellCheck={false} placeholder={t("keyForm.pasteHere")} value={key} onChange={(e) => setKey(e.target.value)} />
               {chosen.keyUrl && (
                 <span className="fr-key-note">
-                  No key yet?{" "}
+                  {t("keyForm.noKeyYet")}{" "}
                   <a href={chosen.keyUrl} target="_blank" rel="noreferrer">
-                    Make one on {chosen.label}
+                    {t("keyForm.makeOne", { label: chosen.label })}
                   </a>
-                  . You pay {chosen.label} for what you use.
+                  {t("keyForm.youPay", { label: chosen.label })}
                 </span>
               )}
             </>
           ) : (
-            <span className="fr-key-note">No key needed. These models are free to try, with limits, and their makers may keep what you send.</span>
+            <span className="fr-key-note">{t("keyForm.noKeyNeeded")}</span>
           )}
           <span className="fr-key-acts">
             <PrimaryButton type="submit" disabled={busy || !chosen || (chosen.needsKey && !key.trim())}>
-              {busy ? "Saving…" : chosen?.needsKey ? "Save key" : "Use free models"}
+              {busy ? t("keyForm.saving") : chosen?.needsKey ? t("keyForm.saveKey") : t("keyForm.useFree")}
             </PrimaryButton>
             {view.saved && (
               <OutlineButton type="button" onClick={() => setChanging(false)}>
-                Cancel
+                {t("keyForm.cancel")}
               </OutlineButton>
             )}
           </span>
@@ -143,28 +144,28 @@ export function KeyForm({ onReady, pollMs = POLL_MS }: { onReady: () => void; po
       ) : (
         <div className="fr-key-saved">
           <span role="status">
-            {view.providers.find((p) => p.id === view.saved!.provider)?.needsKey === false ? "Using free models, no key." : `Your ${view.saved!.label} key is saved on this computer.`}
+            {view.providers.find((p) => p.id === view.saved!.provider)?.needsKey === false ? t("keyForm.usingFree") : t("keyForm.keySaved", { label: view.saved!.label })}
           </span>
           <span className="fr-key-acts">
             <OutlineButton type="button" onClick={() => setChanging(true)} disabled={busy}>
-              Change
+              {t("keyForm.change")}
             </OutlineButton>
             <OutlineButton type="button" onClick={() => void remove()} disabled={busy}>
-              Remove
+              {t("keyForm.remove")}
             </OutlineButton>
           </span>
         </div>
       )}
       {view.saved && view.setup.state === "installing" && (
         <p className="fr-key-note" role="status">
-          Getting ready to use it. The first time takes a minute or two.
+          {t("keyForm.gettingReady")}
         </p>
       )}
       {view.saved && view.setup.state === "failed" && (
         <p className="fr-key-note" role="alert">
           {view.setup.message}{" "}
           <OutlineButton type="button" onClick={() => void again()}>
-            Try again
+            {t("keyForm.tryAgain")}
           </OutlineButton>
         </p>
       )}
@@ -174,10 +175,9 @@ export function KeyForm({ onReady, pollMs = POLL_MS }: { onReady: () => void; po
         </p>
       )}
       <details className="fr-key-more">
-        <summary>How it runs</summary>
+        <summary>{t("keyForm.howItRuns")}</summary>
         <p>
-          Your key is kept in a file on this computer that only you can read, and is sent only to the provider it is from. Open Sourcebook runs it through {view.runner.name}{" "}
-          {view.runner.installed ?? view.runner.version}, which it installs in its own folder, apart from any {view.runner.name} you have yourself.
+          {t("keyForm.howItRunsText", { name: view.runner.name, version: view.runner.installed ?? view.runner.version })}
         </p>
       </details>
     </div>

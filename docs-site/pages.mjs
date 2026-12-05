@@ -108,6 +108,8 @@ export const sections = [
         description: 'Where things live, and how to add one.' },
       { slug: 'extending', from: 'docs/EXTENDING.md',
         description: 'Adding a style, a piece, a skill, a pack, an agent or a voice.' },
+      { slug: 'translating', from: 'docs/TRANSLATING.md',
+        description: 'Adding a language to the app: one file of words and one line.' },
       { slug: 'decisions', from: 'docs/DECISIONS.md',
         description: 'What has been settled and why.' },
       { slug: 'glossary', from: 'docs/GLOSSARY.md',

@@ -8,6 +8,7 @@ import { OutlineButton } from "../design/Buttons";
 import { Making } from "../design/Making";
 import { announceRemake, remakeLine, sceneNumber } from "./remake";
 import "./remake.css";
+import { t } from "../strings";
 
 /**
  * A scene being made again, in the one progress look: Stop while it is
@@ -47,7 +48,7 @@ export function RemakeMaking({ planId, itemId, remaking, payload, title, onChang
         action={
           state === "failed" ? (
             <OutlineButton disabled={busy} onClick={() => void act(async () => (await client.remakeScene(remaking.outputId, remaking.scene, remaking.note ? { note: remaking.note } : {}), announceRemake(planId, itemId)))}>
-              Try again
+              {t("remake.tryAgain")}
             </OutlineButton>
           ) : undefined
         }

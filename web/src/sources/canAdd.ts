@@ -1,10 +1,12 @@
+import { t } from "../strings";
+
 /** The one line under a drop area: what sources can be. */
-export const CAN_ADD_LINE = "PDFs, docs, books, code, notes, chats, audio & video";
+export const canAddLine = (): string => t("canAdd.line");
 
 /** Everything a source can be, in four groups. Kept to what the engine reads (CHANGES.md, docs/ROADMAP.md). */
-export const CAN_ADD: ReadonlyArray<{ title: string; items: string }> = [
-  { title: "Documents & books", items: "PDF, scans, Word, PowerPoint, Excel, EPUB, LaTeX, ODF, RTF, email, zip" },
-  { title: "Notes & chats", items: "Notion, Obsidian, Kindle, Keep, Bear, Logseq, ChatGPT, Claude, WhatsApp, Telegram" },
-  { title: "Papers & code", items: "arXiv, DOI, BibTeX, Zotero, GitHub repos, code files, Jupyter notebooks" },
-  { title: "Web & media", items: "Web pages, Google Docs, Dropbox, YouTube, podcasts, RSS, recordings, subtitles" },
+export const canAdd = (): ReadonlyArray<{ title: string; items: string }> => [
+  { title: t("canAdd.docsTitle"), items: t("canAdd.docsItems") },
+  { title: t("canAdd.notesTitle"), items: t("canAdd.notesItems") },
+  { title: t("canAdd.papersTitle"), items: t("canAdd.papersItems") },
+  { title: t("canAdd.webTitle"), items: t("canAdd.webItems") },
 ];

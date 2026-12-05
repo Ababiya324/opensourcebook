@@ -1,4 +1,5 @@
 import type { ItemJob } from "../api/types";
+import { t } from "../strings";
 
 /**
  * What a waiting item says under its step, from the engine's words
@@ -15,5 +16,5 @@ export function waitingLine(job: ItemJob | undefined, now: Date = new Date()): s
   const sameDay = at.toDateString() === now.toDateString();
   const time = at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   const when = sameDay ? time : `${at.toLocaleDateString([], { weekday: "long" })} ${time}`;
-  return `${waiting.words} It resets at ${when}.`;
+  return t("planWaiting.resets", { words: waiting.words, when });
 }

@@ -7,6 +7,7 @@ import { OutlineButton, PrimaryButton } from "../design/Buttons";
 import { Icon } from "../design/Icon";
 import { useDismiss } from "../design/useDismiss";
 import "./phoneDialog.css";
+import { t } from "../strings";
 
 /**
  * "Open on your phone", from the bottom-left link on every top-level page:
@@ -25,51 +26,51 @@ export function PhoneDialog({ onClose }: { onClose: () => void }) {
     <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={box} className="pd" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <div className="pd-h">
-          <h2 id={titleId}>Open on your phone</h2>
-          <button type="button" className="ib" aria-label="Close" onClick={onClose}>
+          <h2 id={titleId}>{t("phoneDialog.title")}</h2>
+          <button type="button" className="ib" aria-label={t("phoneDialog.close")} onClick={onClose}>
             <Icon name="x" />
           </button>
         </div>
         {!s ? (
           <p className="pd-note">
-            {status.loading ? "Checking…" : offline ? "Opening Open Sourcebook on a phone needs it started the usual way, with all its parts, not the web app alone." : errorText(status.error)}
+            {status.loading ? t("phoneDialog.checking") : offline ? t("phoneDialog.needsLauncher") : errorText(status.error)}
           </p>
         ) : !s.on ? (
           <div className="pd-off">
-            <p className="pd-note">Open Sourcebook listens on this computer only. Turn this on to watch what you made on your phone, on the same Wi-Fi.</p>
+            <p className="pd-note">{t("phoneDialog.listensHere")}</p>
             <PrimaryButton disabled={busy} icon="share" onClick={() => void act(() => client.phoneOn())}>
-              Open on your phone
+              {t("phoneDialog.title")}
             </PrimaryButton>
           </div>
         ) : (
           <>
             <div className="pd-main">
               {s.code ? (
-                <img className="pd-qr" src={codeSrc(s.code.svg)} alt="QR code to open Open Sourcebook on your phone" width={200} height={200} />
+                <img className="pd-qr" src={codeSrc(s.code.svg)} alt={t("phoneDialog.qrAlt")} width={200} height={200} />
               ) : (
-                <p className="pd-qr none">The last code was used or ran out.</p>
+                <p className="pd-qr none">{t("phoneDialog.codeGone")}</p>
               )}
               <div className="pd-side">
                 <ol>
-                  <li>Be on the same Wi-Fi as this computer.</li>
-                  <li>Point your phone's camera at the code and open the link.</li>
-                  <li>Your phone opens your projects, then the Library tab to watch what you made.</li>
+                  <li>{t("phoneDialog.step1")}</li>
+                  <li>{t("phoneDialog.step2")}</li>
+                  <li>{t("phoneDialog.step3")}</li>
                 </ol>
                 <p className="pd-note">
-                  {s.code ? `The code works once, until ${new Date(s.code.expiresAt).toLocaleTimeString(undefined, { timeStyle: "short" })}. ` : ""}
-                  Each phone pairs once and stays paired.
+                  {s.code ? `${t("phoneDialog.codeOnce", { time: new Date(s.code.expiresAt).toLocaleTimeString(undefined, { timeStyle: "short" }) })} ` : ""}
+                  {t("phoneDialog.pairsOnce")}
                 </p>
                 <div className="pd-acts">
                   <OutlineButton className="soft" disabled={busy} onClick={() => void act(() => client.phoneCode())}>
-                    New code
+                    {t("phoneDialog.newCode")}
                   </OutlineButton>
                   <OutlineButton disabled={busy} onClick={() => void act(() => client.phoneOff())}>
-                    Stop listening on the network
+                    {t("phoneDialog.stopListening")}
                   </OutlineButton>
                 </div>
               </div>
             </div>
-            <p className="pd-warn">Plain HTTP on your home network: it is not encrypted, so use it on a network you trust.</p>
+            <p className="pd-warn">{t("phoneDialog.plainHttp")}</p>
           </>
         )}
         {error !== undefined && (
@@ -79,9 +80,9 @@ export function PhoneDialog({ onClose }: { onClose: () => void }) {
         )}
         {s && (
           <div className="pd-foot">
-            <span>{paired === 0 ? "No phone paired yet" : paired === 1 ? "1 phone paired" : `${paired} phones paired`}</span>
+            <span>{paired === 0 ? t("phoneDialog.pairedNone") : paired === 1 ? t("phoneDialog.pairedOne") : t("phoneDialog.pairedMany", { n: paired })}</span>
             <Link to="/settings#phone" onClick={onClose}>
-              Paired phones in Settings
+              {t("phoneDialog.settingsLink")}
             </Link>
           </div>
         )}

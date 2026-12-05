@@ -15,6 +15,7 @@ import "./made.css";
 import { TalkCount } from "../thread/Thread";
 import { useRemakeWatch } from "../thread/remake";
 import { RemakeMaking } from "../thread/RemakeMaking";
+import { t } from "../strings";
 
 /**
  * One thing made at once (a plan of one item marked `direct`), as it shows
@@ -60,7 +61,7 @@ export function MadeRow({
   const stopped = plan.status === "cancelled" && !made;
   const failed = item.status === "failed";
   const left = making ? timeLeft(item.job) : undefined;
-  const step = making ? (item.job?.step ?? (item.status === "running" ? "Being made" : "Waiting to start")) : undefined;
+  const step = making ? (item.job?.step ?? (item.status === "running" ? t("madeRow.beingMade") : t("madeRow.waitingToStart"))) : undefined;
 
   async function act(run: () => Promise<PlanView>) {
     setBusy(true);
@@ -82,14 +83,14 @@ export function MadeRow({
           <b>{item.title}</b>
           <small>
             {made ? [label, measureText(output?.size)].filter(Boolean).join(" · ") : plannedLine(item, label)}
-            {made && output?.done && <span className="ok"> · done</span>}
+            {made && output?.done && <span className="ok">{t("madeRow.done")}</span>}
           </small>
-          {remakeOf && <small className="from">Remade from “{remakeOf}”</small>}
+          {remakeOf && <small className="from">{t("madeRow.remadeFrom", { title: remakeOf })}</small>}
         </div>
         {talks > 0 && <TalkCount n={talks} />}
         {made &&
           (onPlay ? (
-            <button className={OUTLINE_BUTTON} type="button" aria-label={verb === "Play" ? playLabel(item.title) : `Open ${item.title}`} onClick={() => onPlay(item.outputId!)}>
+            <button className={OUTLINE_BUTTON} type="button" aria-label={verb === "Play" ? playLabel(item.title) : t("madeRow.open", { title: item.title })} onClick={() => onPlay(item.outputId!)}>
               {verb}
             </button>
           ) : (
@@ -114,29 +115,29 @@ export function MadeRow({
             </span>
           )}
           <button className="mini" type="button" disabled={busy} onClick={() => void act(() => client.cancel(plan.id))}>
-            Stop
+            {t("madeRow.stop")}
           </button>
         </div>
       )}
       {failed && (
         <div className="mstate fail" role="status">
-          <span>{item.errorMessage ?? "It could not be made."}</span>
+          <span>{item.errorMessage ?? t("madeRow.couldNot")}</span>
           <button className="mini" type="button" disabled={busy} onClick={() => void act(() => client.retryItem(plan.id, item.id))}>
-            Try again
+            {t("madeRow.tryAgain")}
           </button>
           {item.job?.choice && <ChoiceButton choice={item.job.choice} busy={busy} onChoose={(id) => act(() => client.retryItem(plan.id, item.id, id))} />}
         </div>
       )}
       {stopped && (
         <div className="mstate" role="status">
-          <span>Stopped before it was made.</span>
+          <span>{t("madeRow.stopped")}</span>
           <button className="mini" type="button" disabled={busy} onClick={() => void act(() => client.resume(plan.id))}>
-            Go on
+            {t("madeRow.goOn")}
           </button>
         </div>
       )}
       {made && item.remaking && <RemakeMaking planId={plan.id} itemId={item.id} remaking={item.remaking} onChanged={() => void act(() => client.getPlan(plan.id))} />}
-      {made && !compact && <small className="mhint">Want it different? Just say so here: shorter, simpler, another look, more of it.</small>}
+      {made && !compact && <small className="mhint">{t("madeRow.hint")}</small>}
       <ErrorNotice error={error} />
     </div>
   );

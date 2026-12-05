@@ -6,6 +6,7 @@ import { Confirm } from "../app/Confirm";
 import { Icon } from "../design/Icon";
 import { useDismiss } from "../design/useDismiss";
 import "./sources.css";
+import { t } from "../strings";
 
 /** The ⋯ on a source's row: rename, any actions the place offers, and Remove last. */
 export function SourceMenu({ source, onRename, onRemove, extra }: { source: Source; onRename: () => void; onRemove: () => void; extra?: Array<{ label: string; run: () => void }> }) {
@@ -37,13 +38,13 @@ export function SourceMenu({ source, onRename, onRemove, extra }: { source: Sour
   };
   return (
     <span className="anchor smenu" ref={box}>
-      <button className="x more" type="button" aria-label={`More for ${name}`} title="More" aria-expanded={open} onClick={(e) => toggle(e.currentTarget)}>
+      <button className="x more" type="button" aria-label={t("sourceMenu.moreFor", { name })} title={t("sourceMenu.more")} aria-expanded={open} onClick={(e) => toggle(e.currentTarget)}>
         <Icon name="more" />
       </button>
       {open && (
-        <div className="menu" style={at} role="menu" aria-label={`More for ${name}`}>
+        <div className="menu" style={at} role="menu" aria-label={t("sourceMenu.moreFor", { name })}>
           <button className="mi" type="button" role="menuitem" onClick={pick(onRename)}>
-            Rename
+            {t("sourceMenu.rename")}
           </button>
           {extra?.map((x) => (
             <button key={x.label} className="mi" type="button" role="menuitem" onClick={pick(x.run)}>
@@ -52,7 +53,7 @@ export function SourceMenu({ source, onRename, onRemove, extra }: { source: Sour
           ))}
           <hr />
           <button className="mi danger" type="button" role="menuitem" onClick={pick(onRemove)}>
-            Remove…
+            {t("sourceMenu.remove")}
           </button>
         </div>
       )}
@@ -85,9 +86,9 @@ export function RenameSource({ source, onDone, className }: { source: Source; on
       <input
         className="ipt"
         autoFocus
-        aria-label="Source name"
+        aria-label={t("sourceMenu.nameLabel")}
         maxLength={200}
-        placeholder={source.url ?? "Name"}
+        placeholder={source.url ?? t("sourceMenu.namePlaceholder")}
         value={title}
         disabled={busy}
         onChange={(e) => setTitle(e.target.value)}
@@ -99,7 +100,7 @@ export function RenameSource({ source, onDone, className }: { source: Source; on
         }}
         onBlur={() => !error && void save()}
       />
-      {error !== undefined && <small className="fail">Could not rename it. Try again.</small>}
+      {error !== undefined && <small className="fail">{t("sourceMenu.renameFailed")}</small>}
     </form>
   );
 }
@@ -126,9 +127,9 @@ export function RemoveSource({ source, place, onDone, onCancel }: { source: Sour
     }
   }
   return (
-    <Confirm title={`Remove “${source.title}”?`} action="Remove source" busy={busy} error={error} onConfirm={() => void remove()} onCancel={onCancel}>
-      <p>It leaves {place}. Chats stop using it, and plans not started yet stop reading it.</p>
-      <p>Answers, started plans and things made from it keep their citations, and those still open it.</p>
+    <Confirm title={t("sourceMenu.removeTitle", { title: source.title })} action={t("sourceMenu.removeAction")} busy={busy} error={error} onConfirm={() => void remove()} onCancel={onCancel}>
+      <p>{t("sourceMenu.removeLeaves", { place })}</p>
+      <p>{t("sourceMenu.removeKeeps")}</p>
     </Confirm>
   );
 }

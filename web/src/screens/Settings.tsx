@@ -20,22 +20,23 @@ import { UpdatesSection } from "./settings/UpdatesSection";
 import { useNarrow } from "./settings/useNarrow";
 import { VideosSettings } from "./settings/VideosSettings";
 import { VoiceSettings } from "./settings/VoiceSettings";
+import { t } from "../strings";
 import "./settings.css";
 
 /** Settings' sections, in order; each opens at `/settings#<id>`. Advanced sits apart at the end. */
 const SECTIONS = [
-  { id: "makers", label: "What makes what", view: () => <MakersSettings /> },
-  { id: "providers", label: "Providers", view: () => <ProvidersSection /> },
-  { id: "voice", label: "Voice", view: () => <VoiceSettings /> },
-  { id: "videos", label: "Videos", view: () => <VideosSettings /> },
-  { id: "library", label: "Library", view: () => <LibrarySection /> },
-  { id: "backups", label: "Backups", view: () => <BackupsSection /> },
-  { id: "phone", label: "Phone", view: () => <PhoneSection /> },
-  { id: "reminders", label: "Reminders", view: () => <RemindersSection /> },
-  { id: "appearance", label: "Appearance", view: () => <AppearanceSettings /> },
-  { id: "updates", label: "Updates", view: () => <UpdatesSection /> },
-  { id: "advanced", label: "Advanced", view: () => <AdvancedSettings /> },
-] as const satisfies ReadonlyArray<{ id: string; label: string; view: () => ReactNode }>;
+  { id: "makers", label: () => t("settings.makers"), view: () => <MakersSettings /> },
+  { id: "providers", label: () => t("settings.providers"), view: () => <ProvidersSection /> },
+  { id: "voice", label: () => t("settings.voice"), view: () => <VoiceSettings /> },
+  { id: "videos", label: () => t("settings.videos"), view: () => <VideosSettings /> },
+  { id: "library", label: () => t("settings.library"), view: () => <LibrarySection /> },
+  { id: "backups", label: () => t("settings.backups"), view: () => <BackupsSection /> },
+  { id: "phone", label: () => t("settings.phone"), view: () => <PhoneSection /> },
+  { id: "reminders", label: () => t("settings.reminders"), view: () => <RemindersSection /> },
+  { id: "appearance", label: () => t("settings.appearance"), view: () => <AppearanceSettings /> },
+  { id: "updates", label: () => t("settings.updates"), view: () => <UpdatesSection /> },
+  { id: "advanced", label: () => t("settings.advanced"), view: () => <AdvancedSettings /> },
+] as const satisfies ReadonlyArray<{ id: string; label: () => string; view: () => ReactNode }>;
 
 type SectionId = (typeof SECTIONS)[number]["id"];
 
@@ -59,15 +60,15 @@ export function Settings() {
   const narrow = useNarrow();
   const asked = sectionOf(hash, params);
   const current = SECTIONS.find((s) => s.id === (asked ?? "makers"))!;
-  useTitle(asked && asked !== "makers" ? `${current.label} · Settings` : "Settings");
+  useTitle(asked && asked !== "makers" ? t("settings.sectionTitle", { section: current.label() }) : t("settings.title"));
 
   if (narrow && (asked === undefined || asked === "makers")) return <PhoneIndex />;
   if (narrow) {
     return (
       <div className="settings sx narrow">
-        <Link className="sx-back" to="/settings" aria-label="Back to Settings">
+        <Link className="sx-back" to="/settings" aria-label={t("settings.backToSettings")}>
           <Icon name="chev-l" />
-          Settings
+          {t("settings.title")}
         </Link>
         <div className="sx-main">{current.view()}</div>
       </div>
@@ -76,11 +77,11 @@ export function Settings() {
   return (
     <div className="settings sx">
       <aside className="sx-side">
-        <h1>Settings</h1>
-        <nav aria-label="Settings sections">
+        <h1>{t("settings.title")}</h1>
+        <nav aria-label={t("settings.sectionsNav")}>
           {SECTIONS.map((s) => (
             <Link key={s.id} to={{ hash: `#${s.id}` }} className={`${s.id === current.id ? "on" : ""}${s.id === "advanced" ? " apart" : ""}`} aria-current={s.id === current.id ? "page" : undefined}>
-              {s.label}
+              {s.label()}
             </Link>
           ))}
         </nav>
@@ -100,25 +101,25 @@ function PhoneIndex() {
   const ready = providers?.providers.filter(usable).length;
   const service = voice.data?.service ? voice.data.services.find((s) => s.id === voice.data?.service) : undefined;
   const words: Partial<Record<SectionId, { text: string; warn?: boolean }>> = {
-    ...(ready !== undefined ? { providers: { text: `${ready} ready`, ...(ready === 0 ? { warn: true } : {}) } } : {}),
-    ...(voice.data ? { voice: service ? { text: service.label } : { text: "Not set up", warn: true } } : {}),
-    ...(phone.data ? { phone: { text: phone.data.on ? "Listening" : "Off" } } : {}),
-    reminders: { text: { on: "On", off: "Off", blocked: "Blocked", unsupported: "Not on this browser" }[reminderState()] },
+    ...(ready !== undefined ? { providers: { text: t("settings.ready", { n: ready }), ...(ready === 0 ? { warn: true } : {}) } } : {}),
+    ...(voice.data ? { voice: service ? { text: service.label } : { text: t("settings.notSetUp"), warn: true } } : {}),
+    ...(phone.data ? { phone: { text: phone.data.on ? t("settings.listening") : t("settings.off") } } : {}),
+    reminders: { text: { on: t("settings.on"), off: t("settings.off"), blocked: t("settings.blocked"), unsupported: t("settings.notOnThisBrowser") }[reminderState()] },
     appearance: { text: THEME_CHOICES.find((c) => c.value === theme)?.label ?? "" },
-    ...(updates.view ? { updates: { text: updateShown(updates.view) ? "Update available" : updates.view.current } } : {}),
+    ...(updates.view ? { updates: { text: updateShown(updates.view) ? t("settings.updateAvailable") : updates.view.current } } : {}),
   };
   return (
     <div className="settings sxp">
       <header className="sxp-top">
-        <Link className="ib" to="/" aria-label="Back">
+        <Link className="ib" to="/" aria-label={t("settings.back")}>
           <Icon name="chev-l" />
         </Link>
-        <h1>Settings</h1>
+        <h1>{t("settings.title")}</h1>
       </header>
       <MakersPhoneList />
-      <section className="sxp-group" aria-label="More">
+      <section className="sxp-group" aria-label={t("settings.more")}>
         <div className="sxp-gh">
-          <h2>More</h2>
+          <h2>{t("settings.more")}</h2>
         </div>
         <ul className="sxp-list">
           {SECTIONS.filter((s) => s.id !== "makers").map((s) => {
@@ -126,7 +127,7 @@ function PhoneIndex() {
             return (
               <li key={s.id}>
                 <Link className="sxp-row" to={{ hash: `#${s.id}` }}>
-                  <span className="sxp-name">{s.label}</span>
+                  <span className="sxp-name">{s.label()}</span>
                   {w && <span className={`sxp-word${w.warn ? " warn" : ""}`}>{w.text}</span>}
                   <Icon name="chev-r" className="ico sxp-chev" />
                 </Link>

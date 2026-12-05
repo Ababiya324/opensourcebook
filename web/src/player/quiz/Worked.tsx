@@ -2,6 +2,7 @@ import { useState } from "react";
 import { entryBoxes, stepRight, type EntryStep } from "../quizGrade";
 import { LETTERS, type PieceProps } from "./piece";
 import type { WorkedResponse } from "./rules";
+import { t } from "../../strings";
 
 /** The answer a typed step takes, as the person would write it: "52.5 cm". */
 function answerText(s: EntryStep): string {
@@ -64,7 +65,7 @@ export function Worked({ q, response, reveal, onAnswer: onChange }: PieceProps) 
                       // The next step's box takes the typing once the one before is checked.
                       autoFocus={!done && k === 0 && i > 0 && i === open}
                       inputMode={/^-?[\d.,/ ]+$/.test(boxes[k]![0] ?? "") ? "decimal" : "text"}
-                      aria-label={boxes.length === 1 ? `Step ${i + 1} answer` : `Step ${i + 1} answer ${k + 1}`}
+                      aria-label={boxes.length === 1 ? t("quizPieces.stepAnswer", { n: i + 1 }) : t("quizPieces.stepAnswerN", { n: i + 1, k: k + 1 })}
                       disabled={done}
                       value={done ? (shown ? "" : ((g?.value as string[])[k] ?? "")) : (draft[k] ?? "")}
                       onChange={(e) => {
@@ -78,28 +79,28 @@ export function Worked({ q, response, reveal, onAnswer: onChange }: PieceProps) 
                 ))}
                 {!done && (
                   <button className="btn small" type="submit">
-                    Check
+                    {t("quizPieces.check")}
                   </button>
                 )}
               </form>
             )}
             {s.input === "entries" && s.form && !done && <small className="d">{s.form}</small>}
-            {done && ok && <small className="d">Right.</small>}
+            {done && ok && <small className="d">{t("quizVerdict.right")}</small>}
             {done && shown && (
               <small className="d">
-                Shown: <b>{s.input === "choice" ? s.options[s.answer] : answerText(s)}</b>. This step doesn&apos;t count; the others still do.
+                {t("quizPieces.shown")}<b>{s.input === "choice" ? s.options[s.answer] : answerText(s)}</b>{t("quizPieces.shownCost")}
               </small>
             )}
             {done && !shown && !ok && reveal && (
               <small className="d">
-                Not quite. The answer: <b>{s.input === "choice" ? s.options[s.answer] : answerText(s)}</b>.
+                {t("quizPieces.notQuiteAnswer")}<b>{s.input === "choice" ? s.options[s.answer] : answerText(s)}</b>{t("quizPieces.fullStop")}
               </small>
             )}
             {!done && (
               <span className="qhelp">
-                {s.hint && <small className="d">Hint: {s.hint}</small>}
+                {s.hint && <small className="d">{t("quizPieces.hint", { hint: s.hint })}</small>}
                 <button className="link small" type="button" onClick={() => check(i, s.input === "choice" ? -1 : boxes.map(() => ""), true)}>
-                  Show this step (it won&apos;t count)
+                  {t("quizPieces.showStep")}
                 </button>
               </span>
             )}

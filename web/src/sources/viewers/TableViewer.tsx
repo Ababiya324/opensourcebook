@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { ViewerProps } from "./types";
 import { looksNumeric, numericColumns, readTables } from "./tables";
+import { t } from "../../strings";
 
 /** The most rows drawn at once; a longer sheet says how many more there are. */
 const MAX_ROWS = 1_000;
@@ -22,7 +23,7 @@ export function TableViewer({ text, source }: ViewerProps) {
   if (!sheet) return null;
   const [head = [], ...body] = sheet.rows;
   const shown = body.slice(0, MAX_ROWS);
-  const name = (i: number) => sheets[i]?.name || `Sheet ${i + 1}`;
+  const name = (i: number) => sheets[i]?.name || t("sourceViewer.sheet", { n: i + 1 });
   const move = (e: KeyboardEvent) => {
     const to = e.key === "ArrowRight" ? at + 1 : e.key === "ArrowLeft" ? at - 1 : e.key === "Home" ? 0 : e.key === "End" ? sheets.length - 1 : undefined;
     if (to === undefined) return;
@@ -34,7 +35,7 @@ export function TableViewer({ text, source }: ViewerProps) {
   return (
     <div className="vw-table">
       {sheets.length > 1 && (
-        <div className="vw-sheets" role="tablist" aria-label="Sheets" onKeyDown={move}>
+        <div className="vw-sheets" role="tablist" aria-label={t("sourceViewer.sheets")} onKeyDown={move}>
           {sheets.map((_, i) => (
             <button key={i} ref={(el) => void (tabs.current[i] = el)} type="button" role="tab" aria-selected={i === at} tabIndex={i === at ? 0 : -1} onClick={() => setPicked(i)}>
               {name(i)}
@@ -42,7 +43,7 @@ export function TableViewer({ text, source }: ViewerProps) {
           ))}
         </div>
       )}
-      <div className="vw-grid" role="region" aria-label={sheets.length > 1 ? name(at) : `${source.title}, table`} tabIndex={0}>
+      <div className="vw-grid" role="region" aria-label={sheets.length > 1 ? name(at) : t("sourceViewer.tableOf", { title: source.title })} tabIndex={0}>
         <table>
           <thead>
             <tr>
@@ -67,8 +68,8 @@ export function TableViewer({ text, source }: ViewerProps) {
         </table>
       </div>
       <p className="vw-count">
-        {body.length} row{body.length === 1 ? "" : "s"} · {head.length} column{head.length === 1 ? "" : "s"}
-        {body.length > shown.length && <> · the first {shown.length} shown; Text has the rest</>}
+        {t(body.length === 1 ? "sourceViewer.rowOne" : "sourceViewer.rowMany", { n: body.length })} · {t(head.length === 1 ? "sourceViewer.columnOne" : "sourceViewer.columnMany", { n: head.length })}
+        {body.length > shown.length && <>{t("sourceViewer.firstShown", { n: shown.length })}</>}
       </p>
     </div>
   );

@@ -1,17 +1,18 @@
 import type { ChatCommand, FormatDescriptor } from "../../api/types";
 import { findFormat } from "../../design/formatLook";
+import { t } from "../../strings";
 
 /** How long ago, in a few plain words: "now", "5 min ago", "3 hours ago", "yesterday", "2 days ago". */
 export function ago(at: string, now: number): string {
   const ms = now - Date.parse(at);
-  if (!Number.isFinite(ms) || ms < 60_000) return "now";
+  if (!Number.isFinite(ms) || ms < 60_000) return t("chatWords.now");
   const minutes = Math.round(ms / 60_000);
-  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 60) return t("chatWords.minutesAgo", { n: minutes });
   const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours} hour${hours === 1 ? "" : "s"} ago`;
+  if (hours < 24) return hours === 1 ? t("chatWords.hourAgo", { n: hours }) : t("chatWords.hoursAgo", { n: hours });
   const days = Math.round(hours / 24);
-  if (days === 1) return "yesterday";
-  if (days < 30) return `${days} days ago`;
+  if (days === 1) return t("chatWords.yesterday");
+  if (days < 30) return t("chatWords.daysAgo", { n: days });
   return new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }
 
@@ -23,11 +24,11 @@ export function helpLine(commands: readonly ChatCommand[], formats: readonly For
     .map((c) => {
       const f = findFormat(formats, c.format!);
       const word = f?.singular ?? f?.label ?? c.title;
-      return `${/^[aeiou]/i.test(word) ? "an" : "a"} ${word}`;
+      return /^[aeiou]/i.test(word) ? t("chatWords.anShape", { word }) : t("chatWords.aShape", { word });
     });
   const plan = commands.some((c) => c.group === "plan");
-  const asked = [...shapes, ...(plan ? ["a plan"] : [])];
-  if (asked.length === 0) return "Ask about your sources here; every answer shows the spot it came from.";
-  const list = asked.length === 1 ? asked[0] : `${asked.slice(0, -1).join(", ")} or ${asked.at(-1)}`;
-  return `Ask for ${list} here and its make sheet opens on the right, filled in.`;
+  const asked = [...shapes, ...(plan ? [t("chatWords.aPlan")] : [])];
+  if (asked.length === 0) return t("chatWords.helpNone");
+  const list = asked.length === 1 ? asked[0]! : t("chatWords.listOr", { list: asked.slice(0, -1).join(", "), last: asked.at(-1)! });
+  return t("chatWords.help", { list });
 }

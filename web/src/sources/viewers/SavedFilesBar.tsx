@@ -1,5 +1,6 @@
 import { Icon } from "../../design/Icon";
 import "./rich-viewers.css";
+import { t } from "../../strings";
 
 export interface SavedSourceFile { name: string; mime?: string; url?: string; size?: number }
 
@@ -36,24 +37,24 @@ export function SavedFilesBar({ files = [], originalUrl, originalDownloads = fal
   const original = safeUrl(originalUrl);
   if (!files.length && !original) return null;
   const sounds = files.filter((f) => isAudio(f) && safeUrl(f.url));
-  return <section className="rsv-files" aria-label="Saved files">
+  return <section className="rsv-files" aria-label={t("sourceViewer.savedFiles")}>
     <div className="rsv-files-row">
-      {files.length > 0 && <span className="rsv-files-label">Kept</span>}
+      {files.length > 0 && <span className="rsv-files-label">{t("sourceViewer.kept")}</span>}
       {files.length > 0 && <ul>{files.map((file, i) => {
         const url = safeUrl(file.url);
         const size = sizeLabel(file.size);
         return <li key={i} className="rsv-file">
           {url
-            ? <a className="rsv-file-save" href={url} download={file.name} aria-label={`Download ${file.name}`}><Icon name="download" /></a>
+            ? <a className="rsv-file-save" href={url} download={file.name} aria-label={t("sourceViewer.download", { name: file.name })}><Icon name="download" /></a>
             : <span className="rsv-file-save"><Icon name="download" /></span>}
-          {url ? <a className="rsv-file-name" href={url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${file.name}`}>{file.name}</a> : <span className="rsv-file-name">{file.name}</span>}
+          {url ? <a className="rsv-file-name" href={url} target="_blank" rel="noopener noreferrer" aria-label={t("sourceViewer.open", { name: file.name })}>{file.name}</a> : <span className="rsv-file-name">{file.name}</span>}
           {size && <small>{size}</small>}
         </li>;
       })}</ul>}
-      {original && <a className="rsv-original" href={original} target="_blank" rel="noopener noreferrer" aria-label={originalDownloads ? "Download the original" : "Open the original"}>
-        Original<Icon name={originalDownloads ? "download" : "share"} />
+      {original && <a className="rsv-original" href={original} target="_blank" rel="noopener noreferrer" aria-label={originalDownloads ? t("sourceViewer.downloadOriginal") : t("sourceViewer.openOriginal")}>
+        {t("sourceViewer.original")}<Icon name={originalDownloads ? "download" : "share"} />
       </a>}
     </div>
-    {sounds.map((file, i) => <audio key={i} controls preload="none" src={safeUrl(file.url)} aria-label={`Listen to ${file.name}`} />)}
+    {sounds.map((file, i) => <audio key={i} controls preload="none" src={safeUrl(file.url)} aria-label={t("sourceViewer.listenTo", { name: file.name })} />)}
   </section>;
 }

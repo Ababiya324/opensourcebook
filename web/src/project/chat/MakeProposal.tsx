@@ -8,6 +8,7 @@ import { pickWords } from "../../plan/panelModel";
 import type { PieceProps } from "../pieces";
 import { useChatActions } from "./actions";
 import { proposalLine } from "./commands";
+import { t } from "../../strings";
 
 /**
  * A thing asked for in the chat (engine/docs/api.md, "Making one thing"):
@@ -27,22 +28,22 @@ export function MakePieceView({ piece, message, index }: PieceProps<MakePiece>) 
       <p className="mkp closed" role="note">
         <FormatTile id={piece.format} formats={formats} size="sm" />
         <span>
-          {piece.title || `A ${shape}`} <small>· not made</small>
+          {piece.title || t("makeProposal.aShape", { shape })} <small>{t("makeProposal.notMade")}</small>
         </span>
       </p>
     );
   const picked = format && agentField(format, "maker") ? rowPick(format, piece.settings, "maker", providers?.picks).pick : null;
   const maker = picked && format ? pickWords(picked, providers?.providers ?? [], turnKindOf(format, "maker")) : undefined;
   return (
-    <div className="mkp" role="group" aria-label={`${piece.title || shape}, its make sheet`}>
+    <div className="mkp" role="group" aria-label={t("makeProposal.label", { title: piece.title || shape })}>
       <FormatTile id={piece.format} formats={formats} size="sm" />
       <span className="mkp-tx">
-        <b>{piece.title || `A ${shape}`}</b>
+        <b>{piece.title || t("makeProposal.aShape", { shape })}</b>
         <small>{piece.issues.length > 0 ? piece.issues[0] : proposalLine(shape, piece.plannedAs, maker)}</small>
       </span>
       {chat && index !== undefined && (
         <button type="button" className="obtn" onClick={() => chat.openMake(piece, message.id, index)}>
-          Open its sheet
+          {t("makeProposal.openSheet")}
         </button>
       )}
     </div>

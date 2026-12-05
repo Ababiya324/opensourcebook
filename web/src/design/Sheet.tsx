@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { Icon } from "./Icon";
 import { OutlineButton, PrimaryButton } from "./Buttons";
+import { t } from "../strings";
 
 /** Set by a host that already dims the page behind its view (the project's right column on a phone), so a sheet inside draws no second scrim. */
 // eslint-disable-next-line react-refresh/only-export-components -- the context belongs beside the sheet that reads it.
@@ -32,7 +33,7 @@ export interface SheetProps {
  * with Cancel and one filled button. At phone width it rises from the bottom
  * over a dimmed page, with a close button and only the filled button.
  */
-export function Sheet({ title, icon, onClose, closeLabel = "Back", children, primary, cancelLabel = "Cancel" }: SheetProps) {
+export function Sheet({ title, icon, onClose, closeLabel = t("sheet.back"), children, primary, cancelLabel = t("sheet.cancel") }: SheetProps) {
   const heading = useId();
   const dimmed = useContext(ScrimDrawn);
   const host = useContext(ScrimClose);
@@ -66,7 +67,7 @@ export function Sheet({ title, icon, onClose, closeLabel = "Back", children, pri
           </button>
           {icon}
           <h2 id={heading}>{title}</h2>
-          <button type="button" className="ib sheet-close" aria-label="Close" onClick={onClose}>
+          <button type="button" className="ib sheet-close" aria-label={t("sheet.close")} onClick={onClose}>
             <Icon name="x" />
           </button>
         </header>

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useApi } from "../app/context";
 import { useThisComputer } from "../app/thisComputer";
+import { t } from "../strings";
 
 /**
  * "Show job files": opens the folder a job works in (a video's sources, what was read from them, the agent's work) in
@@ -18,7 +19,7 @@ export function JobFiles({ jobId }: { jobId: string }) {
     try {
       await client.showJobFiles(jobId);
     } catch (e) {
-      setProblem(e instanceof Error ? e.message : "The folder could not be opened.");
+      setProblem(e instanceof Error ? e.message : t("planJobFiles.failed"));
     } finally {
       setOpening(false);
     }
@@ -26,7 +27,7 @@ export function JobFiles({ jobId }: { jobId: string }) {
   return (
     <div className="itnote quiet">
       <button className="mini" type="button" disabled={opening} onClick={() => void show()}>
-        Show job files
+        {t("planJobFiles.show")}
       </button>
       {problem && <span role="status">{problem}</span>}
     </div>

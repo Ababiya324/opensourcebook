@@ -1,7 +1,8 @@
 import type { FormatDescriptor } from "../../api/types";
 import { FormatTile } from "../../design/FormatTile";
 import { Icon } from "../../design/Icon";
-import { detailOf, marked, MENTION_TABS, type MentionGroup, type Mentionable } from "../mentions";
+import { detailOf, groupWords, marked, MENTION_TABS, type MentionGroup, type Mentionable } from "../mentions";
+import { t } from "../../strings";
 
 /**
  * The list `@` opens: tabs for what to point at, then what matches the
@@ -33,8 +34,8 @@ export function AtMenu({
   onHover: (index: number) => void;
 }) {
   return (
-    <div className="cpop at" role="listbox" aria-label="Mention">
-      <div className="cpop-tabs" role="group" aria-label="Show">
+    <div className="cpop at" role="listbox" aria-label={t("atMenu.mention")}>
+      <div className="cpop-tabs" role="group" aria-label={t("atMenu.show")}>
         {MENTION_TABS.map((t, i) => (
           <button key={t.label} type="button" aria-pressed={i === tab} onMouseDown={(e) => e.preventDefault()} onClick={() => onTab(i)}>
             {t.label}
@@ -42,12 +43,12 @@ export function AtMenu({
         ))}
       </div>
       <div className="cpop-sc">
-        {found.length === 0 && <p className="cpop-none">{query ? `Nothing in this project matches “${query}”.` : "Nothing here yet."}</p>}
+        {found.length === 0 && <p className="cpop-none">{query ? t("atMenu.noMatch", { query }) : t("atMenu.nothing")}</p>}
         {found.map((m, i) => (
           <div key={m.key}>
             {(i === 0 || found[i - 1]!.group !== m.group) && (
               <div className="cpop-h" aria-hidden="true">
-                {m.group}
+                {groupWords(m.group)}
               </div>
             )}
             <div role="option" aria-selected={i === active} className={`cpop-row${i === active ? " on" : ""}`} onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => onHover(i)} onClick={() => onPick(m)}>
@@ -70,9 +71,9 @@ export function AtMenu({
         ))}
       </div>
       <div className="cpop-keys" aria-hidden="true">
-        <span>↑ ↓ to move</span>
-        <span>Enter to add</span>
-        <span>Esc to close</span>
+        <span>{t("atMenu.keysMove")}</span>
+        <span>{t("atMenu.keysAdd")}</span>
+        <span>{t("atMenu.keysClose")}</span>
       </div>
     </div>
   );
@@ -83,7 +84,7 @@ function More({ of, onTab }: { of: { group: MentionGroup; count: number; tab: nu
   if (!of) return null;
   return (
     <button type="button" className="cpop-more" onMouseDown={(e) => e.preventDefault()} onClick={() => onTab(of.tab)}>
-      {of.count} more in {MENTION_TABS[of.tab]!.label}
+      {t("atMenu.more", { n: of.count, tab: MENTION_TABS[of.tab]!.label })}
     </button>
   );
 }

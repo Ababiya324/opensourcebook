@@ -1,6 +1,7 @@
 import { createContext, useContext } from "react";
 import type { ApiClient } from "../api/client";
 import type { UpdateView } from "../api/types";
+import { t } from "../strings";
 
 /**
  * Updates inside the app: which version this copy is, whether a newer one is out, and "Update and restart". In the
@@ -23,7 +24,7 @@ export function desktopUpdates(): UpdatesSource | undefined {
   if (!u || typeof u.view !== "function" || typeof u.check !== "function" || typeof u.apply !== "function") return undefined;
   const call = (f: unknown) => async () => {
     const view = (await (f as () => Promise<unknown>)()) as UpdateView | undefined;
-    if (!view) throw new Error("The app did not answer about updates.");
+    if (!view) throw new Error(t("updates.noAnswer"));
     return view;
   };
   return {

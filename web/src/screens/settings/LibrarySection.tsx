@@ -5,6 +5,7 @@ import { ErrorNotice } from "../../app/Status";
 import { useLoad } from "../../app/useLoad";
 import { useThisComputer } from "../../app/thisComputer";
 import { SectionHead } from "./SectionHead";
+import { t } from "../../strings";
 
 /**
  * Settings › Library: the folder finished videos are copied into, one folder per project (a project linked to a
@@ -34,35 +35,35 @@ export function LibrarySection() {
 
   return (
     <section className="sx-sec" aria-labelledby={heading}>
-      <SectionHead id={heading} title="Library">
-        Where finished videos are saved on this computer, in a folder for each project. Open Sourcebook never moves, renames or deletes anything in it.
+      <SectionHead id={heading} title={t("settings.library")}>
+        {t("librarySection.lead")}
       </SectionHead>
       <div className="card sx-rows">
-        <section className="sx-arow" aria-label="Library folder">
-          <b>Library folder</b>
+        <section className="sx-arow" aria-label={t("librarySection.folder")}>
+          <b>{t("librarySection.folder")}</b>
           {library.loading && !library.data ? (
-            <p>Checking…</p>
+            <p>{t("librarySection.checking")}</p>
           ) : library.data ? (
             <p>
               <code>{library.data.folder}</code>
-              {!library.data.chosen && " (the usual one)"}
+              {!library.data.chosen && t("librarySection.usualOne")}
             </p>
           ) : (
-            <p>Only when Open Sourcebook runs on your own computer.</p>
+            <p>{t("librarySection.onlyOwnComputer")}</p>
           )}
           {here && library.data && !changing && (
             <span className="fl-acts">
               <button className="mini" type="button" onClick={() => setChanging(true)}>
-                Change
+                {t("librarySection.change")}
               </button>
               {library.data.chosen && (
                 <button className="link small" type="button" disabled={busy} onClick={() => void pick(null)}>
-                  Use the usual one
+                  {t("librarySection.useUsual")}
                 </button>
               )}
             </span>
           )}
-          {here && changing && <FolderField label="Library folder" action="Use this folder" busy={busy} onPick={(folder) => void pick(folder)} onCancel={() => setChanging(false)} />}
+          {here && changing && <FolderField label={t("librarySection.folder")} action={t("librarySection.useThisFolder")} busy={busy} onPick={(folder) => void pick(folder)} onCancel={() => setChanging(false)} />}
           <ErrorNotice error={error} />
         </section>
       </div>

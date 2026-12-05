@@ -9,6 +9,7 @@ import { useDismiss } from "../../design/useDismiss";
 import { chatDefault, choices, onRail, said, shownChoice, shownEffort, usable } from "../providers";
 import { pickerState, type ProviderLoad } from "./providerLoad";
 import { useScrollFade } from "./scrollFade";
+import { t } from "../../strings";
 
 /**
  * "Chat answers with": the model that answers this chat, and only that.
@@ -51,19 +52,19 @@ export function ChatPicker({
   const dflt: { pick?: string; effort?: string } = providers ? chatDefault(providers) : {};
   const shown = shownChoice(rail, picked ?? dflt.pick, "chat");
   const state = pickerState(providers, load, Boolean(shown) && rail.some(usable));
-  if (state === "waiting") return <span className="cpick cpick-wait" role="status" aria-label="Finding who answers the chat" />;
+  if (state === "waiting") return <span className="cpick cpick-wait" role="status" aria-label={t("chatPicker.finding")} />;
   if (state === "failed")
     return (
       <button type="button" className="cpick warn" onClick={() => onRetry?.()}>
         <span className="dot" aria-hidden="true" />
-        <span>Couldn&apos;t reach the engine. Try again.</span>
+        <span>{t("chatPicker.failed")}</span>
       </button>
     );
   if (state === "setUp")
     return (
       <Link className="cpick warn" to="/settings#providers">
         <span className="dot" aria-hidden="true" />
-        <span>Set up a provider</span>
+        <span>{t("chatPicker.setUp")}</span>
       </Link>
     );
   if (state !== "picker" || !shown) return null;
@@ -78,24 +79,24 @@ export function ChatPicker({
         className="cpick"
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={`Chat answers with ${shown.provider.label}, ${shown.label}${now ? `, ${now.label}` : ""}. Change`}
+        aria-label={now ? t("chatPicker.answersWithEffort", { provider: shown.provider.label, model: shown.label, effort: now.label }) : t("chatPicker.answersWith", { provider: shown.provider.label, model: shown.label })}
         disabled={disabled}
         onClick={() => (open ? setOpen(false) : (setTab(undefined), setOpen(true)))}
       >
-        <span className="cpick-lead">Chat answers with</span>
+        <span className="cpick-lead">{t("chatPicker.lead")}</span>
         <ProviderMark mark={shown.provider.mark} label={shown.provider.label} size={14} />
         <b>{words}</b>
         <Icon name="down" />
       </button>
       {open && (
-        <div className="cpop chatpick" role="dialog" aria-label="Who answers this chat">
+        <div className="cpop chatpick" role="dialog" aria-label={t("chatPicker.who")}>
           <header className="chatpick-hd">
-            <b>Who answers this chat</b>
-            <p>Only the chat. It never decides what makes a video, a quiz or anything else: each is set in its own make sheet.</p>
+            <b>{t("chatPicker.who")}</b>
+            <p>{t("chatPicker.onlyChat")}</p>
           </header>
           <div className="chatpick-body">
-            <div className="chatpick-rail" role="tablist" aria-label="Providers" aria-orientation="vertical">
-              <span className="chatpick-lbl">Providers</span>
+            <div className="chatpick-rail" role="tablist" aria-label={t("chatPicker.providers")} aria-orientation="vertical">
+              <span className="chatpick-lbl">{t("chatPicker.providers")}</span>
               {rail.map((p) => (
                 <button key={p.id} type="button" role="tab" aria-selected={p.id === current.id} className={`${p.id === current.id ? "on" : ""}${usable(p) ? "" : " dim"}`} onClick={() => setTab(p.id)}>
                   <ProviderMark mark={p.mark} label={p.label} size={16} dim={!usable(p)} />
@@ -108,13 +109,13 @@ export function ChatPicker({
                 <div className="chatpick-setup">
                   <p>{said(current)}</p>
                   <Link to={`/settings?provider=${encodeURIComponent(current.id)}#providers`} onClick={() => setOpen(false)}>
-                    How to connect
+                    {t("chatPicker.howToConnect")}
                   </Link>
                 </div>
               ) : (
                 <>
-                  <span className="chatpick-lbl">Model</span>
-                  <div className="chatpick-models" role="listbox" aria-label="Models">
+                  <span className="chatpick-lbl">{t("chatPicker.model")}</span>
+                  <div className="chatpick-models" role="listbox" aria-label={t("chatPicker.models")}>
                     {choices(current).map((c) => {
                       const on = c.pick === shown.pick;
                       // The tier its connector declares for the model, in plain words; none declared, no line.
@@ -132,8 +133,8 @@ export function ChatPicker({
                   </div>
                   {current.id === shown.provider.id && current.efforts.length > 0 && (
                     <>
-                      <span className="chatpick-lbl">Effort</span>
-                      <Segmented label="Effort" options={current.efforts.map((e) => ({ value: e.id, label: e.label }))} value={now?.id ?? ""} onChange={(e) => e !== now?.id && onEffort(e)} />
+                      <span className="chatpick-lbl">{t("chatPicker.effort")}</span>
+                      <Segmented label={t("chatPicker.effort")} options={current.efforts.map((e) => ({ value: e.id, label: e.label }))} value={now?.id ?? ""} onChange={(e) => e !== now?.id && onEffort(e)} />
                     </>
                   )}
                 </>
@@ -141,9 +142,9 @@ export function ChatPicker({
             </div>
           </div>
           <footer className="chatpick-ft">
-            <span>Kept for this chat. New chats start from your default.</span>
+            <span>{t("chatPicker.kept")}</span>
             <Link to="/settings#makers" onClick={() => setOpen(false)}>
-              Defaults in Settings
+              {t("chatPicker.defaults")}
             </Link>
           </footer>
         </div>

@@ -1,4 +1,5 @@
 import { LETTERS, type PieceProps } from "./piece";
+import { t } from "../../strings";
 
 /** One right option among several: tap it, or press its letter. */
 export function Choice({ q, response, reveal: afterEach, onAnswer }: PieceProps) {
@@ -7,7 +8,7 @@ export function Choice({ q, response, reveal: afterEach, onAnswer }: PieceProps)
   const reveal = afterEach && picked !== undefined;
   const onPick = (i: number) => onAnswer({ choice: i });
   return (
-    <div className="qopts" role="group" aria-label="Options">
+    <div className="qopts" role="group" aria-label={t("quizPieces.options")}>
       {(q.options ?? []).map((o, i) => {
         const cls = reveal ? (i === q.answer ? " right" : i === picked ? " wrong" : "") : i === picked ? " on" : "";
         return (

@@ -13,6 +13,7 @@ import { mediaUrl } from "./media";
 import { citeLink } from "./progress";
 import type { PlayerProps } from "./players";
 import { useChrome } from "./useChrome";
+import { t } from "../strings";
 import "./stage.css";
 import "./guide.css";
 
@@ -106,7 +107,7 @@ export function GuidePlayer({ output: given, sources, complete, onOpenCite, here
       setDraft(leave ? undefined : draftOf(asGuide(kept.payload), asGuide(kept.payload).title || kept.title));
     } catch (error) {
       setDraft(d);
-      setProblem(error instanceof Error ? error.message : "It could not be saved.");
+      setProblem(error instanceof Error ? error.message : t("guidePlayer.notSaved"));
     } finally {
       setSaving(false);
     }
@@ -114,12 +115,12 @@ export function GuidePlayer({ output: given, sources, complete, onOpenCite, here
 
   const tools = editing ? (
     <button type="button" className="gdone" disabled={saving} onClick={() => void keepDraft(draft, true)}>
-      {saving ? "Saving…" : "Done changing"}
+      {saving ? t("guidePlayer.saving") : t("guidePlayer.doneChanging")}
     </button>
   ) : (
     <>
-      {app?.client && <OutlineButton onClick={() => setDraft(draftOf(guide, title))}>Change it</OutlineButton>}
-      <OutlineButton onClick={print}>Print</OutlineButton>
+      {app?.client && <OutlineButton onClick={() => setDraft(draftOf(guide, title))}>{t("guidePlayer.changeIt")}</OutlineButton>}
+      <OutlineButton onClick={print}>{t("guidePlayer.print")}</OutlineButton>
     </>
   );
 
@@ -142,11 +143,11 @@ export function GuidePlayer({ output: given, sources, complete, onOpenCite, here
                 <h2>{title}</h2>
                 {guide.about && <p className="gabout">{guide.about}</p>}
                 {guide.lengthNote && <p className="gnote">{guide.lengthNote}</p>}
-                {guide.editedAt && differsFromMaker(guide) && <p className="gnote">Changed by you {when(guide.editedAt)}.</p>}
+                {guide.editedAt && differsFromMaker(guide) && <p className="gnote">{t("guidePlayer.changedByYouWhen", { when: when(guide.editedAt) })}</p>}
               </header>
-              {guide.sections.length === 0 && <p className="gnote">This guide has nothing in it yet.</p>}
+              {guide.sections.length === 0 && <p className="gnote">{t("guidePlayer.empty")}</p>}
               {guide.sections.map((s) => (
-                <section key={s.id} className="gsec" aria-label={s.title || "Section"}>
+                <section key={s.id} className="gsec" aria-label={s.title || t("guidePlayer.section")}>
                   {s.title && <h3>{s.title}</h3>}
                   <ul>
                     {s.points.map((p) => (
@@ -156,11 +157,11 @@ export function GuidePlayer({ output: given, sources, complete, onOpenCite, here
                 </section>
               ))}
               {marks.length > 0 && (
-                <ol className="gsources" aria-label="Sources">
+                <ol className="gsources" aria-label={t("guidePlayer.sources")}>
                   {marks.map(({ cite, n }) => (
                     <li key={n} value={n}>
-                      <b>{names.get(cite.sourceId) ?? "A source"}</b>
-                      {cite.locator?.page !== undefined && <span> · p. {cite.locator.page}</span>}
+                      <b>{names.get(cite.sourceId) ?? t("guidePlayer.aSourceCap")}</b>
+                      {cite.locator?.page !== undefined && <span>{t("guidePlayer.page", { page: cite.locator.page })}</span>}
                       {cite.quote && <q>{cite.quote}</q>}
                     </li>
                   ))}
@@ -189,13 +190,13 @@ function Point({ point, names, numberOf, onOpenCite, onHere }: { point: GuidePoi
       <Inline text={point.text} />
       <CiteMarks marks={marks} names={names} onOpen={onOpenCite} />
       {point.yours ? (
-        <span className="gwhose" title={point.made ? "Changed by you" : "Written by you"}>
-          yours
+        <span className="gwhose" title={point.made ? t("guidePlayer.changedByYou") : t("guidePlayer.writtenByYou")}>
+          {t("guidePlayer.yours")}
         </span>
       ) : (
-        point.background && <span className="gwhose">Not from your sources</span>
+        point.background && <span className="gwhose">{t("guidePlayer.notFromSources")}</span>
       )}
-      {point.figure && <Figure figure={point.figure} name={names.get(point.figure.sourceId) ?? "a source"} onOpenCite={onOpenCite} />}
+      {point.figure && <Figure figure={point.figure} name={names.get(point.figure.sourceId) ?? t("guidePlayer.aSource")} onOpenCite={onOpenCite} />}
     </li>
   );
 }
@@ -207,7 +208,7 @@ function Point({ point, names, numberOf, onOpenCite, onHere }: { point: GuidePoi
  */
 function Figure({ figure, name, onOpenCite }: { figure: GuideFigure; name: string; onOpenCite: PlayerProps["onOpenCite"] }) {
   const spot = figureSpot(figure);
-  const from = `${name}${spot ? ` · ${spot}` : ""}`;
+  const from = spot ? t("guidePlayer.figureFrom", { name, spot }) : name;
   const cite: Cite = { sourceId: figure.sourceId, ...(figure.page !== undefined ? { locator: { page: figure.page } } : {}) };
   const caption = figure.caption ? captionParts(figure.caption) : undefined;
   const chip = (
@@ -219,7 +220,7 @@ function Figure({ figure, name, onOpenCite }: { figure: GuideFigure; name: strin
   );
   return (
     <figure className="gfig">
-      <img src={mediaUrl(figure.url)} alt={figure.caption ?? `A figure from ${from}`} loading="lazy" {...(figure.width && figure.height ? { width: figure.width, height: figure.height } : {})} />
+      <img src={mediaUrl(figure.url)} alt={figure.caption ?? t("guidePlayer.figureAlt", { from })} loading="lazy" {...(figure.width && figure.height ? { width: figure.width, height: figure.height } : {})} />
       <figcaption>
         {caption && (
           <span className="gfigcap">
@@ -232,7 +233,7 @@ function Figure({ figure, name, onOpenCite }: { figure: GuideFigure; name: strin
           <button
             type="button"
             className="gfigfrom"
-            aria-label={`Open ${from}`}
+            aria-label={t("guidePlayer.open", { from })}
             onClick={(e) => {
               e.stopPropagation();
               onOpenCite(cite);
@@ -241,7 +242,7 @@ function Figure({ figure, name, onOpenCite }: { figure: GuideFigure; name: strin
             {chip}
           </button>
         ) : (
-          <Link className="gfigfrom" aria-label={`Open ${from}`} to={citeLink(figure.sourceId, undefined, figure.page !== undefined ? { page: figure.page } : undefined)} onClick={(e) => e.stopPropagation()}>
+          <Link className="gfigfrom" aria-label={t("guidePlayer.open", { from })} to={citeLink(figure.sourceId, undefined, figure.page !== undefined ? { page: figure.page } : undefined)} onClick={(e) => e.stopPropagation()}>
             {chip}
           </Link>
         )}
@@ -274,25 +275,25 @@ function GuideEditor({ draft, setDraft, saving, problem, save }: { draft: Draft;
   return (
     <div className="gedit">
       <label className="gfield">
-        <span>Title</span>
+        <span>{t("guidePlayer.title")}</span>
         <input value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
       </label>
       {draft.sections.map((s, i) => (
-        <fieldset key={s.key} className="gsec gsecedit" aria-label={`Section ${i + 1}`}>
+        <fieldset key={s.key} className="gsec gsecedit" aria-label={t("guidePlayer.sectionN", { n: i + 1 })}>
           <div className="grow">
-            <input className="gheading" aria-label={`Heading of section ${i + 1}`} value={s.title} placeholder="Heading" onChange={(e) => setSection(i, (x) => ({ ...x, title: e.target.value }))} />
-            <button type="button" className="gmini" aria-label={`Move section ${i + 1} up`} disabled={i === 0} onClick={() => move(i, -1)}>
+            <input className="gheading" aria-label={t("guidePlayer.headingOf", { n: i + 1 })} value={s.title} placeholder={t("guidePlayer.heading")} onChange={(e) => setSection(i, (x) => ({ ...x, title: e.target.value }))} />
+            <button type="button" className="gmini" aria-label={t("guidePlayer.moveUp", { n: i + 1 })} disabled={i === 0} onClick={() => move(i, -1)}>
               <Icon name="up" />
             </button>
-            <button type="button" className="gmini" aria-label={`Move section ${i + 1} down`} disabled={i === draft.sections.length - 1} onClick={() => move(i, 1)}>
+            <button type="button" className="gmini" aria-label={t("guidePlayer.moveDown", { n: i + 1 })} disabled={i === draft.sections.length - 1} onClick={() => move(i, 1)}>
               <Icon name="down" />
             </button>
-            <button type="button" className="gmini" aria-label={`Remove section ${i + 1}`} onClick={() => setDraft({ ...draft, sections: draft.sections.filter((_, j) => j !== i) })}>
+            <button type="button" className="gmini" aria-label={t("guidePlayer.removeSection", { n: i + 1 })} onClick={() => setDraft({ ...draft, sections: draft.sections.filter((_, j) => j !== i) })}>
               <Icon name="x" />
             </button>
           </div>
           {s.points.map((p, k) => {
-            const label = `point ${k + 1} of section ${i + 1}`;
+            const label = t("guidePlayer.pointLabel", { k: k + 1, n: i + 1 });
             const setPoint = (change: Partial<DraftPoint>) => setSection(i, (x) => ({ ...x, points: x.points.map((q, m) => (m === k ? { ...q, ...change } : q)) }));
             const remove = () => {
               setSection(i, (x) => ({ ...x, points: x.points.filter((_, m) => m !== k) }));
@@ -316,18 +317,18 @@ function GuideEditor({ draft, setDraft, saving, problem, save }: { draft: Draft;
                 />
               );
             return (
-              <button key={p.key} type="button" className="gptbtn" aria-label={`Change ${label}`} onClick={() => setOpen(p.key)}>
-                {p.term.trim() && <strong className="gterm">{p.term}</strong>} {p.text || <span className="gempty">A point with no words yet</span>}
+              <button key={p.key} type="button" className="gptbtn" aria-label={t("guidePlayer.change", { label })} onClick={() => setOpen(p.key)}>
+                {p.term.trim() && <strong className="gterm">{p.term}</strong>} {p.text || <span className="gempty">{t("guidePlayer.emptyPoint")}</span>}
               </button>
             );
           })}
           <button type="button" className="glink" onClick={() => addPoint(i)}>
-            Add a point
+            {t("guidePlayer.addPoint")}
           </button>
         </fieldset>
       ))}
       <button type="button" className="glink" onClick={() => setDraft({ ...draft, sections: [...draft.sections, { key: newKey(), title: "", points: [] }] })}>
-        Add a section
+        {t("guidePlayer.addSection")}
       </button>
       {problem && (
         <p className="gproblem" role="alert">
@@ -349,23 +350,23 @@ function PointEditor({ point, label, saving, onSave, onRemove, onClose }: { poin
     <div
       className="gptedit"
       role="group"
-      aria-label={`Changing ${label}`}
+      aria-label={t("guidePlayer.changing", { label })}
       onKeyDown={(e) => {
         if (e.key === "Escape") onClose();
       }}
     >
       <label className="gfield">
-        <span>Term</span>
+        <span>{t("guidePlayer.term")}</span>
         <input className="gtermin" value={term} onChange={(e) => setTerm(e.target.value)} />
       </label>
       <label className="gfield">
-        <span>Point</span>
+        <span>{t("guidePlayer.point")}</span>
         <textarea rows={3} value={text} autoFocus onChange={(e) => setText(e.target.value)} />
       </label>
-      <p className="gptnote">{fromMaker ? "What you type here has no cite; the maker's words are kept so you can put them back." : "What you type here has no cite."}</p>
+      <p className="gptnote">{fromMaker ? t("guidePlayer.noCiteKept") : t("guidePlayer.noCite")}</p>
       <div className="grow">
         <PrimaryButton disabled={saving} onClick={() => onSave(term, text)}>
-          Save
+          {t("guidePlayer.save")}
         </PrimaryButton>
         {changedFromMaker && (
           <OutlineButton
@@ -374,15 +375,15 @@ function PointEditor({ point, label, saving, onSave, onRemove, onClose }: { poin
               setText(made.text);
             }}
           >
-            Put the maker's words back
+            {t("guidePlayer.putBack")}
           </OutlineButton>
         )}
         <span className="grow-gap" />
         <button type="button" className="glink" onClick={onClose}>
-          Cancel
+          {t("guidePlayer.cancel")}
         </button>
         <button type="button" className="glink" onClick={onRemove}>
-          Remove
+          {t("guidePlayer.remove")}
         </button>
       </div>
     </div>
@@ -394,7 +395,7 @@ const citeKey = (cite: Cite) => `${cite.sourceId}|${cite.locator?.charStart ?? "
 /** "on 20 Nov 2026". */
 function when(iso: string): string {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "" : `on ${d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}`;
+  return Number.isNaN(d.getTime()) ? "" : t("guidePlayer.onDate", { date: d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) });
 }
 
 /** Whether any point still differs from the maker's words, so a point put back no longer counts as changed. */

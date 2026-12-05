@@ -24,6 +24,7 @@ import { dueCount, feedProjects, inScope, type FeedProject } from "./scope";
 import { TopBar } from "../app/TopBar";
 import "../player/player.css";
 import "./feed.css";
+import { t } from "../strings";
 
 /** How often a feed that lost the computer asks again. */
 const RETRY_MS = 3000;
@@ -43,7 +44,7 @@ const RETRY_MS = 3000;
  * the feed ends on the end card.
  */
 export function FeedScreen() {
-  useTitle("Library");
+  useTitle(t("feed.title"));
   const client = useApi();
   const { formats } = useAppData();
   const loaded = useLoad(async () => orderFeed(await loadFeed(client)), [client]);
@@ -164,29 +165,29 @@ export function FeedScreen() {
   return (
     <div className="pfeed-wrap">
       <div className="pfeed-top">
-        <TopBar search={{ value: search, onChange: find, placeholder: "Search what you made", label: "Search the Library" }} />
+        <TopBar search={{ value: search, onChange: find, placeholder: t("feed.searchPlaceholder"), label: t("feed.searchLabel") }} />
         {all && all.length > 0 && <Chips projects={projects} due={dueNow} scope={scope} onlyDue={due} onPick={pick} />}
       </div>
       {!entries ? (
         <main className="pfeed-note">
-          <LoadState loading={!error} error={error} what="the feed" onRetry={() => void load()} />
+          <LoadState loading={!error} error={error} what={t("feed.loadWhat")} onRetry={() => void load()} />
         </main>
       ) : entries.length === 0 && (scope || due || search) && all && all.length > 0 ? (
         <main className="pfeed-note">
-          <h1>{search ? `Nothing matches “${search}”` : due ? "Nothing is due" : "Nothing here from this project"}</h1>
-          <p>{search ? "Try fewer words." : due ? "No flashcards are waiting to be gone over." : "It has nothing made yet, or it is gone. Everything else you made is in the whole feed."}</p>
+          <h1>{search ? t("feed.noMatch", { search }) : due ? t("feed.noneDue") : t("feed.noneInProject")}</h1>
+          <p>{search ? t("feed.tryFewer") : due ? t("feed.noCardsWaiting") : t("feed.projectEmpty")}</p>
           <button className="btn" type="button" onClick={showAll}>
-            Show all projects
+            {t("feed.showAll")}
           </button>
         </main>
       ) : entries.length === 0 ? (
         <main className="pfeed-note">
-          <h1>Nothing made yet</h1>
-          <p>Videos, flashcards and quizzes you make on your computer show up here, one per screen. Add a source there and start a plan.</p>
+          <h1>{t("feed.nothingYet")}</h1>
+          <p>{t("feed.nothingYetBody")}</p>
         </main>
       ) : (
-        <main className="pfeed" ref={feed} onScroll={onScroll} aria-label="Feed" key={`${scope ?? "all"}|${due}|${search}`}>
-          <h1 className="sr-only">Feed</h1>
+        <main className="pfeed" ref={feed} onScroll={onScroll} aria-label={t("feed.label")} key={`${scope ?? "all"}|${due}|${search}`}>
+          <h1 className="sr-only">{t("feed.label")}</h1>
           {entries.map((entry, i) =>
             Math.abs(i - at) <= 1 ? (
               <section key={entry.output.id} className="pslide" aria-label={entry.output.title} aria-current={i === at}>
@@ -208,7 +209,7 @@ export function FeedScreen() {
               whole="feed"
               total={entries.length}
               done={entries.filter((e) => e.done).length}
-              back={{ label: "Back to the first", onClick: () => goTo(0) }}
+              back={{ label: t("feed.backToFirst"), onClick: () => goTo(0) }}
               left={entries.some((e) => !e.done) ? { onClick: () => goTo(entries.findIndex((e) => !e.done)) } : undefined}
             />
           </div>
@@ -275,7 +276,7 @@ function Slide({
         key={jump ? `at-${jump.n}` : "play"}
       >
         {!o || !place.ready ? (
-          <LoadState loading={output.loading || !place.ready} error={output.error} what="this item" onRetry={() => void output.reload()} />
+          <LoadState loading={output.loading || !place.ready} error={output.error} what={t("feed.loadItem")} onRetry={() => void output.reload()} />
         ) : (
           <ChromeToolsHere target={tools}>
             <ChromeSlot active={active} onReport={setReport}>
@@ -289,7 +290,7 @@ function Slide({
                 here: note,
                 ...(planId && itemId ? { aboutHere: (at: Json) => <AskHere onAsk={() => (note(at), setAsk({ n: Date.now(), at }), setTalk(true))} /> } : {}),
                 finish: place.known ? <Finish done={place.done} error={place.error} onDone={(result) => place.set(true, result)} /> : null,
-              }) ?? <p className="pnone">This format has no player here yet.</p>}
+              }) ?? <p className="pnone">{t("feed.noPlayer")}</p>}
             </ChromeSlot>
           </ChromeToolsHere>
         )}
@@ -303,25 +304,25 @@ function Slide({
           </div>
           {s.projectId ? (
             <Link className="pproj" to={`/projects/${s.projectId}`}>
-              {entry.projectTitle ?? "Project"}
+              {entry.projectTitle ?? t("feed.project")}
               {entry.planTitle && ` · ${entry.planTitle}`}
             </Link>
           ) : (
-            <span className="pproj">No project</span>
+            <span className="pproj">{t("feed.noProject")}</span>
           )}
         </div>
         <div className="pc-tools ptools" ref={setTools} />
         <button className="fbtn" type="button" aria-expanded={sheet} onClick={() => setSheet(true)}>
           <Icon name="doc" />
-          <span>Sources</span>
+          <span>{t("feed.sources")}</span>
         </button>
         {s.projectId && planId && itemId && (
-          <button className="fbtn ptalk" type="button" aria-expanded={talk} aria-label={talks ? `Talk about ${s.title}: ${talks} message${talks === 1 ? "" : "s"}` : `Talk about ${s.title}`} onClick={() => setTalk(true)}>
+          <button className="fbtn ptalk" type="button" aria-expanded={talk} aria-label={talks ? t(talks === 1 ? "feed.talkAboutCountOne" : "feed.talkAboutCountMany", { title: s.title, n: talks }) : t("feed.talkAbout", { title: s.title })} onClick={() => setTalk(true)}>
             <span className="picon">
               <Icon name="chat" />
               {talks > 0 && <span className="tcount">{talks}</span>}
             </span>
-            <span>Talk</span>
+            <span>{t("feed.talk")}</span>
           </button>
         )}
       </footer>
@@ -342,14 +343,14 @@ function Slide({
       )}
       {sheet && (
         <div className="psheet-back" onClick={() => setSheet(false)}>
-          <div className="psheet" role="dialog" aria-label="Sources" onClick={(e) => e.stopPropagation()}>
+          <div className="psheet" role="dialog" aria-label={t("feed.sources")} onClick={(e) => e.stopPropagation()}>
             <div className="psheet-h">
-              <b>Made from</b>
-              <button className="fbtn" type="button" aria-label="Close" onClick={() => setSheet(false)}>
+              <b>{t("feed.madeFrom")}</b>
+              <button className="fbtn" type="button" aria-label={t("feed.close")} onClick={() => setSheet(false)}>
                 <Icon name="x" />
               </button>
             </div>
-            {sources.length === 0 && <p className="d">No sources recorded.</p>}
+            {sources.length === 0 && <p className="d">{t("feed.noSources")}</p>}
             {sources.map((src) => (
               <Link key={src.id} className="psrc" to={citeLink(src.id)}>
                 <Icon name="doc" />
@@ -382,9 +383,9 @@ function Chips({
   onPick: (projectId: string | null, onlyDue?: boolean) => void;
 }) {
   return (
-    <div className="pchips" role="group" aria-label="Show">
+    <div className="pchips" role="group" aria-label={t("feed.show")}>
       <button type="button" className="pchip" aria-pressed={!scope && !onlyDue} onClick={() => onPick(null)}>
-        All projects
+        {t("feed.allProjects")}
       </button>
       {projects.map((p) => (
         <button key={p.id} type="button" className="pchip" aria-pressed={scope === p.id && !onlyDue} onClick={() => onPick(p.id)}>
@@ -393,7 +394,7 @@ function Chips({
       ))}
       {due > 0 && (
         <button type="button" className="pchip" aria-pressed={onlyDue} onClick={() => onPick(null, true)}>
-          Due · {due}
+          {t("feed.due", { n: due })}
         </button>
       )}
     </div>
@@ -404,8 +405,8 @@ function Away() {
   return (
     <div className="pfeed-note pfeed-away" role="status">
       <Logo />
-      <h1>Open Sourcebook runs on your computer. It isn't reachable right now.</h1>
-      <p>Check that the computer is on, Open Sourcebook is running there, and this phone is on the same Wi-Fi. This page tries again by itself.</p>
+      <h1>{t("feed.awayTitle")}</h1>
+      <p>{t("feed.awayBody")}</p>
     </div>
   );
 }
@@ -414,8 +415,8 @@ function Unpaired() {
   return (
     <div className="pfeed-note" role="status">
       <Logo />
-      <h1>Scan the code on your computer</h1>
-      <p>This device is not paired with Open Sourcebook any more. On your computer, choose Open on your phone in Settings and scan the code it shows.</p>
+      <h1>{t("feed.unpairedTitle")}</h1>
+      <p>{t("feed.unpairedBody")}</p>
     </div>
   );
 }

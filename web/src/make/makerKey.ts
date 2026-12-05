@@ -1,12 +1,23 @@
 import type { FormatDescriptor, ModelTier, Provider, SettingField } from "../api/types";
 import type { TurnKind } from "../project/providers";
 import type { MakeTimeQuery } from "./makeTime";
+import { t } from "../strings";
 
 /** Who makes a thing: an agent (a provider id), and its model and effort when picked. */
 export type MakerPick = { agent: string; model?: string; effort?: string };
 
 /** Tiers in plain words, beside the model's real name. A model with no tier gets none. */
-export const TIER_WORDS: Record<ModelTier, string> = { fast: "Quickest", balanced: "Good", strong: "Best" };
+export const TIER_WORDS: Record<ModelTier, string> = {
+  get fast() {
+    return t("makeTiers.fast");
+  },
+  get balanced() {
+    return t("makeTiers.balanced");
+  },
+  get strong() {
+    return t("makeTiers.strong");
+  },
+};
 
 /** The agent field a format declares for this role: who makes it, or who reviews it. */
 export function agentField(format: FormatDescriptor | undefined, role: "maker" | "reviewer"): (SettingField & { kind: "agent" }) | undefined {

@@ -6,6 +6,7 @@ import { useLoad } from "../app/useLoad";
 import { OutlineButton } from "../design/Buttons";
 import { summaryLine } from "./rules";
 import { EXAMPLES, exampleCounts, openExample } from "../screens/examples";
+import { t, type StringKey } from "../strings";
 
 /**
  * Step 3: the way into the app, a project of the person's own or the example.
@@ -42,22 +43,22 @@ export function TryStep({ onBack }: { onBack: () => void }) {
     <>
       <section className="fr-card" aria-labelledby="fr-h">
         <div className="fr-head">
-          <h1 id="fr-h">You&apos;re set up</h1>
+          <h1 id="fr-h">{t("tryStep.title")}</h1>
           <p>
-            {setup.data ? `${summaryLine(setup.data.providers.connected, setup.data.voice.set)}. ` : ""}
-            Start your own project, or look around one that is already made.
+            {setup.data ? `${t("tryStep.summary", { summary: summaryLine(setup.data.providers.connected, setup.data.voice.set) })} ` : ""}
+            {t("tryStep.lead")}
           </p>
         </div>
         <div className="fr-cards">
           <button type="button" className="fr-go new" disabled={busy} onClick={() => void go(false)}>
-            <b>New project</b>
-            <span>Drop in a source and ask about it, or make something from it.</span>
+            <b>{t("tryStep.newProject")}</b>
+            <span>{t("tryStep.newProjectAbout")}</span>
           </button>
           {example && (
             <button type="button" className="fr-go" disabled={busy} onClick={() => void go(true)}>
-              <b>Open the example</b>
+              <b>{t("tryStep.openExample")}</b>
               <span>
-                {counts ? exampleLine(counts) : "A finished project to look around."}
+                {counts ? exampleLine(counts) : t("tryStep.exampleAbout")}
               </span>
             </button>
           )}
@@ -66,7 +67,7 @@ export function TryStep({ onBack }: { onBack: () => void }) {
       </section>
       <div className="fr-foot">
         <OutlineButton onClick={onBack} disabled={busy}>
-          Back
+          {t("tryStep.back")}
         </OutlineButton>
       </div>
     </>
@@ -75,11 +76,11 @@ export function TryStep({ onBack }: { onBack: () => void }) {
 
 /** What the example holds, said in a line or two: its sources, and what is already made or answered in it. */
 function exampleLine(counts: ReturnType<typeof exampleCounts>): string {
-  const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
-  const sources = n(counts.sources, "source", "sources");
+  const n = (count: number, one: StringKey, many: StringKey) => t(count === 1 ? one : many, { n: count });
+  const sources = n(counts.sources, "tryStep.sourceOne", "tryStep.sourceMany");
   const inside = [
-    ...(counts.made.length > 0 ? [`${n(counts.made.length, "thing", "things")} already made`] : []),
-    ...(counts.answers > 0 ? [`${n(counts.answers, "answer", "answers")} in a chat`] : []),
+    ...(counts.made.length > 0 ? [t("tryStep.made", { things: n(counts.made.length, "tryStep.thingOne", "tryStep.thingMany") })] : []),
+    ...(counts.answers > 0 ? [t("tryStep.inChat", { answers: n(counts.answers, "tryStep.answerOne", "tryStep.answerMany") })] : []),
   ];
-  return `${sources}${inside.length > 0 ? `, with ${inside.join(" and ")}` : ""}. Open it and ask more.`;
+  return inside.length > 0 ? t("tryStep.exampleWith", { sources, inside: inside.join(t("tryStep.and")) }) : t("tryStep.example", { sources });
 }

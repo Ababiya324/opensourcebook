@@ -8,6 +8,7 @@ import { AtMenu } from "./AtMenu";
 import { bareCommand, matchCommands, pickedAlone } from "./commands";
 import { SlashMenu } from "./SlashMenu";
 import { helpLine } from "./words";
+import { t } from "../../strings";
 
 /**
  * The chat box: what the person types, with Tools (the same list as `/`),
@@ -164,14 +165,14 @@ export function Composer({
   }
 
   const names = all.map((m) => m.name);
-  const placeholder = archived ? "This project is archived" : narrow ? "Ask, or say what to make" : `Ask about your ${manySources ? "sources" : "source"}, or say what to make`;
+  const placeholder = archived ? t("composer.archived") : narrow ? t("composer.askNarrow") : manySources ? t("composer.askSources") : t("composer.askSource");
 
   return (
     <div className="ccomposer">
       {notice}
       <div className="cbox">
         {listing && <SlashMenu list={offered} active={active} formats={formats} onPick={command} onHover={setPick} />}
-        {at && <AtMenu found={found} more={more} query={at.query} tab={atTab} onTab={(t) => (setAtTab(t), setPick(0))} active={active} formats={formats} onPick={choose} onHover={setPick} />}
+        {at && <AtMenu found={found} more={more} query={at.query} tab={atTab} onTab={(n) => (setAtTab(n), setPick(0))} active={active} formats={formats} onPick={choose} onHover={setPick} />}
         <div className="cbox-text">
           <div className="cbox-mirror" ref={mirror} aria-hidden="true">
             {splitMentions(text, names).map((p, k) => (p.mention ? <span key={k} className="mchip">{p.text}</span> : p.text))}
@@ -180,7 +181,7 @@ export function Composer({
           <textarea
             ref={area}
             rows={1}
-            aria-label="Message"
+            aria-label={t("composer.message")}
             placeholder={placeholder}
             disabled={archived}
             value={text}
@@ -201,7 +202,7 @@ export function Composer({
             <button
               type="button"
               className={`ctools${listing && !slash ? " on" : ""}`}
-              aria-label="Tools"
+              aria-label={t("composer.tools")}
               aria-expanded={listing}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => {
@@ -213,13 +214,13 @@ export function Composer({
               }}
             >
               <Icon name="sparkle" />
-              <span>Tools</span>
+              <span>{t("composer.tools")}</span>
             </button>
           )}
           {sourcesChip}
           <span className="sp" />
           {picker}
-          <button className="csend" type="button" aria-label="Send" disabled={!text.trim() || disabled} onClick={submit}>
+          <button className="csend" type="button" aria-label={t("composer.send")} disabled={!text.trim() || disabled} onClick={submit}>
             <Icon name="arrow-up" />
           </button>
         </div>

@@ -3,6 +3,7 @@
  * YYYY-MM-DD with no time or zone and never decides which day is today:
  * the app does, from the person's own clock, and sends it.
  */
+import { t } from "../strings";
 
 export type DayWhen = "missed" | "today" | "soon" | "later";
 
@@ -34,9 +35,9 @@ export function whenOf(day: string, today: string): DayWhen {
 /** A day in short words from today: "Today", "Tomorrow", "Yesterday", else "Mon 24 Nov" (in this device's language). */
 export function dayWords(day: string, today: string): string {
   const gap = daysFrom(today, day);
-  if (gap === 0) return "Today";
-  if (gap === 1) return "Tomorrow";
-  if (gap === -1) return "Yesterday";
+  if (gap === 0) return t("planDays.today");
+  if (gap === 1) return t("planDays.tomorrow");
+  if (gap === -1) return t("planDays.yesterday");
   const [y, m, d] = parts(day);
   const at = new Date(y, m - 1, d);
   const sameYear = y === parts(today)[0];
@@ -45,15 +46,20 @@ export function dayWords(day: string, today: string): string {
 
 /** A day as a stage's chip says it: "Today", "Due Mon 24 Nov", "Missed yesterday". */
 export function dueWords(day: string, missed: boolean, today: string): string {
-  const words = dayWords(day, today);
-  if (missed) return `Missed ${words === "Yesterday" ? "yesterday" : words}`;
-  return words === "Today" || words === "Tomorrow" ? `Due ${words.toLowerCase()}` : `Due ${words}`;
+  const gap = daysFrom(today, day);
+  if (missed) return gap === -1 ? t("planDays.missedYesterday") : t("planDays.missed", { day: dayWords(day, today) });
+  if (gap === 0) return t("planDays.dueToday");
+  if (gap === 1) return t("planDays.dueTomorrow");
+  return t("planDays.due", { day: dayWords(day, today) });
 }
 
 /** A near day in the middle of a sentence: "yesterday", "today", else "Mon 24 Nov". */
 export function dayInWords(day: string, today: string): string {
-  const words = dayWords(day, today);
-  return Math.abs(daysFrom(today, day)) <= 1 ? words.toLowerCase() : words;
+  const gap = daysFrom(today, day);
+  if (gap === 0) return t("planDays.inToday");
+  if (gap === 1) return t("planDays.inTomorrow");
+  if (gap === -1) return t("planDays.inYesterday");
+  return dayWords(day, today);
 }
 
 /** True when a stage still has something to go through: an item in the plan, not skipped and not ticked done. */
@@ -68,5 +74,5 @@ export function missedStages<S extends { dueOn?: string; rows: ReadonlyArray<{ i
 
 /** A dated stage's name where its plan is not in view: its label, else its place in the plan. */
 export function dueName(stage: { label?: string; number: number }): string {
-  return stage.label ?? `Stage ${stage.number}`;
+  return stage.label ?? t("planDays.stage", { n: stage.number });
 }

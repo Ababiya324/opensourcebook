@@ -6,6 +6,7 @@ import { fitMap, layoutMindMap, linksOf, MAP_ASPECT, MAP_LAID_OUT, type PlacedNo
 import { Cites, UnknownPieceView, Words } from "../pieceViews";
 import type { PieceProps } from "../pieces";
 import { useChatActions } from "./actions";
+import { t } from "../../strings";
 
 const plain = (text: string) => text.replace(/\[([^\]\n]+)\]\(cite:\d+\)/g, "$1");
 
@@ -72,20 +73,20 @@ export function MindMapPieceView(props: PieceProps<MindMapPiece>) {
   const chosen = nodes.find((node) => node.id === open) ?? nodes[0]!;
   const centre = plain(nodes[0]!.text);
   return (
-    <figure className="blk mm" role="group" aria-label={`Mind map: ${centre}`}>
+    <figure className="blk mm" role="group" aria-label={t("mindMap.label", { title: centre })}>
       <div className="mm-bar">
         <small>
-          {nodes.length} idea{nodes.length === 1 ? "" : "s"} · {links.length} link{links.length === 1 ? "" : "s"}
+          {nodes.length === 1 ? t("mindMap.ideaOne", { n: nodes.length }) : t("mindMap.ideaMany", { n: nodes.length })} · {links.length === 1 ? t("mindMap.linkOne", { n: links.length }) : t("mindMap.linkMany", { n: links.length })}
         </small>
         <span className="sp" />
         <button type="button" className="mm-btn" onClick={fit}>
-          Fit
+          {t("mindMap.fit")}
         </button>
-        <button type="button" className="mm-btn ic" aria-label="Full view" title="Full view" onClick={() => setFull(true)}>
+        <button type="button" className="mm-btn ic" aria-label={t("mindMap.fullView")} title={t("mindMap.fullView")} onClick={() => setFull(true)}>
           <Icon name="grid" />
         </button>
       </div>
-      <div className="mmw" role="region" aria-label="The map" tabIndex={0} ref={setBox}>
+      <div className="mmw" role="region" aria-label={t("mindMap.theMap")} tabIndex={0} ref={setBox}>
         <Fitted size={size}>{(style) => <MapDrawing nodes={nodes} links={links} placed={placed} chosen={chosen.id} onOpen={setOpen} style={style} />}</Fitted>
       </div>
       <figcaption className="mmd" aria-live="polite">
@@ -147,15 +148,15 @@ function IdeaDetail(props: PieceProps<MindMapPiece> & { nodes: MindMapNode[]; li
       )}
       {ties.length > 0 && (
         <div className="mm-ties">
-          <small>Connects to</small>
-          <ul aria-label={`How ${plain(chosen.text)} connects`}>
+          <small>{t("mindMap.connectsTo")}</small>
+          <ul aria-label={t("mindMap.howConnects", { title: plain(chosen.text) })}>
             {ties.map(({ link, other, outgoing }, k) => (
               <li key={k}>
                 <button type="button" className="mml" onClick={() => onOpen(other)}>
                   {plain(name.get(other)!)}
                 </button>
                 <small>
-                  <span className="mm-dir" role="img" aria-label={outgoing ? "from this idea" : "to this idea"}>
+                  <span className="mm-dir" role="img" aria-label={outgoing ? t("mindMap.fromIdea") : t("mindMap.toIdea")}>
                     {outgoing ? "\u2192" : "\u2190"}
                   </span>{" "}
                   {plain(link.text)}
@@ -198,28 +199,28 @@ function MindMapFull(props: PieceProps<MindMapPiece> & { nodes: MindMapNode[]; l
   };
   const by = (d: number) => setZoom((z) => Math.min(ZOOM.max, Math.max(ZOOM.min, Math.round((z + d) * 10) / 10)));
   return createPortal(
-    <div className="mmfull" role="dialog" aria-modal="true" aria-label={`Mind map: ${plain(nodes[0]!.text)}, full view`}>
+    <div className="mmfull" role="dialog" aria-modal="true" aria-label={t("mindMap.fullLabel", { title: plain(nodes[0]!.text) })}>
       <header className="mmfull-hd">
         <button ref={exit} type="button" className="mm-btn" onClick={onClose}>
           <Icon name="compact" />
-          Exit full view
+          {t("mindMap.exitFull")}
         </button>
         <b>
-          {plain(nodes[0]!.text)} · {nodes.length} idea{nodes.length === 1 ? "" : "s"}
+          {plain(nodes[0]!.text)} · {nodes.length === 1 ? t("mindMap.ideaOne", { n: nodes.length }) : t("mindMap.ideaMany", { n: nodes.length })}
         </b>
         <span className="sp" />
         <button type="button" className="mm-btn" onClick={fit}>
-          Fit
+          {t("mindMap.fit")}
         </button>
-        <button type="button" className="mm-btn ic" aria-label="Zoom out" disabled={zoom <= ZOOM.min} onClick={() => by(-ZOOM.step)}>
+        <button type="button" className="mm-btn ic" aria-label={t("mindMap.zoomOut")} disabled={zoom <= ZOOM.min} onClick={() => by(-ZOOM.step)}>
           −
         </button>
-        <button type="button" className="mm-btn ic" aria-label="Zoom in" disabled={zoom >= ZOOM.max} onClick={() => by(ZOOM.step)}>
+        <button type="button" className="mm-btn ic" aria-label={t("mindMap.zoomIn")} disabled={zoom >= ZOOM.max} onClick={() => by(ZOOM.step)}>
           +
         </button>
       </header>
       <div className="mmfull-body">
-        <div className="mmfull-map" ref={setBox} role="region" aria-label="The map" tabIndex={0}>
+        <div className="mmfull-map" ref={setBox} role="region" aria-label={t("mindMap.theMap")} tabIndex={0}>
           <Fitted size={size} zoom={zoom} height>
             {(style) => <MapDrawing nodes={nodes} links={links} placed={placed} chosen={chosen.id} onOpen={onOpen} style={style ?? (zoom !== 1 ? { width: `${zoom * 100}%`, minWidth: `${zoom * MAP_LAID_OUT}px` } : undefined)} />}
           </Fitted>
@@ -232,10 +233,10 @@ function MindMapFull(props: PieceProps<MindMapPiece> & { nodes: MindMapNode[]; l
               className="obtn mmfull-ask"
               onClick={() => {
                 onClose();
-                chat.fill(`About ${plain(chosen.text)}: `);
+                chat.fill(t("mindMap.aboutIdea", { title: plain(chosen.text) }));
               }}
             >
-              Ask about this idea
+              {t("mindMap.askIdea")}
             </button>
           )}
         </aside>

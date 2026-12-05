@@ -1,4 +1,5 @@
 import type { EffortWeight, Mark, Provider, ProviderModel, Providers } from "../api/types";
+import { t } from "../strings";
 
 export type TurnKind = "chat" | "work";
 
@@ -58,7 +59,7 @@ export function choices(p: Provider): Choice[] {
   if (!usable(p)) return [];
   const models = p.models.filter((m) => m.shown).map((m) => ({ pick: m.pick, provider: p, model: m, label: m.label }));
   if (models.length > 0) return models;
-  return [{ pick: p.pick, provider: p, label: p.defaultModel ?? "Default model" }];
+  return [{ pick: p.pick, provider: p, label: p.defaultModel ?? t("providers.defaultModel") }];
 }
 
 /**
@@ -108,23 +109,23 @@ export function workGuidance(
   const weight = effort?.weight;
   if (tier === "fast") {
     return weight === "high" || weight === "max"
-      ? "Roughly 5 to 10 minutes · light to moderate use of your plan."
-      : "Roughly 3 to 5 minutes · light use of your plan.";
+      ? t("providers.fastHigh")
+      : t("providers.fast");
   }
   if (tier === "balanced") {
-    if (weight === "max") return "Roughly 15 to 25 minutes · heavier use of your plan.";
-    if (weight === "high") return "Roughly 10 to 15 minutes · moderate use of your plan.";
-    return "Roughly 5 to 10 minutes · lighter use of your plan.";
+    if (weight === "max") return t("providers.balancedMax");
+    if (weight === "high") return t("providers.balancedHigh");
+    return t("providers.balanced");
   }
   if (tier === "strong") {
     return weight === "high" || weight === "max"
-      ? "Roughly 20 to 30 minutes · heavy use of your plan."
-      : "Roughly 15 to 20 minutes · heavier use of your plan.";
+      ? t("providers.strongHigh")
+      : t("providers.strong");
   }
-  if (weight === "max") return "Takes longer · heavier use of your plan.";
-  if (weight === "high") return "Roughly 10 to 30 minutes depending on the model · moderate to heavy use of your plan.";
-  if (weight === "light") return "Usually faster · lighter use of your plan.";
-  return "Usually 5 to 30 minutes depending on the model and effort · uses your own plan.";
+  if (weight === "max") return t("providers.max");
+  if (weight === "high") return t("providers.high");
+  if (weight === "light") return t("providers.light");
+  return t("providers.other");
 }
 
 /** The chat's default from Settings, as a provider pick: what a chat that never picked is answered by. */

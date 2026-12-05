@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ApiClient } from "../api/client";
 import type { SourceDetail } from "../api/types";
 import { addEntry, type EntryPayload, type EntryStatus, type QueueEntry } from "./addFiles";
+import { t } from "../strings";
 
 /** What an adder hands over: the thing to add and how to name it. */
 export interface NewEntry {
@@ -12,7 +13,7 @@ export interface NewEntry {
 
 function extOf(name: string): string {
   const dot = name.lastIndexOf(".");
-  return dot > 0 ? name.slice(dot + 1).toUpperCase() : "File";
+  return dot > 0 ? name.slice(dot + 1).toUpperCase() : t("addQueue.file");
 }
 
 /** A file ready to queue, named with its folder when it came from one. */
@@ -23,12 +24,12 @@ export function fileEntry(file: File): NewEntry {
 
 /** `seen`: what the link was taken for when typed (an arXiv paper, a GitHub repo), shown instead of plain "Link". */
 export function linkEntry(url: string, via: "link" | "youtube" | "drive", seen?: string): NewEntry {
-  const kind = via === "youtube" ? "YouTube link" : via === "drive" ? "Google Drive link" : (seen ?? "Link");
+  const kind = via === "youtube" ? t("addQueue.youtubeLink") : via === "drive" ? t("addQueue.driveLink") : (seen ?? t("addQueue.link"));
   return { payload: { kind: "link", url: url.trim(), via }, label: url.trim(), kind };
 }
 
 export function textEntry(text: string, title: string): NewEntry {
-  return { payload: { kind: "text", text, title }, label: title.trim() || text.trim().split("\n")[0]!.slice(0, 60), kind: "Pasted text" };
+  return { payload: { kind: "text", text, title }, label: title.trim() || text.trim().split("\n")[0]!.slice(0, 60), kind: t("addQueue.pastedText") };
 }
 
 /**
@@ -62,7 +63,7 @@ export function useAddQueue(client: ApiClient, projectId?: string) {
         try {
           added.push(await addEntry(client, entry.payload, target, (s) => setStatus(entry.id, s)));
         } catch (err) {
-          setStatus(entry.id, { state: "failed", text: err instanceof Error ? err.message : "Could not be added" });
+          setStatus(entry.id, { state: "failed", text: err instanceof Error ? err.message : t("addQueue.notAdded") });
           throw err;
         }
       }

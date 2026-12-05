@@ -7,6 +7,7 @@ import { Icon } from "../design/Icon";
 import { ProviderMark } from "../design/ProviderMark";
 import { useDismiss } from "../design/useDismiss";
 import { choiceMark, choices, makerOf, onRail, said, shownChoice, shownEffort, usable, type Choice, type TurnKind } from "./providers";
+import { t } from "../strings";
 
 /** How many models a provider's list shows before "Show more". */
 const FEW = 6;
@@ -93,14 +94,14 @@ export function ModelPicker({
     return (
       <button type="button" className="mp-chip warn" onClick={() => app.retryProviders?.()}>
         <span className="dot warn" aria-hidden="true" />
-        <span>Couldn't reach the engine. Try again.</span>
+        <span>{t("modelPicker.failed")}</span>
       </button>
     );
   }
   if (!providers && app && loadState === "loading") {
     return (
       <span className="mp-chip quiet" role="status">
-        Looking for your agents…
+        {t("modelPicker.looking")}
       </span>
     );
   }
@@ -109,7 +110,7 @@ export function ModelPicker({
     return (
       <Link className="mp-chip warn" to="/settings#providers">
         <span className="dot warn" aria-hidden="true" />
-        <span>{providers.connector.reachable ? "Set up a provider" : "Your agent can't be reached"}</span>
+        <span>{providers.connector.reachable ? t("modelPicker.setUp") : t("modelPicker.unreachable")}</span>
       </Link>
     );
   }
@@ -138,17 +139,17 @@ export function ModelPicker({
 
   const chipAria =
     turnKind === "work"
-      ? `Model and effort: ${shown.provider.label}, ${shown.label}${effortNow ? `, ${effortNow.label}` : ""}. Change`
-      : `Who answers: ${shown.provider.label}, ${shown.label}${effortNow ? `, ${effortNow.label}` : ""}. Change`;
+      ? effortNow ? t("modelPicker.chipWorkEffort", { provider: shown.provider.label, model: shown.label, effort: effortNow.label }) : t("modelPicker.chipWork", { provider: shown.provider.label, model: shown.label })
+      : effortNow ? t("modelPicker.chipChatEffort", { provider: shown.provider.label, model: shown.label, effort: effortNow.label }) : t("modelPicker.chipChat", { provider: shown.provider.label, model: shown.label });
   const chipTitle =
     turnKind === "work"
-      ? `Made with your own ${shown.provider.label} (${shown.label}). Click to pick another model or effort.`
-      : `Answered by your own ${shown.provider.label} (${shown.label}). Click to see why and to pick another.`;
-  const dialogAria = turnKind === "work" ? "Model and effort" : "Who answers this chat";
+      ? t("modelPicker.titleWork", { provider: shown.provider.label, model: shown.label })
+      : t("modelPicker.titleChat", { provider: shown.provider.label, model: shown.label });
+  const dialogAria = turnKind === "work" ? t("modelPicker.dialogWork") : t("modelPicker.dialogChat");
   const sayText =
     turnKind === "work"
-      ? `Made by your own ${shown.provider.label}, signed in on this computer. A stronger model and higher effort usually give a better result, take longer, and use more of your plan.`
-      : `This chat is answered by your own ${shown.provider.label}, signed in on this computer. A stronger model thinks longer and uses more of your plan, so the quick one is the usual pick. Choose another here to change who answers.`;
+      ? t("modelPicker.sayWork", { provider: shown.provider.label })
+      : t("modelPicker.sayChat", { provider: shown.provider.label });
 
   const pop = open && (
     <div
@@ -159,8 +160,8 @@ export function ModelPicker({
       style={placement === "down" && coords ? { top: coords.top, left: coords.left } : undefined}
     >
       <p className="mp-say">{sayText}</p>
-      <div className="mp-rail" role="tablist" aria-label="Providers">
-        <button type="button" role="tab" aria-selected={current === FAVORITES} aria-label="Favorites" title="Favorites" className={current === FAVORITES ? "on" : ""} onClick={() => setTab(FAVORITES)}>
+      <div className="mp-rail" role="tablist" aria-label={t("modelPicker.providers")}>
+        <button type="button" role="tab" aria-selected={current === FAVORITES} aria-label={t("modelPicker.favorites")} title={t("modelPicker.favorites")} className={current === FAVORITES ? "on" : ""} onClick={() => setTab(FAVORITES)}>
           <Icon name="star" />
         </button>
         {rail.map((p) => (
@@ -181,9 +182,9 @@ export function ModelPicker({
       <div className="mp-list">
         <label className="mp-search">
           <Icon name="search" />
-          <input autoFocus type="search" placeholder="Search models…" aria-label="Search models" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input autoFocus type="search" placeholder={t("modelPicker.searchPlaceholder")} aria-label={t("modelPicker.search")} value={query} onChange={(e) => setQuery(e.target.value)} />
         </label>
-        <div className="mp-rows" role="listbox" aria-label="Models">
+        <div className="mp-rows" role="listbox" aria-label={t("modelPicker.models")}>
           {rows.map((c) => (
             <div key={c.pick} className={`mp-row${c.pick === shown.pick ? " on" : ""}`}>
               <button
@@ -206,7 +207,7 @@ export function ModelPicker({
                   type="button"
                   className={`mp-star${c.model.favorite ? " on" : ""}`}
                   aria-pressed={c.model.favorite}
-                  aria-label={`${c.model.favorite ? "Unstar" : "Star"} ${c.label}`}
+                  aria-label={c.model.favorite ? t("modelPicker.unstar", { model: c.label }) : t("modelPicker.star", { model: c.label })}
                   onClick={() => star(c)}
                 >
                   <Icon name="star" />
@@ -216,25 +217,25 @@ export function ModelPicker({
           ))}
           {cut && (
             <button type="button" className="mp-more" onClick={() => setMore(true)}>
-              Show more
+              {t("modelPicker.showMore")}
             </button>
           )}
           {needsSetup ? (
             <div className="mp-setup">
               <p>{said(needsSetup)}</p>
               <Link to={`/settings?provider=${encodeURIComponent(needsSetup.id)}#providers`} onClick={close}>
-                Open provider setup
+                {t("modelPicker.openSetup")}
               </Link>
             </div>
           ) : (
-            rows.length === 0 && <p className="mp-empty">{q ? `No model matches “${query.trim()}”.` : current === FAVORITES ? "No favorites yet. Star a model to keep it here." : "No models shown. Pick which show in Settings."}</p>
+            rows.length === 0 && <p className="mp-empty">{q ? t("modelPicker.noMatch", { query: query.trim() }) : current === FAVORITES ? t("modelPicker.noFavorites") : t("modelPicker.noModels")}</p>
           )}
         </div>
       </div>
       {shown.provider.efforts.length > 0 && (
-        <div className="mp-effort" role="listbox" aria-label="Effort">
+        <div className="mp-effort" role="listbox" aria-label={t("modelPicker.effort")}>
           <div className="mp-h">
-            <span>Effort</span>
+            <span>{t("modelPicker.effort")}</span>
             <small>{shown.label}</small>
           </div>
           {shown.provider.efforts.map((e) => (
@@ -247,7 +248,7 @@ export function ModelPicker({
               onClick={() => e.id !== effortNow?.id && onEffort(e.id)}
             >
               <span>{e.label}</span>
-              {e.id === defaultEffortId && <small>default</small>}
+              {e.id === defaultEffortId && <small>{t("modelPicker.default")}</small>}
               {e.id === effortNow?.id && <Icon name="check" />}
             </button>
           ))}

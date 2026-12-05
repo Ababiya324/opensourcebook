@@ -4,6 +4,7 @@ import { useApi } from "../app/context";
 import { useLoad } from "../app/useLoad";
 import { OutlineButton } from "../design/Buttons";
 import { Icon } from "../design/Icon";
+import { t } from "../strings";
 
 const MARK: Record<string, "check" | "alert" | "clock"> = { ok: "check", missing: "alert", waiting: "clock" };
 
@@ -11,7 +12,7 @@ const MARK: Record<string, "check" | "alert" | "clock"> = { ok: "check", missing
  * This list is shown on the agent step, and the voice is set up on the very next one, so a voice that is not set up yet
  * is not a problem here: it is grey and says where it is done, not red with a fix to read.
  */
-const NEXT_STEP = "Set up in the next step";
+const NEXT_STEP = () => t("setupCheck.nextStep");
 
 function Row({ row }: { row: SetupRow }) {
   const later = row.id === "voice" && row.state === "missing" && row.optional === true;
@@ -24,9 +25,9 @@ function Row({ row }: { row: SetupRow }) {
         </span>
         <span className="fr-who">
           <b>{row.label}</b>
-          <span>{later ? NEXT_STEP : row.text}</span>
+          <span>{later ? NEXT_STEP() : row.text}</span>
         </span>
-        {state === "missing" && row.optional && <span className="fr-opt">Optional</span>}
+        {state === "missing" && row.optional && <span className="fr-opt">{t("setupCheck.optional")}</span>}
       </div>
       {state === "missing" && row.detail && <p className="fr-detail">{row.detail}</p>}
     </li>
@@ -47,14 +48,14 @@ export function SetupCheck({ again = 0 }: { again?: number }) {
   return (
     <section className="fr-card fr-check" aria-labelledby="fr-check-h">
       <div className="fr-chead">
-        <h2 id="fr-check-h">What this computer needs</h2>
+        <h2 id="fr-check-h">{t("setupCheck.title")}</h2>
         <OutlineButton onClick={() => void loaded.reload()} disabled={loaded.loading}>
-          {loaded.loading ? "Checking…" : "Check again"}
+          {loaded.loading ? t("setupCheck.checking") : t("setupCheck.checkAgain")}
         </OutlineButton>
       </div>
       {!rows && loaded.loading && (
         <p className="fr-line" role="status">
-          Checking this computer…
+          {t("setupCheck.checkingComputer")}
         </p>
       )}
       {!rows && loaded.error !== undefined && (
@@ -63,7 +64,7 @@ export function SetupCheck({ again = 0 }: { again?: number }) {
         </p>
       )}
       {rows && (
-        <ul className="fr-list" aria-label="What this computer needs">
+        <ul className="fr-list" aria-label={t("setupCheck.title")}>
           {rows.map((row) => (
             <Row key={row.id} row={row} />
           ))}

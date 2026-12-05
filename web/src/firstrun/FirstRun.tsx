@@ -13,24 +13,25 @@ import { SetupCheck } from "./SetupCheck";
 import { TryStep } from "./TryStep";
 import { VoiceStep } from "./VoiceStep";
 import "./firstrun.css";
+import { t } from "../strings";
 
 const STEPS = [
-  { id: "providers", label: "Providers" },
-  { id: "voice", label: "Voice" },
-  { id: "try", label: "Try it" },
+  { id: "providers", label: "firstRun.stepProviders" },
+  { id: "voice", label: "firstRun.stepVoice" },
+  { id: "try", label: "firstRun.stepTry" },
 ] as const;
 type StepId = (typeof STEPS)[number]["id"];
 
 function Stepper({ at }: { at: number }) {
   return (
-    <ol className="fr-steps" aria-label="Setup steps">
+    <ol className="fr-steps" aria-label={t("firstRun.steps")}>
       {STEPS.map((s, i) => {
         const state = i < at ? "done" : i === at ? "now" : "next";
         return (
           <li key={s.id} className={`fr-step ${state}`} aria-current={state === "now" ? "step" : undefined}>
             <span className="fr-n">{state === "done" ? <Icon name="check" /> : i + 1}</span>
-            <span className="fr-lbl">{s.label}</span>
-            {state === "done" && <span className="sr-only"> (done)</span>}
+            <span className="fr-lbl">{t(s.label)}</span>
+            {state === "done" && <span className="sr-only">{t("firstRun.done")}</span>}
           </li>
         );
       })}
@@ -45,7 +46,7 @@ function Stepper({ at }: { at: number }) {
  * keep (`GET /v1/setup`).
  */
 export function FirstRun() {
-  useTitle("Set up");
+  useTitle(t("firstRun.title"));
   const client = useApi();
   const navigate = useNavigate();
   const { step } = useParams<{ step?: string }>();
@@ -56,8 +57,8 @@ export function FirstRun() {
 
   if (!setup.data) return (
     <div className="fr">
-      <header className="fr-top"><Link to="/" className="fr-logo-link" aria-label="Open Sourcebook home"><Logo /></Link><UpdateButton /></header>
-      <main className="fr-main"><LoadState loading={setup.loading} error={setup.error} what="setup" onRetry={() => void setup.reload()} /></main>
+      <header className="fr-top"><Link to="/" className="fr-logo-link" aria-label={t("firstRun.home")}><Logo /></Link><UpdateButton /></header>
+      <main className="fr-main"><LoadState loading={setup.loading} error={setup.error} what={t("firstRun.loadWhat")} onRetry={() => void setup.reload()} /></main>
     </div>
   );
 
@@ -72,12 +73,12 @@ export function FirstRun() {
   return (
     <div className="fr">
       <header className="fr-top">
-        <Link to="/" className="fr-logo-link" aria-label="Open Sourcebook home">
+        <Link to="/" className="fr-logo-link" aria-label={t("firstRun.home")}>
           <Logo />
         </Link>
         <span className="fr-right">
           <UpdateButton />
-          <span className="fr-of">Step {at + 1} of 3</span>
+          <span className="fr-of">{t("firstRun.stepOf", { n: at + 1 })}</span>
         </span>
       </header>
       <main className="fr-main">

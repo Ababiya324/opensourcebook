@@ -4,16 +4,17 @@ import { isApiError } from "../api/errors";
 import { useApi } from "../app/context";
 import { Confirm } from "../app/Confirm";
 import { useLoad } from "../app/useLoad";
+import { t } from "../strings";
 
 /** "3 sources, 5 made things and 2 chats": what a project holds, zeros left out. */
 function countsText(counts: ProjectCounts): string {
   const parts = [
-    [counts.sources, "source", "sources"],
-    [counts.outputs, "made thing", "made things"],
-    [counts.chats, "chat", "chats"],
-    [counts.plans, "plan", "plans"],
+    [counts.sources, "deleteProject.sourceOne", "deleteProject.sourceMany"],
+    [counts.outputs, "deleteProject.madeThingOne", "deleteProject.madeThingMany"],
+    [counts.chats, "deleteProject.chatOne", "deleteProject.chatMany"],
+    [counts.plans, "deleteProject.planOne", "deleteProject.planMany"],
   ] as const;
-  const said = parts.filter(([n]) => n > 0).map(([n, one, many]) => `${n} ${n === 1 ? one : many}`);
+  const said = parts.filter(([n]) => n > 0).map(([n, one, many]) => t(n === 1 ? one : many, { n }));
   return said.length ? new Intl.ListFormat("en", { type: "conjunction" }).format(said) : "";
 }
 
@@ -46,10 +47,10 @@ export function DeleteProject({
     try {
       const r = await client.deleteProject(project.id);
       const what = countsText(r.deleted);
-      onDone(what ? `Deleted “${project.title}” with ${what}.` : `Deleted “${project.title}”.`);
+      onDone(what ? t("deleteProject.deletedWith", { title: project.title, what }) : t("deleteProject.deleted", { title: project.title }));
     } catch (e) {
       setBusy(false);
-      setError(isApiError(e, "project_busy") ? new Error("Something in it is still running: a plan being made, or a reply being written. Open it and stop the plan, or wait, then delete it.") : e);
+      setError(isApiError(e, "project_busy") ? new Error(t("deleteProject.busy")) : e);
     }
   }
   async function archive() {
@@ -65,9 +66,9 @@ export function DeleteProject({
   const what = counts.data ? countsText(counts.data) : "";
   return (
     <Confirm
-      title={`Delete ${project.title}?`}
-      action="Delete"
-      {...(!archived && onArchived ? { alt: { label: "Archive instead", onClick: () => void archive() } } : {})}
+      title={t("deleteProject.title", { title: project.title })}
+      action={t("deleteProject.delete")}
+      {...(!archived && onArchived ? { alt: { label: t("deleteProject.archiveInstead"), onClick: () => void archive() } } : {})}
       busy={busy || counts.loading}
       error={error ?? counts.error}
       onConfirm={() => void remove()}
@@ -75,10 +76,10 @@ export function DeleteProject({
     >
       <p>
         {!counts.data
-          ? "Counting what is in it…"
+          ? t("deleteProject.counting")
           : what
-            ? `Its ${what} go for good. This can't be undone. ${archived ? "To put it away and keep everything, leave it archived." : "Archive keeps them instead."}`
-            : "It is empty. This can't be undone."}
+            ? t("deleteProject.goForGood", { what, then: archived ? t("deleteProject.leaveArchived") : t("deleteProject.archiveKeeps") })
+            : t("deleteProject.empty")}
       </p>
     </Confirm>
   );

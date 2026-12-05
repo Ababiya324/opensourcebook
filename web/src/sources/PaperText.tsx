@@ -1,5 +1,6 @@
 import { useMemo, type ReactNode, type Ref } from "react";
 import { paperBlocks, type PaperBlock } from "./paperBlocks";
+import { t } from "../strings";
 
 /**
  * A source's plain text as the reader draws it: its paragraphs apart, its
@@ -38,7 +39,7 @@ export function PaperText({ text, marked, mark, title, cite, decorate }: { text:
         if (b.kind === "page")
           return (
             <p key={b.start} className="pg">
-              Page {b.page}
+              {t("sourceViewer.page", { n: b.page })}
             </p>
           );
         if (b.kind === "heading") {

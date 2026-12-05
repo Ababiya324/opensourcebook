@@ -4,6 +4,7 @@ import { useLoad } from "../app/useLoad";
 import { ErrorNotice } from "../app/Status";
 import { OutlineButton, PrimaryButton } from "../design/Buttons";
 import { VoiceSetup } from "../voice/VoiceSetup";
+import { t } from "../strings";
 
 /**
  * Step 2: the shared voice form. A person can go on without a voice; the
@@ -32,23 +33,23 @@ export function VoiceStep({ onBack, onNext }: { onBack: () => void; onNext: () =
     <>
       <section className="fr-card" aria-labelledby="fr-h">
         <div className="fr-head">
-          <h1 id="fr-h">Give your videos and audio a voice</h1>
-          <p>Without one, videos have no sound (the captions carry the words) and audio can&apos;t be made. You can do this later.</p>
+          <h1 id="fr-h">{t("voiceStep.title")}</h1>
+          <p>{t("voiceStep.lead")}</p>
         </div>
         <div className="fr-body">
           <VoiceSetup compact onDone={() => setChosen(true)} />
         </div>
       </section>
       <div className="fr-foot">
-        <OutlineButton onClick={onBack}>Back</OutlineButton>
+        <OutlineButton onClick={onBack}>{t("voiceStep.back")}</OutlineButton>
         <span className="fr-sp" />
         {!set && (
           <button type="button" className="fr-skip" disabled={skipping} onClick={() => void skip()}>
-            Skip for now
+            {t("voiceStep.skip")}
           </button>
         )}
         <PrimaryButton className="fr-next" disabled={!set} onClick={onNext}>
-          Next
+          {t("voiceStep.next")}
         </PrimaryButton>
       </div>
       <ErrorNotice error={error} />

@@ -12,10 +12,11 @@ import { usable } from "../project/ticks";
 import { MadeByBox } from "./MadeByBox";
 import { noAgentSetUp, withPick } from "./madeBy";
 import { MakerPicker } from "./MakerPicker";
-import { isPickNeeded, PICK_MAKER } from "./pickNeeded";
+import { isPickNeeded, pickMaker } from "./pickNeeded";
 import { makeLabel, proposalOf, readPrefill, sheetTitle } from "./prefill";
 import { agentField } from "./makerKey";
 import { ShapeSettings } from "./ShapeSettings";
+import { t } from "../strings";
 import "./sheet.css";
 
 export interface MakeSheetProps {
@@ -134,9 +135,9 @@ export function MakeSheet({ projectId, shape, sources, prefill, onClose, onMade 
       title={sheetTitle(format)}
       icon={<FormatTile id={format.id} formats={formats} size="sm" />}
       onClose={close}
-      closeLabel="Back to Made here"
+      closeLabel={t("makeSheet.back")}
       primary={{
-        label: busy ? "Starting…" : makeLabel(format),
+        label: busy ? t("makeSheet.starting") : makeLabel(format),
         onClick: () => void make(),
         disabled: busy || blocked,
       }}
@@ -149,20 +150,20 @@ export function MakeSheet({ projectId, shape, sources, prefill, onClose, onMade 
       )}
       {format.blurb && <p className="ms-blurb">{format.blurb.charAt(0).toUpperCase() + format.blurb.slice(1)}.</p>}
       <label className="field ms-about" htmlFor={aboutId}>
-        <span>What it covers</span>
-        <textarea id={aboutId} className="ipt" rows={2} value={about} placeholder="Leave blank and it covers what the ticked sources hold" onChange={(e) => setAbout(e.target.value)} />
+        <span>{t("makeSheet.covers")}</span>
+        <textarea id={aboutId} className="ipt" rows={2} value={about} placeholder={t("makeSheet.coversPlaceholder")} onChange={(e) => setAbout(e.target.value)} />
       </label>
       <div className="ss-field ms-reads">
         <span className="ss-lbl" id={`${aboutId}-reads`}>
-          Reads
+          {t("makeSheet.reads")}
         </span>
         <div className="chips" role="group" aria-labelledby={`${aboutId}-reads`}>
           {reads.map((id) => {
-            const name = named.get(id) ?? (all.loading ? "…" : "A removed source");
+            const name = named.get(id) ?? (all.loading ? "…" : t("makeSheet.removedSource"));
             return (
               <span key={id} className="chip ms-read">
                 <span className="ms-read-name">{name}</span>
-                <button type="button" className="ms-x" aria-label={`Take ${name} out`} title="Take it out" onClick={() => toggle(id)}>
+                <button type="button" className="ms-x" aria-label={t("makeSheet.takeOut", { name })} title={t("makeSheet.takeOutTip")} onClick={() => toggle(id)}>
                   <Icon name="x" />
                 </button>
               </span>
@@ -170,17 +171,17 @@ export function MakeSheet({ projectId, shape, sources, prefill, onClose, onMade 
           })}
           {adding
             ? others.map((s) => (
-                <button key={s.id} type="button" className="chip ms-add" aria-label={`Add ${s.title}`} onClick={() => toggle(s.id)}>
-                  + {s.title}
+                <button key={s.id} type="button" className="chip ms-add" aria-label={t("makeSheet.addSource", { title: s.title })} onClick={() => toggle(s.id)}>
+                  {t("makeSheet.addSourceChip", { title: s.title })}
                 </button>
               ))
             : others.length > 0 && (
                 <button type="button" className="chip ms-add" onClick={() => setAdding(true)}>
-                  + Add
+                  {t("makeSheet.add")}
                 </button>
               )}
         </div>
-        {reads.length === 0 && <small className="ss-help">Pick at least one source to make it from.</small>}
+        {reads.length === 0 && <small className="ss-help">{t("makeSheet.pickSource")}</small>}
       </div>
       <ShapeSettings format={format} settings={settings} onChange={setSettings} />
       <div className="ms-madeby">
@@ -189,7 +190,7 @@ export function MakeSheet({ projectId, shape, sources, prefill, onClose, onMade 
       {check.issues.length > 0 && (
         <div className="notice warn" role="status">
           <div>
-            It can't be made here now:
+            {t("makeSheet.cantMake")}
             <ul>
               {check.issues.map((i) => (
                 <li key={i}>{i}</li>
@@ -201,15 +202,15 @@ export function MakeSheet({ projectId, shape, sources, prefill, onClose, onMade 
       {check.issues.length === 0 && check.notices.length > 0 && <small className="ss-help">{check.notices.join(" ")}</small>}
       <ErrorNotice error={error} />
       {leaving && (
-        <Confirm title="Discard what you filled in?" action="Discard" onConfirm={leave} onCancel={() => setLeaving(false)}>
-          <p>What you typed and changed here is not kept.</p>
+        <Confirm title={t("makeSheet.discardTitle")} action={t("makeSheet.discard")} onConfirm={leave} onCancel={() => setLeaving(false)}>
+          <p>{t("makeSheet.discardBody")}</p>
         </Confirm>
       )}
       {asking && (
         <MakerPicker
           scope={format.id}
           value={null}
-          note={PICK_MAKER}
+          note={pickMaker()}
           settings={{ ...format.defaults, ...settings }}
           onChange={(pick) => {
             if (!pick) return;

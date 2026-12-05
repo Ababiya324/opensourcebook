@@ -5,6 +5,7 @@ import { FormatTile } from "../../design/FormatTile";
 import { findFormat } from "../../design/formatLook";
 import { Icon } from "../../design/Icon";
 import { COMMAND_GROUPS, firstSentence } from "./commands";
+import { t } from "../../strings";
 
 /**
  * The list `/` and the Tools button open: the shapes and skills the engine
@@ -15,9 +16,9 @@ import { COMMAND_GROUPS, firstSentence } from "./commands";
  */
 export function SlashMenu({ list, active, formats, onPick, onHover }: { list: ChatCommand[]; active: number; formats: readonly FormatDescriptor[]; onPick: (c: ChatCommand) => void; onHover: (index: number) => void }) {
   return (
-    <div className="cpop slash" role="listbox" aria-label="Commands">
+    <div className="cpop slash" role="listbox" aria-label={t("slashMenu.commands")}>
       <div className="cpop-sc">
-        {list.length === 0 && <p className="cpop-none">Nothing to pick matches that.</p>}
+        {list.length === 0 && <p className="cpop-none">{t("slashMenu.none")}</p>}
         {list.map((c, i) => {
           const group = COMMAND_GROUPS.find((g) => g.id === c.group);
           const head = group && (i === 0 || list[i - 1]!.group !== c.group);
@@ -54,7 +55,7 @@ export function SlashMenu({ list, active, formats, onPick, onHover }: { list: Ch
                       <>
                         {" · "}
                         <Link to="/settings#voice" onClick={(e) => e.stopPropagation()}>
-                          Set up voice
+                          {t("slashMenu.setUpVoice")}
                         </Link>
                       </>
                     )}
@@ -67,10 +68,10 @@ export function SlashMenu({ list, active, formats, onPick, onHover }: { list: Ch
         })}
       </div>
       <div className="cpop-keys" aria-hidden="true">
-        <span>↑ ↓ to move</span>
-        <span>Enter to pick</span>
-        <span>Type to filter</span>
-        <span>Esc to close</span>
+        <span>{t("slashMenu.keysMove")}</span>
+        <span>{t("slashMenu.keysPick")}</span>
+        <span>{t("slashMenu.keysFilter")}</span>
+        <span>{t("slashMenu.keysClose")}</span>
       </div>
     </div>
   );

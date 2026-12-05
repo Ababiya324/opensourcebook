@@ -13,6 +13,7 @@ import { agentField, defaultEffortId, defaultModelId, timeKey, turnKindOf, type 
 import { styleList } from "../make/styles";
 import { fieldValue, minutesOf } from "./planModel";
 import { timeBucket } from "./timing";
+import { t } from "../strings";
 
 /** Where a plan is, as the panel draws it. */
 export type Phase = "draft" | "running" | "stopped" | "done" | "discarded";
@@ -39,15 +40,15 @@ export function phaseOf(view: Pick<PlanView, "plan">): Phase {
 export function statusWords(phase: Phase): { text: string; state: MakingState } {
   switch (phase) {
     case "draft":
-      return { text: "Not started", state: "stopped" };
+      return { text: t("planPanel.notStarted"), state: "stopped" };
     case "running":
-      return { text: "Making", state: "making" };
+      return { text: t("planPanel.making"), state: "making" };
     case "stopped":
-      return { text: "Stopped", state: "stopped" };
+      return { text: t("planPanel.stopped"), state: "stopped" };
     case "done":
-      return { text: "All made", state: "done" };
+      return { text: t("planPanel.allMade"), state: "done" };
     default:
-      return { text: "Discarded", state: "stopped" };
+      return { text: t("planPanel.discarded"), state: "stopped" };
   }
 }
 
@@ -148,10 +149,10 @@ export function makersByShape(items: readonly Item[], makers: ReadonlyMap<string
     const m = makers.get(item.id);
     if (!item.enabled || !m?.maker || !m.format) continue;
     const shape = m.format.plural ?? `${m.format.label}s`;
-    const reviewed = agentField(m.format, "reviewer") ? (m.reviewer ? `, reviewed by ${pickWords(m.reviewer, providers, turnKindOf(m.format, "reviewer"))}` : ", no review") : "";
+    const reviewed = agentField(m.format, "reviewer") ? (m.reviewer ? t("planPanel.reviewedBy", { who: pickWords(m.reviewer, providers, turnKindOf(m.format, "reviewer")) }) : t("planPanel.noReview")) : "";
     const words = `${pickWords(m.maker, providers, turnKindOf(m.format, "maker"))}${reviewed}`;
     const had = out.get(shape);
-    out.set(shape, had !== undefined && had !== words ? "a mix" : words);
+    out.set(shape, had !== undefined && had !== words ? t("planPanel.mix") : words);
   }
   return [...out].map(([shape, words]) => ({ shape, words }));
 }

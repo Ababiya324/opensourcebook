@@ -1,7 +1,8 @@
 import { useId, useRef, useState } from "react";
 import { Icon } from "../design/Icon";
-import { CAN_ADD } from "./canAdd";
+import { canAdd } from "./canAdd";
 import "./sourceAdder.css";
+import { t } from "../strings";
 
 /**
  * A quiet "What can I add?" button that opens the full list in four groups, closed at first.
@@ -25,12 +26,12 @@ export function WhatCanIAdd({ stacked = false }: { stacked?: boolean }) {
       }}
     >
       <button ref={toggle} type="button" className="canadd-toggle" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
-        What can I add?
+        {t("canAdd.toggle")}
         <Icon name="down" />
       </button>
       {open && !stacked && (
         <dl className="canadd-list" id={id}>
-          {CAN_ADD.map((g) => (
+          {canAdd().map((g) => (
             <div key={g.title} className="canadd-group">
               <dt>{g.title}</dt>
               <dd>{g.items}</dd>
@@ -40,7 +41,7 @@ export function WhatCanIAdd({ stacked = false }: { stacked?: boolean }) {
       )}
       {open && stacked && (
         <dl className="canadd-rows" id={id}>
-          {CAN_ADD.map((g, i) => (
+          {canAdd().map((g, i) => (
             <div key={g.title} className="canadd-row">
               <dt>
                 <button type="button" aria-expanded={group === i} aria-controls={`${id}-${i}`} onClick={() => setGroup(group === i ? undefined : i)}>

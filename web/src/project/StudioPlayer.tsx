@@ -19,6 +19,7 @@ import { rememberOpen, rememberedOpen, useThreadCounts } from "../thread/useThre
 import { useNarrow } from "../thread/useNarrow";
 import { useRemakeWatch } from "../thread/remake";
 import { RemakeReady } from "../thread/RemakeReady";
+import { t } from "../strings";
 
 /**
  * What was made, playing in the Studio panel (docs/DECISIONS.md #47): every
@@ -237,13 +238,13 @@ export function StudioPlayer({
   const talking = talk && !!currentId && !atEnd;
 
   return (
-    <aside className={`immerse${talking && !narrow ? " threading" : ""}`} aria-label="Playing">
+    <aside className={`immerse${talking && !narrow ? " threading" : ""}`} aria-label={t("studioPlayer.playing")}>
       <PlayerChrome
         variant="panel"
         tone={look.colorSlot}
         title={current?.item.title ?? ""}
-        back={{ label: "Back to the project", onClick: onClose }}
-        full={narrow || !currentId || atEnd ? undefined : { label: "Full view", to: `/outputs/${encodeURIComponent(currentId)}` }}
+        back={{ label: t("studioPlayer.back"), onClick: onClose }}
+        full={narrow || !currentId || atEnd ? undefined : { label: t("studioPlayer.fullView"), to: `/outputs/${encodeURIComponent(currentId)}` }}
         talk={currentId && !atEnd ? { count: threads.counts.get(current?.item.id ?? "") ?? 0, open: talk, onToggle: () => openTalk(!talk) } : undefined}
         done={
           currentId && !atEnd
@@ -310,13 +311,13 @@ export function StudioPlayer({
             );
           })}
           {made.length > 0 && (
-            <section className="slide" aria-label="The end" aria-current={atEnd}>
+            <section className="slide" aria-label={t("studioPlayer.theEnd")} aria-current={atEnd}>
               <EndCard
                 whole="project"
                 total={made.length}
                 done={made.filter((i) => i.done).length}
                 coming={coming}
-                back={{ label: "Back to the project", onClick: onClose }}
+                back={{ label: t("studioPlayer.back"), onClick: onClose }}
                 left={left ? { onClick: () => (setAtEnd(false), onGo(left.outputId!)) } : undefined}
               />
             </section>
@@ -376,7 +377,7 @@ function Screen({
   return (
     <div className="screen9">
       {!o || !place.ready ? (
-        <LoadState loading={output.loading || !place.ready} error={output.error} what="this item" />
+        <LoadState loading={output.loading || !place.ready} error={output.error} what={t("studioPlayer.loadWhat")} />
       ) : (
         (renderPlayer(formats, o.type, {
           output: o,
@@ -388,7 +389,7 @@ function Screen({
           ...(onHere ? { here: onHere } : {}),
           ...(aboutHere ? { aboutHere } : {}),
           finish: place.known ? <Finish done={place.done} error={place.error} onDone={(result) => place.set(true, result)} /> : null,
-        }) ?? <p className="none">This format has no web player yet.</p>)
+        }) ?? <p className="none">{t("studioPlayer.noPlayer")}</p>)
       )}
       {o && active && <RemakeReady key={o.id} output={o} onPlay={onPlayNew ?? go} />}
     </div>

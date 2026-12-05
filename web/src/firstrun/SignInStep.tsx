@@ -4,6 +4,7 @@ import type { AgentSignInState, Provider } from "../api/types";
 import { useApi } from "../app/context";
 import { useLoad } from "../app/useLoad";
 import { OutlineButton } from "../design/Buttons";
+import { t } from "../strings";
 
 /** How often a sign-in that is waiting for the browser is asked how it is going. */
 const POLL_MS = 2000;
@@ -44,10 +45,10 @@ export function SignInStep({ p, onSignedIn, pollMs = POLL_MS }: { p: Provider; o
 
   const terminal = p.signIn ? (
     <>
-      Sign in once in a terminal: <code>{p.signIn}</code>
+      {t("signInStep.inTerminal")} <code>{p.signIn}</code>
     </>
   ) : (
-    <>Sign in to {p.label} on this computer.</>
+    <>{t("signInStep.signInHere", { name: p.label })}</>
   );
   const none = isApiError(loaded.error) || state === undefined || state.state === "unsupported";
   if (none) return terminal;
@@ -66,15 +67,15 @@ export function SignInStep({ p, onSignedIn, pollMs = POLL_MS }: { p: Provider; o
     <>
       <span className="fr-signin">
         <OutlineButton onClick={() => void start()} disabled={waiting}>
-          {waiting ? "Waiting for your browser…" : state.state === "failed" ? "Try again" : "Sign in"}
+          {waiting ? t("signInStep.waiting") : state.state === "failed" ? t("signInStep.tryAgain") : t("signInStep.signIn")}
         </OutlineButton>
-        <span>{waiting ? "Finish signing in in the browser that opened; this page notices by itself." : `Opens your browser so you can sign in to ${p.label}; this page notices by itself.`}</span>
+        <span>{waiting ? t("signInStep.finish") : t("signInStep.opens", { name: p.label })}</span>
       </span>
       {state.state === "waiting" && state.url && (
         <span className="fr-signin-more">
-          The browser did not open?{" "}
+          {t("signInStep.didNotOpen")}{" "}
           <a href={state.url} target="_blank" rel="noreferrer">
-            Open the sign-in page
+            {t("signInStep.openPage")}
           </a>
         </span>
       )}
@@ -85,7 +86,7 @@ export function SignInStep({ p, onSignedIn, pollMs = POLL_MS }: { p: Provider; o
       )}
       {state.state === "done" && (
         <span className="fr-signin-more" role="status">
-          Signed in. Checking…
+          {t("signInStep.signedIn")}
         </span>
       )}
       {problem !== undefined && (

@@ -5,6 +5,7 @@ import { previewUrl } from "../player/media";
 import { ModelPicker } from "../project/ModelPicker";
 import { onRail, shownChoice, shownEffort, workGuidance } from "../project/providers";
 import { fieldValue, setField, specialValue, visibleFields } from "./planModel";
+import { t } from "../strings";
 
 /** A format's settings drawn from its descriptor; nothing here knows a format. */
 export function SettingsForm({
@@ -35,8 +36,8 @@ export function SettingsForm({
       }
     : undefined;
   const fields = visibleFields(format, settings);
-  if (!format) return <small className="d">This format is not one the engine declares; its settings are kept as they are.</small>;
-  if (fields.length === 0) return <small className="d">This format has no settings.</small>;
+  if (!format) return <small className="d">{t("planSettingsForm.unknownFormat")}</small>;
+  if (fields.length === 0) return <small className="d">{t("planSettingsForm.noSettings")}</small>;
   return (
     <div className="grid2">
       {fields.map((field) => (
@@ -96,7 +97,7 @@ function Field({
         <PictureChoice id={id} field={field} value={typeof value === "string" ? value : undefined} disabled={disabled} onChange={onChange} />
       ) : (
         <select id={id} {...named} disabled={disabled} value={typeof value === "string" ? value : ""} onChange={(e) => onChange(e.target.value || undefined)}>
-          {typeof value !== "string" && <option value="">Default</option>}
+          {typeof value !== "string" && <option value="">{t("planSettingsForm.default")}</option>}
           {field.options.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
@@ -155,7 +156,7 @@ function Field({
           id={id} {...named}
           rows={3}
           disabled={disabled}
-          placeholder="One per line"
+          placeholder={t("planSettingsForm.onePerLine")}
           value={list.join("\n")}
           onChange={(e) => {
             const lines = e.target.value.split("\n").map((l) => (field.maxLength ? l.slice(0, field.maxLength) : l));
@@ -212,7 +213,7 @@ function Field({
       };
 
       if (!providers?.connector.configured) {
-        control = <small className="d">Uses your connected agent's default.</small>;
+        control = <small className="d">{t("planSettingsForm.agentDefault")}</small>;
       } else {
         control = (
           <span className="agentfld">
@@ -229,7 +230,7 @@ function Field({
             />
             {hasExplicitPick && (
               <button type="button" className="quiet" disabled={disabled} onClick={handleReset}>
-                Use default
+                {t("planSettingsForm.useDefault")}
               </button>
             )}
           </span>

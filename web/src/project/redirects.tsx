@@ -5,6 +5,7 @@ import { useLoad } from "../app/useLoad";
 import { SourceReader } from "./SourceReader";
 import { SPOT_PARAMS, readSpot } from "./spot";
 import "./project.css";
+import { t } from "../strings";
 
 /** A plan lives in its project's chat; an old plan link opens it there. */
 export function PlanLink() {
@@ -12,7 +13,7 @@ export function PlanLink() {
   const client = useApi();
   const plan = useLoad(() => client.getPlan(id), [client, id]);
   if (plan.data) return <Navigate replace to={`/projects/${plan.data.plan.projectId}?plan=${id}`} />;
-  return <LoadState loading={plan.loading} error={plan.error} what="this plan" onRetry={() => void plan.reload()} />;
+  return <LoadState loading={plan.loading} error={plan.error} what={t("projectRedirects.thisPlan")} onRetry={() => void plan.reload()} />;
 }
 
 /**
@@ -27,7 +28,7 @@ export function SourcePage() {
   const navigate = useNavigate();
   const client = useApi();
   const detail = useLoad(() => client.getSource(id), [client, id]);
-  if (!detail.data) return <LoadState loading={detail.loading} error={detail.error} what="this source" onRetry={() => void detail.reload()} />;
+  if (!detail.data) return <LoadState loading={detail.loading} error={detail.error} what={t("projectRedirects.thisSource")} onRetry={() => void detail.reload()} />;
   const pid = detail.data.source.projectId;
   // A cite's spot (`at`, `quote`, its page or moment) goes along, so the passage opens marked.
   const spot = new URLSearchParams();

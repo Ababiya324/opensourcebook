@@ -4,6 +4,7 @@
  * settings form shows. Nothing here names a format or a condition kind.
  */
 import type { AgentPick, Condition, Edge, EdgeKind, FormatDescriptor, IssueDetail, Item, JsonObject, Json, PlanStatus, PlanView, SettingField, Stage } from "../api/types";
+import { t } from "../strings";
 
 export interface Row {
   item: Item;
@@ -44,14 +45,14 @@ export function splitIssues(view: Pick<PlanView, "issues" | "issueDetails">): { 
  * A code this client does not know gets the editor too.
  */
 export function issueFix(code: string): { label: string; toSources: boolean } {
-  if (code === "no_sources") return { label: "Pick sources", toSources: true };
-  if (code === "format_not_ready") return { label: "Change format", toSources: false };
-  return { label: "Edit", toSources: false };
+  if (code === "no_sources") return { label: t("planModel.fixSources"), toSources: true };
+  if (code === "format_not_ready") return { label: t("planModel.fixFormat"), toSources: false };
+  return { label: t("planModel.fixEdit"), toSources: false };
 }
 
 /** A plan that never ran and never will (cancelled before Start), or one that is over. */
 /** The one wording for playing a made thing or a plan: Play, then the name of what opens. */
-export const playLabel = (name: string): string => `Play ${name}`;
+export const playLabel = (name: string): string => t("planModel.play", { name });
 
 export function isFinished(status: PlanStatus): boolean {
   return status === "done" || status === "failed" || status === "cancelled" || status === "discarded";
@@ -194,25 +195,25 @@ export function edgesOf(edges: readonly Edge[], itemId: string): { into: Edge[];
 
 /** A branch condition in words. Shapes the README documents read naturally; any other kind shows its fields. */
 export function conditionText(condition: Condition | undefined, parentTitle?: string): string {
-  if (!condition) return parentTitle ? `Under “${parentTitle}”` : "";
-  const on = parentTitle ? ` on “${parentTitle}”` : "";
+  if (!condition) return parentTitle ? t("planModel.underParent", { title: parentTitle }) : "";
+  const on = parentTitle ? t("planModel.onParent", { title: parentTitle }) : "";
   const c = condition as JsonObject;
   // A score is a share from 0 to 1 (a quiz's grade); said as a percentage, the way a person reads a mark.
   const pct = (v: number) => (c.metric === "score" && v >= 0 && v <= 1 ? `${Math.round(v * 100)}%` : undefined);
   if (typeof c.metric === "string" && typeof c.below === "number") {
     const p = pct(c.below);
-    return p ? `If you score under ${p}${on}` : `If ${c.metric} is below ${c.below}${on}`;
+    return p ? t("planModel.scoreUnder", { score: p, on }) : t("planModel.metricBelow", { metric: c.metric, value: c.below, on });
   }
   if (typeof c.metric === "string" && typeof c.atLeast === "number") {
     const p = pct(c.atLeast);
-    return p ? `If you score ${p} or more${on}` : `If ${c.metric} is at least ${c.atLeast}${on}`;
+    return p ? t("planModel.scoreAtLeast", { score: p, on }) : t("planModel.metricAtLeast", { metric: c.metric, value: c.atLeast, on });
   }
-  if (condition.kind === "ask") return typeof c.question === "string" && c.question ? `Ask me: ${c.question}` : `Ask me${on}`;
+  if (condition.kind === "ask") return typeof c.question === "string" && c.question ? t("planModel.askQuestion", { question: c.question }) : t("planModel.ask", { on });
   const rest = Object.entries(c)
     .filter(([k]) => k !== "kind")
     .map(([k, v]) => `${k} ${JSON.stringify(v)}`)
     .join(", ");
-  return `If ${condition.kind}${rest ? ` (${rest})` : ""}${on}`;
+  return t("planModel.ifKind", { kind: condition.kind, rest: rest ? ` (${rest})` : "", on });
 }
 
 /** How a link between items reads: the engine's label for its kind, else the kind in words. */
@@ -256,10 +257,10 @@ export function parseCondition(text: string): { ok: true; condition: Condition |
   try {
     value = JSON.parse(text);
   } catch {
-    return { ok: false, message: "The condition is not valid JSON." };
+    return { ok: false, message: t("planModel.notJson") };
   }
-  if (!value || typeof value !== "object" || Array.isArray(value)) return { ok: false, message: "The condition must be an object." };
-  if (typeof (value as { kind?: unknown }).kind !== "string") return { ok: false, message: "The condition needs a \"kind\"." };
+  if (!value || typeof value !== "object" || Array.isArray(value)) return { ok: false, message: t("planModel.notObject") };
+  if (typeof (value as { kind?: unknown }).kind !== "string") return { ok: false, message: t("planModel.needsKind") };
   return { ok: true, condition: value as Condition };
 }
 
@@ -313,7 +314,7 @@ export function settingText(field: SettingField, value: Json | undefined): strin
       return shown.length ? joinLabels(shown) : undefined;
     }
     case "toggle":
-      return value ? "on" : "off";
+      return value ? t("planModel.on") : t("planModel.off");
     case "number": {
       if (typeof value !== "number") return String(value);
       const special = specialValue(field, value);
@@ -328,11 +329,11 @@ export function settingText(field: SettingField, value: Json | undefined): strin
     }
     case "agent": {
       if (typeof value !== "string") return undefined;
-      if (value === "auto" || value === "agent") return "Default";
+      if (value === "auto" || value === "agent") return t("planModel.defaultAgent");
       if (value.startsWith("agent:")) {
         const [, agent, ...rest] = value.split(":");
         const model = rest.join(":");
-        if (!agent) return "Default";
+        if (!agent) return t("planModel.defaultAgent");
         return model ? `${agent} (${model})` : agent;
       }
       return value;
@@ -352,7 +353,7 @@ export function settingsLines(format: FormatDescriptor | undefined, settings: Js
       const effort = typeof rawEffort === "string" && rawEffort !== "auto" ? rawEffort : undefined;
       if (effort) {
         const m = text.match(/^(.+?)\s+\((.+)\)$/);
-        return [{ label: f.label, text: m ? `${m[1]} (${m[2]}, ${effort} effort)` : `${text} (${effort} effort)` }];
+        return [{ label: f.label, text: m ? t("planModel.withEffortModel", { agent: m[1]!, model: m[2]!, effort }) : t("planModel.withEffort", { text, effort }) }];
       }
     }
     return [{ label: f.label, text }];
@@ -405,25 +406,25 @@ export type RowFilter = "ready" | "gen" | "queued" | "if";
  * "if needed".
  */
 export function rowState(item: Item, started: boolean): { tone: RowTone; text: string; filter?: RowFilter } {
-  if (!item.enabled) return { tone: "off", text: "left out" };
+  if (!item.enabled) return { tone: "off", text: t("planRowState.leftOut") };
   const branch = item.parentId !== undefined || item.condition !== undefined;
-  if (!started) return branch ? { tone: "if", text: "if needed", filter: "if" } : { tone: "queued", text: "planned", filter: "queued" };
+  if (!started) return branch ? { tone: "if", text: t("planRowState.ifNeeded"), filter: "if" } : { tone: "queued", text: t("planRowState.planned"), filter: "queued" };
   switch (item.status) {
     case "done":
-      return { tone: "ready", text: item.done ? "done" : "ready", filter: "ready" };
+      return { tone: "ready", text: item.done ? t("planRowState.done") : t("planRowState.ready"), filter: "ready" };
     case "running":
-      return { tone: "gen", text: "making", filter: "gen" };
+      return { tone: "gen", text: t("planRowState.making"), filter: "gen" };
     case "queued":
-      return { tone: "queued", text: "queued", filter: "queued" };
+      return { tone: "queued", text: t("planRowState.queued"), filter: "queued" };
     case "failed":
-      return { tone: "fail", text: "failed" };
+      return { tone: "fail", text: t("planRowState.failed") };
     case "skipped":
-      return { tone: "off", text: "skipped" };
+      return { tone: "off", text: t("planRowState.skipped") };
     case "cancelled":
       // Stopped with its plan; Resume makes it.
-      return { tone: "off", text: "stopped" };
+      return { tone: "off", text: t("planRowState.stopped") };
     default:
-      return branch ? { tone: "if", text: item.asking ? "asking you" : "if needed", filter: "if" } : { tone: "queued", text: "waiting", filter: "queued" };
+      return branch ? { tone: "if", text: item.asking ? t("planRowState.askingYou") : t("planRowState.ifNeeded"), filter: "if" } : { tone: "queued", text: t("planRowState.waiting"), filter: "queued" };
   }
 }
 
@@ -432,7 +433,7 @@ export function runningFor(startedAt: string | undefined, now: number = Date.now
   const since = startedAt ? Date.parse(startedAt) : NaN;
   if (!Number.isFinite(since)) return "";
   const minutes = Math.floor((now - since) / 60_000);
-  return minutes >= 1 ? ` · ${minutes} min so far` : "";
+  return minutes >= 1 ? ` · ${t("planModel.soFar", { n: minutes })}` : "";
 }
 
 /**
@@ -454,9 +455,9 @@ export function timeLeft(job: { progress?: number; startedAt?: string; doneBy?: 
 }
 
 function leftWords(left: number): string {
-  if (left < 45) return "almost done";
-  if (left < 90) return "about a minute left";
-  return `about ${Math.round(left / 60)} minutes left`;
+  if (left < 45) return t("planModel.almostDone");
+  if (left < 90) return t("planModel.aboutAMinute");
+  return t("planModel.aboutMinutes", { n: Math.round(left / 60) });
 }
 
 /**
@@ -471,16 +472,16 @@ export function underwayText(view: PlanView, now: number = Date.now()): string |
   const running = items.find((i) => i.status === "running");
   switch (view.plan.status) {
     case "running": {
-      if (!running) return made > 0 ? `Started: ${made} of ${total} made so far.` : "Started: making begins in a moment.";
+      if (!running) return made > 0 ? t("planModel.underwaySome", { made, total }) : t("planModel.underwayNone");
       const left = timeLeft(running.job, now);
-      return `Started: ${made} of ${total} made so far. Making “${running.title}” now${left ? `, ${left}` : ""}.`;
+      return left ? t("planModel.underwayItemLeft", { made, total, title: running.title, left }) : t("planModel.underwayItem", { made, total, title: running.title });
     }
     case "done":
-      return `All ${total === 1 ? "made" : `${total} made`}. Press Play to go through ${total === 1 ? "it" : "them"}.`;
+      return total === 1 ? t("planModel.allMadeOne") : t("planModel.allMadeMany", { n: total });
     case "cancelled":
-      return `Stopped with ${made} of ${total} made. Resume on the plan to make the rest.`;
+      return t("planModel.stoppedWith", { made, total });
     case "failed":
-      return "Stopped: something could not be made. The plan above says what, with Try again.";
+      return t("planModel.stoppedFailed");
     default:
       return undefined;
   }
@@ -496,10 +497,10 @@ export function minutesOf(format: FormatDescriptor | undefined, settings: JsonOb
 
 /** 45 min, 2 h 5 min. */
 export function durationText(minutes: number): string {
-  if (minutes < 1) return `${Math.max(1, Math.round(minutes * 60))} s`;
+  if (minutes < 1) return t("planModel.seconds", { n: Math.max(1, Math.round(minutes * 60)) });
   const hours = Math.floor(minutes / 60);
   const rest = Math.round((minutes - hours * 60) * 2) / 2;
-  return hours > 0 ? `${hours} h${rest ? ` ${rest} min` : ""}` : `${rest} min`;
+  return hours > 0 ? (rest ? t("planModel.hoursMinutes", { h: hours, m: rest }) : t("planModel.hours", { h: hours })) : t("planModel.minutes", { n: rest });
 }
 
 /**
@@ -513,9 +514,9 @@ export function durationText(minutes: number): string {
  */
 export function stageName(stage: { label?: string; number: number }, count: number): string {
   if (stage.label) return stage.label;
-  if (count === 1) return "To make";
-  if (count <= 3) return stage.number === 1 ? "First" : "Then";
-  return `Stage ${stage.number}`;
+  if (count === 1) return t("planModel.toMake");
+  if (count <= 3) return stage.number === 1 ? t("planModel.first") : t("planModel.then");
+  return t("planModel.stage", { n: stage.number });
 }
 
 /**
@@ -547,9 +548,9 @@ export function sizeText(items: readonly Item[], formats: readonly FormatDescrip
   return [...byType]
     .map(([id, entry]) => {
       const format = formats.find((f) => f.id === id);
-      const label = format?.label ?? "item";
+      const label = format?.label ?? t("planModel.item");
       const word = entry.count === 1 ? (format?.singular ?? label) : (format?.plural ?? `${label}s`);
-      return `${entry.count} ${word}${entry.minutes > 0 ? ` · about ${durationText(entry.minutes)}` : ""}`;
+      return entry.minutes > 0 ? t("planModel.sizeAbout", { n: entry.count, word, time: durationText(entry.minutes) }) : t("planModel.size", { n: entry.count, word });
     })
     .join(" · ");
 }

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Inline } from "../inline";
 import type { Response } from "../quizGrade";
 import type { PieceProps } from "./piece";
+import { t } from "../../strings";
 
 const matchesOf = (r: Response | undefined) => (r as { matches?: Array<number | null> } | undefined)?.matches;
 
@@ -26,7 +27,7 @@ export function Match({ q, response, reveal, onAnswer }: PieceProps) {
               <Inline text={p.left} />
             </span>
             <select
-              aria-label={`Match for ${p.left}`}
+              aria-label={t("quizPieces.matchFor", { left: p.left })}
               value={shown[i] ?? ""}
               disabled={!!given}
               onChange={(e) => {
@@ -36,7 +37,7 @@ export function Match({ q, response, reveal, onAnswer }: PieceProps) {
               }}
             >
               <option value="" disabled>
-                Pick…
+                {t("quizPieces.pick")}
               </option>
               {rights.map((k) => (
                 <option key={k} value={k}>
@@ -50,7 +51,7 @@ export function Match({ q, response, reveal, onAnswer }: PieceProps) {
       </div>
       {!given && (
         <button className="btn small" type="button" disabled={!all} onClick={() => onAnswer({ matches: chosen })}>
-          Check
+          {t("quizPieces.check")}
         </button>
       )}
     </div>
