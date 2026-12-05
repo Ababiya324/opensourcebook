@@ -1,0 +1,208 @@
+/**
+ * Qwen Code (`qwen`), run headless (`--output-format stream-json`, the prompt on stdin) for one turn of Open Sourcebook's
+ * chat or a piece of work: the unmodified program with the provider the person set up in it (its `/auth`: Qwen's own
+ * sign-in, a coding plan, or an API key of theirs for Alibaba Cloud, OpenRouter, OpenAI and others). Open Sourcebook
+ * only launches it and never reads, holds or passes on what it signs in with.
+ *
+ * Boxed in, as tried with Qwen Code 0.29.4 on a real provider:
+ * - none of the person's hooks, extensions, skills, MCP servers or `QWEN.md` (`--safe-mode`), while their provider
+ *   settings still apply, so it is still signed in;
+ * - every tool of its own left out (`--exclude-tools`, the whole list it names, so its shell, files, web, sub-agents,
+ *   skills and tool search are not offered at all), and anything that would still ask for approval refused, as a
+ *   headless run can't ask (`--approval-mode default`);
+ * - Open Sourcebook's MCP server added for the run from a file of the turn's own (`--mcp-config`), trusted, and the only one
+ *   allowed (`--allowed-mcp-server-names`);
+ * - Open Sourcebook's system prompt in place of its own (`QWEN_SYSTEM_MD`, a file of the turn's own), and the session
+ *   not saved (`--chat-recording false`).
+ *
+ * A prompt that starts with `/` would be read as one of its commands, so such a prompt is sent with a space before it.
+ * It has no command that says whether it is signed in (its `auth` command was removed), so that is left unsaid until a
+ * turn says otherwise. Its JSON events give each tool call once it is made, not while it is written, so there are no
+ * drafts.
+ */
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { heardLimit } from "./limit.ts";
+import { programOf } from "./locate.ts";
+import { marks } from "./marks.ts";
+import { agentEnv, firstLine, run, saidOf, slashSafe, stop } from "./process.ts";
+import type { AgentAdapter, AgentInfo, Problem, RunningTurn, TurnEnd, TurnSpec } from "./types.ts";
+
+export interface QwenOptions {
+  bin?: string;
+}
+
+export const QWEN_NOTE = "Answers with the provider Qwen Code is set up with on this computer (its /auth): Qwen's own sign-in, a coding plan or an API key of yours.";
+
+/** Every tool of its own, as Qwen Code 0.29 names them (its `ToolNames`), left out of a turn. */
+export const QWEN_OWN_TOOLS = [
+  "advisor", "agent", "artifact", "ask_user_question", "autofix_pr", "create_sub_session", "cron_create", "cron_delete", "cron_list",
+  "display_image", "edit", "enter_plan_mode", "enter_worktree", "exec", "exit_plan_mode", "exit_worktree", "get_goal", "glob",
+  "grep_search", "image_gen", "list_agents", "list_directory", "loop_wakeup", "lsp", "manage_memory", "monitor", "notebook_edit",
+  "omni_caption_audio", "omni_caption_image", "omni_clip_audio", "omni_clip_image", "omni_clip_video", "omni_convert_image",
+  "omni_downsample_audio", "omni_downsample_image", "omni_downscale_video", "omni_extract_audio", "omni_extract_keyframes",
+  "omni_ocr_image", "omni_recall_media_memory", "omni_transcribe_audio", "omni_understand_video_segments", "propose_goal",
+  "read_file", "read_mcp_resource", "record_artifact", "record_source", "report_findings", "request_shutdown", "run_shell_command",
+  "save_memory", "search_memory", "send_message", "skill", "structured_output", "task_create", "task_list", "task_stop",
+  "task_update", "team_create", "team_delete", "team_plan_approval", "todo_write", "tool_call", "tool_search", "update_goal",
+  "web_fetch", "web_search", "workflow", "write_file", "zoom_image",
+];
+
+/** Its environment variables that would widen a run (trust every folder, add instructions). */
+const WIDENING_ENV = ["QWEN_CODE_TRUSTED_FOLDERS_PATH", "QWEN_SANDBOX"];
+
+export function qwenAdapter(options: QwenOptions = {}): AgentAdapter {
+  const name = options.bin ?? "qwen";
+  // Looked for again at each check and turn, also where it installs itself when that is not on the PATH (./locate.ts).
+  const where = () => programOf(name);
+  return {
+    id: "qwen",
+    label: "Qwen Code",
+    mark: marks.qwen,
+    // Its own sign-in: `/auth` in its first run in a terminal.
+    signIn: name,
+    // From its own install page (its README): a standalone install, or npm.
+    install: {
+      command: "curl -fsSL https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/installation/install-qwen-standalone.sh | bash",
+      windowsCommand: "irm https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/installation/install-qwen-standalone.ps1 | iex",
+      url: "https://github.com/QwenLM/qwen-code#installation",
+    },
+    // Its models are the provider's the person set up, so none is listed: its own default is used.
+    async info(): Promise<AgentInfo> {
+      const version = await firstLine(where(), ["--version"]);
+      if (version.missing || !version.text) return { installed: false };
+      return { installed: true, version: version.text.replace(/^qwen(\s+code)?\s+v?/i, ""), note: QWEN_NOTE };
+    },
+    run(spec: TurnSpec): RunningTurn {
+      const bin = where();
+      const own = mkdtempSync(join(tmpdir(), "opensourcebook-qwen-"));
+      const files = { mcp: join(own, "mcp.json"), systemPrompt: join(own, "system.md") };
+      writeFileSync(files.mcp, JSON.stringify(qwenMcpConfig(spec), null, 2), { mode: 0o600 });
+      writeFileSync(files.systemPrompt, spec.systemPrompt, { mode: 0o600 });
+      const seen: QwenFacts = {};
+      const spawned = run(bin, qwenArgs(spec, files.mcp), { cwd: spec.cwd, stdin: slashSafe(spec.prompt), env: qwenEnv(files.systemPrompt), onLine: (line) => readQwenLine(line, seen) });
+      let killed = false;
+      const done = spawned.exited.then(({ code, stderr, missing }): TurnEnd => {
+        rmSync(own, { recursive: true, force: true });
+        if (missing) return { ok: false, problem: "agentMissing", detail: `${bin} was not found` };
+        const facts = {
+          ...(seen.model ? { model: seen.model } : {}),
+          ...(seen.tokensIn !== undefined ? { tokensIn: seen.tokensIn } : {}),
+          ...(seen.inputTokens !== undefined ? { inputTokens: seen.inputTokens } : {}),
+          ...(seen.tokensOut !== undefined ? { tokensOut: seen.tokensOut } : {}),
+          ...(seen.cacheReadTokens !== undefined ? { cacheReadTokens: seen.cacheReadTokens } : {}),
+        };
+        if (killed) return { ok: false, problem: "stopped", ...facts };
+        if (code === 0 && seen.status === "success") {
+          const text = (seen.text ?? seen.result)?.trim();
+          return { ok: true, ...(text ? { text } : {}), ...facts };
+        }
+        const words = `${seen.error ?? ""}\n${stderr}`;
+        const problem = classifyQwen(words);
+        const limit = problem === "agentLimit" ? heardLimit(words) : undefined;
+        return { ok: false, problem, ...facts, ...(limit ? { limit } : {}), ...saidOf(seen.error), detail: `exit ${code}; ${words.trim().slice(0, 300)}` };
+      });
+      return {
+        done,
+        kill() {
+          killed = true;
+          stop(spawned.child);
+        },
+      };
+    },
+  };
+}
+
+/** The command line for one turn. The prompt goes on stdin. */
+export function qwenArgs(spec: Pick<TurnSpec, "mcp" | "model">, mcpConfig: string): string[] {
+  return [
+    "--output-format",
+    "stream-json",
+    "--safe-mode",
+    "--approval-mode",
+    "default",
+    "--chat-recording",
+    "false",
+    "--mcp-config",
+    mcpConfig,
+    "--allowed-mcp-server-names",
+    spec.mcp.name,
+    "--exclude-tools",
+    QWEN_OWN_TOOLS.join(","),
+    ...(spec.model ? ["--model", spec.model] : []),
+  ];
+}
+
+/** Open Sourcebook's MCP server for the run, in the shape its MCP config takes. */
+export function qwenMcpConfig(spec: Pick<TurnSpec, "mcp">): Record<string, unknown> {
+  // Open Sourcebook's tools can take minutes (a render).
+  return { mcpServers: { [spec.mcp.name]: { httpUrl: spec.mcp.url, headers: spec.mcp.headers, trust: true, timeout: 900_000 } } };
+}
+
+/** The environment of a turn: the connector's own less Open Sourcebook's settings and anything that would widen it, with its system prompt. */
+export function qwenEnv(systemPrompt: string, env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const base = agentEnv(env, { QWEN_SYSTEM_MD: systemPrompt, NO_COLOR: "1" });
+  for (const key of WIDENING_ENV) delete base[key];
+  return base;
+}
+
+interface QwenFacts {
+  model?: string;
+  /** The words it has said since its last tool call: its last words when the turn ends. */
+  text?: string;
+  /** Its last words, from the result event. */
+  result?: string;
+  status?: "success" | "error";
+  error?: string;
+  tokensIn?: number;
+  inputTokens?: number;
+  tokensOut?: number;
+  cacheReadTokens?: number;
+}
+
+/** One line of `qwen --output-format stream-json`: a `system` start, `assistant` and `user` messages, and one `result`. */
+export function readQwenLine(line: string, seen: QwenFacts): void {
+  let event: Record<string, unknown>;
+  try {
+    event = JSON.parse(line) as Record<string, unknown>;
+  } catch {
+    return;
+  }
+  // A sub-agent's messages carry the call they belong to; only the main agent's words are the turn's.
+  if (typeof event.parent_tool_use_id === "string") return;
+  if (event.type === "system" && event.subtype === "init" && typeof event.model === "string") seen.model = event.model;
+  if (event.type === "assistant") {
+    const message = (event.message ?? {}) as { model?: unknown; content?: unknown };
+    if (typeof message.model === "string") seen.model = message.model;
+    const parts = Array.isArray(message.content) ? (message.content as Array<Record<string, unknown>>) : [];
+    const words = parts.flatMap((part) => (part?.type === "text" && typeof part.text === "string" ? [part.text] : [])).join("");
+    if (words) seen.text = words;
+    // Words beside a tool call come before its work: not the turn's last words.
+    if (parts.some((part) => part?.type === "tool_use")) seen.text = undefined;
+  }
+  if (event.type === "result") {
+    seen.status = event.subtype === "success" && event.is_error !== true ? "success" : "error";
+    if (typeof event.result === "string") seen.result = event.result;
+    const error = (event.error ?? {}) as { message?: unknown };
+    if (typeof error.message === "string" && error.message.trim()) seen.error = error.message;
+    else if (seen.status === "error" && typeof event.result === "string" && event.result.trim()) seen.error = event.result;
+    const usage = (event.usage ?? {}) as Record<string, unknown>;
+    const num = (key: string) => (typeof usage[key] === "number" && Number.isFinite(usage[key] as number) ? (usage[key] as number) : undefined);
+    const input = num("input_tokens");
+    const cached = num("cache_read_input_tokens");
+    if (input !== undefined) {
+      seen.tokensIn = input;
+      seen.inputTokens = input - (cached ?? 0);
+    }
+    if (cached !== undefined) seen.cacheReadTokens = cached;
+    if (num("output_tokens") !== undefined) seen.tokensOut = num("output_tokens");
+  }
+}
+
+/** Why a turn failed, from its own words. */
+export function classifyQwen(said: string): Problem {
+  if (/quota|rate limit|usage limit|too many requests|insufficient balance|\b429\b/i.test(said)) return "agentLimit";
+  if (/no auth type is selected|not (signed|logged) in|unauthori[sz]ed|invalid api key|api key (is )?(missing|not set)|authentication|\b401\b/i.test(said)) return "agentSignedOut";
+  return "error";
+}

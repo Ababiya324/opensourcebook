@@ -28,6 +28,9 @@ test("every agent shows its brand's own mark, never a tile of initials", () => {
   const byId = Object.fromEntries(createDefaultAgents().list().map((agent) => [agent.id, agent.mark]));
   assert.equal(byId.cursor, marks.cursor);
   assert.equal(byId.copilot, marks.githubcopilot);
+  assert.equal(byId.gemini, marks.gemini);
+  assert.equal(byId.qwen, marks.qwen);
+  assert.equal(byId.vibe, marks.mistral);
   // The Google agent carries Antigravity's own mark, in the text's colour; its models carry Google's Gemini spark.
   assert.equal(byId.antigravity, marks.antigravity);
   assert.equal((marks.antigravity as Mark).color, undefined);

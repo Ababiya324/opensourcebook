@@ -24,7 +24,7 @@ Opening it again: the Open Sourcebook shortcut the install made, or the command 
 
 ## What you need of your own
 
-One agent, installed and signed in the normal way: Claude Code with a Claude plan, Codex with a ChatGPT plan, Antigravity with a Google (Gemini) plan, Cursor, GitHub Copilot or OpenCode. Open Sourcebook checks at start and says in plain words what is missing and what to do about it. A voice for videos and audio is separate: it needs a key for a voice service, or the free voice that runs on your computer ([A voice](VOICE.md)).
+One agent, installed and signed in the normal way: Claude Code with a Claude plan, Codex with a ChatGPT plan, Antigravity with a Google (Gemini) plan, Cursor, GitHub Copilot, OpenCode, Gemini CLI, Qwen Code or Mistral Vibe. Open Sourcebook checks at start and says in plain words what is missing and what to do about it. A voice for videos and audio is separate: it needs a key for a voice service, or the free voice that runs on your computer ([A voice](VOICE.md)).
 
 ## Where it has been tried
 

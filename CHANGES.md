@@ -13,6 +13,7 @@ The lines are kept under the day they landed and are never reordered, because an
 - Large PDFs, spreadsheets and uploads are read further: figures from long PDFs, every sheet and row of a spreadsheet, and files up to 512 MB; long sources keep up to a million characters, and makers still read a compact outline rather than the whole text at once.
 - A video with many passages no longer drops ones past the old limit; the writing prompt summarises each source instead of listing every preview line.
 - Oversized pictures from a tool call are shrunk to fit the agent instead of being dropped silently; the original file on disk is left alone.
+- Three more agents can be yours: Gemini CLI, Qwen Code and Mistral Vibe, each on the sign-in or key you set up in it, with only Open Sourcebook's tools.
 
 ## 2026-12-03
 

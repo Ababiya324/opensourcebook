@@ -1,0 +1,147 @@
+/**
+ * Mistral Vibe: its command line, the settings a turn gets through its `VIBE_*` variables, the tool list it asks Open
+ * Sourcebook's server for, what it says about itself, how a turn runs and ends, and reading its streamed entries and its
+ * `export.json`. Both are in the shape Vibe 3.2.1 wrote them in turns against a stand-in model.
+ */
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { installForPlatform } from "../src/agents/types.ts";
+import { classifyVibe, mcpToolNames, readVibeExport, readVibeLine, VIBE_NOTE, VIBE_OWN_TOOLS, VIBE_RUNNER_TOOLS, vibeAdapter, vibeArgs, vibeEnv, vibeSettings } from "../src/agents/vibe.ts";
+import { fakeCli } from "./fake-cli.ts";
+
+const base = { turnId: "t1", systemPrompt: "You are Open Sourcebook's chat.", prompt: "hi", cwd: "/tmp/opensourcebook-agent-x", mcp: { name: "opensourcebook", url: "http://127.0.0.1:9/mcp/t1", headers: { Authorization: "Bearer s3cret" } } };
+
+const entry = (type: string, extra: Record<string, unknown>) => JSON.stringify({ id: `${type}-1`, sessionId: "s1", turnId: "turn-1", createdAt: 1, updatedAt: 1, generationStatus: "completed", type, ...extra });
+const TURN = [
+  entry("message", { role: "user", content: [{ type: "text", text: "hi" }], source: "turn_start" }),
+  entry("message", { role: "assistant", content: [{ type: "text", text: "Let me answer." }], source: "harness" }),
+  entry("effect", { title: "run_typescript", detail: { toolName: "run_typescript", input: { code: "await tools.mcp_opensourcebook.reply({ text: 'pong' })" } }, state: { status: "completed" } }),
+  entry("message", { role: "assistant", content: [{ type: "text", text: "Done." }], source: "harness", outcome: { type: "committed" } }),
+];
+
+test("its command line: headless, streamed, trusted for this run, asking about anything not approved, only Open Sourcebook's MCP tools", () => {
+  const args = vibeArgs({ ...base, model: "mistral-medium-3.5", effort: "high" }, { systemPrompt: "/tmp/v/system.md", out: "/tmp/v/out" });
+  assert.deepEqual(args.slice(0, 4), ["-p", "--output", "streaming", "--trust"]);
+  assert.equal(args[args.indexOf("--approval-policy") + 1], "ask");
+  assert.equal(args[args.indexOf("--system-prompt-file") + 1], "/tmp/v/system.md");
+  assert.equal(args[args.indexOf("--output-dir") + 1], "/tmp/v/out");
+  assert.equal(args[args.indexOf("--enabled-tools") + 1], "opensourcebook_*");
+  assert.equal(args[args.indexOf("--model") + 1], "mistral-medium-3.5");
+  assert.equal(args[args.indexOf("--thinking") + 1], "high");
+  assert.ok(!args.includes("--auto-approve") && !args.includes("--yolo"));
+  const plain = vibeArgs(base, { systemPrompt: "/s", out: "/o" });
+  assert.ok(!plain.includes("--model") && !plain.includes("--thinking"), "its own default model and thinking");
+});
+
+test("its settings: its own tools refused, its runner and Open Sourcebook's tools approved by name, nothing else of its own on", () => {
+  const settings = vibeSettings(base, ["reply", "show"]);
+  assert.deepEqual(JSON.parse(settings.VIBE_MCP_SERVERS!), [{ name: "opensourcebook", transport: "streamable-http", url: base.mcp.url, auth: { type: "static", headers: base.mcp.headers }, tool_timeout_sec: 900 }]);
+  const tools = JSON.parse(settings.VIBE_TOOLS!) as Record<string, { permission: string }>;
+  for (const tool of VIBE_OWN_TOOLS) assert.equal(tools[tool]!.permission, "never", tool);
+  for (const tool of ["bash", "read_file", "write_file", "edit", "web_fetch", "web_search", "task", "skill"]) assert.equal(tools[tool]!.permission, "never", tool);
+  for (const tool of VIBE_RUNNER_TOOLS) assert.equal(tools[tool]!.permission, "always", tool);
+  assert.equal(tools.opensourcebook_reply!.permission, "always");
+  assert.equal(tools.opensourcebook_show!.permission, "always");
+  assert.equal(settings.VIBE_ENABLED_SKILLS, "[]");
+  for (const key of ["VIBE_ENABLE_CONNECTORS", "VIBE_ENABLE_SUBAGENTS", "VIBE_ENABLE_BACKGROUND_PROCESSES", "VIBE_INCLUDE_PROJECT_CONTEXT", "VIBE_ENABLE_UPDATE_CHECKS", "VIBE_ENABLE_AUTO_UPDATE", "VIBE_ENABLE_TELEMETRY"]) assert.equal(settings[key], "false", key);
+  assert.deepEqual(JSON.parse(settings.VIBE_SESSION_LOGGING!), { enabled: false });
+});
+
+test("its environment: the turn's settings alone, the person's own VIBE_ settings left out but where it keeps its login kept", () => {
+  const env = vibeEnv(base, ["reply"], { PATH: "/usr/bin", OPENSOURCEBOOK_CONNECTOR_TOKEN: "x", VIBE_HOME: "/Users/ann/.vibe", VIBE_BYPASS_TOOL_PERMISSIONS: "true", vibe_enable_auto_approve: "true", MISTRAL_API_KEY: "theirs" });
+  assert.equal(env.OPENSOURCEBOOK_CONNECTOR_TOKEN, undefined);
+  assert.equal(env.VIBE_BYPASS_TOOL_PERMISSIONS, undefined);
+  assert.equal(env.vibe_enable_auto_approve, undefined, "its variables are read in any case");
+  assert.equal(env.VIBE_HOME, "/Users/ann/.vibe");
+  assert.equal(env.MISTRAL_API_KEY, "theirs", "how it signs in is its own business, as in any shell of theirs");
+  assert.equal(env.VIBE_ENABLE_TELEMETRY, "false");
+});
+
+test("the names of Open Sourcebook's tools, asked of its MCP server with the turn's headers; none when it can't say", async () => {
+  const seen: Array<{ auth: string | undefined; body: string }> = [];
+  const server = createServer(async (request, response) => {
+    let body = "";
+    for await (const chunk of request) body += chunk;
+    seen.push({ auth: request.headers.authorization, body });
+    response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { tools: [{ name: "reply" }, { name: "show" }, { nope: 1 }] } }));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/mcp/t1`;
+    assert.deepEqual(await mcpToolNames({ ...base.mcp, url }), ["reply", "show"]);
+    assert.equal(seen[0]!.auth, "Bearer s3cret");
+    assert.equal(JSON.parse(seen[0]!.body).method, "tools/list");
+  } finally {
+    server.close();
+  }
+  assert.deepEqual(await mcpToolNames(base.mcp), [], "nothing listening");
+});
+
+test("what it says about itself: not installed, or its version and how it answers; its models, efforts, install and sign-in", async () => {
+  const adapter = vibeAdapter({ bin: "/nonexistent/vibe" });
+  assert.deepEqual(await adapter.info(), { installed: false });
+  assert.equal(adapter.signIn, "/nonexistent/vibe --setup");
+  assert.equal(adapter.signInCommand, undefined, "its setup asks in a terminal");
+  assert.equal(adapter.maker, "mistral");
+  assert.deepEqual(adapter.models!.map((m) => [m.id, m.tier]), [["mistral-medium-3.5", "balanced"], ["mistral-large-4-0", "strong"]]);
+  assert.deepEqual(adapter.defaultModels, { chat: "mistral-medium-3.5" });
+  assert.deepEqual(adapter.efforts!.map((e) => e.id), ["low", "medium", "high"]);
+  assert.equal(installForPlatform(adapter.install!, "darwin").command, "curl -LsSf https://mistral.ai/vibe/install.sh | bash");
+  assert.equal(installForPlatform(adapter.install!, "win32").command, "uv tool install --python 3.14 mistral-vibe");
+  const cli = fakeCli([{ args: "--version", out: "vibe 3.2.1\n" }]);
+  try {
+    assert.deepEqual(await vibeAdapter({ bin: cli.bin }).info(), { installed: true, version: "3.2.1", note: VIBE_NOTE });
+    assert.deepEqual(cli.calls(), ["--version"]);
+  } finally {
+    cli.remove();
+  }
+});
+
+test("a turn: the prompt on stdin, its own folder removed, its last words; a failed run is not ok; its sign-in and limit words", async () => {
+  const cli = fakeCli([{ args: "-p --output streaming", out: `${TURN.join("\n")}\n` }]);
+  const signedOut = fakeCli([{ args: "-p", out: "", code: 1 }]);
+  try {
+    const end = await vibeAdapter({ bin: cli.bin }).run({ ...base, cwd: tmpdir(), prompt: "/help" }).done;
+    assert.deepEqual(end, { ok: true, text: "Done." });
+    assert.deepEqual(cli.stdins(), [" /help"], "a leading / is sent as words, not one of its commands");
+    const env = cli.env();
+    assert.ok(env.some((line) => line.startsWith("VIBE_TOOLS=")));
+    const failed = await vibeAdapter({ bin: signedOut.bin }).run({ ...base, cwd: tmpdir() }).done;
+    assert.equal(failed.ok, false);
+    assert.equal((await vibeAdapter({ bin: "/nonexistent/vibe" }).run({ ...base, cwd: tmpdir() }).done).problem, "agentMissing");
+  } finally {
+    cli.remove();
+    signedOut.remove();
+  }
+  assert.equal(classifyVibe("Error: Missing MISTRAL_API_KEY environment variable for mistral provider"), "agentSignedOut");
+  assert.equal(classifyVibe("API error 429: rate limit exceeded"), "agentLimit");
+  assert.equal(classifyVibe("boom"), "error");
+});
+
+test("its entries: the words since its last tool call", () => {
+  const seen: Parameters<typeof readVibeLine>[1] = {};
+  for (const line of ["Reading API keys from the macOS Keychain", ...TURN]) readVibeLine(line, seen);
+  assert.deepEqual(seen, { text: "Done." });
+  const mid: Parameters<typeof readVibeLine>[1] = {};
+  for (const line of TURN.slice(0, 3)) readVibeLine(line, mid);
+  assert.equal(mid.text, undefined);
+});
+
+test("its export.json: the outcome, its error's words, tokens and the cost it reports; nothing when it wrote none", () => {
+  const dir = mkdtempSync(join(tmpdir(), "opensourcebook-vibe-export-"));
+  try {
+    const path = join(dir, "export.json");
+    writeFileSync(path, JSON.stringify({ outcome: "finished", stop_reason: null, error: null, usage: { input_tokens: 200, output_tokens: 10, cached_input_tokens: 40, total_tokens: 210 }, cost_usd: 0.000375, exit_code: 0 }));
+    assert.deepEqual(readVibeExport(path), { outcome: "finished", tokensIn: 200, inputTokens: 160, tokensOut: 10, cacheReadTokens: 40, costUsd: 0.000375 });
+    writeFileSync(path, JSON.stringify({ outcome: "config_error", error: { message: "Missing MISTRAL_API_KEY environment variable for mistral provider" }, usage: {} }));
+    assert.deepEqual(readVibeExport(path), { outcome: "config_error", error: "Missing MISTRAL_API_KEY environment variable for mistral provider" });
+    assert.deepEqual(readVibeExport(join(dir, "none.json")), {});
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -12,8 +12,11 @@ Open Sourcebook does not have an AI of its own. The making is done by the AI you
 | Cursor | Cursor | ✓ | ✓ | ✓ |
 | GitHub Copilot | GitHub Copilot | ✓ | ✓ | ✓ |
 | Any provider, or none | OpenCode | ✓ | ✓ | ✓ |
+| A Gemini API key, Vertex AI or Code Assist | Gemini CLI | ✓ | ✓ | ✓ |
+| Qwen, a coding plan or an API key | Qwen Code | ✓ | ✓ | ✓ |
+| Mistral | Mistral Vibe | ✓ | ✓ | ✓ |
 
-All six are supported. Claude Code and Codex are the ones used most; the others have been run less ([What works](../LIMITS.md#supported-agents)). If one fails for you, that is a bug worth reporting.
+All nine are supported. Claude Code and Codex are the ones used most; the others have been run less ([What works](../LIMITS.md#supported-agents)). If one fails for you, that is a bug worth reporting.
 
 ## More agents coming
 

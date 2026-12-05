@@ -31,13 +31,13 @@ With Homebrew: `brew install ffmpeg`. Without it: download ffmpeg from ffmpeg.or
 Open Sourcebook starts and says so twice, once in the check and once next to the agent connector:
 
 ```
-note  Open Sourcebook works with Claude Code, Codex, OpenCode, Antigravity, Cursor and GitHub Copilot; none is installed here.
+note  Open Sourcebook works with Claude Code, Codex, OpenCode, Antigravity, Cursor, GitHub Copilot, Gemini CLI, Qwen Code and Mistral Vibe; none is installed here.
 fix   No coding agent is ready, so the chat can't answer: install Claude Code and sign in with `claude auth login`.
 ...
 Agent connector  ready  http://127.0.0.1:9100  (no signed-in agent, the chat can't answer)
 ```
 
-Install Claude Code (or Codex, OpenCode, Antigravity, Cursor or GitHub Copilot), sign in, and start Open Sourcebook again. `npm run status` shows the same words while Open Sourcebook runs. The other three programs are up and Open Sourcebook opens; only the making needs an agent. A model API key in `engine/.dev.vars` is the other way (see [`INSTALL.md`](INSTALL.md)).
+Install Claude Code (or Codex, OpenCode, Antigravity, Cursor, GitHub Copilot, Gemini CLI, Qwen Code or Mistral Vibe), sign in, and start Open Sourcebook again. `npm run status` shows the same words while Open Sourcebook runs. The other three programs are up and Open Sourcebook opens; only the making needs an agent. A model API key in `engine/.dev.vars` is the other way (see [`INSTALL.md`](INSTALL.md)).
 
 ## An agent is installed but you are not signed in
 

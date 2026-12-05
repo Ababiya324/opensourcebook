@@ -14,6 +14,9 @@ Every agent here is supported: Open Sourcebook has the code to run it for the ch
 | Cursor | ✓ | ✓ | ✓ | Its tests only, against a stand-in for its program. |
 | Antigravity | ✓ | ✓ | ✓ | Its tests only. On your Google sign-in it runs once Open Sourcebook's own check of it has passed on your computer. |
 | GitHub Copilot | ✓ | ✓ | ✓ | Its tests only, against a stand-in for its program. |
+| Gemini CLI | ✓ | ✓ | ✓ | Its real program with a stand-in model, and signed out; not on a real model yet. |
+| Qwen Code | ✓ | ✓ | ✓ | A chat turn on a real provider. |
+| Mistral Vibe | ✓ | ✓ | ✓ | Its real program with a stand-in model, and signed out; not on a real model yet. |
 | A model API key (Gemini, DeepSeek, OpenRouter) | ✓ | flashcards and quiz | needs an agent | Not tried for this table. |
 
 Used most with Claude Code and Codex. If an agent fails for you, open an issue and it gets fixed. On a plan alone (no API key), your agent works in a folder of its own with its file tools only: no shell, no web.
@@ -31,7 +34,7 @@ Used most with Claude Code and Codex. If an agent fails for you, open an issue a
 | Audio | needs a voice (an ElevenLabs or Speechify key, or Kokoro); not available without one | made with Kokoro in our own runs; not tried by hand | not tested yet, help wanted |
 | The video voice | your ElevenLabs or Speechify key, or Kokoro (not tried on a Mac yet); without any, no sound | your ElevenLabs or Speechify key, or Kokoro (voiced and rendered in our own runs); without any, no sound | your ElevenLabs or Speechify key, or Kokoro (not tried); without any, no sound |
 | The agent's own tools in a sandbox (video work on an API key) | works, using the Mac's own sandbox | not available | not available |
-| The video agent reading its job folder (the note, the sources, what was read from them) beside its own folder | read only, inside the Mac's own sandbox, for Claude Code, Codex and Antigravity; OpenCode, Cursor and GitHub Copilot run outside it and get their own folder alone | not available: no sandbox yet, so every agent gets its own folder alone and the sources in its instructions | not available, as on Linux |
+| The video agent reading its job folder (the note, the sources, what was read from them) beside its own folder | read only, inside the Mac's own sandbox, for Claude Code, Codex and Antigravity; OpenCode, Cursor and GitHub Copilot run outside it and get their own folder alone; Gemini CLI, Qwen Code and Mistral Vibe get Open Sourcebook's tools only | not available: no sandbox yet, so every agent gets its own folder alone and the sources in its instructions | not available, as on Linux |
 | A phone on the same Wi-Fi | covered by tests; not tried on a real phone | same | same |
 
 What the one-line install has and has not been tried on, in full: [`install/README.md`](../install/README.md).

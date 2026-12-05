@@ -11,7 +11,11 @@ export interface Spawned {
   exited: Promise<{ code: number | null; stderr: string; missing: boolean }>;
 }
 
-export function run(bin: string, args: string[], options: { cwd?: string; stdin?: string; onLine?: (line: string) => void; env?: NodeJS.ProcessEnv }): Spawned {
+/**
+ * Starts `bin` with `args`. `onLine` gets each line it writes to stdout; `onOutput` gets stdout as it comes, for a
+ * question a CLI asks without ending the line.
+ */
+export function run(bin: string, args: string[], options: { cwd?: string; stdin?: string; onLine?: (line: string) => void; onOutput?: (chunk: string) => void; env?: NodeJS.ProcessEnv }): Spawned {
   const env = toolkitEnv(options.env ?? agentEnv());
   // On Windows an agent npm installed is a .cmd file, started here through the script it runs (command.ts).
   const command = commandFor(bin, args, env);
@@ -21,6 +25,7 @@ export function run(bin: string, args: string[], options: { cwd?: string; stdin?
   let missing = false;
   child.stdout?.setEncoding("utf8");
   child.stdout?.on("data", (chunk: string) => {
+    options.onOutput?.(chunk);
     buffer += chunk;
     let newline = buffer.indexOf("\n");
     while (newline >= 0) {
@@ -121,4 +126,12 @@ export class Remembered<T> {
 export function saidOf(words: string | undefined): { said?: string } {
   const line = words?.replace(/\s+/g, " ").trim();
   return line ? { said: line.length > 300 ? `${line.slice(0, 299)}…` : line } : {};
+}
+
+/**
+ * A prompt as it is sent to a CLI that runs a prompt starting with `/` as one of its own commands: with a space before
+ * the `/`, which it then reads as words.
+ */
+export function slashSafe(prompt: string): string {
+  return prompt.trimStart().startsWith("/") ? ` ${prompt.trimStart()}` : prompt;
 }

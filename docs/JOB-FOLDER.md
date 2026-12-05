@@ -47,7 +47,7 @@ The agent starts in `work/`, and writes only there. Where the connector can hold
 | --- | --- |
 | Claude Code, on its own login or an API key | read only, on a Mac, inside the Mac's sandbox |
 | Codex, Antigravity, on an API key | read only, on a Mac, inside the Mac's sandbox |
-| OpenCode, Cursor, GitHub Copilot | nothing: they run outside the sandbox, and their own rules can't open one file read only |
+| OpenCode, Cursor, GitHub Copilot, Gemini CLI, Qwen Code, Mistral Vibe | nothing: they run outside the sandbox, and their own rules can't open one file read only |
 | Any agent on Linux or Windows | nothing: there is no sandbox there yet |
 
 An agent that gets `work/` alone has its sources inline and through Open Sourcebook's tools, as before. The connector works out what may be read as one plain list of folders and files, which a sandbox on Linux or Windows is meant to take when there is one.
