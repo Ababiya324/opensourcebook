@@ -19,10 +19,10 @@ import { PlanRunner } from "../src/studio/plan-runner";
 import { FormatRegistry } from "../src/studio/registry";
 import type { FetchLike } from "../src/types";
 import type { Video } from "../src/video/contract";
+import { agentMakers } from "./support/agent-makers";
 import { authed, bodyOf, createTestEngine } from "./support/engine-harness";
 
 const HEART = "The heart pumps blood in two loops. The right side sends blood to the lungs; the left side sends it to the body.";
-const PRICE = { inputPerMillion: 0.1, outputPerMillion: 0.4 };
 
 interface Started {
   turnId: string;
@@ -66,7 +66,7 @@ const QUIZ_PAYLOAD = {
   ],
 };
 
-async function setup(registry: FormatRegistry = createDefaultRegistry({ flashcards: { price: PRICE }, quiz: { price: PRICE } })) {
+async function setup(registry: FormatRegistry = createDefaultRegistry(agentMakers())) {
   const connector = fakeConnector();
   const engine = createTestEngine({ agent: { fetch: connector.fetch }, skills: createDefaultSkills(), registry });
   engine.deps.plans = new PlanRunner({ repos: engine.deps.repos, jobs: engine.deps.jobs, registry, schedule: async () => undefined });
@@ -258,7 +258,7 @@ describe("the answer knows what the person is looking at", () => {
 
   it("a format with no words for spots keeps the spot as its player gave it", async () => {
     // A shape whose definition brings no describeAnchor (here the quiz's engine under another name).
-    const registry = createDefaultRegistry({ flashcards: { price: PRICE }, quiz: { price: PRICE } });
+    const registry = createDefaultRegistry(agentMakers());
     const quiz = registry.require("quiz");
     registry.register({ ...quiz, describeAnchor: undefined, descriptor: { ...quiz.descriptor, id: "riddle", label: "riddle", aliases: [] }, engine: { ...quiz.engine, type: "riddle" } } as never);
     const t = await setup(registry);
@@ -309,7 +309,7 @@ describe("the answer knows what the person is looking at", () => {
 
     // Through the registry, into the turn's facts.
     const registry = new FormatRegistry();
-    const quiz = createDefaultRegistry().require("quiz");
+    const quiz = createDefaultRegistry(agentMakers()).require("quiz");
     registry.register({ ...quiz, descriptor: { ...quiz.descriptor, id: "video", label: "video", aliases: [] }, engine: { ...quiz.engine, type: "video" }, describeAnchor: videoAnchor } as never);
     const thing = {
       project: { id: "p" },

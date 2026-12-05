@@ -1,6 +1,6 @@
 import type { AssetStore } from "../../assets";
-import type { FetchLike, SourceEnvelope, StructuredProvider } from "../../types";
-import { boundedFetch, hostname, isHTTPURL, withRateLimitRetry } from "../../net";
+import type { FetchLike, SourceEnvelope } from "../../types";
+import { boundedFetch, hostname } from "../../net";
 import {
   DEFAULT_TIMEOUT_MS,
   capForWeb,
@@ -10,7 +10,7 @@ import {
   videoTier,
   type LadderContext,
 } from "../context";
-import { cleanOptional, cleanStringArray, cleanText, fetchHTML } from "../html";
+import { fetchHTML } from "../html";
 import { ReadingGaps, gaps as gapLists } from "../limits";
 import { captionsReading, clock, fetchYouTubeCaptions, localCaptionsTier, youTubeVideoId, type PublicVideo } from "../captions";
 import { guardOf } from "../../guard";
@@ -18,27 +18,6 @@ import { VIDEO_TITLE_AND_DESCRIPTION_ONLY } from "../video";
 
 /** Said when only the public card of a video (its title and channel) could be read. */
 const VIDEO_TITLE_AND_CHANNEL_ONLY = "Only this video's title and channel name could be read, not what is said in it.";
-
-/**
- * Prompt for the provider video hook. Extraction-only: it asks for what the
- * video publicly exposes and forbids inventing a transcript.
- */
-export function buildYouTubeExtractionPrompt(url: string, suppliedText: string): string {
-  return `Return only valid JSON. Use only information the video itself exposes; do not invent transcript text, claims, links, authors, or metadata.
-Extract publicly available information from this YouTube video URL using the video input hook. URL: ${url}
-Caller-supplied text: ${suppliedText || "(none)"}
-Return an object with optional title, author, durationText, transcript, summary, claims, and references. Do not claim a transcript if the video cannot be accessed.`;
-}
-
-export interface YouTubeModelExtraction {
-  title?: string;
-  author?: string;
-  durationText?: string;
-  transcript?: string;
-  summary?: string;
-  claims?: string[];
-  references?: Array<{ url: string; title?: string; relation?: string }>;
-}
 
 /** Channels/playlists aren't extractable videos: public page metadata + an honest limitation, fast. */
 export async function extractYouTubeNonVideo(
@@ -78,13 +57,12 @@ export async function extractYouTube(
   ctx: LadderContext,
   sourceText: string,
   sourceURL: string,
-  provider: StructuredProvider | undefined,
   fetchImpl: FetchLike | undefined,
   assetStore: AssetStore | undefined,
   now: () => string,
 ): Promise<SourceEnvelope> {
   // The yt-dlp sidecar leads for YouTube: it reliably returns real
-  // transcripts. The Gemini video hook runs when the sidecar is not
+  // transcripts. The video's captions come next when the sidecar is not
   // configured, fails, or comes back metadata-only; oEmbed stays last.
   const video = await videoTier(ctx, sourceText, sourceURL, fetchImpl ?? defaultFetch, assetStore);
   if (video && video.accessLevel !== "metadata") {
@@ -127,62 +105,6 @@ export async function extractYouTube(
   const local = await localCaptionsTier(ctx.options.local, sourceURL, guardOf(fetcher).check, assetStore, ctx.options.maxTextChars, pick(publicVideo));
   if (local.reading) return merged(local.reading);
   if (local.note) gaps.note(local.note);
-  const generateYouTube = provider?.generateYouTubeJSON?.bind(provider);
-  if (generateYouTube) {
-    try {
-      const extracted = await withRateLimitRetry(() =>
-        generateYouTube<YouTubeModelExtraction>({
-          youtubeURL: sourceURL,
-          task: "youtube",
-          systemPrompt: "Return only valid JSON. Do not invent transcript text, claims, links, or metadata.",
-          userPrompt: buildYouTubeExtractionPrompt(sourceURL, sourceText),
-        }),
-      );
-      const transcript = cleanText(extracted.transcript, ctx.options.maxTextChars);
-      const summary = cleanText(extracted.summary, 4_000);
-      const claims = cleanStringArray(extracted.claims, 12);
-      const text = [sourceText, transcript, summary, claims.join("\n")].filter(Boolean).join("\n\n").trim();
-      if (text || extracted.title || extracted.author) {
-        const substantive = Boolean(transcript || summary || claims.length > 0);
-        if (!substantive) gaps.add(VIDEO_TITLE_AND_CHANNEL_ONLY, "Gemini returned metadata without transcript or substantive content");
-        for (const reference of extracted.references ?? []) {
-          if (isHTTPURL(reference.url)) {
-            references.push({
-              url: reference.url,
-              title: reference.title,
-              domain: hostname(reference.url),
-              label: "source",
-              relation: reference.relation,
-            });
-          }
-        }
-        return {
-          originalText: sourceText,
-          originalURL: sourceURL,
-          canonicalURL: sourceURL,
-          kind: "youtube",
-          title: cleanOptional(extracted.title),
-          author: cleanOptional(extracted.author),
-          sourceDomain: hostname(sourceURL),
-          excerpt: summary || undefined,
-          text: text || sourceText,
-          references,
-          metadata: {
-            ...(extracted.durationText ? { durationText: extracted.durationText } : {}),
-            extraction: "gemini-youtube-video-hook",
-          },
-          accessLevel: substantive ? "full" : "metadata",
-          depthCap: substantive ? "deep" : "tiny",
-          ...gaps.fields(),
-          fetchedAt: now(),
-        };
-      }
-    } catch {
-      gaps.note("Gemini YouTube extraction was unavailable; used public metadata fallback");
-    }
-  } else {
-    gaps.note("No Gemini YouTube extraction provider configured; used public metadata fallback");
-  }
 
   if (video) {
     // A metadata-only sidecar result still beats oEmbed: it carries the

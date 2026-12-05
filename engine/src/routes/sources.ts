@@ -64,8 +64,7 @@ export async function createSource(request: Request, deps: EngineDeps): Promise<
     let source = added.source;
     if (added.extraction.status !== "ready") {
       try {
-        source = (await deps.sources.ensureExtracted(source, { provider: deps.provider(deps.repos.usage.sink({ ownerId: auth.ownerId })) }))
-          .source;
+        source = (await deps.sources.ensureExtracted(source)).source;
       } catch (error) {
         // The source exists either way; its extraction status says what happened.
         if (!(error instanceof ExtractionBusyError)) console.warn(`Source ${source.id}: extraction failed: ${message(error)}`);
@@ -173,7 +172,7 @@ export async function retrySource(request: Request, id: string, deps: EngineDeps
   const extraction = await deps.repos.sources.getExtraction(owned.source.contentHash);
   if (extraction?.status === "ready") return errorResponse("source_not_failed", "This source was read; only a source that could not be read is tried again", 409);
   try {
-    await deps.sources.ensureExtracted(owned.source, { provider: deps.provider(deps.repos.usage.sink({ ownerId: owned.ownerId })) });
+    await deps.sources.ensureExtracted(owned.source);
   } catch (error) {
     if (error instanceof ExtractionBusyError) return errorResponse("source_busy", SOURCE_BUSY, 409);
     if (error instanceof SourceInputError) return errorResponse(error.code, error.message, error.status);

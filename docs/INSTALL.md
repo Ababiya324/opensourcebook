@@ -36,9 +36,8 @@ With Node 24 already on your computer, `npx opensourcebook` does the same as the
 
 ## An API key instead of a plan
 
-No API key is needed when your agent is signed in on a plan. A key works too, in three ways:
+No API key is needed when your agent is signed in on a plan. A key works too, always through an agent, in two ways:
 
-- **A model API key in the engine.** Put a Gemini, DeepSeek or OpenRouter key in `engine/.dev.vars` in the app's folder (copy `engine/.dev.vars.example`; the launcher passes it on). Open Sourcebook then makes flashcards and quizzes and answers the chat with that key. Videos are made by an agent.
 - **A provider connected in OpenCode.** OpenCode runs on the providers you connect in it (`opencode auth login`) with a key of your own, and Open Sourcebook lists the models it offers. As an agent it answers the chat and makes everything, videos included. This path has been run less than Claude Code and Codex ([`LIMITS.md`](LIMITS.md#supported-agents)).
 - **An Anthropic or OpenAI key for Claude Code or Codex.** Put `OPENSOURCEBOOK_ANTHROPIC_API_KEY` or `OPENSOURCEBOOK_OPENAI_API_KEY` in `services/agent-connector/.env` in the app's folder. When the agent is not signed in, its turns run on the key, billed to you as API use.
 

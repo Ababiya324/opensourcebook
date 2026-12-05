@@ -126,7 +126,7 @@ export function failureWords(job: Pick<GenerationJob, "state" | "attempt" | "sta
     case "maker_missing":
       return `The maker ${it} asks for is not set up here. Pick another maker, then try again.`;
     case "no_maker":
-      return `Nothing here can make ${it}: no agent is connected and no model API key is set. Start the connector on this computer, or add a key, then try again.`;
+      return `Nothing here can make ${it}: no agent is connected. Start the connector on this computer and sign in to your agent, then try again.`;
     case "maker_unreachable":
       return `The maker ${it} needs isn't running on this computer, so it was not made. Start it, then try again.`;
     case "agent_unreachable":

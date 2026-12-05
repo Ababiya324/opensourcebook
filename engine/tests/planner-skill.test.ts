@@ -1,6 +1,6 @@
 /**
  * The planner's skill and what it changed (skills/planner): the skill is
- * given whole on every agent turn and to Open Sourcebook's own planner, the facts about
+ * given whole on every agent turn, the facts about
  * what can be made come from the registries, a planned item always says what
  * it will be (what the planner left open is settled the way it would be
  * made), the plan's state is said in plain words everywhere, and a big plan
@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { agentPrompt, agentSystemPrompt } from "../src/chat/agent/prompt";
 import { createDefaultSkills } from "../src/chat/default-skills";
 import { plannerGuide, plannerReferences } from "../src/chat/planning/guide";
-import { catalog, PLANNER_SYSTEM_PROMPT } from "../src/chat/planning/prompts";
+import { catalog } from "../src/chat/planning/prompts";
 import { duration, planSize } from "../src/chat/planning/size";
 import { planState } from "../src/chat/planning/state";
 import { videoDefinitionFor } from "../src/engines/video/definition";
@@ -24,7 +24,6 @@ import type { FetchLike } from "../src/types";
 import { VIDEO_SCHEMA_VERSION } from "../src/video/contract";
 import { authed, bodyOf, createTestEngine } from "./support/engine-harness";
 
-const PRICE = { inputPerMillion: 0.1, outputPerMillion: 0.4 };
 const NOTES = Array.from({ length: 12 }, (_, k) => `Part ${k + 1} of the notes explains one idea about tides and the moon, with an example worked through.`).join("\n\n");
 
 /** A video maker with looks, which says it can't make anything while `down`. */
@@ -58,7 +57,7 @@ function plan(fields: Partial<Plan>): Plan {
 }
 
 describe("the planner's skill", () => {
-  it("is given whole to the person's agent on every turn and to Open Sourcebook's own planner, with its references to open", () => {
+  it("is given whole to the person's agent on every turn, with its references to open", () => {
     const guide = plannerGuide();
     expect(guide).toContain("# Planning in Open Sourcebook");
     expect(guide).not.toContain("name: planner");
@@ -66,7 +65,6 @@ describe("the planner's skill", () => {
     const system = agentSystemPrompt(createDefaultRegistry(), createDefaultConditions(), createDefaultSkills().list?.() ?? []);
     expect(system).toContain(guide);
     expect(system).toContain("read_skill opens its references/briefs.md");
-    expect(PLANNER_SYSTEM_PROMPT).toContain(guide);
     // One thing made at once with no length asked is short; a longer one is asked for in words.
     expect(guide).toMatch(/When the person said nothing about length, one thing is short/);
     expect(guide).toMatch(/Longer is for when they ask in words/);
@@ -103,8 +101,8 @@ describe("what a planned item will be", () => {
     expect(definition.describe!({ ...set.settings, minutes: 90 })).toEqual(["Drawn", "Chalk", "about 1 h 30 min"]);
   });
 
-  it("settles the maker of a set of flashcards and a quiz and their length, by each format's own rule", () => {
-    const registry = createDefaultRegistry({ flashcards: { price: PRICE }, quiz: { price: PRICE } });
+  it("settles the length of a set of flashcards and a quiz, by each format's own rule", () => {
+    const registry = createDefaultRegistry();
     const quiz = registry.get("quiz")!;
     const parsed = quiz.parseSettings({});
     if (!parsed.ok) throw new Error("settings");
@@ -171,7 +169,7 @@ async function setup() {
     }
     return new Response(null, { status: 404 });
   };
-  const engine = createTestEngine({ agent: { fetch }, skills: createDefaultSkills(), registry: createDefaultRegistry({ flashcards: { price: PRICE }, quiz: { price: PRICE } }) });
+  const engine = createTestEngine({ agent: { fetch }, skills: createDefaultSkills(), registry: createDefaultRegistry() });
   const call = async (path: string, method = "GET", body?: unknown) => {
     const response = await handleRequest(authed(path, { method, ...(body === undefined ? {} : { body }) }), engine.deps);
     return { status: response.status, body: await bodyOf(response) };

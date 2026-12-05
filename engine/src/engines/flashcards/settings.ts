@@ -3,7 +3,6 @@
  * who makes it. Read by the descriptor (the settings form, the planner), the
  * makers and the plan's own words for an item.
  */
-import type { GenerationDepth } from "../../cards/blocks";
 
 export interface FlashcardSettings {
   /** How many cards; 0 lets the brief and the sources decide. */
@@ -33,14 +32,6 @@ export const MAX_CARDS = 200;
 export function fitCardCount(sourceChars: number): number {
   if (sourceChars <= 0) return 0;
   return Math.max(4, Math.min(MAX_CARDS, Math.round(8 * Math.sqrt(sourceChars / 1000))));
-}
-
-/** The length Open Sourcebook's own writer plans its sections for, from a count of cards (0: from the sources). */
-export function requestedDepthOf(settings: Pick<FlashcardSettings, "cards">): Exclude<GenerationDepth, "saveOnly"> {
-  if (!settings.cards) return "auto";
-  if (settings.cards <= 10) return "light";
-  if (settings.cards <= 30) return "standard";
-  return "deep";
 }
 
 /** Whether a set's size is clearly not the one planned: off by more than a card or two, and by more than a sixth. */

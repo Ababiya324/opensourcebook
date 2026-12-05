@@ -16,7 +16,7 @@
  * an address of this computer, apart from one Open Sourcebook names itself (Zotero's own, in `zotero.ts`).
  */
 import type { AssetStore } from "../../assets";
-import type { ByteDepth, FetchLike, SourceEnvelope, SourceKind, StructuredProvider } from "../../types";
+import type { ByteDepth, FetchLike, SourceEnvelope, SourceKind } from "../../types";
 import { mergeModuleResult, type LadderContext } from "../context";
 import { decodeEntities } from "../html";
 import type { ModuleExtraction } from "../module";
@@ -29,7 +29,6 @@ export interface ReadInput {
   kind: SourceKind;
   /** Opens addresses a source names, each one checked. */
   fetch: FetchLike;
-  provider?: StructuredProvider;
   assetStore?: AssetStore;
   now: () => string;
   /**

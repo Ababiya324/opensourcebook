@@ -17,11 +17,8 @@ Every agent here is supported: Open Sourcebook has the code to run it for the ch
 | Gemini CLI | ✓ | ✓ | ✓ | Its real program with a stand-in model, and signed out; not on a real model yet. |
 | Qwen Code | ✓ | ✓ | ✓ | A chat turn on a real provider. |
 | Mistral Vibe | ✓ | ✓ | ✓ | Its real program with a stand-in model, and signed out; not on a real model yet. |
-| A model API key (Gemini, DeepSeek, OpenRouter) | ✓ | flashcards and quiz | needs an agent | Not tried for this table. |
 
 Used most with Claude Code and Codex. If an agent fails for you, open an issue and it gets fixed. On a plan alone (no API key), your agent works in a folder of its own with its file tools only: no shell, no web.
-
-**A model API key instead of an agent.** Put a Gemini, DeepSeek or OpenRouter key in `engine/.dev.vars` in the app's folder (copy `engine/.dev.vars.example`; the launcher passes it on). Open Sourcebook then makes flashcards and quizzes and answers the chat with that key. Videos are made by an agent.
 
 ## What works where
 

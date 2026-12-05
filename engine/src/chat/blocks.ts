@@ -2,8 +2,7 @@
  * The blocks a written reply is made of (engine/docs/api.md, "Reply
  * blocks"): a paragraph, a heading, a list, a table, a note, maths, code,
  * a teach-back and a mind map.
- * Every way a reply is written (the person's agent, Open Sourcebook's own model) hands
- * over the same JSON: an ordered list of blocks,
+ * The person's agent hands over a reply as JSON: an ordered list of blocks,
  * each `{kind, ...}`, with inline marks inside its words and cites at the
  * end of the block, list item or table row they support. This file reads
  * that list into reply pieces, checking every cite word for word.
@@ -29,7 +28,7 @@ const MAX_ITEMS = 40;
 const MAX_ROWS = 40;
 const MAX_COLUMNS = 8;
 const MAX_CELL = 600;
-/** What a passage label looks like: S1#4 for the person's agent, P3 for Open Sourcebook's own model. */
+/** What a passage label looks like: S1#4 in the chat, P3 in an item's passages. */
 const LABEL = /^(?:S\d+#\d+|P\d+)$/;
 
 export interface BadQuote {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import cases from "../src/engines/quiz/kind-cases.json";
 import { createDefaultQuestionKinds } from "../src/engines/quiz/default-kinds";
-import { QuizEngine } from "../src/engines/quiz/engine";
+import { QuizChecks } from "../src/engines/quiz/checks";
 import { seededRandom, type QuestionKind } from "../src/engines/quiz/kinds";
 import { lineParts } from "../src/engines/quiz/kind/complete";
 import { picturesNote, sourcePictures } from "../src/engines/quiz/pictures";
@@ -157,7 +157,7 @@ describe("kinds about a picture", () => {
     ({ sourceId: "s1", title: "Cells", envelope: { title: "Cells", text: "", assets: assets.map((asset, at) => ({ id: `a${at}`, ...asset })) }, chunks: [] }) as unknown as NodeSource;
 
   it("are left out when the sources hold no picture Open Sourcebook keeps", () => {
-    const engine = new QuizEngine({ kinds });
+    const engine = new QuizChecks({ kinds });
     expect(engine.allowedKinds(settings, [source([{ kind: "image", url: "https://example.com/x.png" }])]).map((each) => each.id)).not.toContain("label");
     expect(engine.allowedKinds(settings, [source([{ kind: "figure", url: "/v1/assets/abc" }])]).map((each) => each.id)).toContain("label");
     expect(() => engine.allowedKinds({ ...settings, kinds: ["label"] }, [source([])])).toThrow(/sources have no pictures/);

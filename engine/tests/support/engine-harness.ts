@@ -1,8 +1,7 @@
 /**
  * EngineDeps over fakes: SQLite with the real migrations, an in-memory R2
- * bucket, a scripted extractor and a provider that logs one priced usage
- * event per call. Routes, the output runner and the plan runner are the
- * real ones.
+ * bucket and a scripted extractor. Routes, the output runner and the plan
+ * runner are the real ones.
  */
 import { AssetStore } from "../../src/assets";
 import type { AgentConfig } from "../../src/chat/agent/connector";
@@ -17,14 +16,7 @@ import { SourceService, type Extractor } from "../../src/sources/service";
 import { OutputJobRunner } from "../../src/studio/output-runner";
 import { FormatRegistry } from "../../src/studio/registry";
 import { createStudioRepositories } from "../../src/studio/repositories";
-import type {
-  FetchLike,
-  ExtractionRequest,
-  SourceEnvelope,
-  StructuredGenerationRequest,
-  StructuredProvider,
-  UsageSink,
-} from "../../src/types";
+import type { FetchLike, ExtractionRequest, SourceEnvelope } from "../../src/types";
 import { UploadStore } from "../../src/uploads";
 import type { LocalFiles } from "../../src/local-files";
 import { consumerOptions, type EngineDeps } from "../../src/wiring";
@@ -33,6 +25,7 @@ import { ManualClock } from "./job-harness";
 import { createSqliteD1, type SqliteD1 } from "./sqlite-d1";
 
 export const CLIENT_TOKEN = "test-client-token-0123456789";
+/** What one call of a fake engine (fake-engine.ts) is recorded as costing. */
 export const PROVIDER_CALL_USD = 0.0025;
 
 /** Answers every extraction from `byURL`, or with the request's own text. Counts calls. */
@@ -67,29 +60,12 @@ export class FakeExtractor implements Extractor {
   }
 }
 
-export type ProviderAnswer = (request: StructuredGenerationRequest) => unknown;
-
-/** A provider factory whose providers report one priced event per call to the job's sink. */
-export function recordingProvider(answer: ProviderAnswer = () => ({})) {
-  const calls: StructuredGenerationRequest[] = [];
-  const factory = (usage: UsageSink): StructuredProvider => ({
-    name: "fake",
-    async generateJSON<T>(request: StructuredGenerationRequest): Promise<T> {
-      calls.push(request);
-      await usage.record({ provider: "fake", model: "fake-1", task: request.task, tokensIn: 100, tokensOut: 50, usd: PROVIDER_CALL_USD, latencyMs: 5, ok: true });
-      return answer(request) as T;
-    },
-  });
-  return { factory, calls };
-}
-
 export interface TestEngine {
   deps: EngineDeps;
   db: SqliteD1;
   clock: ManualClock;
   extractor: FakeExtractor;
   bucket: FakeR2Bucket;
-  provider: ReturnType<typeof recordingProvider>;
   /** Background work scheduled by routes (inline job runs). */
   background: Promise<unknown>[];
   ctx: { waitUntil(promise: Promise<unknown>): void };
@@ -101,7 +77,6 @@ export interface TestEngine {
 export interface TestEngineOptions {
   registry?: FormatRegistry;
   extractor?: FakeExtractor;
-  answer?: ProviderAnswer;
   /** Use a queue (records sends) instead of running jobs inline. */
   queue?: boolean;
   /** The chat's skills; none when absent. */
@@ -120,7 +95,6 @@ export function createTestEngine(options: TestEngineOptions = {}): TestEngine & 
   const uploads = new UploadStore(bucket);
   const assets = new AssetStore(bucket);
   const extractor = options.extractor ?? new FakeExtractor();
-  const provider = recordingProvider(options.answer);
   const registry = options.registry ?? new FormatRegistry();
   const sources = new SourceService({ repos, extractor, uploads, assets, now: clock.now, ...(options.localFiles ? { localFiles: options.localFiles } : {}) });
   const sent: string[] = [];
@@ -132,13 +106,11 @@ export function createTestEngine(options: TestEngineOptions = {}): TestEngine & 
     uploads,
     registry,
     bucket,
-    provider: provider.factory,
     runners: {
       output: new OutputJobRunner({
         repos,
         registry,
         sources,
-        provider: provider.factory,
         assets,
         fetch: async () => new Response(null, { status: 200 }),
         now: clock.iso,
@@ -153,7 +125,6 @@ export function createTestEngine(options: TestEngineOptions = {}): TestEngine & 
     registry,
     skills: options.skills ?? new SkillRegistry(),
     conditions: createDefaultConditions(),
-    provider: provider.factory,
     now: clock.now,
     ...(options.agent
       ? {
@@ -173,7 +144,6 @@ export function createTestEngine(options: TestEngineOptions = {}): TestEngine & 
     clock,
     extractor,
     bucket,
-    provider,
     background,
     sent,
     ctx: { waitUntil: (promise) => void background.push(promise) },

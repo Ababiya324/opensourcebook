@@ -79,7 +79,6 @@ function context(signal?: AbortSignal): EngineContext<Settings> {
     assumes: [],
     inputs: [],
     services: {
-      provider: { name: "none", generateJSON: async () => ({}) as never },
       assets: createNullAssetStore(),
       usage: nullUsageSink,
       fetch: async () => new Response(null, { status: 204 }),

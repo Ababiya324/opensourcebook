@@ -43,16 +43,16 @@ test("the engine's settings: the person's own keys kept, the wiring always the l
   const root = join(dir, "repo");
   mkdirSync(join(root, "engine"), { recursive: true });
   // The person's own file and shell still use names from before the rename; the example file may list either.
-  writeFileSync(join(root, "engine", ".dev.vars"), "GEMINI_API_KEY=mine\nCHAT_AGENT_URL=http://127.0.0.1:1\nRE_CLIENT_TOKEN=old\nRE_OWN_SETTING=kept\n");
-  writeFileSync(join(root, "engine", ".dev.vars.example"), "OPENSOURCEBOOK_CLIENT_TOKEN=\nDEEPSEEK_API_KEY=\n# GENERATION_PROVIDER=offline\n# OPENSOURCEBOOK_NEW_LISTED=\n# RE_OLD_LISTED=\n");
-  const w: Wiring = { root, home: join(root, ".opensourcebook"), ports, secrets, env: { DEEPSEEK_API_KEY: "from-shell", HOME: "/home/x", PATH: "/bin", RE_NEW_LISTED: "one", RE_OLD_LISTED: "two" } };
+  writeFileSync(join(root, "engine", ".dev.vars"), "JINA_API_KEY=mine\nCHAT_AGENT_URL=http://127.0.0.1:1\nRE_CLIENT_TOKEN=old\nRE_OWN_SETTING=kept\n");
+  writeFileSync(join(root, "engine", ".dev.vars.example"), "OPENSOURCEBOOK_CLIENT_TOKEN=\nELEVENLABS_API_KEY=\n# OPENSOURCEBOOK_NEW_LISTED=\n# RE_OLD_LISTED=\n");
+  const w: Wiring = { root, home: join(root, ".opensourcebook"), ports, secrets, env: { ELEVENLABS_API_KEY: "from-shell", HOME: "/home/x", PATH: "/bin", RE_NEW_LISTED: "one", RE_OLD_LISTED: "two" } };
   const s = engineSettings(w);
   assert.deepEqual(Object.keys(s).filter((name) => name.startsWith("RE_")), [], "what the launcher writes has new names only");
   assert.equal(s.OPENSOURCEBOOK_OWN_SETTING, "kept", "an old name in the person's own file is passed on under its new name");
   assert.equal(s.OPENSOURCEBOOK_NEW_LISTED, "one", "a setting the engine lists under its new name is read from the shell under its old one");
   assert.equal(s.OPENSOURCEBOOK_OLD_LISTED, "two", "and one an older example file lists under its old name too");
-  assert.equal(s.GEMINI_API_KEY, "mine");
-  assert.equal(s.DEEPSEEK_API_KEY, "from-shell");
+  assert.equal(s.JINA_API_KEY, "mine");
+  assert.equal(s.ELEVENLABS_API_KEY, "from-shell");
   assert.equal(s.HOME, undefined, "only settings the engine knows come from the shell");
   assert.equal(s.OPENSOURCEBOOK_CLIENT_TOKEN, secrets.OPENSOURCEBOOK_CLIENT_TOKEN);
   assert.equal(s.CHAT_AGENT_URL, "http://127.0.0.1:9000");
@@ -60,7 +60,7 @@ test("the engine's settings: the person's own keys kept, the wiring always the l
   assert.equal(s.SCENES_SERVICE_URL, "http://127.0.0.1:9002");
   assert.equal(s.SCENES_SERVICE_TOKEN, secrets.SCENES_TOKEN);
   for (const name of ["RENDER_SERVICE_URL", "RENDER_SERVICE_TOKEN"]) assert.equal(s[name], undefined, `${name} is never set by the launcher`);
-  for (const name of ["RE_ENGINE_MODE", "OPENSOURCEBOOK_ENGINE_MODE", "GENERATION_PROVIDER", "VIDEO_PROVIDERS"]) assert.equal(s[name], undefined, `${name} is never set by the launcher`);
+  for (const name of ["RE_ENGINE_MODE", "OPENSOURCEBOOK_ENGINE_MODE", "VIDEO_PROVIDERS"]) assert.equal(s[name], undefined, `${name} is never set by the launcher`);
 });
 
 test("the engine starts on native Node with the wiring file, never a Worker runtime", () => {

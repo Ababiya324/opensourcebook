@@ -25,13 +25,6 @@ globs = ["**/*.md"]
 fallthrough = true
 
 [vars]
-# OpenAlex polite pool contact (mailto param); set to the deploying account's address.
-OPENALEX_MAILTO = "set-me@example.com"
-GENERATION_PROVIDER = "router"
-GEMINI_MODEL = "gemini-3.6-flash"
-DEEPSEEK_MODEL = "deepseek-v4-flash"
-# Any OpenRouter model id (https://openrouter.ai/models).
-OPENROUTER_MODEL = "google/gemini-3.6-flash"
 # Must match the dead-letter queue below.
 OPENSOURCEBOOK_JOB_DEAD_LETTER_QUEUE = "re-byte-jobs-dlq"
 OPENSOURCEBOOK_JOB_HEAVY_QUEUE = "re-heavy-jobs"

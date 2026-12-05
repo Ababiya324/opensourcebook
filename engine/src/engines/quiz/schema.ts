@@ -149,8 +149,6 @@ export const MAX_QUESTIONS = 80;
 export const MAX_TIME_LIMIT = 300;
 /** How long the exam's own format may be, in the person's words. */
 export const MAX_LAYOUT = 1_000;
-/** Questions written or reviewed per model call. */
-export const QUESTIONS_PER_CALL = 5;
 
 /** Bounds every quiz keeps, whatever its settings. */
 export const QUESTION_LIMITS = {

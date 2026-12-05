@@ -1,13 +1,13 @@
 import { boundedFetch, hostname, sleep } from "../net";
 import type { AssetStore } from "../assets";
-import type { AccessLevel, AssetRef, ByteDepth, FetchLike, SourceReference, StructuredProvider } from "../types";
+import type { AccessLevel, AssetRef, ByteDepth, FetchLike, SourceReference } from "../types";
 
 export type { ModuleExtraction } from "./module";
 import { ReadingGaps } from "./limits";
 import { audioLengthMs, runningTime } from "./audio-length";
 import type { ModuleExtraction } from "./module";
-export type { AudioTranscription, AudioTranscribingProvider } from "../types";
-import type { AudioTranscription, AudioTranscribingProvider } from "../types";
+export type { AudioTranscription } from "../types";
+import type { AudioTranscription } from "../types";
 import type { LocalTools, TimedLine } from "../local-tools";
 import { clock, paragraphs } from "./captions";
 import { keepSourceFiles, markdownDocument, titleOfFileName } from "./files";
@@ -19,7 +19,6 @@ export interface ExtractAudioInput {
   /** Declared content type for `bytes`; the URL path uses the response header instead. */
   contentType?: string;
   sourceText: string;
-  provider?: StructuredProvider;
   fetchImpl: FetchLike;
   assetStore?: AssetStore;
   /** Optional self-hosted faster-whisper sidecar base URL. */
@@ -42,7 +41,7 @@ export const SPEECH_NOT_SET_UP = "Turning speech into text is not set up, so the
 
 /**
  * Audio tier: resolves raw bytes (supplied or bounded GET), transcribes them
- * when the provider has the transcribeAudio extension, and persists short
+ * with the sidecar or this computer's speech to text, and persists short
  * clips (≤ maxBytes) as an audio asset when a store is bound. The transcript
  * drives the depth cap; without one the clip is save-only with an honest
  * limitation. The caller-supplied text stays with the ladder, so `text` here
@@ -62,8 +61,8 @@ export async function extractAudioModule(input: ExtractAudioInput): Promise<Modu
   const localText = local?.ok ? (local.value.segments.length ? paragraphs(local.value.segments) : local.value.text.trim()) : "";
   const fromLocal: AudioTranscription | undefined = local?.ok && localText ? { text: localText, ...(local.value.language ? { language: local.value.language } : {}), source: local.value.tool } : undefined;
   if (local && !local.ok) gaps.note(`Speech to text on this computer: ${local.message}`);
-  const canTranscribe = Boolean(sidecar) || Boolean(local?.ok) || hasTranscribeAudio(input.provider);
-  const transcription = sidecar ?? fromLocal ?? await transcribeAudio(input.provider, bytes, contentType);
+  const canTranscribe = Boolean(sidecar) || Boolean(local?.ok);
+  const transcription = sidecar ?? fromLocal;
   const transcript = transcription?.text;
   const timed = fromLocal && local?.ok ? local.value.segments : [];
 
@@ -77,12 +76,12 @@ export async function extractAudioModule(input: ExtractAudioInput): Promise<Modu
 
   if (!transcript) {
     if (canTranscribe) {
-      gaps.add("The audio's words could not be turned into text.", "The audio was stored, but the transcription provider returned no transcript");
+      gaps.add("The audio's words could not be turned into text.", "The audio was stored, but speech to text returned no transcript");
     } else if (local && !local.ok && local.missing) {
       // The launcher says what this computer needs, in plain words.
-      gaps.add(`The audio's words were not read. ${local.message}`, "No speech to text: no sidecar, no provider, and none on this computer");
+      gaps.add(`The audio's words were not read. ${local.message}`, "No speech to text: no sidecar and none on this computer");
     } else {
-      gaps.add(SPEECH_NOT_SET_UP, "The audio was stored, but no transcription is available: the configured provider cannot transcribe audio");
+      gaps.add(SPEECH_NOT_SET_UP, "The audio was stored, but no transcription is available: no sidecar and no speech to text on this computer");
     }
   }
   // The words with their times, as a file beside the recording.
@@ -189,34 +188,8 @@ async function readBodyWithCap(response: Response, maxBytes: number): Promise<Ar
   return data.buffer;
 }
 
-/** True only when the provider carries the transcription extension; absence is a different story than failure. */
-function hasTranscribeAudio(provider: StructuredProvider | undefined): boolean {
-  return typeof (provider as AudioTranscribingProvider | undefined)?.transcribeAudio === "function";
-}
-
-/** Transcription is opportunistic: only providers with the transcribeAudio extension are asked. */
-async function transcribeAudio(
-  provider: StructuredProvider | undefined,
-  bytes: ArrayBuffer,
-  contentType: string,
-): Promise<AudioTranscription | undefined> {
-  const transcriber = provider as AudioTranscribingProvider | undefined;
-  if (typeof transcriber?.transcribeAudio !== "function") return undefined;
-  let transcription: AudioTranscription | undefined;
-  try {
-    transcription = await transcriber.transcribeAudio(bytes, contentType);
-  } catch {
-    return undefined;
-  }
-  if (!transcription || typeof transcription !== "object") return undefined;
-  const text = cleanText(asString(transcription.text));
-  const language = cleanText(asString(transcription.language));
-  if (!text) return undefined;
-  return { text, ...(language ? { language } : {}), ...(transcription.source ? { source: transcription.source } : {}) };
-}
-
 /**
- * Try the sidecar first; failures resolve undefined so the existing provider
+ * Try the sidecar first; failures resolve undefined so the rest of the
  * ladder remains intact. Two production realities shape the call: CPU whisper
  * inference far exceeds the 12s page-fetch default, so the transcription gets
  * its own budget; and a cold-starting container answers 503 immediately, so a

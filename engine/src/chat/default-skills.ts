@@ -6,9 +6,8 @@ import { createMakeSkill } from "./making/skill";
 import { createMindMapSkill } from "./mind-map";
 import { createPlanningSkill } from "./planning/skill";
 import { SkillRegistry } from "./skills";
-import { createTalkSkill } from "./talk";
 import { createTeachBackSkill } from "./teach-back";
 
 export function createDefaultSkills(): SkillRegistry {
-  return new SkillRegistry().register(createPlanningSkill()).register(createMakeSkill()).register(createTalkSkill()).register(createTeachBackSkill()).register(createMindMapSkill());
+  return new SkillRegistry().register(createPlanningSkill()).register(createMakeSkill()).register(createTeachBackSkill()).register(createMindMapSkill());
 }

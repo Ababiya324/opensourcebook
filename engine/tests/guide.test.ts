@@ -82,7 +82,6 @@ function context(guideSettings: GuideSettings): EngineContext<GuideSettings> {
     assumes: [],
     inputs: [],
     services: {
-      provider: { name: "none", generateJSON: async () => { throw new Error("no model is called"); } },
       assets: new AssetStore(new FakeR2Bucket()),
       usage: new InMemoryUsageSink(),
       fetch: async () => new Response(null),

@@ -150,7 +150,7 @@ export interface ScenesRemake {
 
 export interface ScenesPassage {
   id: string;
-  /** The label Open Sourcebook's own writers cite it by (P3): never shown to the agent, sent so the service's label check reads it too. */
+  /** The label it is cited by (P3): never shown to the agent, sent so the service's label check reads it too. */
   label?: string;
   sourceId: string;
   sourceTitle: string;

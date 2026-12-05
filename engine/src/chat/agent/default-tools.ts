@@ -832,7 +832,7 @@ async function readReply(input: Record<string, unknown>, turn: ToolTurn) {
     .map((step) => step.result as Record<string, unknown>);
   const seed = (shown.at(-1)?.cites ?? []) as Cite[];
   // `parts`, the reply's older shape, still reads as paragraphs.
-  const read = readAnswer(Array.isArray(input.blocks) ? { blocks: input.blocks } : { parts: input.parts }, sources.passages(), [], { strict: true, cites: seed });
+  const read = readAnswer(Array.isArray(input.blocks) ? { blocks: input.blocks } : { parts: input.parts }, sources.passages(), { strict: true, cites: seed });
   // A block sent again is shown once.
   const already = new Set(shown.flatMap((result) => (Array.isArray(result.pieces) ? result.pieces : [])).map((piece) => pieceKinds.asText(piece as OtherPiece).trim()));
   const blocks = read.reply.pieces.filter((piece) => {

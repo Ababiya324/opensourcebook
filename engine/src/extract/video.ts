@@ -46,7 +46,7 @@ interface SidecarFrame {
  * (services/ytdlp-sidecar): one generalized extractor for the ~1800 sites
  * yt-dlp supports, returning metadata plus subtitles when they exist. With no
  * sidecar configured — or when the call fails in any way — this resolves
- * `undefined` so the ladder keeps its existing Gemini → oEmbed behavior. The
+ * `undefined` so the ladder goes on to the video's captions and oEmbed. The
  * caller-supplied text stays with the ladder; `text` here is only the newly
  * extracted content.
  */

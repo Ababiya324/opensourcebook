@@ -31,7 +31,7 @@ export type { ModuleExtraction } from "./module";
 export { ReadingGaps } from "./limits";
 export { withPlainLimitations } from "./stored-limitations";
 export { addressOf, readerKind, READERS } from "./readers";
-export { fetchYouTubeOEmbed, type YouTubeModelExtraction, type YouTubeOEmbedResponse } from "./ladders/youtube";
+export { fetchYouTubeOEmbed, type YouTubeOEmbedResponse } from "./ladders/youtube";
 
 export class SourceExtractor {
   private readonly options: ResolvedExtractionOptions;
@@ -105,7 +105,7 @@ export class SourceExtractor {
     // A link that shares one file (Drive, Docs, Slides, Sheets, Dropbox) is read as that file, never as its viewer page.
     const shared = sharedFileLink(sourceURL);
     if (shared) {
-      return extractSharedFile(ctx, sourceText, sourceURL, shared, kind, request.provider, request.fetchImpl, assetStore, now, (fileKind, file) =>
+      return extractSharedFile(ctx, sourceText, sourceURL, shared, kind, request.fetchImpl, assetStore, now, (fileKind, file) =>
         this.readFile(ctx, request, sourceText, fileKind, assetStore, now, depth, file),
       );
     }
@@ -116,7 +116,7 @@ export class SourceExtractor {
       if (isYouTubeNonVideoURL(sourceURL)) {
         return extractYouTubeNonVideo(ctx, sourceText, sourceURL, request.fetchImpl, now);
       }
-      return extractYouTube(ctx, sourceText, sourceURL, request.provider, request.fetchImpl, assetStore, now);
+      return extractYouTube(ctx, sourceText, sourceURL, request.fetchImpl, assetStore, now);
     }
     if (kind === "social") {
       return extractSocial(ctx, sourceText, sourceURL, request.fetchImpl, assetStore, now);
@@ -124,7 +124,7 @@ export class SourceExtractor {
     if (kind === "pdf") {
       return extractPDF(ctx, sourceText, sourceURL, request.fetchImpl, assetStore, now);
     }
-    return extractWeb(ctx, sourceText, sourceURL, kind, request.provider, request.fetchImpl, assetStore, now, readers);
+    return extractWeb(ctx, sourceText, sourceURL, kind, request.fetchImpl, assetStore, now, readers);
   }
 
   /** A file, uploaded or downloaded from a shared link: a reader that knows it (a notebook, a code file, a BibTeX file) reads it; anything else is read by its type. */
@@ -143,7 +143,7 @@ export class SourceExtractor {
       const read = await reader.readFile({ ...this.readInput(ctx, request, sourceText, kind, assetStore, now, depth), file }).catch(() => undefined);
       if (read) return read;
     }
-    return extractUpload(ctx, sourceText, kind, file, request.provider, assetStore, now);
+    return extractUpload(ctx, sourceText, kind, file, assetStore, now);
   }
 
   /** What a reader is handed: the request's own fetch (every address checked), and the way to read further links. */
@@ -162,7 +162,6 @@ export class SourceExtractor {
       sourceText,
       kind,
       fetch: fetcher,
-      ...(request.provider ? { provider: request.provider } : {}),
       ...(assetStore ? { assetStore } : {}),
       now,
       readLink: (url, asKind) => {

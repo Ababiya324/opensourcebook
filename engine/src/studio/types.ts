@@ -10,7 +10,7 @@
  * the `plans` / `plan_nodes` tables and is not an engine concern.
  */
 import type { AssetStore } from "../assets";
-import type { FetchLike, StructuredProvider, UsageSink } from "../types/provider";
+import type { FetchLike, UsageSink } from "../types/provider";
 import type { AssetRef, SourceEnvelope } from "../types/source";
 
 /**
@@ -136,7 +136,6 @@ export interface EngineProgress {
 
 /** Everything an engine may touch. Nothing else is imported from the worker. */
 export interface EngineServices {
-  provider: StructuredProvider;
   assets: AssetStore;
   usage: UsageSink;
   /** For Open Sourcebook's own programs and the model services it is set up with. */

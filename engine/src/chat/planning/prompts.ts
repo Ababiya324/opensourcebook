@@ -11,11 +11,9 @@ import { createDefaultEdgeKinds, type EdgeKindRegistry } from "../../studio/edge
 import type { FormatRegistry } from "../../studio/registry";
 import type { SettingField, SettingOption } from "../../studio/types";
 import { formatLine } from "../about-opensourcebook";
-import { plannerGuide } from "./guide";
 
 /**
- * How a plan is written down, for anything that plans (the person's agent
- * and Open Sourcebook's own model). Only the shape and the contract live here: what a
+ * How a plan is written down, for the person's agent that plans. Only the shape and the contract live here: what a
  * plan is made of, where labels go, what may be used. How to think about a
  * plan (who the person is, how big, which shape, how long, how to write a
  * brief) is the planner's skill (skills/planner, `plannerGuide`), read on
@@ -32,68 +30,6 @@ export const PLAN_RULES = `How a plan is written down:
 - Use only the formats listed as able to be made now, and only the settings, condition kinds and sources you are given. If the person asks for something Open Sourcebook cannot make now, say so plainly in a sentence, as "Open Sourcebook can't make <it> yet" (never words like declared, registry or available), and plan what Open Sourcebook can make.
 - No days, dates or schedule in a plan: the person goes through it at their own pace.
 - Write titles, briefs and your reply in the language the person writes in.`;
-
-export const PLANNER_SYSTEM_PROMPT = `${plannerGuide()}
-
-${PLAN_RULES}
-Return only JSON in the shape asked for.`;
-
-export const NEW_PLAN_SHAPE = `Return JSON:
-{
-  "reply": "<a short message to the person, shown above the plan>",
-  "after": "<optional: anything more to say, shown below the plan>",
-  "title": "<the plan's title>",
-  "budgetUsd": <only when the person named a spending limit, in dollars>,
-  "stages": [
-    { "label": "<optional, only if it helps read the plan>",
-      "dueOn": "<optional, YYYY-MM-DD: only when the person gave a day or a deadline for it>",
-      "items": [
-        { "key": "<a short unique key you choose>",
-          "format": "<a format id>",
-          "title": "...",
-          "brief": "...",
-          "settings": { },
-          "sources": [ { "source": "S1", "from": <first passage, optional>, "to": <last passage, optional> } ],
-          "branchOf": { "item": "<key of an item in an earlier stage>", "condition": { <a condition> } },
-          "assumes": [ "<key of an earlier item it builds on, beyond its stage order>" ],
-          "inputs": [ { "item": "<key of an earlier item>", "kind": "<a link kind>" } ],
-          "enabled": true } ] } ]
-}
-branchOf, assumes, inputs, settings and enabled are optional.`;
-
-export const EDIT_SHAPE = `Return JSON:
-{ "reply": "<one or two short sentences to the person, shown above the plan card>",
-  "after": "<optional: anything more to say, shown below the plan>",
-  "ops": [ <changes, applied in order> ] }
-Change only what was asked; everything you do not name stays as it is. In ops, refer to items as I1, I2, ... and to stages by their number; in your reply, name items by their titles, never by I1, I2. Ops:
-{ "op": "change", "item": "I2", "title"?: "...", "brief"?: "...", "format"?: "<id>", "settings"?: { }, "sources"?: [ { "source": "S1", "from"?: 1, "to"?: 4 } ], "enabled"?: true|false, "branchOf"?: { "item": "I1", "condition": { } } | null }
-{ "op": "add", "key": "<new key>", "stage": <stage number, or the key of a new stage>, "position"?: <0-based place in the stage>, "format": "<id>", "title": "...", "brief": "...", "settings"?: { }, "sources": [ ... ], "branchOf"?: { ... }, "assumes"?: [ "I1" ], "inputs"?: [ { "item": "I1", "kind": "<a link kind>" } ] }
-{ "op": "remove", "item": "I3" }
-{ "op": "move", "item": "I3", "stage": <stage number or new stage key>, "position"?: <0-based> }
-{ "op": "addStage", "key": "<new stage key>", "after": <stage number, or null for first>, "label"?: "...", "dueOn"?: "YYYY-MM-DD" }
-{ "op": "label", "stage": <stage number or new stage key>, "label": "..." | null }
-{ "op": "date", "stage": <stage number or new stage key>, "dueOn": "YYYY-MM-DD" | null }
-{ "op": "link", "from": "I1", "to": "I4", "kind": "<a link kind>" }
-{ "op": "unlink", "from": "I1", "to": "I4", "kind": "..." }
-{ "op": "title", "title": "..." }
-{ "op": "budget", "usd": <dollars> | null }
-The plan card under your reply lists every change your ops make, one line each, so your reply never lists them again: give the gist (what the plan now does differently, in a sentence), and say plainly anything asked for that you did not or could not change. Never claim a change your ops do not make, and give no reason the person did not give.
-An item marked as made or changed by the person by hand stays as it is unless their message asks about it. An item in a format Open Sourcebook can't make yet blocks Start: point that out, but do not remove or change it unasked.
-If the message is a remark or a question about the plan rather than a change, answer it honestly in "reply" with "ops": [] (and if it points out something wrong, fix what you can with ops and say plainly what you can't).
-If the person is asking for a different plan rather than a change to this one, return { "reply": "...", "newPlan": true } instead.`;
-
-/** Under `/plan`: plan now, with what can be made now. */
-export const FORCED_NOTE = `The person asked for a plan now: return a plan, not questions. Use only formats that can be made now; if they asked for something Open Sourcebook cannot make yet, say so plainly at the start of the reply and say which formats the plan uses instead.`;
-
-/**
- * Offered unless the person forced a plan: the planner may ask first.
- * What it asks, and how many questions, are left to the sources and the
- * request.
- */
-export const ASK_SHAPE = `Before planning or changing a plan, you may ask instead, when something that would change the plan a lot is not in the conversation or the sources (your guide says when). To ask, return instead:
-{ "ask": { "reply": "<a short message before the questions>",
-  "questions": [ { "text": "<one question>", "options": [ "<a short answer the person can pick>" ], "multiple": <true if more than one answer may be picked> } ] } }
-Give options when the question has clear answers to pick from; the person can always type their own. Ask only what matters, in the person's language.`;
 
 /** The formats, condition kinds and link kinds the planner may use, read from the registries now. */
 export function catalog(registry: FormatRegistry, conditions: ConditionRegistry, edgeKinds: EdgeKindRegistry = createDefaultEdgeKinds()): string {

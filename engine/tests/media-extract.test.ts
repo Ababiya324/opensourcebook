@@ -1,18 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { AssetStore, isAssetPath } from "../src/assets";
-import {
-  extractAudioModule,
-  type AudioTranscribingProvider,
-  type AudioTranscription,
-  type ExtractAudioInput,
-} from "../src/extract/audio";
-import {
-  extractImageModule,
-  type ExtractImageInput,
-  type ImageDescribingProvider,
-  type ImageDescription,
-} from "../src/extract/image";
-import type { FetchLike, R2BucketLike, StructuredGenerationRequest, StructuredProvider } from "../src/types";
+import { extractAudioModule, type ExtractAudioInput } from "../src/extract/audio";
+import { extractImageModule, type ExtractImageInput } from "../src/extract/image";
+import type { LocalTools } from "../src/local-tools";
+import type { FetchLike, R2BucketLike } from "../src/types";
 
 // ---------------------------------------------------------------------------
 // Fixtures. Tiny byte buffers whose leading magic identifies the media type.
@@ -76,62 +67,22 @@ function audioInput(overrides: Partial<ExtractAudioInput> = {}): ExtractAudioInp
   };
 }
 
-/** A provider with only the base text-in/JSON-out contract; no media extensions. */
-function textOnlyProvider(): StructuredProvider {
-  return {
-    name: "text-only",
-    async generateJSON<T>(_request: StructuredGenerationRequest): Promise<T> {
-      return {} as T;
-    },
-  };
+/** This computer reading the words in a picture. */
+function readsWords(...pages: string[]): Pick<LocalTools, "ocr"> {
+  return { ocr: async () => ({ ok: true, value: { pages, tool: "tesseract" } }) };
 }
 
-function visionProvider(description: ImageDescription | undefined): StructuredProvider {
-  const provider: ImageDescribingProvider = {
-    name: "vision",
-    async generateJSON<T>(_request: StructuredGenerationRequest): Promise<T> {
-      return {} as T;
-    },
-    describeImage: async () => description,
-  };
-  return provider;
+function cannotRead(missing: boolean): Pick<LocalTools, "ocr"> {
+  return { ocr: async () => ({ ok: false, missing, message: "Install Tesseract to read the words in pictures." }) };
 }
 
-function throwingVisionProvider(): StructuredProvider {
-  const provider: ImageDescribingProvider = {
-    name: "broken-vision",
-    async generateJSON<T>(_request: StructuredGenerationRequest): Promise<T> {
-      return {} as T;
-    },
-    describeImage: async () => {
-      throw new Error("vision unavailable");
-    },
-  };
-  return provider;
+/** This computer's own speech to text. */
+function hears(text: string, language?: string): Pick<LocalTools, "transcribe"> {
+  return { transcribe: async () => ({ ok: true, value: { text, segments: [], ...(language ? { language } : {}), tool: "whisper.cpp" } }) };
 }
 
-function transcribingProvider(transcription: AudioTranscription | undefined): StructuredProvider {
-  const provider: AudioTranscribingProvider = {
-    name: "transcriber",
-    async generateJSON<T>(_request: StructuredGenerationRequest): Promise<T> {
-      return {} as T;
-    },
-    transcribeAudio: async () => transcription,
-  };
-  return provider;
-}
-
-function throwingTranscribingProvider(): StructuredProvider {
-  const provider: AudioTranscribingProvider = {
-    name: "broken-transcriber",
-    async generateJSON<T>(_request: StructuredGenerationRequest): Promise<T> {
-      return {} as T;
-    },
-    transcribeAudio: async () => {
-      throw new Error("transcription unavailable");
-    },
-  };
-  return provider;
+function cannotHear(missing: boolean): Pick<LocalTools, "transcribe"> {
+  return { transcribe: async () => ({ ok: false, missing, message: "Install whisper.cpp to turn speech into text on this computer." }) };
 }
 
 class FakeR2Bucket implements R2BucketLike {
@@ -175,37 +126,35 @@ class FailingR2Bucket extends FakeR2Bucket {
 // ---------------------------------------------------------------------------
 
 describe("image extraction module", () => {
-  it("stores the image and uses the vision caption when the provider offers one", async () => {
+  it("stores the image and reads its words on this computer", async () => {
     const bucket = new FakeR2Bucket();
     const result = await extractImageModule(
       imageInput({
         url: "https://example.com/sunset.png",
         bytes: toArrayBuffer(pngBytes()),
         contentType: "image/png",
-        provider: visionProvider({ title: "Sunset", caption: "A sunset over the bay", textContent: "RE" }),
+        local: readsWords("A sunset over the bay"),
         assetStore: new AssetStore(bucket),
       }),
     );
-    expect(result?.title).toBe("Sunset");
-    expect(result?.text).toBe("A sunset over the bay\n\nRE");
+    expect(result?.text).toBe("A sunset over the bay");
     expect(result?.excerpt).toBe("A sunset over the bay");
     expect(result?.canonicalURL).toBe("https://example.com/sunset.png");
     expect(result?.accessLevel).toBe("partial");
     expect(result?.depthCap).toBe("light");
-    expect(result?.metadata).toMatchObject({ extraction: "image-vision", contentType: "image/png", byteLength: "72" });
-    expect(result?.limitations).toEqual([]);
+    expect(result?.metadata).toMatchObject({ extraction: "image-local-ocr", contentType: "image/png", byteLength: "72" });
+    expect(result?.limitations).toEqual(["Only the words in this picture were read, not what else it shows."]);
     expect(result?.references?.[0]).toMatchObject({ url: "https://example.com/sunset.png", domain: "example.com", label: "source" });
     expect(result?.assets).toHaveLength(1);
     const image = result?.assets?.[0];
     expect(image?.kind).toBe("image");
-    expect(image?.caption).toBe("A sunset over the bay");
     expect(image?.contentType).toBe("image/png");
     expect(image?.sourceURL).toBe("https://example.com/sunset.png");
     expect(image && isAssetPath(image.url)).toBe(true);
     expect(bucket.objects.size).toBe(1);
     const stored = [...bucket.objects.values()][0];
     expect(stored.httpMetadata?.contentType).toBe("image/png");
-    expect(stored.customMetadata).toMatchObject({ kind: "image", caption: "A sunset over the bay", sourceURL: "https://example.com/sunset.png" });
+    expect(stored.customMetadata).toMatchObject({ kind: "image", sourceURL: "https://example.com/sunset.png" });
   });
 
   it("fetches the image over the network when only a URL is given", async () => {
@@ -214,7 +163,7 @@ describe("image extraction module", () => {
       imageInput({
         url: "https://example.com/photo.png",
         fetchImpl: bodyFetch(pngBytes(), "image/png"),
-        provider: visionProvider({ caption: "A fetched photo" }),
+        local: readsWords("A fetched photo"),
         assetStore: new AssetStore(bucket),
       }),
     );
@@ -224,12 +173,11 @@ describe("image extraction module", () => {
     expect(bucket.objects.size).toBe(1);
   });
 
-  it("stores the image without a caption when the provider cannot describe images", async () => {
+  it("stores the image without words when nothing on this computer reads them", async () => {
     const result = await extractImageModule(
       imageInput({
         bytes: toArrayBuffer(pngBytes()),
         contentType: "image/png",
-        provider: textOnlyProvider(),
         assetStore: new AssetStore(new FakeR2Bucket()),
       }),
     );
@@ -239,31 +187,31 @@ describe("image extraction module", () => {
     expect(result?.accessLevel).toBe("metadata");
     expect(result?.depthCap).toBe("tiny");
     expect(result?.metadata?.extraction).toBe("image-bytes");
-    expect(result?.extractionNotes?.join(" ")).toMatch(/no vision caption/i);
+    expect(result?.extractionNotes?.join(" ")).toMatch(/no words were found/i);
   });
 
-  it("says so when the vision provider returns nothing or fails", async () => {
+  it("says so when reading the words finds nothing or fails", async () => {
     const empty = await extractImageModule(
       imageInput({
         bytes: toArrayBuffer(pngBytes()),
         contentType: "image/png",
-        provider: visionProvider(undefined),
+        local: readsWords(""),
         assetStore: new AssetStore(new FakeR2Bucket()),
       }),
     );
     expect(empty?.depthCap).toBe("tiny");
-    expect(empty?.extractionNotes?.join(" ")).toMatch(/returned no caption/i);
+    expect(empty?.extractionNotes?.join(" ")).toMatch(/no words were found in the picture/i);
 
     const broken = await extractImageModule(
       imageInput({
         bytes: toArrayBuffer(pngBytes()),
         contentType: "image/png",
-        provider: throwingVisionProvider(),
+        local: cannotRead(false),
         assetStore: new AssetStore(new FakeR2Bucket()),
       }),
     );
     expect(broken?.depthCap).toBe("tiny");
-    expect(broken?.extractionNotes?.join(" ")).toMatch(/returned no caption/i);
+    expect(broken?.extractionNotes?.join(" ")).toMatch(/could not be read on this computer/i);
   });
 
   it("rejects bodies that are not images", async () => {
@@ -316,12 +264,12 @@ describe("image extraction module", () => {
     expect(result?.extractionNotes?.join(" ")).toMatch(/no asset store/i);
   });
 
-  it("keeps the caption even when the image cannot be persisted", async () => {
+  it("keeps the words even when the image cannot be persisted", async () => {
     const result = await extractImageModule(
       imageInput({
         bytes: toArrayBuffer(pngBytes()),
         contentType: "image/png",
-        provider: visionProvider({ caption: "Unpersisted but described" }),
+        local: readsWords("Unpersisted but described"),
       }),
     );
     expect(result?.text).toBe("Unpersisted but described");
@@ -362,7 +310,7 @@ describe("audio extraction module", () => {
       audioInput({
         bytes: toArrayBuffer(mp3Bytes()),
         contentType: "audio/mpeg",
-        provider: transcribingProvider({ text: "x".repeat(transcriptLength) }),
+        local: hears("x".repeat(transcriptLength)),
         assetStore: new AssetStore(new FakeR2Bucket()),
       }),
     );
@@ -377,7 +325,7 @@ describe("audio extraction module", () => {
       audioInput({
         bytes: toArrayBuffer(mp3Bytes()),
         contentType: "audio/mpeg",
-        provider: transcribingProvider({ text: "x".repeat(50_000) }),
+        local: hears("x".repeat(50_000)),
         maxTextChars: 1_000,
       }),
     );
@@ -392,7 +340,7 @@ describe("audio extraction module", () => {
         url: "https://example.com/episode.mp3",
         bytes: toArrayBuffer(mp3Bytes()),
         contentType: "audio/mpeg",
-        provider: transcribingProvider({ text: "Hello and welcome to the show", language: "en" }),
+        local: hears("Hello and welcome to the show", "en"),
         assetStore: new AssetStore(bucket),
       }),
     );
@@ -415,7 +363,7 @@ describe("audio extraction module", () => {
       audioInput({
         url: "https://example.com/podcast.mp3",
         fetchImpl: bodyFetch(mp3Bytes(), "audio/mpeg"),
-        provider: transcribingProvider({ text: "Fetched transcript" }),
+        local: hears("Fetched transcript"),
         assetStore: new AssetStore(new FakeR2Bucket()),
       }),
     );
@@ -424,13 +372,14 @@ describe("audio extraction module", () => {
     expect(result?.assets?.[0]?.kind).toBe("audio");
   });
 
-  it("prefers the faster-whisper sidecar and falls back to the configured provider when it is unavailable", async () => {
+  it("prefers the faster-whisper sidecar and falls back to this computer's speech to text when it is unavailable", async () => {
     const sidecarEndpoint = "https://sidecar.internal/transcribe";
-    let providerCalls = 0;
-    const provider = transcribingProvider({ text: "provider transcript" }) as AudioTranscribingProvider;
-    provider.transcribeAudio = async () => {
-      providerCalls += 1;
-      return { text: "provider transcript" };
+    let localCalls = 0;
+    const local: Pick<LocalTools, "transcribe"> = {
+      transcribe: async () => {
+        localCalls += 1;
+        return { ok: true, value: { text: "local transcript", segments: [], tool: "whisper.cpp" } };
+      },
     };
     const fetchImpl: FetchLike = async (input) => {
       if (String(input) === sidecarEndpoint) {
@@ -446,25 +395,25 @@ describe("audio extraction module", () => {
         bytes: toArrayBuffer(mp3Bytes()),
         contentType: "audio/mpeg",
         sidecarURL: "https://sidecar.internal",
-        provider,
+        local,
         fetchImpl,
       }),
     );
     expect(result?.text).toBe("local whisper transcript");
     expect(result?.metadata).toMatchObject({ extraction: "audio-transcription", transcriptionSource: "faster-whisper", language: "en" });
-    expect(providerCalls).toBe(0);
+    expect(localCalls).toBe(0);
 
     const unavailable = await extractAudioModule(
       audioInput({
         bytes: toArrayBuffer(mp3Bytes()),
         contentType: "audio/mpeg",
         sidecarURL: "https://sidecar.internal",
-        provider,
+        local,
         fetchImpl: async () => new Response("down", { status: 503 }),
       }),
     );
-    expect(unavailable?.text).toBe("provider transcript");
-    expect(providerCalls).toBe(1);
+    expect(unavailable?.text).toBe("local transcript");
+    expect(localCalls).toBe(1);
   });
 
   it("stores the clip as save-only with an honest limitation when no transcriber is available", async () => {
@@ -472,8 +421,7 @@ describe("audio extraction module", () => {
       audioInput({
         bytes: toArrayBuffer(mp3Bytes()),
         contentType: "audio/mpeg",
-        provider: textOnlyProvider(),
-        assetStore: new AssetStore(new FakeR2Bucket()),
+                assetStore: new AssetStore(new FakeR2Bucket()),
       }),
     );
     expect(result?.assets).toHaveLength(1);
@@ -486,12 +434,12 @@ describe("audio extraction module", () => {
     expect(result?.extractionNotes?.join(" ")).toMatch(/no transcription/i);
   });
 
-  it("says so when the transcription provider returns nothing or fails", async () => {
+  it("says so when speech to text returns nothing or fails", async () => {
     const empty = await extractAudioModule(
       audioInput({
         bytes: toArrayBuffer(mp3Bytes()),
         contentType: "audio/mpeg",
-        provider: transcribingProvider(undefined),
+        local: hears(""),
         assetStore: new AssetStore(new FakeR2Bucket()),
       }),
     );
@@ -502,12 +450,12 @@ describe("audio extraction module", () => {
       audioInput({
         bytes: toArrayBuffer(mp3Bytes()),
         contentType: "audio/mpeg",
-        provider: throwingTranscribingProvider(),
+        local: cannotHear(false),
         assetStore: new AssetStore(new FakeR2Bucket()),
       }),
     );
     expect(broken?.depthCap).toBe("saveOnly");
-    expect(broken?.extractionNotes?.join(" ")).toMatch(/returned no transcript/i);
+    expect(broken?.extractionNotes?.join(" ")).toMatch(/speech to text on this computer/i);
   });
 
   it("rejects bodies that are not audio", async () => {
@@ -524,7 +472,7 @@ describe("audio extraction module", () => {
     const result = await extractAudioModule(
       audioInput({
         bytes: toArrayBuffer(mp3Bytes()),
-        provider: transcribingProvider({ text: "sniffed" }),
+        local: hears("sniffed"),
       }),
     );
     expect(result?.metadata?.contentType).toBe("audio/mpeg");

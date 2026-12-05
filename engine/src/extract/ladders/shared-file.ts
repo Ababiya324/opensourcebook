@@ -1,6 +1,6 @@
 import type { AssetStore } from "../../assets";
 import { boundedFetch, hostname } from "../../net";
-import type { FetchLike, SourceEnvelope, SourceFile, SourceKind, StructuredProvider } from "../../types";
+import type { FetchLike, SourceEnvelope, SourceFile, SourceKind } from "../../types";
 import { contentTypeForName, MAX_UPLOAD_BYTES, normalizeUploadContentType } from "../../uploads";
 import { defaultFetch, sourceReference, type LadderContext } from "../context";
 import { keepSourceFiles, markdownDocument, titleOfFileName } from "../files";
@@ -49,12 +49,11 @@ export async function extractSharedFile(
   sourceURL: string,
   link: SharedFileLink,
   kind: SourceKind,
-  provider: StructuredProvider | undefined,
   fetchImpl: FetchLike | undefined,
   assetStore: AssetStore | undefined,
   now: () => string,
   readFile: (kind: SourceKind, file: { bytes: ArrayBuffer; contentType: string; filename?: string }) => Promise<SourceEnvelope> = (fileKind, file) =>
-    extractUpload(ctx, sourceText, fileKind, file, provider, assetStore, now),
+    extractUpload(ctx, sourceText, fileKind, file, assetStore, now),
 ): Promise<SourceEnvelope> {
   const said = { [link.service]: link.kind };
   if (link.kind === "folder") return unread(sourceText, sourceURL, kind, now, said, FOLDER_LINK, `A ${link.service} folder link has no single file to download`);

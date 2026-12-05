@@ -128,14 +128,3 @@ export function renderHistory(history: Message[], maxChars: number): string {
   }
   return lines.join("\n");
 }
-
-/** What the message mentioned besides sources, for a prompt. Empty when nothing. */
-export function renderMentions(context: TurnContext): string {
-  const parts: string[] = [];
-  for (const plan of context.plans) parts.push(`Plan mentioned: "${plan.title ?? "Untitled plan"}" (${plan.status}).`);
-  for (const item of context.items) parts.push(`Plan item mentioned: "${item.title}" (${item.type}). Brief: ${item.prompt || "none"}`);
-  for (const { chat, messages } of context.chats) {
-    parts.push(`Earlier chat mentioned: "${chat.title ?? "Untitled chat"}"\n${renderHistory(messages, 6_000)}`);
-  }
-  return parts.join("\n\n");
-}

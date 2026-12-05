@@ -43,7 +43,7 @@ export async function linkFolder(request: Request, id: string, deps: EngineDeps)
     const listing = await deps.localFiles.list(path);
     const project = (await deps.repos.projects.linkFolder(id, listing.folder))!;
     await deps.localFiles.linksChanged();
-    const found = await check(deps, deps.localFiles, project, owned.ownerId);
+    const found = await check(deps, deps.localFiles, project);
     return json({ project: projectView((await deps.repos.projects.get(id))!), check: found });
   } catch (error) {
     return filesError(error);
@@ -65,7 +65,7 @@ export async function checkProjectFolder(request: Request, id: string, deps: Eng
   if (owned.project.archivedAt) return errorResponse("project_archived", "An archived project takes no new sources", 409);
   if (!deps.localFiles) return noFiles();
   try {
-    const found = await check(deps, deps.localFiles, owned.project, owned.ownerId);
+    const found = await check(deps, deps.localFiles, owned.project);
     return json({ project: projectView((await deps.repos.projects.get(id))!), check: found });
   } catch (error) {
     return filesError(error);
@@ -77,9 +77,8 @@ export async function linksChanged(deps: EngineDeps): Promise<void> {
   await deps.localFiles?.linksChanged();
 }
 
-function check(deps: EngineDeps, files: LocalFiles, project: Project, ownerId: string): Promise<FolderCheck> {
-  const provider = deps.provider(deps.repos.usage.sink({ ownerId }));
-  return checkFolder({ repos: deps.repos, sources: deps.sources, files, ...(provider ? { provider } : {}) }, { ...project, folder: project.folder! });
+function check(deps: EngineDeps, files: LocalFiles, project: Project): Promise<FolderCheck> {
+  return checkFolder({ repos: deps.repos, sources: deps.sources, files }, { ...project, folder: project.folder! });
 }
 
 export async function getLibrary(request: Request, deps: EngineDeps): Promise<Response> {

@@ -75,7 +75,6 @@ function context<S>(settings: S, options: { checkpoint?: EngineCheckpoint; signa
     assumes: [{ nodeId: "n0", outputId: "o0", type: "video", title: "What temperature is", summary: "Temperature is how fast particles move." }],
     inputs: [],
     services: {
-      provider: { name: "none", generateJSON: async () => { throw new Error("no model is called"); } },
       assets: createNullAssetStore(),
       usage,
       fetch: async () => new Response(null),
@@ -91,7 +90,7 @@ function context<S>(settings: S, options: { checkpoint?: EngineCheckpoint; signa
 const passing = async () => ({ checked: [], failures: [], warnings: [], mediaChecked: 0, chartErrors: [], valid: true });
 
 function setDefinition(connector: FakeConnector, options: { graceMs?: number; maxMissedReads?: number; settleMs?: number } = {}) {
-  return createFlashcardsDefinition({ api: false, makers: [createAgentFlashcardsMaker({ work: work(connector, options), verify: passing })] });
+  return createFlashcardsDefinition({ makers: [createAgentFlashcardsMaker({ work: work(connector, options), verify: passing })] });
 }
 
 function cardSettings(raw: Record<string, unknown> = { cards: 2 }): FlashcardSettings {
@@ -393,7 +392,7 @@ describe("a set of flashcards made by the person's agent", () => {
     const read = (error: unknown, thing: string) => failureWords({ state: withFailureCode({}, failureCodeOf(error), failureSaidOf(error)), attempt: 1, status: "failed" }, thing);
     expect(read(cards, "set of flashcards")).toBe(`Your agent stopped before it began on this set of flashcards. It said: "The 'some-model' model is not supported on this account." Fix what it says, then try again.`);
 
-    const quiz = await runEngine(createQuizDefinition({ api: false, makers: [createAgentQuizMaker({ work: work(erring()) })] }), context(quizSettings(), { type: "quiz" }).ctx).catch((error: unknown) => error);
+    const quiz = await runEngine(createQuizDefinition({ makers: [createAgentQuizMaker({ work: work(erring()) })] }), context(quizSettings(), { type: "quiz" }).ctx).catch((error: unknown) => error);
     expect(quiz).toMatchObject({ failureCode: "agent_error", said });
     expect(read(quiz, "quiz")).toBe(`Your agent stopped before it began on this quiz. It said: "The 'some-model' model is not supported on this account." Fix what it says, then try again.`);
 
@@ -449,7 +448,7 @@ describe("a quiz made by the person's agent", () => {
       answers.finish = (await agent.call("finish_quiz")).text;
       return { ok: true };
     });
-    const definition = createQuizDefinition({ api: false, makers: [createAgentQuizMaker({ work: work(connector) })] });
+    const definition = createQuizDefinition({ makers: [createAgentQuizMaker({ work: work(connector) })] });
     const { ctx, progress } = context(quizSettings({ kinds: ["choice"] }), { type: "quiz" });
     const result = await runEngine(definition, ctx);
 
@@ -479,7 +478,7 @@ describe("a quiz made by the person's agent", () => {
       await agent.call("finish_quiz");
       return { ok: true };
     });
-    const definition = createQuizDefinition({ api: false, makers: [createAgentQuizMaker({ work: work(connector) })] });
+    const definition = createQuizDefinition({ makers: [createAgentQuizMaker({ work: work(connector) })] });
     const { ctx } = context(quizSettings({ kinds: ["choice"], timeLimit: 20, layout: "One part: multiple choice, 2 marks each." }), { type: "quiz" });
     const result = await runEngine(definition, ctx);
     expect(connector.bodies[0]!.prompt).toContain("Format to follow: the person says the real paper is laid out like this:\nOne part: multiple choice, 2 marks each.");
@@ -522,7 +521,7 @@ describe("what is made says what it became", () => {
       answers.push((await agent.call("finish_quiz", { note: "The notes settle one idea worth testing." })).text);
       return { ok: true };
     });
-    const definition = createQuizDefinition({ api: false, makers: [createAgentQuizMaker({ work: work(connector) })] });
+    const definition = createQuizDefinition({ makers: [createAgentQuizMaker({ work: work(connector) })] });
     const settings = quizSettings({ kinds: ["choice"], questions: 3 });
     const { ctx } = context(settings, { type: "quiz" });
     const result = await runEngine(definition, ctx);
@@ -534,39 +533,31 @@ describe("what is made says what it became", () => {
 });
 
 describe("which maker makes flashcards or a quiz", () => {
-  it("is the person's agent when it is connected, the API key when the agent is not there, and says so when neither is", () => {
+  it("is the person's agent, and says what to do when no agent is connected", () => {
     const connector = new FakeConnector(async () => ({ ok: true }));
     const agentWork = work(connector);
-    const both = flashcardMakers({ makers: [createAgentFlashcardsMaker({ work: agentWork })] });
-    // Nothing heard yet: the agent, first.
-    expect(both.default()?.id).toBe("agent");
+    const makers = flashcardMakers({ makers: [createAgentFlashcardsMaker({ work: agentWork })] });
+    expect(makers.default()?.id).toBe("agent");
     rememberAgentStatus(FAKE_CONNECTOR_URL, { reachable: false });
-    expect(both.default()?.id).toBe("api");
-    expect(both.issues({ ...cardSettings(), maker: "agent" })).toEqual(["your agent makes it, and the connector on this computer isn't running: start it, or pick another maker"]);
+    expect(makers.issues({ ...cardSettings(), maker: "agent" })).toEqual(["your agent makes it, and the connector on this computer isn't running: start it, or pick another maker"]);
     rememberAgentStatus(FAKE_CONNECTOR_URL, { reachable: true, agent: { id: "claude", label: "Claude Code", installed: true, signedIn: true } });
-    expect(both.default()?.id).toBe("agent");
-    // The engine's setting may prefer the key; the agent is still there to pick.
-    expect(flashcardMakers({ makers: [createAgentFlashcardsMaker({ work: agentWork })], defaultMaker: "api" }).default()?.id).toBe("api");
+    expect(makers.issues({ ...cardSettings(), maker: "agent" })).toEqual([]);
 
-    const definition = createFlashcardsDefinition({ makers: [createAgentFlashcardsMaker({ work: agentWork })] });
-    const field = definition.descriptor.settings.find((setting) => setting.key === "maker");
-    expect(field && "options" in field ? field.options.map((option) => option.value) : []).toEqual(["auto", "agent", "api"]);
-    expect(definition.descriptor.defaults.maker).toBe("auto");
-
-    const onlyAgent = createFlashcardsDefinition({ api: false, makers: [createAgentFlashcardsMaker({ work: agentWork })] });
+    // One maker: nothing to pick, so no maker field.
+    const onlyAgent = createFlashcardsDefinition({ makers: [createAgentFlashcardsMaker({ work: agentWork })] });
     expect(onlyAgent.descriptor.settings.some((setting) => setting.key === "maker")).toBe(false);
 
-    const neither = createQuizDefinition({ api: false });
-    expect(neither.itemIssues!(quizSettings())).toEqual(["nothing here can make a quiz: connect your agent (start the connector on this computer) or add a model API key"]);
+    const none = createQuizDefinition();
+    expect(none.itemIssues!(quizSettings())).toEqual(["nothing here can make a quiz: connect your agent (start the connector on this computer and sign in to your agent)"]);
   });
 
   it("a set with no maker here fails at once, saying what is missing, and never makes a stand-in", async () => {
-    const definition = createFlashcardsDefinition({ api: false });
+    const definition = createFlashcardsDefinition();
     const failure = await runEngine(definition, context(cardSettings()).ctx).catch((error: unknown) => error);
     expect((failure as JobFailure).failureCode).toBe("no_maker");
   });
 
-  it("the default registry offers the agent alongside the key, and old stored bytes and quizzes still read", async () => {
+  it("the default registry offers the agent, and old stored bytes still read", async () => {
     const connector = new FakeConnector(async () => ({ ok: true }));
     const registry = createDefaultRegistry({ flashcards: { makers: [createAgentFlashcardsMaker({ work: work(connector) })] }, quiz: { makers: [createAgentQuizMaker({ work: work(connector) })] } });
     expect(registry.require("byte").parseSettings({ depth: "light", maker: "agent" })).toMatchObject({ ok: true, settings: { cards: 8, maker: "agent" } });
@@ -576,9 +567,6 @@ describe("which maker makes flashcards or a quiz", () => {
     const upgraded = upgradeStoredSet({ id: "6f1d1c2e-9a7b-4c1d-8e2f-3a4b5c6d7e8f", title: "Old", subtitle: "Page", type: "note", tags: [], blocks: [{ type: "text", text: "An old page." }] }, 1);
     expect(upgraded?.schemaVersion).toBe(3);
     expect((upgraded?.payload as CardSet).cards.map((card) => card.kind)).toEqual(["explain"]);
-    // A blueprint saved before makers existed is Open Sourcebook's own writer's: a retry of an old job reads it.
-    const quiz = registry.require("quiz");
-    expect(quiz.repairRoundsFor?.({ title: "Old", targets: [], requested: 0, omittedPassages: 0 } as never)).toBe(2);
   });
 });
 
@@ -598,7 +586,7 @@ describe("what an agent sends", () => {
       answers.push((await agent.call("finish_quiz", { title: "Heat" })).text);
       return { ok: true };
     });
-    const definition = createQuizDefinition({ api: false, makers: [createAgentQuizMaker({ work: work(connector) })] });
+    const definition = createQuizDefinition({ makers: [createAgentQuizMaker({ work: work(connector) })] });
     const result = await runEngine(definition, context(quizSettings({ kinds: ["choice"] }), { type: "quiz" }).ctx);
     expect(answers[0]).toContain("Kept as q1");
     expect((result.output.payload as QuizPayload).questions[0]!.options).toHaveLength(3);
@@ -651,7 +639,7 @@ describe("the item's own agent, model and effort", () => {
     expect(sent(cards)).toEqual({ agent: "codex", model: "gpt-5", effort: "high" });
 
     const quiz = failing();
-    const definition = createQuizDefinition({ api: false, makers: [createAgentQuizMaker({ work: work(quiz) })] });
+    const definition = createQuizDefinition({ makers: [createAgentQuizMaker({ work: work(quiz) })] });
     await runEngine(definition, context(quizSettings({ agent: "agent:antigravity", effort: "low" }), { type: "quiz" }).ctx).catch(() => undefined);
     expect(sent(quiz)).toEqual({ agent: "antigravity", model: undefined, effort: "low" });
   });
@@ -663,7 +651,7 @@ describe("the item's own agent, model and effort", () => {
   });
 
   it("are one agent field per shape, settled from the shape's remembered pick", () => {
-    const definitions = [setDefinition(failing()), createQuizDefinition({ api: false, makers: [createAgentQuizMaker({ work: work(failing()) })] })] as unknown as FormatDefinition[];
+    const definitions = [setDefinition(failing()), createQuizDefinition({ makers: [createAgentQuizMaker({ work: work(failing()) })] })] as unknown as FormatDefinition[];
     for (const definition of definitions) {
       const fields = definition.descriptor.settings.filter((field) => field.kind === "agent");
       expect(fields).toMatchObject([{ key: "agent", role: "make", turnKind: "chat", effortKey: "effort" }]);
@@ -674,14 +662,4 @@ describe("the item's own agent, model and effort", () => {
     }
   });
 
-  it("show only while a maker that runs the agent is picked, when Open Sourcebook's own writer is there too", () => {
-    const definition = createFlashcardsDefinition({ makers: [createAgentFlashcardsMaker({ work: work(failing()), verify: passing })] });
-    const field = definition.descriptor.settings.find((entry) => entry.key === "agent");
-    expect(field?.showWhen?.key).toBe("maker");
-    expect(field?.showWhen?.in).toContain("agent");
-    expect(field?.showWhen?.in).not.toContain("api");
-    const api = definition.parseSettings({ maker: "api" });
-    if (!api.ok) throw new Error("bad settings");
-    expect(definition.settle!(api.settings, { sourceChars: 0, sourceCount: 0, picks: { flashcards: { agent: "codex" } } })).not.toHaveProperty("agent");
-  });
 });

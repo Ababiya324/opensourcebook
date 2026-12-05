@@ -73,7 +73,6 @@ function ctx(settings: VideoSettings): EngineContext<VideoSettings> {
     assumes: [],
     inputs: [],
     services: {
-      provider: { name: "none", generateJSON: async <T>() => ({}) as T },
       assets: new AssetStore(new FakeR2Bucket()),
       usage: { record: () => undefined },
       fetch: async () => new Response(null),

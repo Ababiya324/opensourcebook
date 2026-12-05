@@ -4,7 +4,7 @@
  * outputs were stored as before screens. A set of cards itself, version 3,
  * is in contract.ts and engine/docs/flashcards.md. Some names here (ByteBlock,
  * ByteType, ByteDepth) are from when the format was the byte; they name the
- * vocabulary, the source's kind and Open Sourcebook's own writer's depth tiers.
+ * vocabulary, the source's kind and the depth tiers a source is read to.
  */
 
 export type ByteType =
@@ -615,7 +615,7 @@ export interface DepthTarget {
   research: boolean;
 }
 
-/** What each depth is and whether it researches. Depth sizes Open Sourcebook's own writer's sections; it never sets a count of cards. */
+/** What each depth is and whether it researches. It never sets a count of cards. */
 export const DEPTH_TARGETS: Record<Exclude<GenerationDepth, "auto">, DepthTarget> = {
   saveOnly: {
     generationDepth: "saveOnly",
@@ -667,23 +667,6 @@ export const BYTE_DEPTH_ORDER: readonly ByteDepth[] = [
 
 export function depthRank(depth: ByteDepth): number {
   return BYTE_DEPTH_ORDER.indexOf(depth);
-}
-
-export function minDepth(a: ByteDepth, b: ByteDepth): ByteDepth {
-  return depthRank(a) <= depthRank(b) ? a : b;
-}
-
-/**
- * Extraction depthCaps are source-honesty ceilings: what the source evidence
- * alone can support. When the requested depth carries research (standard and
- * deeper), grounded research contributes real evidence the source does not
- * carry, so the ceiling lifts by exactly one tier — never more. saveOnly is
- * never lifted: with zero source evidence research has nothing to anchor to,
- * so the honesty ceiling holds.
- */
-export function liftDepthCapForResearch(depthCap: ByteDepth): ByteDepth {
-  if (depthCap === "saveOnly" || depthCap === "veryDeep") return depthCap;
-  return BYTE_DEPTH_ORDER[depthRank(depthCap) + 1];
 }
 
 export function depthTargetForByteDepth(depth: ByteDepth): DepthTarget {

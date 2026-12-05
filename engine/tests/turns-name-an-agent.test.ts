@@ -129,7 +129,7 @@ describe("a maker's turn that names no agent", () => {
 describe("Start and making one thing", () => {
   it("lists the formats of the items to make whose agent is open, for the makers that run it", () => {
     const agentWork = work(connector(["claude"]).fetch);
-    const registry = createDefaultRegistry({ quiz: { api: true, makers: [createAgentQuizMaker({ work: agentWork })] } });
+    const registry = createDefaultRegistry({ quiz: { makers: [createAgentQuizMaker({ work: agentWork })] } });
     const node = (id: string, type: string, settings: Record<string, unknown>, more: Partial<PlanNode> = {}) => ({ id, type, settings, enabled: true, status: "pending", ...more }) as PlanNode;
     expect(
       openAgentScopes(
@@ -142,7 +142,7 @@ describe("Start and making one thing", () => {
         registry,
       ),
     ).toEqual(["quiz"]);
-    expect(openAgentScopes([node("e", "quiz", { maker: "api" }), node("f", "quiz", { maker: "agent", agent: "agent:codex" })], registry)).toEqual([]);
+    expect(openAgentScopes([node("f", "quiz", { maker: "agent", agent: "agent:codex" })], registry)).toEqual([]);
     expect(openAgentScopes([node("g", "quiz", { maker: "agent", agent: "auto" })], registry)).toEqual(["quiz"]);
   });
 
@@ -150,7 +150,7 @@ describe("Start and making one thing", () => {
     forgetAgentStatus();
     const fake = connector(["claude", "codex"]);
     const agentWork = work(fake.fetch);
-    const registry = createDefaultRegistry({ quiz: { api: false, makers: [createAgentQuizMaker({ work: agentWork })] } });
+    const registry = createDefaultRegistry({ quiz: { makers: [createAgentQuizMaker({ work: agentWork })] } });
     const engine = createTestEngine({ registry });
     const queued: string[] = [];
     engine.deps.plans = new PlanRunner({ repos: engine.deps.repos, jobs: engine.deps.jobs, registry, checkPick: pickChecker(engine.deps.repos, agentWork), schedule: async (id) => void queued.push(id) });

@@ -27,7 +27,7 @@ import type { Citation, EngineContext, EngineOutput, JsonValue, NodeSource, Outp
 import type { ItemMaker } from "../makers";
 import { PipelineError } from "../retry";
 import type { QuizSettings } from "./definition";
-import { QuizEngine, summarize, type QuizBlueprint } from "./engine";
+import { QuizChecks, summarize, type QuizBlueprint } from "./checks";
 import { createDefaultQuestionKinds } from "./default-kinds";
 import type { QuestionKind, QuestionKindRegistry } from "./kinds";
 import { picturesNote, sourcePictures, type SourcePicture } from "./pictures";
@@ -64,7 +64,7 @@ export interface QuizWork extends SourceWork {
   /** The sources' pictures, for the kinds that ask about one. */
   pictures: SourcePicture[];
   settings: QuizSettings;
-  engine: QuizEngine;
+  engine: QuizChecks;
   seed: string;
   draft: QuizDraft;
   save(): Promise<void>;
@@ -104,11 +104,11 @@ class AgentQuizEngine implements OutputEngine<QuizSettings, AgentQuizBlueprint, 
   readonly type = "quiz";
   readonly schemaVersion = QUIZ_SCHEMA_VERSION;
   private readonly kinds: QuestionKindRegistry;
-  private readonly checks: QuizEngine;
+  private readonly checks: QuizChecks;
 
   constructor(private readonly options: AgentQuizMakerOptions) {
     this.kinds = options.kinds ?? createDefaultQuestionKinds();
-    this.checks = new QuizEngine({ kinds: this.kinds });
+    this.checks = new QuizChecks({ kinds: this.kinds });
   }
 
   async plan(ctx: EngineContext<QuizSettings>): Promise<AgentQuizBlueprint> {

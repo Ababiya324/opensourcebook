@@ -75,7 +75,6 @@ describe("a video with no way to read what is said in it", () => {
     const source = await createSourceExtractor().extract({ sourceText: "", sourceURL: VIDEO, sourceKind: "youtube", fetchImpl });
     expect(source.accessLevel).toBe("metadata");
     expect(source.limitations).toEqual(["Only this video's title and channel name could be read, not what is said in it."]);
-    expect(source.extractionNotes?.join(" ")).toMatch(/No Gemini YouTube extraction provider configured/);
     expectPlain(source.limitations);
   });
 

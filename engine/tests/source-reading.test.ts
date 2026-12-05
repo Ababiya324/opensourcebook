@@ -46,7 +46,7 @@ describe("uploaded text files", () => {
 
   it("are read as they are, by type or, when sent untyped, by name", async () => {
     for (const [contentType, filename] of [["text/markdown", "cells.md"], ["text/plain", "plates.txt"], ["application/octet-stream", "notes.md"], ["", "notes.txt"]]) {
-      const envelope = await extractUpload(ladder, "", "text", { bytes: bytes("# Cells\n\nGlycolysis splits glucose."), contentType: contentType!, filename: filename! }, undefined, undefined, NOW);
+      const envelope = await extractUpload(ladder, "", "text", { bytes: bytes("# Cells\n\nGlycolysis splits glucose."), contentType: contentType!, filename: filename! }, undefined, NOW);
       expect(envelope.text).toContain("Glycolysis splits glucose.");
       expect(envelope.accessLevel).not.toBe("none");
     }
@@ -65,7 +65,7 @@ describe("uploaded text files", () => {
 
   it("are titled by their first heading, or a clear first line", async () => {
     const read = (text: string, filename: string, contentType = "text/markdown") =>
-      extractUpload(ladder, "", "text", { bytes: bytes(text), contentType, filename }, undefined, undefined, NOW);
+      extractUpload(ladder, "", "text", { bytes: bytes(text), contentType, filename }, undefined, NOW);
     expect((await read("Some intro words before it all.\n\n## Spaced *practice*\n\nSpread it out.", "notes.md")).title).toBe("Spaced practice");
     expect((await read("Retrieval practice\n\nTesting yourself helps you remember.", "notes.txt", "text/plain")).title).toBe("Retrieval practice");
     expect((await read(`${"word ".repeat(40)}and no stop at all`, "notes.txt", "text/plain")).title).toBeUndefined();
@@ -86,7 +86,7 @@ describe("how much of a source was read", () => {
 
   it("is partial for a text file cut short, and says so", async () => {
     const long = "Spread study over days. ".repeat(50);
-    const read = await extractUpload({ options: { ...(ladder as { options: object }).options, maxTextChars: 200 } } as never, "", "text", { bytes: bytes(long), contentType: "text/plain", filename: "long.txt" }, undefined, undefined, NOW);
+    const read = await extractUpload({ options: { ...(ladder as { options: object }).options, maxTextChars: 200 } } as never, "", "text", { bytes: bytes(long), contentType: "text/plain", filename: "long.txt" }, undefined, NOW);
     expect(read.accessLevel).toBe("partial");
     expect(read.limitations).toEqual(["Only the start of this file was read; it is too long to read whole."]);
   });

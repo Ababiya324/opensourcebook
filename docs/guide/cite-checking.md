@@ -30,7 +30,6 @@ The agent is told which cites failed and why, and gets the chance to fix them: c
 | Where | What happens |
 |---|---|
 | Chat, answered by your agent | The reply is sent back to the agent, up to two times. If a cite still fails, it is left out of the reply. A part left with no cites shows **not checked against your sources**. The claim itself stays; it is not deleted. |
-| Chat, answered with a model API key | The reply is sent back once. If a quote still fails, the cite stays but points at the whole passage, with no words highlighted. |
 | Flashcards, quiz, guide, audio | A card, question, point or part with a failing quote is not accepted until it is fixed. The whole thing is checked again at the end and gets one more round to fix it. If a cite still fails, it is not made, and the item says why. |
 | Video | A scene's cites are optional. A failing cite is left out and the scene stays. The finished video is checked once more, and a video with a cite that fails is not kept. |
 

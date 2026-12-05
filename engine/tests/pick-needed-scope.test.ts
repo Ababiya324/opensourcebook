@@ -39,7 +39,7 @@ async function setUp() {
   forgetAgentStatus();
   const fake = connector();
   const work = new AgentWork({ url: "http://127.0.0.1:8662", token: "connector-token", callbackUrl: "http://127.0.0.1:8802", timeoutMs: 60_000 }, fake.fetch, { pollMs: 5, settleMs: 0, sleep: async () => undefined });
-  const registry = createDefaultRegistry({ quiz: { api: false, makers: [createAgentQuizMaker({ work })] } });
+  const registry = createDefaultRegistry({ quiz: { makers: [createAgentQuizMaker({ work })] } });
   const engine = createTestEngine({ registry });
   const plans = new PlanRunner({ repos: engine.deps.repos, jobs: engine.deps.jobs, registry, checkPick: pickChecker(engine.deps.repos, work), schedule: async () => undefined });
   engine.deps.plans = plans;
@@ -49,7 +49,6 @@ async function setUp() {
     skills: createDefaultSkills(),
     conditions: createDefaultConditions(),
     plans,
-    provider: () => undefined,
     agent: new AgentChat({ url: "http://127.0.0.1:8662", token: "connector-token", agent: undefined, timeoutMs: 60_000 }, createDefaultTools(), fake.fetch),
   });
   const call = async (path: string, method = "GET", body?: unknown) => {

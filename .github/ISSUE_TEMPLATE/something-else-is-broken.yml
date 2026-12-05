@@ -34,7 +34,6 @@ body:
         - Claude Code
         - Codex
         - OpenCode
-        - A model API key, no agent
         - Not sure
     validations:
       required: true

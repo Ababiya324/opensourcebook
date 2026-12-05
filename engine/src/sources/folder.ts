@@ -14,7 +14,6 @@ import { baseName, joinPath, type LocalFiles } from "../local-files";
 import type { StudioRepositories } from "../studio/repositories";
 import type { Project } from "../studio/repositories/projects";
 import type { Source } from "../studio/repositories/sources";
-import type { StructuredProvider } from "../types/provider";
 import { ExtractionBusyError, fileKind, type SourceService } from "./service";
 
 /** What one check of a linked folder found, by each file's path from the folder. */
@@ -39,7 +38,6 @@ export interface FolderDeps {
   repos: StudioRepositories;
   sources: SourceService;
   files: LocalFiles;
-  provider?: StructuredProvider;
 }
 
 /** One check at a time per project: a second one asked for while one runs gets the same answer. */
@@ -107,7 +105,7 @@ async function look(deps: FolderDeps, project: Project & { folder: string }): Pr
         found.added.push(file.path);
       }
       try {
-        await deps.sources.ensureExtracted(current, { ...(deps.provider ? { provider: deps.provider } : {}), file: { bytes, contentType, filename: name } });
+        await deps.sources.ensureExtracted(current, { file: { bytes, contentType, filename: name } });
       } catch (error) {
         // The source is there either way; its reading says what happened.
         if (!(error instanceof ExtractionBusyError)) found.failed.push({ path: file.path, message: error instanceof Error ? error.message : String(error) });

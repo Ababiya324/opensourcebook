@@ -17,7 +17,6 @@ import { authed, bodyOf, createTestEngine } from "./support/engine-harness";
 
 const LIMITS = "A limit exists only when both one-sided limits agree.\n\nIf the left and right values differ, there is no limit at that point.";
 const SERIES = "A geometric series converges when the ratio is smaller than one in absolute value.";
-const PRICE = { inputPerMillion: 0.1, outputPerMillion: 0.4 };
 
 interface Started {
   turnId: string;
@@ -56,7 +55,7 @@ function fakeConnector(options: { down?: boolean; answer?: () => Response; statu
 }
 
 async function setup(connector = fakeConnector(), config: Partial<AgentConfig> = {}) {
-  const engine = createTestEngine({ agent: { fetch: connector.fetch, config }, skills: createDefaultSkills(), registry: createDefaultRegistry({ flashcards: { price: PRICE }, quiz: { price: PRICE } }) });
+  const engine = createTestEngine({ agent: { fetch: connector.fetch, config }, skills: createDefaultSkills(), registry: createDefaultRegistry() });
   const call = async (path: string, method = "GET", body?: unknown) => {
     const response = await handleRequest(authed(path, { method, ...(body === undefined ? {} : { body }) }), engine.deps);
     return { status: response.status, body: await bodyOf(response) };
@@ -551,5 +550,34 @@ describe("a turn answered by the person's own agent", () => {
   it("shows which agent answers the chat", async () => {
     const t = await setup();
     expect((await t.call("/v1/agent")).body.agent).toEqual({ configured: true, reachable: true, id: "claude", label: "Claude Code", installed: true, signedIn: true, version: "2.1.0", model: "haiku" });
+  });
+});
+
+describe("mentions tick their sources", () => {
+  it("adds a mentioned source to the chat's ticked sources", async () => {
+    const t = await setup();
+    const sent = await t.call(`/v1/chats/${t.chat.id}/messages`, "POST", {
+      text: "@Limits too",
+      sources: [t.series.id],
+      mentions: [{ kind: "source", id: t.limits.id }],
+    });
+    expect(sent.body.chat.sources).toEqual([t.series.id, t.limits.id]);
+    // The message keeps what was ticked when it was sent.
+    expect(sent.body.messages[0].sources).toEqual([t.series.id]);
+    // With nothing ticked or saved, every source is ticked already: nothing to add.
+    const fresh = (await t.call(`/v1/projects/${t.project.id}/chats`, "POST", {})).body.chat;
+    const all = await t.call(`/v1/chats/${fresh.id}/messages`, "POST", { text: "@Limits", mentions: [{ kind: "source", id: t.limits.id }] });
+    expect(all.body.chat.sources).toBeUndefined();
+  });
+});
+
+describe("a chat's title", () => {
+  it("is what was asked, without the command", async () => {
+    const t = await setup();
+    const sent = await t.call(`/v1/chats/${t.chat.id}/messages`, "POST", { text: "/teachback   limits at infinity\nand more" });
+    expect(sent.body.chat.title).toBe("Limits at infinity");
+    // A command with nothing after it leaves the chat untitled until a message asks something.
+    const bare = (await t.call(`/v1/projects/${t.project.id}/chats`, "POST", {})).body.chat;
+    expect((await t.call(`/v1/chats/${bare.id}/messages`, "POST", { text: "/teachback" })).body.chat.title).toBeUndefined();
   });
 });

@@ -8,13 +8,10 @@
  * rows, plan items and routes made with them resolve here, and their stored
  * payloads are served as cards (cards/upgrade.ts).
  */
-import { depthRank, type ByteDepth, type GenerationDepth } from "../../cards/blocks";
 import { CARD_SET_SCHEMA_VERSION, type CardSet } from "../../cards/contract";
 import { cardKinds, type CardKindRegistry } from "../../cards/kinds";
 import { toCardSet } from "../../cards/upgrade";
 import type {
-  CostEstimate,
-  CostEstimateInput,
   FormatDefinition,
   FormatDescriptor,
   Glimpse,
@@ -22,30 +19,18 @@ import type {
   SettingsResult,
   ValidationIssue,
 } from "../../studio/types";
-import type { ModelPrice } from "../../types/provider";
 import { plainLine } from "../../studio/glimpse";
 import { countSize } from "../../studio/size";
 import { flashcardsAnchor } from "./anchor";
-import { ApiFlashcardsEngine, type ApiFlashcardsEngineOptions } from "./engine";
-import { depthForTextLength, generationDepthToByteDepth } from "./pipeline";
-import { LONG_SECTION_CHARS } from "./prompts";
-import { MAP_CHARS, WHOLE_READ_CHARS } from "../../sources/reading";
 import { MakerRegistry, MakersEngine, parseMakerSetting, OPEN_PICK, type ItemMaker, type MadeBlueprint } from "../makers";
 import { AGENT_SETTING_KEYS, readAgentFields } from "../agent-fields";
-import { MAX_CARDS, fitCardCount, requestedDepthOf, type FlashcardSettings } from "./settings";
+import { MAX_CARDS, fitCardCount, type FlashcardSettings } from "./settings";
 
 /** August's bounds on exemplar summaries. */
 const MAX_EXEMPLARS = 12;
 const MAX_EXEMPLAR_CHARS = 4_000;
-/** August's repair budget: two model rounds. */
-export const FLASHCARDS_MAX_REPAIR_ROUNDS = 2;
-
-export interface FlashcardsDefinitionOptions extends ApiFlashcardsEngineOptions {
-  /** Price of the model that writes the output; without one the estimate is tokens only. */
-  price?: ModelPrice;
-  /** False when no model API key is set here, so Open Sourcebook's own writer is not offered. Offered when absent. */
-  api?: boolean;
-  /** Other makers (the person's own agent), listed before Open Sourcebook's own writer. */
+export interface FlashcardsDefinitionOptions {
+  /** The makers (the person's own agent). */
   makers?: ItemMaker<FlashcardSettings, unknown, CardSet>[];
   /** The maker "auto" prefers when it can make things now. */
   defaultMaker?: string;
@@ -54,9 +39,6 @@ export interface FlashcardsDefinitionOptions extends ApiFlashcardsEngineOptions 
 }
 
 export type FlashcardsDefinition = FormatDefinition<FlashcardSettings, MadeBlueprint, CardSet>;
-
-/** Open Sourcebook's own writer, calling a model with the API key set on this engine. Stored on jobs as its id. */
-export const API_FLASHCARDS_MAKER_ID = "api";
 
 export function defaultFlashcardSettings(kinds: CardKindRegistry = cardKinds): FlashcardSettings {
   return { cards: 0, kinds: kinds.ids(), exemplarSummaries: [] };
@@ -122,21 +104,11 @@ export function flashcardsDescriptor(makers?: MakerRegistry<FlashcardSettings, C
   };
 }
 
-/** The makers of sets here: the ones given (the person's agent), then Open Sourcebook's own writer when a key is set. */
+/** The makers of sets here: the ones given (the person's agent). */
 export function flashcardMakers(options: FlashcardsDefinitionOptions = {}): MakerRegistry<FlashcardSettings, CardSet> {
-  const { price, api = true, makers = [], defaultMaker, kinds: _kinds, ...engineOptions } = options;
-  const registry = new MakerRegistry<FlashcardSettings, CardSet>("set of flashcards", { ...(defaultMaker ? { defaultId: defaultMaker } : {}), legacy: API_FLASHCARDS_MAKER_ID });
+  const { makers = [], defaultMaker } = options;
+  const registry = new MakerRegistry<FlashcardSettings, CardSet>("set of flashcards", defaultMaker ? { defaultId: defaultMaker } : {});
   for (const maker of makers) registry.register(maker);
-  if (api) {
-    registry.register({
-      id: API_FLASHCARDS_MAKER_ID,
-      label: "Model API key",
-      description: "Open Sourcebook writes it with the model API key set on this engine: it plans the set, writes its cards and repairs what fails its checks. Each call is paid on that key.",
-      engine: new ApiFlashcardsEngine(engineOptions) as ItemMaker<FlashcardSettings, unknown, CardSet>["engine"],
-      maxRepairRounds: FLASHCARDS_MAX_REPAIR_ROUNDS,
-      estimateCost: (input) => estimateFlashcardsCost(input, price),
-    });
-  }
   return registry;
 }
 
@@ -245,82 +217,6 @@ export function parseFlashcardSettings(raw: unknown, kinds: CardKindRegistry = c
   return issues.length > 0 ? { ok: false, issues } : { ok: true, settings: { cards, kinds: chosen, exemplarSummaries, ...(maker.ok && maker.maker ? { maker: maker.maker } : {}), ...agent } };
 }
 
-/**
- * Rough, before-the-fact cost of what the engine will read and write
- * (engine/docs/long-sources.md): the plan call reads every passage, or a map
- * of a long source; each section reads every passage, or for a long source
- * its own share of it, at most what one call reads; research reads at most
- * that much too; and one repair round. At deep depth and beyond a long source
- * gets a section per `LONG_SECTION_CHARS` of it, so a whole book is priced as
- * reading and teaching the whole book. The real number comes from the
- * usage log.
- */
-export function estimateFlashcardsCost(input: CostEstimateInput<FlashcardSettings>, price: ModelPrice | undefined): CostEstimate {
-  const depth = estimatedDepth(requestedDepthOf(input.settings), input.sourceChars);
-  if (depth === "saveOnly" || input.sourceCount === 0) return { usd: 0, basis: "save only, no model calls" };
-
-  const long = input.sourceChars > WHOLE_READ_CHARS;
-  const base = SECTIONS_BY_DEPTH[depth];
-  const share = LONG_SECTION_CHARS[depth];
-  const sections = long && share ? Math.max(base, Math.ceil(input.sourceChars / share)) : base;
-  const planChars = long ? MAP_CHARS : input.sourceChars;
-  const sectionChars = long ? Math.min(WHOLE_READ_CHARS, input.sourceChars / sections) : input.sourceChars;
-  const research = depthRank(depth) >= depthRank("medium") ? 1 : 0;
-  const researchChars = Math.min(input.sourceChars, WHOLE_READ_CHARS);
-  const repairs = Math.ceil(sections * REPAIRED_BITS_PER_SECTION);
-  const calls = 1 + sections + research + repairs;
-  const readChars = planChars + sections * sectionChars + research * researchChars;
-  const tokensIn = Math.ceil(readChars / CHARS_PER_TOKEN) + (1 + sections + research) * PROMPT_OVERHEAD_TOKENS + repairs * REPAIR_INPUT_TOKENS;
-  const tokensOut = PLAN_OUTPUT_TOKENS + sections * SECTION_OUTPUT_TOKENS + research * RESEARCH_OUTPUT_TOKENS + repairs * REPAIR_OUTPUT_TOKENS;
-  const tokens = `~${formatThousands(tokensIn + tokensOut)} tokens`;
-  const reads = long ? `, reads ${Math.round(Math.min(1, (sections * sectionChars) / input.sourceChars) * 100)}% of ${formatThousands(input.sourceChars)} characters` : "";
-  return {
-    ...(price ? { usd: round((tokensIn * price.inputPerMillion + tokensOut * price.outputPerMillion) / 1_000_000) } : { unpriced: true }),
-    basis: `${depth} depth, ~${sections} section${sections === 1 ? "" : "s"}${reads}, ${calls} calls, ${tokens}${price ? "" : ", no model price set"}`,
-  };
-}
-
-/*
- * Sizes per call, from the first real run (Nov 12, 2026, deepseek-v4-flash,
- * 24,000-character sources): a section call read about 11k tokens and wrote
- * 3k to 4.5k (output counts the model's thinking); a plan wrote 1.5k to 3.5k;
- * research about 1k to 2k. A light byte planned 5 sections, a medium one
- * about 8, a deep one about 13. These are typical shapes, not limits; the
- * planner decides the real numbers.
- */
-const CHARS_PER_TOKEN = 4;
-/** Guidance, bit rules and block catalog sent with every call. */
-const PROMPT_OVERHEAD_TOKENS = 4_000;
-const PLAN_OUTPUT_TOKENS = 2_500;
-const SECTION_OUTPUT_TOKENS = 3_500;
-const RESEARCH_OUTPUT_TOKENS = 1_500;
-/** About one bit in two sections needs a repair call, each reading guidance and its own passages. */
-const REPAIRED_BITS_PER_SECTION = 0.5;
-const REPAIR_INPUT_TOKENS = 6_000;
-const REPAIR_OUTPUT_TOKENS = 1_500;
-/** Typical section counts at each depth, for the estimate only; the planner decides the real number. */
-const SECTIONS_BY_DEPTH: Record<Exclude<ByteDepth, "saveOnly">, number> = {
-  tiny: 1,
-  light: 4,
-  medium: 8,
-  deep: 13,
-  veryDeep: 18,
-};
-
-/** The depth the engine would pick, from size alone (the source's own cap is not known yet). */
-function estimatedDepth(requested: GenerationDepth, sourceChars: number): ByteDepth {
-  if (sourceChars === 0) return "saveOnly";
-  return requested === "auto" ? depthForTextLength(sourceChars) : generationDepthToByteDepth(requested);
-}
-
 function issue(path: string, code: string, message: string): ValidationIssue {
   return { path, code, message, severity: "error" };
-}
-
-function round(usd: number): number {
-  return Math.round(usd * 10_000) / 10_000;
-}
-
-function formatThousands(value: number): string {
-  return value >= 1_000 ? `${Math.round(value / 1_000)}k` : String(value);
 }

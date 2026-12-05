@@ -823,8 +823,7 @@ this plan is a structural problem, `422 plan_invalid`.
 ### Only real makers (Nov 18, 2026)
 
 Start makes an item only with a real maker: the person's own agent through
-the connector, or Open Sourcebook's own writer on a model API key (flashcards and quizzes),
-or a video maker. There is no mock mode and no offline stand-in any more
+the connector, or a video maker. There is no mock mode and no offline stand-in any more
 (they were `RE_ENGINE_MODE=mock` and `GENERATION_PROVIDER=offline`, Nov 13
 to Nov 18, 2026; DECISIONS #69 takes out #50 and #51). With nothing that can
 make an item now, the plan says so before Start in the item's issues (what
@@ -850,8 +849,8 @@ the old item with the change, its `supersedesPlanId` the old one and its
 `POST /v1/plans/:id/cancel` like any plan.
 
 **Asked in the chat, the sheet opens; nothing is made yet.** A request
-typed in the chat (a `/quiz` command or plain words, to the person's agent
-or to Open Sourcebook's own model) saves nothing: the reply carries a `make` piece, the
+typed in the chat (a `/quiz` command or plain words, to the person's agent)
+saves nothing: the reply carries a `make` piece, the
 thing settled and checked as `/make/settle` would, for the web to open as
 the make sheet filled in.
 
@@ -1277,23 +1276,18 @@ logged per call in `usage` with the chat's id (`session_id`) and project.
   reader highlights starts and ends on a sentence: still the passage's own
   words, at most 400 characters (a sentence too long to fit leaves the
   quote as written). A line with no stop, such as a list item, ends where
-  the line does. This holds however the reply was written: Open Sourcebook's own model
-  or the person's own agent.
+  the line does.
 - `covered` is `false` when the sources did not hold the answer; the reply
   says so instead of answering from elsewhere. Absent on replies that make
   no claim from a source (a greeting, a skill's reply).
 - `skill`: the id of the skill that wrote the reply, when one did.
 - `failed`: present only on a reply Open Sourcebook could not write, as
-  `{ reason, budgetUsd? }`. Its one `text` piece says what happened in
+  `{ reason }`. Its one `text` piece says what happened in
   plain words, so a client that ignores `failed` still shows something
-  true. `reason` is one of:
-  - `outOfCredit`: the model account is out of credit (HTTP 402);
-  - `keyRefused`: the model key was refused (HTTP 401 or 403);
-  - `budget`: the turn reached its `budgetUsd` (given back as
-    `budgetUsd`) before the reply was done;
-  - `error`: anything else (a model call failed); sending the message
-    again may work;
-  - the person's own agent adds its own reasons ("Your agent" below).
+  true. `reason` is `error` (sending the message again may work) or one of
+  the agent's own reasons ("Your agent" below). Replies stored before chat
+  ran only through the person's agent may also carry `outOfCredit`,
+  `keyRefused` or `budget` (with `budgetUsd`).
 
   A client may draw such a reply as an error and offer to send the
   message again, or point to the provider settings for the account
@@ -1306,7 +1300,7 @@ logged per call in `usage` with the chat's id (`session_id`) and project.
 ### Reply blocks (Nov 15, 2026)
 
 What a reply says is an ordered list of blocks, the same whoever wrote it:
-the person's own agent or Open Sourcebook's own model. Every
+the person's own agent. Every
 block is stored as a piece and keeps its words in plain `text`, so a client
 that does not know a kind still shows it. Kinds sit in one registry in the
 engine (`chat/blocks.ts`, which validates them and describes them to every
@@ -1355,8 +1349,7 @@ kind, such as a picture from a source, is one entry on each side.
   address keeps only its words, and passage labels left in the words are
   taken out.
 - A block of a kind the engine does not know but with words is read as a
-  paragraph; one with nothing to show is sent back to the writer (the
-  person's agent) or left out (Open Sourcebook's own model).
+  paragraph; one with nothing to show is sent back to the person's agent.
 - The older `parts` (paragraphs) are still read, and replies stored before
   blocks (only `text` pieces) still draw.
 
@@ -1369,7 +1362,7 @@ kind, such as a picture from a source, is one entry on each side.
 | `GET /v1/chats/:id` | `?after=<seq>` | `200 { chat, messages }` oldest first, at most 500 after `seq` | `404` |
 | `PATCH /v1/chats/:id` | `{ title?, sources?, answerer?, effort? }`, `null` clears any | `200 { chat }` | `400 invalid_request`, `404`, `409 answerer_unavailable` |
 | `DELETE /v1/chats/:id` | | `200 { chatId, deletedPlanIds, keptPlanIds }` | `404`, `409 chat_busy` |
-| `POST /v1/chats/:id/messages` | `{ text, mentions?, sources?, skill?, answer?, budgetUsd?, answerer?, effort?, from?, opened?, today? }` | `200 { chat, messages, plans }` | see below |
+| `POST /v1/chats/:id/messages` | `{ text, mentions?, sources?, skill?, answer?, answerer?, effort?, from?, opened?, today? }` | `200 { chat, messages, plans }` | see below |
 | `GET /v1/chats/:id/usage` | | `200 { usage }` | `404` |
 | `GET /v1/skills` | | `200 { skills, commands }` | `commands`: every command the chat takes now ("Making one thing") |
 | `GET /v1/providers` | | `200 { connector, providers }` ("Providers", below) | |
@@ -1407,9 +1400,6 @@ kind, such as a picture from a source, is one entry on each side.
 - `answerer`, when sent, is who answers this turn and is kept on the chat
   for the next ones ("Who answers" below); `409 answerer_unavailable` when
   this engine can't answer with it, and nothing is stored.
-- `budgetUsd`, when sent, is the most this turn may spend; calls stop once
-  it is reached and the reply says so (with `failed: { reason: "budget" }`
-  when it ended the reply). Clients send none by default.
 - Errors: `400 invalid_request`, `400 invalid_answer` (the reply, a
   question or an option is not in this chat, or a single-pick question got
   more than one), `400 unknown_skill`, `400 source_not_in_project`, `404`,
@@ -1455,8 +1445,7 @@ A chat is answered by one of the person's own agents, their **providers**
   answer `409 pick_needed` with nothing kept or started. A job that still
   meets it (a retry after the person connected a second provider) fails
   saying to pick who makes it, or that no provider can.
-- While a connector is set up the chat never falls back to Open Sourcebook's own model.
-  A pick of a provider turned off or removed from the list, or a turn when
+- A pick of a provider turned off or removed from the list, or a turn when
   nothing in the list and on can answer, is
   `409 answerer_unavailable` and nothing is stored. Whether the agent can
   run right now (connector down, signed out) is said in the reply, as for
@@ -1466,9 +1455,8 @@ A chat is answered by one of the person's own agents, their **providers**
 - `from: "terminal"` says the message comes from the `opensourcebook` command, not the
   app: the reply then points at commands (`opensourcebook plan start`) rather than at a
   plan card or a button the person cannot see. Anything else is the app.
-- With no connector set up, a pick is refused (`409`) and Open Sourcebook's own model
-  answers when a model key is set; with neither, the chat answers
-  `503 chat_unavailable`.
+- With no connector set up, a pick is refused (`409`) and any other turn is
+  `503 chat_unavailable`: the engine calls no model itself.
 
 ### Threads (Nov 18, 2026)
 
@@ -1684,8 +1672,8 @@ other than the configured one runs on its own default model.
 | `POST /v1/agent-turns/:id/draft` | `{ tool, input, calls }`, turn token; `input` is the tool's JSON so far | `200 { ok }` | `400`, `404` |
 | `POST /v1/agent-turns/:id/finish` | `{ outcome, problem?, text?, model?, tokensIn?, tokensOut?, durationMs? }`, turn token | `200 { ok }` | `404` |
 
-`GET /v1/agent` never carries a credential; `configured: false` means the
-chat is answered by Open Sourcebook's own model. The `agent-turns` routes are for the
+`GET /v1/agent` never carries a credential; `configured: false` means no
+connector is set up, so the chat cannot answer. The `agent-turns` routes are for the
 connector only: they take the turn's own token (`Authorization: Bearer`),
 made for that turn and stored only as a hash (`agent_turns`, migration
 0010), never the client token. A call after the turn ended does nothing.
@@ -1859,9 +1847,9 @@ person's choice per shape. The agent fields live in one place
 **Fields.** A format whose maker runs the person's agent declares one
 `kind: "agent"` field with `role: "make"` (`key: "agent"`, `effortKey:
 "effort"`); flashcards, quiz, audio and guide declare it with `turnKind:
-"chat"`, video with `"work"`. Where a format also has Open Sourcebook's own writer
-(flashcards and quiz with a model API key), the field carries `showWhen`
-on the maker choice. A format that has a review turn also declares
+"chat"`, video with `"work"`. Where a format has a maker choice with a
+maker that does not run the agent, the field carries `showWhen` on it. A
+format that has a review turn also declares
 `role: "review"` (`key: "reviewer"`, `effortKey: "reviewEffort"`,
 `offValue: "off"`). Today only video does: its fresh viewer of the drawn
 video. A format has at most one field of each role. Values: `"auto"` (the
@@ -2229,7 +2217,7 @@ nothing is downloaded for it, and none needs a key:
 | Tool | Used for | What answers |
 |---|---|---|
 | A browser | a page built by scripts | the headless Chrome videos are drawn with; every request it makes is checked first, and nothing on this computer or its network is opened |
-| Text in pictures | a scanned PDF (fewer than 20 letters a page of its own), and a picture when no model key describes pictures | macOS's own text recognition; elsewhere Tesseract (and `pdftoppm` for a scan's pages) |
+| Text in pictures | a scanned PDF (fewer than 20 letters a page of its own), and a picture | macOS's own text recognition; elsewhere Tesseract (and `pdftoppm` for a scan's pages) |
 | Speech to text | audio and video files (lectures, meetings) | whisper.cpp with a model (`OPENSOURCEBOOK_WHISPER_MODEL`, or the first `ggml-*.bin` in `~/.cache/whisper.cpp`), else `whisper` or `whisper-ctranslate2`; ffmpeg takes the sound out first |
 | Captions | a video on any site yt-dlp knows, and a YouTube video whose captions did not open | yt-dlp, its subtitle track fetched after the same address check |
 

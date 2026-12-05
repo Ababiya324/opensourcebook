@@ -165,7 +165,7 @@ class AgentFlashcardsEngine implements OutputEngine<FlashcardSettings, AgentSetB
       packs: ctx.project?.packs ?? [],
       item: { passages, sources },
       source,
-      allowed: allowedEvidenceURLs(source, undefined),
+      allowed: allowedEvidenceURLs(source),
       target,
       kinds,
       allowedKinds: chosen.length > 0 ? chosen : kinds.ids(),

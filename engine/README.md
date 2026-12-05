@@ -24,22 +24,20 @@ src/
                     the block types and their schema, the card validator, and serving an old byte or page as cards (upgrade.ts)
   assets.ts         harvested media in R2, served at /v1/assets/<id>
   uploads.ts        client uploads in R2
-  providers/        Gemini, DeepSeek, OpenRouter, OpenAlex; router; usage logging;
-                    media plumbing (media.ts), a text-only reasoner, Commons picture search
+  providers/        usage logging and budgets; media plumbing (media.ts), Commons picture search
   extract/          one module per content type, one ladder per source kind
-  research.ts       OpenAlex enrichment and grounded research
   verify.ts         URL, media and chart checks
   sources/          add a source, extract once by content hash, chunk; an item's sources and passages
-  engines/flashcards/ the flashcards format: Open Sourcebook's own writer (engine.ts), your agent's maker (agent-maker.ts), settings, cites, repair
-  engines/quiz/     the quiz engine: question kinds, grading into a result
+  engines/flashcards/ the flashcards format: your agent's maker (agent-maker.ts), settings, cites, checks
+  engines/quiz/     the quiz format: your agent's maker, question kinds, the checks in code (checks.ts), grading into a result
   engines/video/    the video format: its makers (the drawn scenes maker in scenes/), the checks every video gets
-  engines/retry.ts  provider retries and the error engines throw
+  engines/retry.ts  the error engines throw
   dedupe-media.ts   one appearance per harvested asset across a set
   jobs/             generation_jobs store (compare-and-set), lifecycle, consumers
   video/            the video payload
   studio/           format registry, branch conditions, repositories, output runner, plan runner
   chat/             chats: the turn (service.ts), the sources a reply reads (context.ts, retrieval.ts),
-                    cited answers (answer.ts), the skill registry and router, the planning skill (planning/)
+                    cited answers (answer.ts), the skill registry, the planning skill (planning/), your agent (agent/)
 migrations/         D1 schema, 0001 to 0012
 docs/api.md         the Studio API contract
 docs/flashcards.md the flashcards payload contract
@@ -238,18 +236,14 @@ rates are measured from. Brief, settings,
 assumed outputs and fix inputs come from the job's input; the runner knows
 nothing about plans.
 
-Cost and budgets: `providers/prices.ts` is the one place prices live; add or
-update a model there (a list of entries with `effectiveFrom` handles a dated
-change). `wiring.ts` passes it to every adapter. A model with no entry writes
+Cost and budgets: a call with no known price writes
 `usage.usd` as NULL and shows up as `unpricedCalls` in `usage.totals` and in
 the job's `state`; it is never recorded as $0. A call the engine stopped
 waiting for is written with `error = 'timeout'` and no cost (its tokens are
 unknown, though the provider may bill it) and counted in `timedOutCalls`, in
 the totals and in the job's `state`: a total with timed-out calls may be
-undercounted. Flashcards and quiz cost estimates
-are priced for the model that writes their text (`writingModel` in
-`wiring.ts`); with no price for it an estimate has no `usd` and is marked
-`unpriced`. The runner wraps the job's usage
+undercounted. Flashcards and quizzes are written by the person's own agent, at
+no cost to Open Sourcebook, so their estimates are $0. The runner wraps the job's usage
 sink and provider in `providers/budget.ts`: when recorded spend reaches the
 job's `budgetUSD` the next provider call throws and the job fails with
 "Budget exceeded" (not retryable; a retry counts earlier spend). A plan's
@@ -263,8 +257,8 @@ credit kept). Every adapter goes through `meteredCall` in `providers/media.ts`:
 it refuses a call whose known price is above what the job has left
 (`mediaContextFrom` reads that from the job's `BudgetGuard`), stops on the
 job's abort signal, logs one usage event per upstream request and stores what
-it made through `storeMedia` as assets. Built adapters: `StructuredReasoner`
-(text only, over the router) and `CommonsPictureSearch` (free). Image, voice
+it made through `storeMedia` as assets. Built adapter: `CommonsPictureSearch`
+(free). Image, voice
 and segmentation vendors are not chosen yet, so those interfaces have only
 the scripted fakes in `tests/support/fake-media.ts`.
 
@@ -334,34 +328,12 @@ makers' tools, the settings form and the planner all read that list; the
 player draws a card from its sides and never names a kind. A new kind is one
 more entry.
 
-**Two makers**, as with the other formats (see "Flashcards and quizzes by your
-agent"):
+**The maker** is your agent (`agent-maker.ts`; see "Flashcards and quizzes by
+your agent"). It works through Open Sourcebook's tools: `plan_cards`,
+`write_card`, `change_card`, `remove_card`, `read_cards` and `finish_cards`.
+Every check above is a tool's answer, so a card that fails is refused with
+what is wrong and nothing is kept until it is right.
 
-- **Your agent** (`agent-maker.ts`) works through Open Sourcebook's tools: `plan_cards`,
-  `write_card`, `change_card`, `remove_card`, `read_cards` and `finish_cards`.
-  Every check above is a tool's answer, so a card that fails is refused with
-  what is wrong and nothing is kept until it is right.
-- **Open Sourcebook's own writer** (`engine.ts`, `ApiFlashcardsEngine`, on a model API key):
-  - *Plan*: read the sources, research when it helps, and plan sections for
-    the number of cards in `cards` (or what the sources hold when it is 0).
-  - *Generate*: each section is written as cards, several sections at a
-    time. The prompts send the item's sources once, as passages labelled P1,
-    P2, ... (`sources/passages.ts`), and a card cites them as `{ passage,
-    quote?, block? }`; the engine turns that into the source, chunk and
-    locator. It also cites what it can from the blocks alone: a harvested
-    picture by its asset and page, a clip by its moment in the recording. A
-    section that keeps failing becomes one short card that says so.
-  - *Repair*, card by card: errors are grouped by the card they are in (a URL
-    that failed verification belongs to every card that uses it), and each
-    failing card goes to the model on its own, with its errors, the passages
-    it cites and a line of the cards on either side. Its answer takes its
-    place, keeps its id, and every other card is kept as it was. Several cards
-    are repaired at a time, so a long set costs more calls, not a longer one.
-    A card whose repair call fails stays as it was and the next validation
-    reports it again. Errors on the set's own fields (title, subtitle) are
-    filled from the plan with no model. Then, if the only errors left are
-    media that cannot be verified, exactly those blocks are dropped (and a
-    card left empty with them).
 - **No text read**: when no source gave text to make cards from (a video with
   no transcript, a blocked page), the job fails at once with `NO_SOURCE_TEXT`
   and is not retried. Nothing is made from a title.
@@ -402,16 +374,14 @@ pass mark and when feedback shows.
   correct, answered, count, passMark, passed, questions[], missed[],
   topicsMissed[], topics[] }`. `{ "kind": "metric", "metric": "score",
   "below": 0.7 }` branches on it, and a later item gets it as an input; the
-  quiz planner reads an earlier quiz's topics missed.
-- **Validation**: in code, the schema, each kind's rules (a `choice` whose
+  agent that writes the quiz reads an earlier quiz's topics missed.
+- **Validation** (`checks.ts`, and each writing tool's answer): the schema, each kind's rules (a `choice` whose
   right option is much longer than every wrong one, 1.4 times and 20
   characters past the longest, is an error, `answer_stands_out`), that every cited
   passage is one of the item's and its quote is in it word for word, and no
   two questions ask the same thing, and no text a person reads names a
-  prompt label or "the passage(s)" (`names_prompt_label`); then a review call checks each question
-  against its passages (answerable, marked answer right, no other option
-  right, nothing the passages do not say). Repair rewrites only the
-  questions with errors. Citations are by chunk and character range, as
+  prompt label or "the passage(s)" (`names_prompt_label`). A question that
+  fails is refused with what is wrong, and the agent fixes it. Citations are by chunk and character range, as
   precise as extraction gives today; page and timestamp locators come with
   M3.
 
@@ -447,7 +417,7 @@ maker's own module names it.
 **No stand-ins (Nov 18, 2026; DECISIONS #69).** The storyboard maker (Open Sourcebook's
 model writing the scenes, the render service (now gone) drawing each as a white frame
 with its plan written on it), the mock engines (`RE_ENGINE_MODE=mock`) and
-the offline provider (`GENERATION_PROVIDER=offline`) are gone, and nothing
+the offline provider are gone, and nothing
 in `src` can stand in for a maker. Videos the storyboard maker made still
 open and play (`render.storyboard: true`); an item whose `maker` is still
 `storyboard` reads as `auto`, and a job one of them planned (its
@@ -455,18 +425,16 @@ blueprint names the storyboard maker, was saved before makers existed, or
 its `state.mode` was set by a mock engine) is planned again by the maker
 it resolves to now.
 
-### When a model account is refused
+### When a service account is refused
 
-A 402 (out of credit) or 401/403 (key refused) from a provider is final: an
-engine step does not retry it, the router does not wait it out, and the
-consumer fails the job not retryable, so the queue does not redeliver it.
-The job's stored message and the chat reply say it plainly, naming only the
-provider ("The DeepSeek account is out of credit, so no model could be
-called. Add credit or set another provider, then try again."); a failed
-item says it about the item ("The model account is out of credit, so this
-set was not made. Add credit, then try again.", `docs/api.md`, "Item"), and the
-chat reply carries `failed: { reason: "outOfCredit" }` (or `"keyRefused"`)
-so a client need not read the words (`docs/api.md`, "Message").
+A 402 (out of credit) or 401/403 (key refused) from a service the engine
+calls with a key of its own (a voice or media service) is final: an engine
+step does not retry it, and the consumer fails the job not retryable, so the
+queue does not redeliver it. The job's stored message says it plainly, naming
+only the service (`net.ts`, `accountProblem`). Chat replies stored before chat
+ran only through the person's agent may carry `failed: { reason:
+"outOfCredit" }` (or `"keyRefused"`); they still read (`docs/api.md`,
+"Message").
 
 ### Adding a format
 
@@ -544,51 +512,34 @@ is `docs/api.md`, "Chats".
   the reply it answers; an option that names a skill hands the turn to it.
   A source the message @-mentions is added to the chat's ticked sources.
 
-- **Answers** read the passages of the mentioned sources, else the ticked
-  ones, else the whole project (`chat/context.ts`). When they do not fit the
-  budget, the best matches are picked with BM25 over words cut by
-  `Intl.Segmenter`, so no language is assumed (`chat/retrieval.ts`). The model
-  cites passage labels; the engine turns them into the flashcards contract's `Cite`
-  and checks each quote word for word, asking once more for a wrong one and
-  then dropping it (`chat/answer.ts`).
+- **Answers** come from the person's agent, which reads the passages of the
+  mentioned sources, else the ticked ones, else the whole project
+  (`chat/context.ts`) through its tools: ranked passages, BM25 over words cut
+  by `Intl.Segmenter`, so no language is assumed (`chat/retrieval.ts`). It
+  cites passage labels; the engine turns them into the flashcards contract's
+  `Cite` and checks each quote word for word (`chat/answer.ts`). With no agent
+  connected, a turn is refused (`chat_unavailable`) and nothing is stored.
 - **What the chat knows about Open Sourcebook** is one place, `chat/about-opensourcebook.ts`: a short
-  product description kept there, every format the registry declares with
-  whether it can be made now, and the registered skills. The talk skill and
-  the planner read it from there; no prompt names a format or a skill.
-- **Talk** (`chat/talk.ts`) is the skill for messages about Open Sourcebook itself or the
-  conversation: answered from that knowledge and the chat, with no cites.
-  Only a question about the sources goes to the cited answer, which is the
-  only reply that may say the sources do not cover something.
+  product description kept there. The agent's prompt lists every format the
+  registry declares with whether it can be made now, and the registered
+  skills; no prompt names a format or a skill.
 - **Skills** are `ChatSkill`s in a `SkillRegistry` (`chat/skills.ts`,
-  registered in `chat/default-skills.ts`). Each says what it does, when to use
-  it and its `/command`; the router (`chat/router.ts`) picks one per turn from
-  those words, a command forces one. A skill with `offerWhen` may be offered
-  at the end of a plain answer, as a question whose accepting option names
-  it. The chat core names no skill.
-- **Planning** (`chat/planning/`) is the first skill. Its prompt describes the
-  plan model in general terms and lists, from the registries at run time, the
-  ready formats with their settings, defaults and the numbers their results
-  report (`FormatDescriptor.about`, `reports`) and the condition kinds
-  (`ConditionResolver.about`, `example`). Sources are shown as S1, S2 with
-  numbered passages; a run of passages becomes a range from the passages' own
-  locators. The plan is checked like a plan edit (`checkDraft`), priced with
-  each format's `estimateCost`, sent back with its problems for up to two more
-  rounds, and written only when clean. Unless `/plan` forced it, the planner
-  may ask first instead (`ASK_SHAPE`): its questions become question pieces
-  whose options come back to planning. A later message changes the chat's plan
-  with ops on named items; they are applied to the plan as re-read after the
-  model answers, and an item whose `updatedAt` moved meanwhile is left as the
-  person has it. Items the person made or changed by hand since the chat last
-  wrote the plan are marked for the model, and an op on one holds only when
-  the message names it (by @-mention or by its title). A remark or question about the plan gets an answer with no
-  change and no card. The planner is told the declared-but-not-ready formats
-  too, so it can say plainly that it can't make one instead of passing another
-  format off as it, and each brief opens with a line a person reads.
-- Every call is logged in `usage` with the chat (`session_id`) and project,
-  through a `BudgetGuard` when the turn sends `budgetUsd`.
+  registered in `chat/default-skills.ts`). Each says what it does and its
+  `/command`; a command forces one, and the agent reads each skill's guide.
+  The chat core names no skill.
+- **Planning** (`chat/planning/`) is the first skill. The agent reads the
+  planner's skill and, from the registries at run time, the ready formats
+  with their settings, defaults and the numbers their results report
+  (`FormatDescriptor.about`, `reports`) and the condition kinds
+  (`ConditionResolver.about`, `example`). Its plan is checked like a plan
+  edit (`checkDraft`), priced with each format's `estimateCost`, and written
+  only when clean (`chat/planning/commit.ts`); a change to a plan is ops on
+  named items, and an item the person changed by hand meanwhile is left as
+  they have it. The planner is told the declared-but-not-ready formats too,
+  so it can say plainly that it can't make one.
 - **Your agent** (`chat/agent/`, DECISIONS #53; local only): with
   `CHAT_AGENT_URL` and `CHAT_AGENT_TOKEN` set, `ChatService` hands every turn
-  to `AgentChat` instead of answering it, and needs no model provider. The
+  to `AgentChat`. The
   reply is stored running; the connector on the person's computer
   (`services/agent-connector`) runs their own Claude Code with only Open Sourcebook's
   tools. Each tool call comes back to `POST /v1/agent-turns/:id/tools` with
@@ -653,10 +604,7 @@ failure waits for a manual retry.
 Names only; values go in `.dev.vars` locally (copy `.dev.vars.example`) and
 `npx wrangler secret put <NAME>` in production. Never commit values.
 
-- Secrets: `OPENSOURCEBOOK_CLIENT_TOKEN` (required); optional model keys
-  `GEMINI_API_KEY`, `DEEPSEEK_API_KEY`, `OPENROUTER_API_KEY` (the second way
-  to make flashcards and quizzes and answer the chat, after the person's own
-  agent), `YTDLP_SIDECAR_URL`, `YTDLP_SIDECAR_TOKEN`, `JINA_API_KEY`.
+- Secrets: `OPENSOURCEBOOK_CLIENT_TOKEN` (required); optional `YTDLP_SIDECAR_URL`, `YTDLP_SIDECAR_TOKEN`, `JINA_API_KEY`.
 - `SCENES_SERVICE_URL` and `SCENES_SERVICE_TOKEN`: the scenes service on this
   computer (`services/scenes`), which sets up the drawn scenes maker (see
   "The video format"); local only, a URL that is not this machine is
@@ -672,11 +620,8 @@ Names only; values go in `.dev.vars` locally (copy `.dev.vars.example`) and
   (default 600000, ten minutes; at most 1800000). With them set, the same agent also makes flashcards and
   quizzes (see "Flashcards and quizzes by your agent"); `ITEM_AGENT_MODEL` and
   `ITEM_AGENT_EFFORT` pick its model and effort for that, and
-  `ITEM_MAKER_DEFAULT` (`agent` or `api`) the maker `auto` prefers.
-- Vars: `GENERATION_PROVIDER` (`router`, `gemini` or `deepseek`),
-  `GEMINI_MODEL`, `DEEPSEEK_MODEL`, `OPENROUTER_MODEL`, `OPENALEX_MAILTO`,
-  `OPENSOURCEBOOK_JOB_DEAD_LETTER_QUEUE`, `OPENSOURCEBOOK_JOB_HEAVY_QUEUE`; optional `GEMINI_BASE_URL`, `DEEPSEEK_BASE_URL`,
-  `OPENROUTER_BASE_URL`, `OPENALEX_BASE_URL`, `PAPERS_CONTACT_EMAIL` (sent to Unpaywall when a paper is found by its DOI;
+  `ITEM_MAKER_DEFAULT` the maker `auto` prefers (`agent`).
+- Vars: `OPENSOURCEBOOK_JOB_DEAD_LETTER_QUEUE`, `OPENSOURCEBOOK_JOB_HEAVY_QUEUE`; optional `PAPERS_CONTACT_EMAIL` (sent to Unpaywall when a paper is found by its DOI;
   a generic one without it). `ASSET_PUBLIC_BASE_URL` is
   declared in `types/env.ts` but nothing reads it yet; the iOS app resolves
   `/v1/assets/<id>` against its own engine URL.
@@ -704,11 +649,10 @@ own README. The render service that made the storyboard maker's files is gone
 
 Flashcards and a quiz each have makers, in the same shape as the video makers
 (`src/engines/makers.ts`): **your agent** (`src/engines/flashcards/agent-maker.ts`,
-`src/engines/quiz/agent-maker.ts`), registered when the connector is set, and
-**the model API key** (the flashcards and quiz engines), registered when a key is
-set. `auto` picks your agent when it is connected and answering, else
-the key; with neither, the plan says before Start what is missing, and a job
-fails with that said. An item may pick its maker in its `maker` setting.
+`src/engines/quiz/agent-maker.ts`), registered when the connector is set. The
+engine calls no model itself (DECISIONS: "The engine no longer calls models
+itself"); with no agent connected, the plan says before Start what is missing,
+and a job fails with that said. An item may pick its maker in its `maker` setting.
 
 Your agent makes an item in one turn through the connector, with Open Sourcebook's tools
 for that item (`src/chat/agent/work.ts`, `work-tools.ts`): it reads the
@@ -732,7 +676,7 @@ To run all of Open Sourcebook at once, run `npm start` at the repo root (`docs/D
 
 ```bash
 npm install
-cp .dev.vars.example .dev.vars   # the client token; a model key only if you want that way too
+cp .dev.vars.example .dev.vars   # the client token, and the connector's when you use your agent
 npm run typecheck
 npm test
 npm run dev -- --compatibility-flags nodejs_compat
@@ -742,7 +686,7 @@ The flag is needed because a package the engine uses imports `node:buffer` and `
 
 Working on the engine costs nothing on a model: your own agent makes
 things through the connector, on your own subscription. Nothing in the
-engine stands in for a maker; with no agent connected and no model key, the
+engine stands in for a maker; with no agent connected, the
 plan says before Start what is missing and nothing is made. To have your own
 Claude Code answer the chat and make flashcards and quizzes (local only), start
 the connector with a token of your own and give the engine the same one:

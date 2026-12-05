@@ -1,7 +1,7 @@
 import { readSourceFile, sourceFileFormat } from "../../sources/formats";
 import type { AssetStore } from "../../assets";
 import { MAX_UPLOAD_BYTES } from "../../uploads";
-import type { SourceEnvelope, SourceKind, StructuredProvider } from "../../types";
+import type { SourceEnvelope, SourceKind } from "../../types";
 import { extractAudioModule, keepTranscript } from "../audio";
 import { clock, paragraphs } from "../captions";
 import { EPUB_CONTENT_TYPE, extractEpubModule } from "../epub";
@@ -26,7 +26,6 @@ export async function extractUpload(
   sourceText: string,
   kind: SourceKind,
   upload: { bytes: ArrayBuffer; contentType: string; filename?: string },
-  provider: StructuredProvider | undefined,
   assetStore: AssetStore | undefined,
   now: () => string,
 ): Promise<SourceEnvelope> {
@@ -113,7 +112,6 @@ export async function extractUpload(
       ...moduleInput,
       bytes: upload.bytes,
       contentType,
-      provider,
       maxBytes: MAX_UPLOAD_BYTES,
     });
     if (result) {
@@ -132,7 +130,6 @@ export async function extractUpload(
       ...moduleInput,
       bytes: upload.bytes,
       contentType,
-      provider,
       maxBytes: MAX_UPLOAD_BYTES,
       ...(upload.filename ? { filename: upload.filename } : {}),
     });

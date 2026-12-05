@@ -6,7 +6,7 @@
  *   GET   /v1/chats/:id              → 200 { chat, messages }             ?after=<seq>
  *   PATCH /v1/chats/:id              → 200 { chat }                       { title?, sources?, answerer?, effort? }
  *   DELETE /v1/chats/:id             → 200 { chatId, deletedPlanIds, keptPlanIds }
- *   POST  /v1/chats/:id/messages     → 200 { chat, messages, plans }      { text, mentions?, sources?, skill?, answer?, budgetUsd?, answerer?, effort?, from? }
+ *   POST  /v1/chats/:id/messages     → 200 { chat, messages, plans }      { text, mentions?, sources?, skill?, answer?, answerer?, effort?, from? }
  *   GET   /v1/chats/:id/usage        → 200 { usage }
  *   GET   /v1/skills                 → 200 { skills, commands }
  *   POST  /v1/chats/:id/messages/:messageId/pieces/:piece/close → 200 { message }   (the make sheet's Cancel)
@@ -27,7 +27,7 @@ import { isRecord } from "../net";
 import type { Mention, Message, Project, Session } from "../studio/repositories";
 import { deleteChat as deleteChatAndPlans } from "../studio/removal";
 import type { EngineDeps } from "../wiring";
-import { FieldError, clearableText, clearableNumber, longText, readFields, required, text } from "./fields";
+import { FieldError, clearableText, longText, readFields, required, text } from "./fields";
 import { planView } from "./plan-edits";
 import { ownedProject } from "./projects";
 
@@ -160,7 +160,6 @@ export async function sendMessage(request: Request, chatId: string, deps: Engine
     sources: sourceIds(read.body.sources),
     skill: read.body.skill === undefined ? undefined : skillId(read.body.skill),
     answer: read.body.answer === undefined ? undefined : picks(read.body.answer),
-    budgetUsd: clearableNumber(read.body, "budgetUsd", 0) ?? undefined,
     answerer: answererField(read.body.answerer),
     effort: effortField(read.body.effort),
     from: read.body.from === "terminal" ? ("terminal" as const) : undefined,
@@ -189,7 +188,6 @@ export async function sendMessage(request: Request, chatId: string, deps: Engine
       ...(input.sources ? { sources: input.sources } : {}),
       ...(skill ? { skill } : {}),
       ...(input.answer ? { answer: input.answer } : {}),
-      ...(input.budgetUsd !== undefined ? { budgetUsd: input.budgetUsd } : {}),
       ...(input.answerer ? { answerer: input.answerer } : {}),
       ...(input.effort ? { effort: input.effort } : {}),
       ...(input.from ? { from: input.from } : {}),

@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { buildPassages } from "../src/sources/passages";
-import { charsOf, isLong, labelRanges, partsOf, passagesNamed, renderMap, spread, spreadNote, WHOLE_READ_CHARS } from "../src/sources/reading";
+import { charsOf, partsOf, passagesNamed, renderMap, spread } from "../src/sources/reading";
 import { factOf, longNodeSource } from "./support/long-source";
 
 const book = buildPassages([longNodeSource({ chars: 400_000 })]);
@@ -66,8 +66,6 @@ describe("spread", () => {
     // Every tenth of the source is read.
     const tenths = new Set(shown.map((passage) => Math.floor((book.indexOf(passage) / book.length) * 10)));
     expect(tenths.size).toBe(10);
-    expect(spreadNote(shown, book)).toContain(`across the ${book.length} this covers`);
-    expect(spreadNote(book, book)).toBe("");
   });
 });
 
@@ -78,14 +76,11 @@ describe("named ranges", () => {
     expect(passagesNamed(["P9", "P1-P2"], book)?.map((passage) => passage.label)).toEqual(["P1", "P2", "P9"]);
     expect(passagesNamed("P99999", book)).toBeUndefined();
     expect(passagesNamed(undefined, book)).toBeUndefined();
-    expect(labelRanges([book[0], book[1], book[2], book[7]], book)).toBe("P1–P3, P8");
   });
 
   it("finds the late fact in the late passages", () => {
     const late = book.filter((passage) => passage.text.includes(factOf(95)));
     expect(late).toHaveLength(1);
     expect(book.indexOf(late[0])).toBeGreaterThan(book.length * 0.9);
-    expect(isLong(book)).toBe(true);
-    expect(isLong(book.slice(0, 3), WHOLE_READ_CHARS)).toBe(false);
   });
 });

@@ -28,7 +28,6 @@ import type { SourceChunk } from "../studio/types";
 import type { AssetStore } from "../assets";
 import { folderContentType, type StoredUpload, type UploadStore } from "../uploads";
 import { splitPath, type LocalFiles } from "../local-files";
-import type { StructuredProvider } from "../types/provider";
 import { SOURCE_KINDS, type ExtractionRequest, type SourceEnvelope, type SourceKind } from "../types/source";
 import { chunkEnvelope, type Chunker } from "./chunk";
 import { NOTHING_READ } from "./failure";
@@ -301,7 +300,6 @@ export class SourceService {
     const common = {
       sourceText,
       sourceKind: kind,
-      ...(options.provider ? { provider: options.provider } : {}),
       ...(this.options.assets ? { assetStore: this.options.assets } : {}),
       now: () => new Date(this.now()).toISOString(),
     };
@@ -374,7 +372,6 @@ export class SourceService {
 
 /** How a source is read and named. `file`: the bytes already in hand (a check of a linked folder just read them). */
 export interface ExtractOptions {
-  provider?: StructuredProvider;
   contextText?: string;
   file?: StoredUpload;
 }

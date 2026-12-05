@@ -62,63 +62,6 @@ function errorStatus(error: unknown): number | undefined {
   return typeof status === "number" ? status : undefined;
 }
 
-function errorMessage(error: unknown): string {
-  if (!error || typeof error !== "object") return "";
-  const message = (error as { message?: unknown }).message;
-  return typeof message === "string" ? message : "";
-}
-
-/** True only for rate limiting (HTTP 429 or a quota message); 5xx is not included. */
-export function isRateLimitError(error: unknown): boolean {
-  if (!error || typeof error !== "object") return false;
-  if (errorStatus(error) === 429) return true;
-  const message = errorMessage(error);
-  return /\b429\b/.test(message) || /rate.?limit|resource.?exhausted|quota/i.test(message);
-}
-
-/** True when a provider call failed because of rate limiting or a 5xx. */
-export function isRateLimitOrServerError(error: unknown): boolean {
-  if (!error || typeof error !== "object") return false;
-  const status = errorStatus(error);
-  if (status === 429 || (status !== undefined && status >= 500 && status < 600)) return true;
-  const message = errorMessage(error);
-  return /\b(429|500|502|503|504)\b/.test(message) || /rate.?limit|overloaded|resource.?exhausted|quota/i.test(message);
-}
-
-/**
- * Slow or unreachable upstreams (client-side timeouts, socket failures) are as
- * fallback-worthy as explicit rate limits: providers report them with a
- * NETWORK code and "timed out" messages, never an HTTP status.
- */
-export function isTimeoutOrNetworkError(error: unknown): boolean {
-  if (!error || typeof error !== "object") return false;
-  if ((error as { code?: unknown }).code === "NETWORK") return true;
-  return /timed?\s?out|timeout|network|econnreset|econnrefused|socket/i.test(errorMessage(error));
-}
-
-export function isFallbackWorthyError(error: unknown): boolean {
-  return isRateLimitOrServerError(error) || isTimeoutOrNetworkError(error);
-}
-
-/** Retries `operation` on rate-limit errors only, waiting `delaysMs[attempt]` between tries. */
-export async function withRateLimitRetry<T>(
-  operation: () => Promise<T>,
-  delaysMs: readonly number[] = [5_000, 20_000],
-  sleepImpl: (ms: number) => Promise<void> = sleep,
-): Promise<T> {
-  let lastError: unknown;
-  for (let attempt = 0; attempt <= delaysMs.length; attempt += 1) {
-    try {
-      return await operation();
-    } catch (error) {
-      lastError = error;
-      if (attempt === delaysMs.length || !isRateLimitError(error)) break;
-      await sleepImpl(delaysMs[attempt]);
-    }
-  }
-  throw lastError instanceof Error ? lastError : new Error("provider call failed");
-}
-
 /**
  * Why a provider refused the account, in plain words, when it did: 402 is
  * out of credit, 401 and 403 a refused key. Undefined for anything else.

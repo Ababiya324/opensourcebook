@@ -2,21 +2,6 @@
 # The iOS client sends this token; it is not a provider key.
 OPENSOURCEBOOK_CLIENT_TOKEN=replace-with-a-long-local-client-token
 
-# Optional: a model API key, the second way Open Sourcebook makes bytes and quizzes and
-# answers the chat (the first is your own agent, below). "router" uses
-# whichever keys are present. With no key and no agent connected, nothing is
-# made: the app says what is missing before Start. There is no stand-in.
-GENERATION_PROVIDER=router
-GEMINI_API_KEY=
-GEMINI_MODEL=gemini-3.6-flash
-GEMINI_BASE_URL=https://generativelanguage.googleapis.com/v1beta
-DEEPSEEK_API_KEY=
-DEEPSEEK_MODEL=deepseek-v4-flash
-DEEPSEEK_BASE_URL=https://api.deepseek.com
-OPENROUTER_API_KEY=
-OPENROUTER_MODEL=google/gemini-3.6-flash
-OPENROUTER_BASE_URL=https://openrouter.ai/api/v1
-
 # Optional: Jina Reader escalation tier for bot-walled pages.
 JINA_API_KEY=
 
@@ -52,18 +37,15 @@ CHAT_AGENT_CALLBACK_URL=
 CHAT_AGENT_TIMEOUT_MS=
 
 # Optional, local only: with the connector above set, your agent also makes
-# bytes and quizzes, with no model key (engine/README.md "Bytes and quizzes
-# by your agent"). ITEM_AGENT_MODEL / ITEM_AGENT_EFFORT pick its model and
-# effort for that (CHAT_AGENT_MODEL / _EFFORT, then the connector's, when
-# unset). ITEM_MAKER_DEFAULT is the maker "auto" prefers: agent (the
-# default when it is connected) or api (a model key above).
+# bytes and quizzes (engine/README.md "Bytes and quizzes by your agent").
+# With no agent connected, nothing is made: the app says what is missing
+# before Start. There is no stand-in. ITEM_AGENT_MODEL / ITEM_AGENT_EFFORT
+# pick its model and effort for that (CHAT_AGENT_MODEL / _EFFORT, then the
+# connector's, when unset). ITEM_MAKER_DEFAULT is the maker "auto" prefers
+# (default: agent).
 ITEM_AGENT_MODEL=
 ITEM_AGENT_EFFORT=
 ITEM_MAKER_DEFAULT=
-
-# Optional: OpenAlex polite pool contact and base URL override.
-OPENALEX_MAILTO=
-OPENALEX_BASE_URL=
 
 # Optional: the contact email sent to Unpaywall when a paper is found by its DOI (no key needed; a generic one is sent without it).
 PAPERS_CONTACT_EMAIL=

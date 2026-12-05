@@ -1,8 +1,7 @@
 /**
- * How a reply is written, said once for every writer: the person's agent
- * (agent/prompt.ts and its reply tool) and Open Sourcebook's own model (answer.ts). The
- * kinds of block describe themselves from the registry (blocks.ts), so a
- * new kind reaches every writer by being registered.
+ * How a reply is written, as the person's agent is told it (agent/prompt.ts
+ * and its reply tool). The kinds of block describe themselves from the
+ * registry (blocks.ts), so a new kind reaches the agent by being registered.
  */
 import { blockKinds, type BlockKindRegistry } from "./blocks";
 

@@ -97,7 +97,7 @@ describe("who does it when nothing is picked", () => {
   });
 
   it("is answered 409 pick_needed by any route, storing nothing", async () => {
-    const engine = createTestEngine({ answer: () => ({ parts: [{ text: "an answer" }] }) });
+    const engine = createTestEngine({ agent: { fetch: async () => new Response(null, { status: 404 }) } });
     const call = async (path: string, method = "GET", body?: unknown) => {
       const response = await handleRequest(authed(path, { method, ...(body === undefined ? {} : { body }) }), engine.deps);
       return { status: response.status, body: await bodyOf(response) };

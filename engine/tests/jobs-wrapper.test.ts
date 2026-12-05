@@ -11,37 +11,40 @@ import { ownerIdForToken } from "../src/http";
 import { handleRequest } from "../src/index";
 import { LEGACY_STAGES, legacyStage } from "../src/routes/jobs";
 import { createDefaultRegistry } from "../src/studio/default-registry";
-import type { StructuredGenerationRequest } from "../src/types";
+import { AgentWork, forgetAgentStatus } from "../src/chat/agent/work";
+import { createAgentFlashcardsMaker } from "../src/engines/flashcards/agent-maker";
+import { FAKE_CONNECTOR_TOKEN, FAKE_CONNECTOR_URL, FAKE_ENGINE_URL, FakeConnector } from "./support/fake-connector";
 import { CLIENT_TOKEN, authed, bodyOf, createTestEngine, type TestEngine } from "./support/engine-harness";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Answers Open Sourcebook's own writer's plan and section prompts with one valid section. */
-function setAnswer(request: StructuredGenerationRequest): unknown {
-  if (request.userPrompt.includes("Plan sections")) {
-    return {
-      type: "note",
-      title: "Evidence note",
-      subtitle: "Source",
-      tags: ["test"],
-      sections: [{ id: "main", title: "Main", purpose: "Teach it", suggestedBlocks: ["text"] }],
-    };
-  }
-  if (request.userPrompt.includes("Write only section")) {
-    return { sectionID: "main", cards: [{ kind: "recall", front: [{ type: "text", text: "What does the note explain?" }], back: [{ type: "text", text: "Supported explanation" }] }] };
-  }
-  throw new Error(`unexpected prompt for ${request.task}`);
+/** The person's agent, through a fake connector: it plans one card and writes it. */
+function cardWriter() {
+  return new FakeConnector(async (agent) => {
+    await agent.call("plan_cards", { title: "Evidence note", subtitle: "Source", parts: [{ title: "Main", cards: 1 }] });
+    await agent.call("write_card", {
+      kind: "recall",
+      section: "Main",
+      front: [{ type: "text", text: "What does the note explain?" }],
+      back: [{ type: "text", text: "Supported explanation" }],
+      cites: [{ passage: "P1" }],
+    });
+    await agent.call("finish_cards");
+    return { ok: true };
+  });
 }
 
 function setup(options: { queue?: boolean } = {}) {
-  const registry = createDefaultRegistry({
-    flashcards: {
-      sleep: async () => undefined,
-      verify: async () => ({ checked: [], failures: [], warnings: [], mediaChecked: 0, chartErrors: [], valid: true }),
-      research: async () => ({ summary: "", claims: [], references: [], limitations: [] }),
-    },
-  });
-  return createTestEngine({ registry, answer: setAnswer, ...options });
+  forgetAgentStatus();
+  const connector = cardWriter();
+  const work = new AgentWork(
+    { url: FAKE_CONNECTOR_URL, token: FAKE_CONNECTOR_TOKEN, agent: "claude", callbackUrl: FAKE_ENGINE_URL, timeoutMs: 180_000 },
+    connector.fetch,
+    { pollMs: 20, graceMs: 0, settleMs: 300, maxMissedReads: 2, sleep: (ms) => new Promise((resolve) => setTimeout(resolve, Math.min(ms, 5))) },
+  );
+  const verify = async () => ({ checked: [], failures: [], warnings: [], mediaChecked: 0, chartErrors: [], valid: true });
+  const registry = createDefaultRegistry({ flashcards: { makers: [createAgentFlashcardsMaker({ work, verify })] } });
+  return Object.assign(createTestEngine({ registry, ...options }), { connector });
 }
 
 /** The body iOS's CreateJobRequest encodes: nil optionals are left out. */
@@ -200,7 +203,7 @@ describe("cancel and retry", () => {
     expect((await handleRequest(authed(`/v1/jobs/${job.id}/cancel`, { method: "POST" }), engine.deps)).status).toBe(200);
     // The cancelled job's message is still in the queue; delivering it runs nothing.
     expect(await engine.deliver(job.id)).toBe("ack");
-    expect(engine.provider.calls).toHaveLength(0);
+    expect(engine.connector.bodies).toHaveLength(0);
 
     const other = await bodyOf(await post(engine, iosBody({ sourceText: "Other" }), "key-finished"));
     await engine.deliver(other.job.id);

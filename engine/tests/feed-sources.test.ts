@@ -5,7 +5,7 @@ import { readerKind } from "../src/extract/readers";
 import { parseFeed } from "../src/extract/readers/feed";
 import { applePodcastOf, spotifyOf } from "../src/extract/readers/podcast";
 import { guardedFetch } from "../src/guard";
-import type { StructuredProvider } from "../src/types";
+import type { LocalTools } from "../src/local-tools";
 import { bytesAnswer, jsonAnswer, routedFetch, textAnswer } from "./fixtures/routes";
 
 const FEED_URL = "https://feeds.example.org/show.xml";
@@ -35,9 +35,13 @@ const podcastFeed = (audioHost = "https://cdn.example.org") => `<?xml version="1
 </channel>
 </rss>`;
 
-/** A provider that turns any audio into the words of the episode its bytes came from. */
-const hearing = (words: string): StructuredProvider =>
-  ({ name: "test", transcribeAudio: async () => ({ text: words, language: "en" }) }) as unknown as StructuredProvider;
+/** This computer's speech to text, turning any audio into the words given. */
+const hearing = (words: string): LocalTools => ({
+  render: async () => undefined,
+  ocr: async () => ({ ok: false, missing: true, message: "No text reading here." }),
+  transcribe: async () => ({ ok: true, value: { text: words, segments: [], language: "en", tool: "whisper.cpp" } }),
+  captions: async () => ({ ok: false, missing: true, message: "No yt-dlp here." }),
+});
 
 describe("a podcast feed", () => {
   it("reads the latest episode: its show notes, its audio turned into words, and the episodes before it", async () => {
@@ -45,7 +49,7 @@ describe("a podcast feed", () => {
       [FEED_URL]: textAnswer(podcastFeed(), "application/rss+xml"),
       "https://cdn.example.org/ep2.mp3?tracking=1": bytesAnswer(mp3(), "audio/mpeg"),
     });
-    const source = await createSourceExtractor().extract({ sourceText: "", sourceURL: FEED_URL, sourceKind: "web", fetchImpl, provider: hearing("Attention lets a model look back at every word.") });
+    const source = await createSourceExtractor({ local: hearing("Attention lets a model look back at every word.") }).extract({ sourceText: "", sourceURL: FEED_URL, sourceKind: "web", fetchImpl });
     expect(source.kind).toBe("podcast");
     expect(source.title).toBe("Episode 2: Attention");
     expect(source.author).toBe("Ada Lovelace");
@@ -76,7 +80,7 @@ describe("a podcast feed", () => {
       "http://192.168.1.20/*": bytesAnswer(mp3(), "audio/mpeg"),
     });
     const fetchImpl = guardedFetch(inner, { resolve: async () => ["93.184.216.34"] });
-    const source = await createSourceExtractor().extract({ sourceText: "", sourceURL: FEED_URL, sourceKind: "web", fetchImpl, provider: hearing("never heard") });
+    const source = await createSourceExtractor({ local: hearing("never heard") }).extract({ sourceText: "", sourceURL: FEED_URL, sourceKind: "web", fetchImpl });
     expect(inner.asked.some((url) => url.startsWith("http://192.168.1.20"))).toBe(false);
     expect(source.text).not.toContain("never heard");
     expect(source.limitations).toContain("The episode's audio could not be downloaded, so only its show notes were read.");
@@ -139,7 +143,7 @@ describe("a podcast link", () => {
       [FEED_URL]: textAnswer(podcastFeed(), "application/rss+xml"),
       "https://cdn.example.org/ep1.mp3": bytesAnswer(mp3(), "audio/mpeg"),
     });
-    const source = await createSourceExtractor().extract({ sourceText: "", sourceURL: apple, sourceKind: "podcast", fetchImpl, provider: hearing("Counting is where it starts.") });
+    const source = await createSourceExtractor({ local: hearing("Counting is where it starts.") }).extract({ sourceText: "", sourceURL: apple, sourceKind: "podcast", fetchImpl });
     expect(source.title).toBe("Episode 1: Counting");
     expect(source.text).toContain("Counting is where it starts.");
     expect(source.originalURL).toBe(apple);
@@ -155,7 +159,7 @@ describe("a podcast link", () => {
       [FEED_URL]: textAnswer(podcastFeed(), "application/rss+xml"),
       "https://cdn.example.org/*": bytesAnswer(mp3(), "audio/mpeg"),
     });
-    const source = await createSourceExtractor().extract({ sourceText: "", sourceURL: spotify, sourceKind: "podcast", fetchImpl: found, provider: hearing("words") });
+    const source = await createSourceExtractor({ local: hearing("words") }).extract({ sourceText: "", sourceURL: spotify, sourceKind: "podcast", fetchImpl: found });
     expect(source.title).toBe("Episode 2: Attention");
     expect(source.metadata.show).toBe("Small Ideas");
 

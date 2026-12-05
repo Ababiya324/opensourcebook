@@ -3,8 +3,8 @@
  * whether it is in a plan or made on its own in quick mode.
  *
  *   1. load the job's sources and make sure each is extracted (cached by hash);
- *   2. build the EngineContext: provider wired to a usage sink scoped to the
- *      job, the asset store, the run's abort signal and progress;
+ *   2. build the EngineContext: a usage sink scoped to the job, the asset
+ *      store, the run's abort signal and progress;
  *   3. runEngine, resuming from the blueprint saved on the job;
  *   4. write the `outputs` row with the brief, settings and sources used and
  *      the job's summed cost.
@@ -26,7 +26,7 @@ import { isRecord } from "../net";
 import { BudgetGuard } from "../providers/budget";
 import { SettlingUsageSink } from "../providers/usage";
 import { SourceInputError, type SourceService } from "../sources/service";
-import type { FetchLike, StructuredProvider, UsageSink } from "../types/provider";
+import type { FetchLike, UsageSink } from "../types/provider";
 import { runEngine, type FormatRegistry } from "./registry";
 import { reviewScope, timeBucket, usableTiming } from "./timing";
 import type { StudioRepositories } from "./repositories";
@@ -67,8 +67,6 @@ export interface OutputRunnerOptions {
   repos: StudioRepositories;
   registry: FormatRegistry;
   sources: SourceService;
-  /** Builds the provider for one job. Every call it makes must report to `usage`. */
-  provider(usage: UsageSink): StructuredProvider | undefined;
   assets: AssetStore;
   fetch: FetchLike;
   /** For addresses a source or a model gave; see `EngineServices.sourceFetch`. */
@@ -128,10 +126,9 @@ export class OutputJobRunner implements JobRunner {
     const before = input.budgetUSD === undefined ? 0 : (await repos.usage.totals("job", job.id)).usd;
     const budget = new BudgetGuard(settling, input.budgetUSD, before);
     const usage: UsageSink = budget;
-    const provider = budget.guard(this.options.provider(usage) ?? missingProvider);
 
     await run.progress("extracting", 0);
-    const sources = await this.loadSources(input, provider);
+    const sources = await this.loadSources(input);
     run.signal.throwIfAborted();
 
     const ctx: EngineContext = {
@@ -150,7 +147,6 @@ export class OutputJobRunner implements JobRunner {
       ...(input.budgetUSD !== undefined ? { budgetUSD: input.budgetUSD } : {}),
       ...(input.remakeOf ? { remakeOf: input.remakeOf } : {}),
       services: {
-        provider,
         assets: this.options.assets,
         usage,
         fetch: this.options.fetch,
@@ -307,16 +303,13 @@ export class OutputJobRunner implements JobRunner {
     }
   }
 
-  private async loadSources(input: OutputJobInput, provider: StructuredProvider): Promise<NodeSource[]> {
+  private async loadSources(input: OutputJobInput): Promise<NodeSource[]> {
     const loaded: NodeSource[] = [];
     for (const use of input.sources) {
       const source = await this.options.repos.sources.get(use.sourceId);
       if (!source) throw new JobFailure(`Source ${use.sourceId} does not exist.`, false, "source_missing");
       try {
-        const extracted = await this.options.sources.ensureExtracted(source, {
-          provider,
-          ...(input.contextText ? { contextText: input.contextText } : {}),
-        });
+        const extracted = await this.options.sources.ensureExtracted(source, input.contextText ? { contextText: input.contextText } : {});
         loaded.push({
           sourceId: source.id,
           title: extracted.source.title,
@@ -457,14 +450,6 @@ function readRemakeOf(raw: unknown): SceneRemakeOf | undefined {
     ...(isRecord(raw.kept) ? { kept: raw.kept as Record<string, JsonValue> } : {}),
   };
 }
-
-/** Stands in when no provider key is configured; a format that needs no model still runs. */
-const missingProvider: StructuredProvider = {
-  name: "none",
-  async generateJSON() {
-    throw new JobFailure("No generation provider is configured on this engine.", false, "no_provider");
-  },
-};
 
 /** A job's `settlePick`: a turn that names no agent gets one, or the job fails saying what to do. */
 function settlePickFor(settle: NonNullable<OutputRunnerOptions["settlePick"]>, ownerId: string): (scope: string, pick: TurnPick) => Promise<TurnPick> {

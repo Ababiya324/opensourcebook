@@ -1,18 +1,11 @@
 /**
  * Skills a chat can use besides answering (engine/docs/api.md). The chat
- * core knows only this interface:
- * it asks the registry which skills exist, lets the router pick one per turn
- * from what each says about itself, and runs it. Adding a skill is
+ * core knows only this interface: it asks the registry which skills and
+ * commands exist and tells the person's agent about them. Adding a skill is
  * registering one here; nothing in the chat core changes.
  */
 import type { Cite } from "../cards/contract";
-import type { ConditionRegistry } from "../studio/conditions";
-import type { PlanRunner } from "../studio/plan-runner";
 import type { FormatRegistry } from "../studio/registry";
-import type { Message, Project, Session, StudioRepositories } from "../studio/repositories";
-import type { StructuredProvider } from "../types/provider";
-import type { TurnContext } from "./context";
-import type { KnownSkill } from "./about-opensourcebook";
 import type { ReplyPiece } from "./pieces";
 
 /**
@@ -42,19 +35,11 @@ export interface ChatSkill {
   readonly chatOnly?: boolean;
   /** What it does, for people (`GET /v1/skills`). */
   readonly about: string;
-  /** When to use it, for the router that decides each turn. */
-  readonly whenToUse: string;
-  /**
-   * When Open Sourcebook may offer it unasked, at the end of a plain answer, as a
-   * question whose accepting option names this skill. No offer when absent.
-   */
-  readonly offerWhen?: string;
   /**
    * Commands it takes besides `command`, worked out from what is registered
    * now (one per ready format, say). Each forces this skill with `format` set.
    */
   commandsFor?(registry: FormatRegistry): SkillCommand[];
-  run(turn: SkillTurn): Promise<SkillReply>;
 }
 
 /** A command a skill works out from the registries. */
@@ -80,40 +65,6 @@ export interface SkillCommand {
 /** A command as the chat offers it: a skill's own, or one it works out (`GET /v1/skills`, `commands`). */
 export interface ChatCommand extends SkillCommand {
   skill: string;
-}
-
-/** Everything a skill may use for one turn. */
-export interface SkillTurn {
-  ownerId: string;
-  project: Project;
-  chat: Session;
-  /** What was asked of the skill: the message, without its `/command`. */
-  text: string;
-  /**
-   * How the skill was chosen: `command` when the person forced it (`/command`
-   * or `skill` in the request), `picked` when they picked an option that
-   * names it, `routed` when Open Sourcebook chose it.
-   */
-  how: "command" | "picked" | "routed";
-  /** The format the command named, when the person typed a format's command (`/quiz ...`). */
-  format?: string;
-  /** Earlier messages of this chat, oldest first, without this one. */
-  history: Message[];
-  /** Where the person wrote from: the `opensourcebook` command in a terminal, when not the app (there is no sheet to press there). */
-  from?: "terminal";
-  /** Sources, mentions and their context, as the chat core resolved them. */
-  context: TurnContext;
-  provider: StructuredProvider;
-  services: SkillServices;
-}
-
-export interface SkillServices {
-  repos: StudioRepositories;
-  /** Every registered skill as the chat describes it (chat/about-opensourcebook.ts). */
-  skills: readonly KnownSkill[];
-  registry: FormatRegistry;
-  conditions: ConditionRegistry;
-  plans?: PlanRunner;
 }
 
 export interface SkillReply {

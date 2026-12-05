@@ -10,16 +10,6 @@ export type WorkerBindings = WorkerEnv & { [oldName: `RE_${string}`]: unknown };
 
 export interface WorkerEnv {
   OPENSOURCEBOOK_CLIENT_TOKEN?: string;
-  GEMINI_API_KEY?: string;
-  GEMINI_MODEL?: string;
-  GEMINI_BASE_URL?: string;
-  DEEPSEEK_API_KEY?: string;
-  DEEPSEEK_MODEL?: string;
-  DEEPSEEK_BASE_URL?: string;
-  OPENROUTER_API_KEY?: string;
-  OPENROUTER_MODEL?: string;
-  OPENROUTER_BASE_URL?: string;
-  GENERATION_PROVIDER?: "gemini" | "deepseek" | "router";
   OPENSOURCEBOOK_BYTE_QUEUE?: Queue;
   /** The queue heavy items are made from, one after another (`jobs/lanes.ts`); unbound, they go on OPENSOURCEBOOK_BYTE_QUEUE. */
   OPENSOURCEBOOK_HEAVY_QUEUE?: Queue;
@@ -77,9 +67,8 @@ export interface WorkerEnv {
   ITEM_AGENT_MODEL?: string;
   ITEM_AGENT_EFFORT?: string;
   /**
-   * The maker "auto" prefers for flashcards or a quiz: `agent` (the
-   * person's own, the default when it is connected) or `api` (the model API
-   * key). The other is used when the preferred one cannot make things now.
+   * The maker "auto" prefers for flashcards or a quiz, by id, when more than
+   * one is set up; another is used when the preferred one cannot make things now.
    */
   ITEM_MAKER_DEFAULT?: string;
   /** Jina Reader API key enabling the reader-service escalation tier for bot-walled pages. */
@@ -90,10 +79,6 @@ export interface WorkerEnv {
    * person's computer, where the local runtime would download a whole Chrome to answer it.
    */
   BROWSER?: BrowserRenderingBindingLike;
-  /** Optional OpenAlex API base URL override for tests or a controlled proxy. */
-  OPENALEX_BASE_URL?: string;
-  /** Contact email sent as OpenAlex's mailto param (polite pool, higher rate limits). */
-  OPENALEX_MAILTO?: string;
   /** Contact email sent to Unpaywall when a paper is looked up by its DOI; a generic one without it. */
   PAPERS_CONTACT_EMAIL?: string;
 }

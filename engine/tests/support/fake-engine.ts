@@ -1,8 +1,9 @@
 /**
- * A small OutputEngine for runner tests. It spends one provider call in
+ * A small OutputEngine for runner tests. It records one priced call in
  * plan and one in generate (so usage and cost are real rows), records what
  * its context held, and can be told to stay invalid, fail or wait.
  */
+import { PROVIDER_CALL_USD } from "./engine-harness";
 import type {
   EngineContext,
   EngineOutput,
@@ -59,7 +60,7 @@ export function fakeDefinition(
     schemaVersion: 1,
     async plan(ctx) {
       log.plans += 1;
-      await ctx.services.provider.generateJSON({ systemPrompt: "plan", userPrompt: ctx.node.title, task: "planning" });
+      await call(ctx, "planning");
       return { outline: ctx.sources.map((source) => source.sourceId) };
     },
     async generate(ctx) {
@@ -69,7 +70,7 @@ export function fakeDefinition(
       if (behaviour.holdGenerate) await behaviour.holdGenerate(ctx as EngineContext);
       if (behaviour.failWith) throw behaviour.failWith;
       await ctx.services.progress({ stage: "writing", progress: 0.5 });
-      await ctx.services.provider.generateJSON({ systemPrompt: "write", userPrompt: ctx.node.title, task: "section" });
+      await call(ctx, "section");
       return { ...output(ctx), ...(behaviour.timing ? { timing: behaviour.timing } : {}) };
     },
     async validate(ctx, candidate): Promise<ValidationReport> {
@@ -96,6 +97,11 @@ export function fakeDefinition(
         : { ok: false, issues: [{ path: "$", code: "type", message: "Settings must be an object", severity: "error" }] },
     estimateCost: () => ({ usd: 0, basis: "fake" }),
   };
+}
+
+/** One priced call to the job's usage sink, as a maker that calls a model would record it. */
+async function call(ctx: EngineContext<Record<string, unknown>>, task: "planning" | "section"): Promise<void> {
+  await ctx.services.usage.record({ provider: "fake", model: "fake-1", task, tokensIn: 100, tokensOut: 50, usd: PROVIDER_CALL_USD, latencyMs: 5, ok: true });
 }
 
 export function emptyLog(): FakeEngineLog {

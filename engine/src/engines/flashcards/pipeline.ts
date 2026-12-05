@@ -1,86 +1,15 @@
 /**
- * The deterministic core every maker of a set shares: depth decisions for
- * Open Sourcebook's own writer, plan and section normalization, citations, assembly and
- * clean-up, evidence-URL and grounding checks, media salvage and tags.
- * Provider calls live in engine.ts.
+ * The deterministic core of making a set: citations, assembly and clean-up,
+ * evidence-URL and grounding checks, and tags.
  */
 import { dedupeMediaURLs } from "../../dedupe-media";
 import { isRecord } from "../../net";
-import {
-  BYTE_TYPES,
-  DEPTH_TARGETS,
-  depthRank,
-  liftDepthCapForResearch,
-  minDepth,
-  type ByteBlock,
-  type ByteDepth,
-  type GenerationDepth,
-  type SchemaError,
-} from "../../cards/blocks";
+import { BYTE_TYPES, type ByteBlock, type SchemaError } from "../../cards/blocks";
 import { CARD_SET_SCHEMA_VERSION, cardBlocks, markOf, type Card, type CardBlock, type CardSet, type Cite } from "../../cards/contract";
 import { validateCardSet, type CardSetCheck, type CardSetRules } from "../../cards/validate";
 import { learnerStrings, promptLabelLeaks, quoteInPassage, type Passage } from "../../sources/passages";
 import type { NodeSource } from "../../studio/types";
-import type { AssetRef, ResearchResult, SourceEnvelope } from "../../types/source";
-import { PipelineError } from "../retry";
-import { buildMetadataFromSource } from "./prompts";
-import type { DraftCard, SectionDraft, StructurePlan, StructureSection } from "./types";
-
-export function decideDepth(requestedDepth: GenerationDepth, source: SourceEnvelope): ByteDepth {
-  // A title and channel are not something to teach from: the byte keeps the link and says why.
-  if (onlyMetadata(source)) return "saveOnly";
-  if (requestedDepth === "auto") return autoDepth(source);
-  const requested = generationDepthToByteDepth(requestedDepth);
-  // Research-backed requests (standard and deeper) may reach one tier past the
-  // extraction cap: research contributes grounded evidence the source alone
-  // does not carry. saveOnly caps are never lifted — see liftDepthCapForResearch.
-  const cap = DEPTH_TARGETS[requestedDepth].research ? liftDepthCapForResearch(source.depthCap) : source.depthCap;
-  return minDepth(requested, cap);
-}
-
-export function generationDepthToByteDepth(depth: Exclude<GenerationDepth, "auto">): ByteDepth {
-  switch (depth) {
-    case "saveOnly":
-      return "saveOnly";
-    case "light":
-      return "light";
-    case "standard":
-      return "medium";
-    case "deep":
-      return "deep";
-  }
-}
-
-/** How deep a fully readable text of this length can go, before any cap. */
-export function depthForTextLength(textLength: number): ByteDepth {
-  if (textLength === 0) return "saveOnly";
-  if (textLength < 500) return "tiny";
-  if (textLength < 2_000) return "light";
-  if (textLength < 10_000) return "medium";
-  if (textLength < 30_000) return "deep";
-  return "veryDeep";
-}
-
-export function autoDepth(source: SourceEnvelope): ByteDepth {
-  const textLength = source.text.trim().length;
-  const evidenceDepth: ByteDepth =
-    textLength === 0
-      ? "saveOnly"
-      : source.accessLevel === "metadata"
-        ? "tiny"
-        : source.accessLevel === "none"
-          ? "saveOnly"
-          : depthForTextLength(textLength);
-  // An auto pick that lands on a research-enabled depth (medium and up) gets
-  // the same one-tier lift past the extraction cap as an explicit request.
-  const cap = depthRank(evidenceDepth) >= depthRank("medium") ? liftDepthCapForResearch(source.depthCap) : source.depthCap;
-  return minDepth(evidenceDepth, cap);
-}
-
-/** True when every source gave only its title and details, or nothing: no text was read. */
-export function onlyMetadata(source: SourceEnvelope): boolean {
-  return source.accessLevel === "metadata" || source.accessLevel === "none";
-}
+import type { AssetRef, SourceEnvelope } from "../../types/source";
 
 const MAX_BYTE_TAGS = 8;
 
@@ -185,102 +114,11 @@ function tagContentSample(byte: CardSet, blocks: ByteBlock[]): string {
   return parts.join("\n").slice(0, 2_000);
 }
 
-export function buildSetFromSections(source: SourceEnvelope, plan: StructurePlan, sections: SectionDraft[], item: ItemEvidence): CardSet {
-  return prepareSet(
-    {
-      schemaVersion: CARD_SET_SCHEMA_VERSION,
-      id: crypto.randomUUID(),
-      title: plan.title,
-      subtitle: plan.subtitle,
-      sourceKind: plan.type,
-      ...(plan.sourceDomain ? { sourceDomain: plan.sourceDomain } : {}),
-      ...(plan.author ? { author: plan.author } : {}),
-      tags: plan.tags,
-      ...(plan.excerpt ? { excerpt: plan.excerpt } : {}),
-      ...(plan.durationText ? { durationText: plan.durationText } : {}),
-      cards: sections.flatMap((section) => section.cards),
-    },
-    source,
-    item,
-  );
-}
-
-export function normalizeStructurePlan(value: unknown, source: SourceEnvelope): StructurePlan {
-  const object = unwrapObject(value);
-  const metadata = buildMetadataFromSource(source, inferSourceKind(source));
-  const sectionsRaw = Array.isArray(object.sections) ? object.sections : [];
-  const sections: StructureSection[] = sectionsRaw
-    .map((section, index) => {
-      const candidate = unwrapObject(section);
-      const id = cleanString(candidate.id) ?? `section-${index + 1}`;
-      const title = cleanString(candidate.title) ?? `Section ${index + 1}`;
-      const purpose = cleanString(candidate.purpose) ?? "Teach the supported source evidence";
-      const suggestedBlocks = Array.isArray(candidate.suggestedBlocks) ? candidate.suggestedBlocks.map(cleanString).filter((entry): entry is string => Boolean(entry)).slice(0, 12) : [];
-      const range = (Array.isArray(candidate.passages) ? candidate.passages : [candidate.passages]).map(cleanString).filter((entry): entry is string => Boolean(entry));
-      return { id, title, purpose, suggestedBlocks, ...(range.length > 0 ? { range } : {}) };
-    })
-    .filter((section, index, all) => all.findIndex((candidate) => candidate.id === section.id) === index);
-  const type = isByteType(object.type) ? object.type : metadata.type;
-  return {
-    type,
-    title: cleanString(object.title) ?? metadata.title,
-    subtitle: cleanString(object.subtitle) ?? metadata.subtitle,
-    ...(cleanString(object.sourceDomain) ?? metadata.sourceDomain ? { sourceDomain: cleanString(object.sourceDomain) ?? metadata.sourceDomain } : {}),
-    ...(cleanString(object.author) ?? metadata.author ? { author: cleanString(object.author) ?? metadata.author } : {}),
-    tags: Array.isArray(object.tags) ? object.tags.map(cleanString).filter((entry): entry is string => Boolean(entry)).slice(0, 20) : metadata.tags,
-    ...(cleanString(object.excerpt) ?? metadata.excerpt ? { excerpt: cleanString(object.excerpt) ?? metadata.excerpt } : {}),
-    ...(cleanString(object.durationText) ?? metadata.durationText ? { durationText: cleanString(object.durationText) ?? metadata.durationText } : {}),
-    sections,
-  };
-}
-
-/** One section as cards. The writer is asked for `cards`, each with its kind, front, back and cites. */
-export function normalizeSectionDraft(value: unknown, section: Pick<StructureSection, "id" | "title">, item: ItemEvidence): SectionDraft {
-  const object = unwrapObject(value);
-  if (Array.isArray(object.cards)) {
-    const cards = object.cards
-      .filter((entry): entry is Record<string, unknown> => isRecord(entry) && Array.isArray(entry.front))
-      .map((entry) => draftToCard(entry as unknown as DraftCard, section.title, item));
-    if (cards.length > 0) return { sectionID: section.id, cards };
-  }
-  throw new PipelineError(`Section ${section.id} did not return a cards array`, "INVALID_SECTION_OUTPUT");
-}
-
-/// A section that exhausted its retries: one card that says so plainly, so
-/// the set still delivers and the person knows a part is missing.
-export function fallbackSectionDraft(section: StructureSection): SectionDraft {
-  return {
-    sectionID: section.id,
-    cards: [
-      {
-        id: "",
-        kind: "explain",
-        section: section.title,
-        front: [{ type: "text", text: "The cards for this part could not be written; the rest of the set is unaffected." }],
-        cites: [],
-      },
-    ],
-  };
-}
-
 /** What the engine knows about the item's evidence when it resolves citations. */
 export interface ItemEvidence {
   /** Passages by prompt label (P1, P2, ...). */
   passages: Passage[];
   sources: NodeSource[];
-}
-
-function draftToCard(draft: DraftCard, section: string | undefined, item: ItemEvidence): Card {
-  const front = Array.isArray(draft.front) ? draft.front : [];
-  const back = Array.isArray(draft.back) && draft.back.length > 0 ? draft.back : undefined;
-  return {
-    id: typeof draft.id === "string" ? draft.id : "",
-    kind: typeof draft.kind === "string" ? draft.kind : kindFromSides({ front, ...(back ? { back } : {}) }),
-    ...(section ? { section } : {}),
-    front,
-    ...(back ? { back } : {}),
-    cites: resolveCites(draft.cites, item, front.length + (back?.length ?? 0)),
-  };
 }
 
 /** The plainest kind a card's sides make, for a writer that left `kind` out. */
@@ -612,111 +450,7 @@ function validateEvidenceURLs(blocks: ByteBlock[], allowedURLs: Set<string>, pat
   return errors;
 }
 
-/** Block types whose URL-bearing payload is media; salvage may strip only these. */
-const SALVAGEABLE_MEDIA_BLOCK_TYPES: ReadonlySet<string> = new Set(["image", "video", "audio", "figure", "gallery", "clip"]);
-
-interface SalvageOffense {
-  container: ByteBlock[];
-  index: number;
-  block: ByteBlock;
-  /** Remaining error path below the block, e.g. ".url" or ".images[2].url". */
-  propertyPath: string;
-}
-
-/// Resolves a path below a card side's blocks, like [1].blocks[2].url, to the
-/// offending block, its parent array, and the failing property below it.
-function locateSalvageOffense(blocks: ByteBlock[], path: string): SalvageOffense | undefined {
-  let rest = path;
-  let container = blocks;
-  for (;;) {
-    const match = /^\[(\d+)\]/.exec(rest);
-    if (!match) return undefined;
-    const index = Number(match[1]);
-    const block = container[index];
-    if (!block || typeof block !== "object") return undefined;
-    rest = rest.slice(match[0].length);
-    if (rest.startsWith(".blocks[")) {
-      if (block.type !== "reveal" || !Array.isArray(block.blocks)) return undefined;
-      container = block.blocks;
-      rest = rest.slice(".blocks".length);
-      continue;
-    }
-    return { container, index, block, propertyPath: rest };
-  }
-}
-
-/// Last-chance pass after repair. When every remaining error is an
-/// unverifiable URL on a media block, drop exactly those blocks — pruning
-/// single images out of galleries and dropping galleries that fall below the
-/// 2-image minimum — and any card left with an empty front, so the caller can revalidate
-/// once. Cites that pointed at a dropped block go with it. Returns undefined
-/// when any error is not media, so real content is never stripped.
-export function salvageUnverifiableMedia(set: CardSet, errors: SchemaError[]): { set: CardSet; removed: number } | undefined {
-  if (errors.length === 0) return undefined;
-  if (!errors.every((entry) => entry.code === "unapproved_url" || entry.code === "unapproved_media")) return undefined;
-  const salvaged = JSON.parse(JSON.stringify(set)) as CardSet;
-  const offenses = new Map<Card, SalvageOffense[]>();
-  for (const entry of errors) {
-    const match = /^\$\.cards\[(\d+)\]\.(front|back)(\[.*)$/.exec(entry.path);
-    const card = match ? salvaged.cards[Number(match[1])] : undefined;
-    const side = card && match ? (match[2] === "front" ? card.front : card.back) : undefined;
-    const offense = side && match ? locateSalvageOffense(side, match[3]!) : undefined;
-    if (!card || !offense || !SALVAGEABLE_MEDIA_BLOCK_TYPES.has(offense.block.type)) return undefined;
-    offenses.set(card, [...(offenses.get(card) ?? []), offense]);
-  }
-
-  let removed = 0;
-  for (const [bit, bitOffenses] of offenses) {
-    const blockRemovals = new Map<ByteBlock[], Set<number>>();
-    const markBlock = (container: ByteBlock[], index: number) => {
-      const indices = blockRemovals.get(container) ?? new Set<number>();
-      indices.add(index);
-      blockRemovals.set(container, indices);
-    };
-    const prunedImages = new Map<ByteBlock, number>();
-    for (const offense of bitOffenses) {
-      const galleryImage = offense.block.type === "gallery" ? /^\.images\[(\d+)\]\.url$/.exec(offense.propertyPath) : null;
-      if (offense.block.type === "gallery" && galleryImage && Array.isArray(offense.block.images)) {
-        const dropIndex = Number(galleryImage[1]);
-        if (dropIndex < offense.block.images.length) {
-          offense.block.images = offense.block.images.filter((_, imageIndex) => imageIndex !== dropIndex);
-          prunedImages.set(offense.block, (prunedImages.get(offense.block) ?? 0) + 1);
-        }
-        continue;
-      }
-      markBlock(offense.container, offense.index);
-    }
-    for (const offense of bitOffenses) {
-      if (offense.block.type === "gallery" && Array.isArray(offense.block.images) && offense.block.images.length < 2) {
-        markBlock(offense.container, offense.index);
-      }
-    }
-    const isMarked = (container: ByteBlock[], index: number) => blockRemovals.get(container)?.has(index) ?? false;
-    const counted = new Set<ByteBlock>();
-    for (const offense of bitOffenses) {
-      if (counted.has(offense.block) || isMarked(offense.container, offense.index)) continue;
-      counted.add(offense.block);
-      removed += prunedImages.get(offense.block) ?? 0;
-    }
-    // Indexes over the whole card, front then back, as cites count them.
-    const topLevel = new Set<number>([...(blockRemovals.get(bit.front) ?? [])]);
-    for (const index of blockRemovals.get(bit.back ?? []) ?? []) topLevel.add(bit.front.length + index);
-    for (const [container, indices] of blockRemovals) {
-      removed += indices.size;
-      for (const index of [...indices].sort((a, b) => b - a)) container.splice(index, 1);
-    }
-    // Cites follow their block: dropped with it, or shifted to its new index.
-    bit.cites = bit.cites
-      .filter((cite) => cite.block === undefined || !topLevel.has(cite.block))
-      .map((cite) => (cite.block === undefined ? cite : { ...cite, block: cite.block - [...topLevel].filter((index) => index < cite.block!).length }));
-    if (bit.back && bit.back.length === 0) delete bit.back;
-  }
-  salvaged.cards = salvaged.cards.filter((card) => card.front.length > 0);
-  if (salvaged.cards.length === 0) return undefined;
-  return { set: salvaged, removed };
-}
-
-export function allowedEvidenceURLs(source: SourceEnvelope, research: ResearchResult | undefined): Set<string> {
+export function allowedEvidenceURLs(source: SourceEnvelope): Set<string> {
   const urls = new Set<string>();
   for (const reference of source.references) urls.add(urlKey(reference.url));
   if (source.originalURL) urls.add(urlKey(source.originalURL));
@@ -725,7 +459,6 @@ export function allowedEvidenceURLs(source: SourceEnvelope, research: ResearchRe
   // Harvested asset paths (/v1/assets/<id>) are first-class evidence for the
   // figure/gallery/clip blocks; urlKey keeps relative paths verbatim.
   for (const asset of source.assets ?? []) urls.add(urlKey(asset.url));
-  for (const reference of research?.references ?? []) urls.add(urlKey(reference.url));
   return urls;
 }
 
@@ -747,14 +480,6 @@ function knownYouTubeIDs(urls: Set<string>): Set<string> {
     }
   }
   return IDs;
-}
-
-/** A provider answer as an object. */
-function unwrapObject(value: unknown): Record<string, any> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    throw new PipelineError("Provider returned a JSON value where an object was required", "INVALID_PROVIDER_OUTPUT");
-  }
-  return value as Record<string, any>;
 }
 
 function cleanString(value: unknown): string | undefined {

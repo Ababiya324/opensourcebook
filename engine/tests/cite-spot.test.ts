@@ -44,7 +44,7 @@ describe("a cited spot", () => {
 
   it("is what a chat reply stores, checked or strict", () => {
     for (const strict of [false, true]) {
-      const read = readAnswer({ parts: [{ text: "Research is about retrieval.", cites: [{ passage: "P1", quote: "is devoted to" }] }] }, [passage(text)], [], { strict });
+      const read = readAnswer({ parts: [{ text: "Research is about retrieval.", cites: [{ passage: "P1", quote: "is devoted to" }] }] }, [passage(text)], { strict });
       expect(read.badQuotes).toEqual([]);
       expect(read.reply.cites?.[0]?.quote).toBe("Much of the research on memory is devoted to retrieval practice, which beats rereading.");
     }

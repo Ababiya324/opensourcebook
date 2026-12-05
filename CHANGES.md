@@ -6,6 +6,7 @@ The lines are kept under the day they landed and are never reordered, because an
 
 ## 2026-12-05
 
+- Chat and every maker now run only through your agent; the old setting for a model API key on the engine is gone. A key of your own still works through OpenCode.
 - A plan of one thing made outside Make, from the chat say, now shows as the thing it made (a video, a quiz, a guide) in Made here, the chat, the Library and the player, once it has started.
 - A stopped video that you start again now uses the reviewer you have picked for it then, not only the one it started with.
 - The docs have a Questions people ask page, a How it works page, a Free, and what it costs page, install steps for each system with what to click the first time, and a note on local models, so most questions have a heading to link to.

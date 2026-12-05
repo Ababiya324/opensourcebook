@@ -68,7 +68,6 @@ function setup(options: { service?: FakeScenesService; settings?: Partial<VideoS
     assumes: [{ nodeId: "n0", outputId: "o0", type: "byte", title: "Light", summary: "What light is." }],
     inputs: [],
     services: {
-      provider: { name: "none", generateJSON: async () => Promise.reject(new Error("the scenes maker calls no Open Sourcebook model")) },
       assets: new AssetStore(bucket),
       usage,
       fetch: async () => new Response(null),
@@ -633,8 +632,6 @@ describe("scenes maker: routes and wiring", () => {
       expect(deps.videoMakers!.list().map((maker) => maker.id)).toEqual(["scenes"]);
       expect(deps.videoMakers!.default()!.id).toBe("scenes");
       expect(keys(deps)).toEqual(["minutes", "aspect", "agent", "reviewer", "approveScenes", "scenePlan"]);
-      // No model key, no stand-in: there is no provider to make anything with.
-      expect(deps.provider({ record: () => undefined })).toBeUndefined();
     }
     const none = depsForEnv(env(leftOver))!;
     expect(none.videoMakers).toBeUndefined();

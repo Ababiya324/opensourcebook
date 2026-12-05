@@ -693,15 +693,16 @@ describe("default registry", () => {
     expect(new Set(slots).size).toBe(slots.length);
     const read = registry.require("read");
     expect(read.parseSettings({})).toMatchObject({ ok: true, settings: { cards: 0, exemplarSummaries: [] } });
-    expect(read.estimateCost({ settings: { cards: 20, kinds: [], exemplarSummaries: [] }, sourceChars: 8_000, sourceCount: 1 }).basis).toMatch(
-      /^medium depth/,
+    expect(read.estimateCost({ settings: { cards: 20, kinds: [], exemplarSummaries: [] }, sourceChars: 8_000, sourceCount: 1 }).basis).toBe(
+      "nothing here can make a set of flashcards",
     );
   });
 
   it("passes engine options through to the flashcards definition, also when reached by an old id", () => {
-    const registry = createDefaultRegistry({ flashcards: { price: { inputPerMillion: 1, outputPerMillion: 1 } } });
+    const stub = { id: "stub", label: "Stub", description: "A maker made for this test.", engine: {} as never, maxRepairRounds: 0, estimateCost: () => ({ usd: 1, basis: "the stub's own estimate" }) };
+    const registry = createDefaultRegistry({ flashcards: { makers: [stub] } });
     for (const type of ["byte", "bits", "read"]) {
-      expect(registry.require(type).estimateCost({ settings: { cards: 8, kinds: [], exemplarSummaries: [] }, sourceChars: 4_000, sourceCount: 1 }).usd).toBeGreaterThan(0);
+      expect(registry.require(type).estimateCost({ settings: { cards: 8, kinds: [], exemplarSummaries: [] }, sourceChars: 4_000, sourceCount: 1 }).basis).toBe("the stub's own estimate");
     }
   });
 });

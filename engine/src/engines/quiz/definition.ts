@@ -1,5 +1,5 @@
 /**
- * The quiz format's registry entry: descriptor, settings and cost estimate.
+ * The quiz format's registry entry: descriptor and settings.
  *
  * Settings say how long, how hard, which question kinds, the pass mark, the
  * time allowed and the format a real paper has, when the person says one;
@@ -9,8 +9,6 @@
  */
 import type {
   Glimpse,
-  CostEstimate,
-  CostEstimateInput,
   FormatDefinition,
   FormatDescriptor,
   SettingField,
@@ -18,14 +16,12 @@ import type {
   SettingsResult,
   ValidationIssue,
 } from "../../studio/types";
-import type { ModelPrice } from "../../types/provider";
 import { plainLine } from "../../studio/glimpse";
 import { countSize } from "../../studio/size";
 import { quizAnchor } from "./anchor";
-import { DEFAULT_MAX_PLAN_CHARS, QuizEngine, type QuizBlueprint, type QuizEngineOptions } from "./engine";
 import { createDefaultQuestionKinds } from "./default-kinds";
 import type { QuestionKindRegistry } from "./kinds";
-import { FEEDBACK_TIMINGS, MAX_LAYOUT, MAX_QUESTIONS, MAX_TIME_LIMIT, QUESTIONS_PER_CALL, QUIZ_SCHEMA_VERSION, type QuizPayload, type FeedbackTiming } from "./schema";
+import { FEEDBACK_TIMINGS, MAX_LAYOUT, MAX_QUESTIONS, MAX_TIME_LIMIT, QUIZ_SCHEMA_VERSION, type QuizPayload, type FeedbackTiming } from "./schema";
 import { MakerRegistry, MakersEngine, parseMakerSetting, OPEN_PICK, type ItemMaker, type MadeBlueprint } from "../makers";
 import { AGENT_SETTING_KEYS, readAgentFields } from "../agent-fields";
 
@@ -58,22 +54,16 @@ export interface QuizSettings {
   effort?: string;
 }
 
-export const QUIZ_MAX_REPAIR_ROUNDS = 2;
-
-export interface QuizDefinitionOptions extends QuizEngineOptions {
-  price?: ModelPrice;
-  /** False when no model API key is set here, so Open Sourcebook's own writer is not offered. Offered when absent. */
-  api?: boolean;
-  /** Other makers (the person's own agent), listed before Open Sourcebook's own writer. */
+export interface QuizDefinitionOptions {
+  /** The kinds of question; the ones Open Sourcebook ships when absent. */
+  kinds?: QuestionKindRegistry;
+  /** The makers (the person's own agent). */
   makers?: ItemMaker<QuizSettings, unknown, QuizPayload>[];
   /** The maker "auto" prefers when it can make things now. */
   defaultMaker?: string;
 }
 
 export type QuizDefinition = FormatDefinition<QuizSettings, MadeBlueprint, QuizPayload>;
-
-/** Open Sourcebook's own writer, calling a model with the API key set on this engine. Stored on jobs as its id. */
-export const API_QUIZ_MAKER_ID = "api";
 
 /** Each difficulty in words; `auto` leaves it to the brief. */
 const DIFFICULTY_OPTIONS: Record<Difficulty, Omit<SettingOption, "value">> = {
@@ -163,22 +153,11 @@ export function quizDescriptor(kinds: QuestionKindRegistry = createDefaultQuesti
   };
 }
 
-/** The makers of quizzes here: the ones given (the person's agent), then Open Sourcebook's own writer when a key is set. */
+/** The makers of quizzes here: the ones given (the person's agent). */
 export function quizMakers(options: QuizDefinitionOptions = {}): MakerRegistry<QuizSettings, QuizPayload> {
-  const { price, api = true, makers = [], defaultMaker, ...engineOptions } = options;
-  const kinds = engineOptions.kinds ?? createDefaultQuestionKinds();
-  const registry = new MakerRegistry<QuizSettings, QuizPayload>("quiz", { ...(defaultMaker ? { defaultId: defaultMaker } : {}), legacy: API_QUIZ_MAKER_ID });
+  const { makers = [], defaultMaker } = options;
+  const registry = new MakerRegistry<QuizSettings, QuizPayload>("quiz", defaultMaker ? { defaultId: defaultMaker } : {});
   for (const maker of makers) registry.register(maker);
-  if (api) {
-    registry.register({
-      id: API_QUIZ_MAKER_ID,
-      label: "Model API key",
-      description: "Open Sourcebook writes it with the model API key set on this engine: it plans what to test, writes the questions, has each one reviewed against its passages and repairs what fails. Each call is paid on that key.",
-      engine: new QuizEngine({ ...engineOptions, kinds }) as ItemMaker<QuizSettings, unknown, QuizPayload>["engine"],
-      maxRepairRounds: QUIZ_MAX_REPAIR_ROUNDS,
-      estimateCost: (input) => estimateQuizCost(input, price),
-    });
-  }
   return registry;
 }
 
@@ -293,60 +272,11 @@ export function parseQuizSettings(raw: unknown, kinds: QuestionKindRegistry = cr
   return issues.length > 0 ? { ok: false, issues } : { ok: true, settings };
 }
 
-/**
- * Rough, before-the-fact cost: one planning call reading every passage (or,
- * for a long source, a spread of them up to its budget), then
- * per batch of questions one writing call and one review call reading only
- * the passages they test, and one repair round on a share of the questions.
- * With length left to the brief, the count is guessed from the size of the
- * sources. The real number comes from the usage log.
- */
-export function estimateQuizCost(input: CostEstimateInput<QuizSettings>, price: ModelPrice | undefined): CostEstimate {
-  if (input.sourceCount === 0 || input.sourceChars === 0) return { usd: 0, basis: "no source text to ask about" };
-  const questions = input.settings.questions || guessedCount(input.sourceChars);
-  const batches = Math.ceil(questions / QUESTIONS_PER_CALL);
-  const repairs = Math.ceil(questions * REPAIR_SHARE);
-  const sourceTokens = Math.ceil(input.sourceChars / CHARS_PER_TOKEN);
-  const perBatchSource = Math.min(sourceTokens, QUESTIONS_PER_CALL * PASSAGE_TOKENS);
-  const calls = 1 + batches * 2 + repairs;
-  // The plan reads every passage up to its budget, then a spread across them.
-  const planTokens = Math.ceil(Math.min(input.sourceChars, DEFAULT_MAX_PLAN_CHARS) / CHARS_PER_TOKEN);
-  const tokensIn = planTokens + PROMPT_TOKENS + batches * 2 * (perBatchSource + PROMPT_TOKENS) + repairs * (PASSAGE_TOKENS + PROMPT_TOKENS);
-  const tokensOut = PLAN_TOKENS_PER_QUESTION * questions + QUESTION_TOKENS * questions + REVIEW_TOKENS_PER_QUESTION * questions + QUESTION_TOKENS * repairs;
-  const count = input.settings.questions ? `${questions} questions` : `~${questions} questions (length from the brief)`;
-  return {
-    ...(price ? { usd: round((tokensIn * price.inputPerMillion + tokensOut * price.outputPerMillion) / 1_000_000) } : { unpriced: true }),
-    basis: `${count}, ~${calls} calls, ~${formatThousands(tokensIn + tokensOut)} tokens${price ? "" : ", no model price set"}` };
-}
-
-/*
- * Sizes per question, from the first real run (Nov 12, 2026,
- * deepseek-v4-flash): planning wrote 300 to 650 tokens per question, and a
- * write or review batch about 1,500 per question between them (output counts
- * the model's thinking). An 8-question quiz cost $0.031, a 14-question one
- * $0.035. Typical shapes, not limits.
- */
-const CHARS_PER_TOKEN = 4;
-const PROMPT_TOKENS = 1_200;
-const PASSAGE_TOKENS = 400;
-const PLAN_TOKENS_PER_QUESTION = 400;
-const QUESTION_TOKENS = 1_200;
-const REVIEW_TOKENS_PER_QUESTION = 300;
-const REPAIR_SHARE = 0.25;
-
-/** For the estimate only: about one question per two passages, within what one sitting holds. */
+/** A length left to the brief, settled from the size of the sources: about one question per two passages, within what one sitting holds. */
 function guessedCount(sourceChars: number): number {
   return Math.min(20, Math.max(3, Math.round(sourceChars / 2_400)));
 }
 
 function issue(path: string, code: string, message: string): ValidationIssue {
   return { path, code, message, severity: "error" };
-}
-
-function round(usd: number): number {
-  return Math.round(usd * 10_000) / 10_000;
-}
-
-function formatThousands(value: number): string {
-  return value >= 1_000 ? `${Math.round(value / 1_000)}k` : String(value);
 }

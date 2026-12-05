@@ -888,9 +888,9 @@ export interface StepLine {
 
 /**
  * Why a reply could not be written (engine/docs/api.md, "Message"):
- * `outOfCredit` and `keyRefused` are the model account, `budget` the turn's
- * limit, `error` anything else, where sending again may work. Open: a reason
- * this app does not know reads like `error`.
+ * `error`, where sending again may work. `outOfCredit`, `keyRefused` and
+ * `budget` are only on replies stored before chat ran only through the
+ * person's agent. Open: a reason this app does not know reads like `error`.
  */
 export interface FailedReply {
   reason: "outOfCredit" | "keyRefused" | "budget" | "error" | (string & {});
@@ -945,7 +945,6 @@ export interface MessageInput {
   sources?: string[];
   skill?: string;
   answer?: Answer;
-  budgetUsd?: number;
   /** Who answers, picked in the chat (a provider pick); kept on the chat. */
   answerer?: string;
   /** How hard it thinks, picked in the chat; kept on the chat. */

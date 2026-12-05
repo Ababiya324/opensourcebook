@@ -77,7 +77,7 @@ export interface Program {
 export const url = (w: Wiring, id: string) => `http://127.0.0.1:${w.ports[id]}`;
 
 /**
- * The engine's settings file for its Node start (`--env-file`): the person's own `engine/.dev.vars` (their model keys, if
+ * The engine's settings file for its Node start (`--env-file`): the person's own `engine/.dev.vars` (their own keys, if
  * any), then any setting the engine knows (named in `.dev.vars.example`) that is set in the launcher's environment,
  * then the wiring to the other programs, which always wins. Rewritten at each start, kept in `.opensourcebook/` like the
  * secrets. A setting under its name from before the rename (old-names.ts) is read and written under its new name.

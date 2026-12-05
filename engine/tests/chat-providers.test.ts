@@ -4,7 +4,7 @@
  * connector: the engine lists the agents the connector reports with what to
  * do for each that can't answer, keeps which are in the list and on, which
  * models show and which are starred, hands each turn to the chat's pick and
- * effort, and never falls back to Open Sourcebook's own model while a connector is set up.
+ * effort, and answers nothing when no agent can.
  */
 import { describe, expect, it } from "vitest";
 import { parsePick, pickId } from "../src/chat/providers";
@@ -58,7 +58,7 @@ function fakeConnector(claude: { signedIn?: boolean; apiKey?: boolean; note?: st
 
 async function setup(options: { connector?: ReturnType<typeof fakeConnector> | false } = {}) {
   const connector = options.connector === false ? undefined : (options.connector ?? fakeConnector());
-  const engine = createTestEngine({ answer: () => ({ parts: [{ text: "an answer" }] }), ...(connector ? { agent: { fetch: connector.fetch, config: { model: "haiku" } } } : {}) });
+  const engine = createTestEngine({ ...(connector ? { agent: { fetch: connector.fetch, config: { model: "haiku" } } } : {}) });
   const call = async (path: string, method = "GET", body?: unknown) => {
     const response = await handleRequest(authed(path, { method, ...(body === undefined ? {} : { body }) }), engine.deps);
     return { status: response.status, body: await bodyOf(response) };
@@ -249,11 +249,10 @@ describe("who answers a chat", () => {
     await t.call("/v1/providers/claude", "PATCH", { enabled: false });
     const picked = await t.call(`/v1/chats/${t.chat.id}/messages`, "POST", { text: "hi", answerer: "agent:claude:opus" });
     expect(picked).toMatchObject({ status: 409, body: { error: "answerer_unavailable" } });
-    // Codex is on but can't run, so nothing can answer: no turn, and never Open Sourcebook's own model.
+    // Codex is on but can't run, so nothing can answer: no turn.
     const none = await t.call(`/v1/chats/${t.chat.id}/messages`, "POST", { text: "hi" });
     expect(none).toMatchObject({ status: 409, body: { error: "answerer_unavailable" } });
     expect(t.started).toEqual([]);
-    expect(t.engine.provider.calls).toEqual([]);
     expect((await t.call(`/v1/chats/${t.chat.id}`)).body.messages).toEqual([]);
   });
 
@@ -330,7 +329,6 @@ describe("who answers a chat", () => {
       skills: engine.deps.chat!.skills,
       conditions: createDefaultConditions(),
       plans: engine.deps.plans,
-      provider: engine.deps.provider,
       agent: engine.deps.chat!.agent,
       workDefault: async () => ({ agent: "claude", model: "sonnet", effort: "high" }),
     });

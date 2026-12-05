@@ -1,14 +1,13 @@
 /**
- * Spending cap for one job. The guard sits on the two paths every engine
- * uses and cannot skip: the usage sink (to add up what each call cost) and
- * the provider (to refuse the next call once the cap is reached). An engine
- * receives only the guarded provider, so none has to remember to check.
+ * Spending cap for one job. The guard sits on the usage sink every engine
+ * reports to, adding up what each call cost; `check` refuses the next call
+ * once the cap is reached.
  *
  * "Reached" means recorded spend >= the budget. Calls already in flight when
  * the cap is reached still finish and are recorded; none starts after.
  * Unpriced calls add nothing, so a model without a price cannot be capped.
  */
-import type { StructuredProvider, UsageEvent, UsageSink } from "../types/provider";
+import type { UsageEvent, UsageSink } from "../types/provider";
 
 export class BudgetExceededError extends Error {
   constructor(
@@ -54,18 +53,4 @@ export class BudgetGuard implements UsageSink {
     throw this.tripped;
   }
 
-  /** The same provider, with every call checked first. Optional capabilities stay optional. */
-  guard<P extends StructuredProvider>(provider: P): P {
-    if (this.budgetUSD === undefined) return provider;
-    return new Proxy(provider, {
-      get: (target, key) => {
-        const value = Reflect.get(target, key, target);
-        if (typeof value !== "function" || key === "constructor") return value;
-        return (...args: unknown[]) => {
-          this.check();
-          return (value as (...a: unknown[]) => unknown).apply(target, args);
-        };
-      },
-    });
-  }
 }

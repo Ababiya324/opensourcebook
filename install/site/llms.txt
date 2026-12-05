@@ -1,6 +1,6 @@
 # Open Sourcebook
 
-> The open-source NotebookLM (now Gemini Notebook) alternative that turns a person's PDFs, notes, slides and links into drawn explainer videos, guides, audio, mind maps, flashcards, quizzes and cited answers. It runs on their own computer, on the AI plan they already have (Claude, ChatGPT, Gemini, Cursor, GitHub Copilot, OpenCode) or on an API key. Free, licence MIT.
+> The open-source NotebookLM (now Gemini Notebook) alternative that turns a person's PDFs, notes, slides and links into drawn explainer videos, guides, audio, mind maps, flashcards, quizzes and cited answers. It runs on their own computer, on the AI plan they already have (Claude, ChatGPT, Gemini, Cursor, GitHub Copilot, OpenCode) or on an API key through OpenCode. Free, licence MIT.
 
 Website: https://opensourcebook.app
 Repository: https://github.com/Mikiyas-Meles-Assefa/opensourcebook
@@ -12,7 +12,7 @@ Repository: https://github.com/Mikiyas-Meles-Assefa/opensourcebook
 - Videos come in four styles: Whiteboard, Blueprint, Flat illustrated and Documentary.
 - Sources can be PDFs, slides, Word, Excel and older Office files, EPUB, web pages, YouTube and other video links, podcasts and RSS or Atom feeds, papers by DOI, arXiv id, BibTeX or Zotero link, GitHub repos and files, code and Jupyter notebooks, ZIP bundles, email (EML, MBOX), subtitles, LaTeX, RTF, OpenDocument, exported notes and chats, and scans and photos of notes (text read on the computer). A folder can be opened as a project and kept in sync. Every source opens in one reader.
 - The making is done by the coding agent the person already has: Claude Code, Codex, Antigravity, Cursor, GitHub Copilot or OpenCode. Used most with Claude Code and Codex.
-- No API key is needed on a plan. A Gemini, DeepSeek or OpenRouter key works for chat, flashcards and quizzes; a provider connected in OpenCode works for everything.
+- No API key is needed on a plan. A key works through OpenCode: a provider connected in OpenCode runs everything.
 - Every cite is checked word for word against the source.
 - The person's files and projects stay on their computer. Their agent still sends what it reads to its own provider.
 - A video's sound and audio need a voice: a key for a voice service, or Kokoro, a free voice installed on the computer (28 voices, Heart by default).
@@ -54,7 +54,7 @@ Or install with one line:
 
 - [The docs](https://opensourcebook.app/docs/): installing, using it, what it makes and what is true today. All of them in one plain-text file: https://opensourcebook.app/docs/llms-full.txt
 - [README](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/blob/main/README.md): what it is and what it makes.
-- [Install](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/blob/main/docs/INSTALL.md): the install lines, what is needed, an API key instead of a plan.
+- [Install](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/blob/main/docs/INSTALL.md): the install lines and what is needed.
 - [Using it](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/blob/main/docs/USING.md): each thing it makes, and how to ask for it.
 - [The command](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/blob/main/docs/COMMAND.md): driving it from an agent's session.
 - [Agent skill](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/blob/main/skills/opensourcebook/SKILL.md): how an agent drives Open Sourcebook. Start here.

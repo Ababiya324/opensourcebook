@@ -29,7 +29,6 @@ body:
         - Claude Code
         - Codex
         - OpenCode
-        - A model API key, no agent
         - None yet
     validations:
       required: true

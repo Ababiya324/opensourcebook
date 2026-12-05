@@ -16,8 +16,6 @@
  */
 import type { Passage } from "./passages";
 
-/** A call reads every passage when they come to this or less (what a source used to be cut to). */
-export const WHOLE_READ_CHARS = 24_000;
 /** About how much text one part of a map stands for. */
 export const PART_CHARS = 8_000;
 /** About how long a map may be. */
@@ -33,11 +31,6 @@ export interface Part {
 
 export function charsOf(passages: Passage[]): number {
   return passages.reduce((sum, passage) => sum + passage.text.length, 0);
-}
-
-/** True when the passages are more than one call reads whole. */
-export function isLong(passages: Passage[], budget = WHOLE_READ_CHARS): boolean {
-  return charsOf(passages) > budget;
 }
 
 /** The passages in parts of about `partChars`, in order. */
@@ -144,28 +137,4 @@ export function passagesNamed(value: unknown, passages: Passage[]): Passage[] | 
   }
   if (chosen.size === 0) return undefined;
   return [...chosen].sort((a, b) => a - b).map((index) => passages[index]);
-}
-
-/** Labels as compact ranges, "P1–P9, P14". */
-export function labelRanges(shown: Passage[], all: Passage[]): string {
-  const position = new Map(all.map((passage, index) => [passage.id, index]));
-  const indexes = shown.map((passage) => position.get(passage.id)).filter((index): index is number => index !== undefined).sort((a, b) => a - b);
-  const runs: string[] = [];
-  for (let start = 0; start < indexes.length; ) {
-    let end = start;
-    while (end + 1 < indexes.length && indexes[end + 1] === indexes[end] + 1) end += 1;
-    runs.push(start === end ? all[indexes[start]].label : `${all[indexes[start]].label}–${all[indexes[end]].label}`);
-    start = end + 1;
-  }
-  return runs.join(", ");
-}
-
-/**
- * One line for a writer shown a spread rather than every passage it covers,
- * so nothing is written as if every word between them was read. Empty when
- * nothing was left out.
- */
-export function spreadNote(shown: Passage[], covered: Passage[]): string {
-  if (shown.length >= covered.length) return "";
-  return `These ${shown.length} passages are a sample taken evenly across the ${covered.length} this covers (${charsOf(covered).toLocaleString("en-US")} characters); the ones between them were not shown to you. Write from what is shown, and do not guess what the rest says.`;
 }

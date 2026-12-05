@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createSourceExtractor } from "../src/extract";
-import type { AudioTranscribingProvider, AudioTranscription } from "../src/extract/audio";
-import type { ImageDescribingProvider, ImageDescription } from "../src/extract/image";
-import type { FetchLike, StructuredGenerationRequest, StructuredProvider } from "../src/types";
+import type { FetchLike } from "../src/types";
 
 function mockFetch(routes: Record<string, Response>): FetchLike {
   return async (input) => routes[String(input)] ?? new Response("missing", { status: 404 });
@@ -38,35 +36,6 @@ function pngBytes(): ArrayBuffer {
   bytes.set([137, 80, 78, 71, 13, 10, 26, 10]);
   for (let i = 8; i < bytes.length; i++) bytes[i] = (i * 17) % 256;
   return bytes.buffer as ArrayBuffer;
-}
-
-function mp3Bytes(): ArrayBuffer {
-  const bytes = new Uint8Array(128);
-  bytes.set([0x49, 0x44, 0x33]); // "ID3"
-  for (let i = 3; i < bytes.length; i++) bytes[i] = (i * 13) % 256;
-  return bytes.buffer as ArrayBuffer;
-}
-
-function visionProvider(description: ImageDescription | undefined): StructuredProvider {
-  const provider: ImageDescribingProvider = {
-    name: "vision",
-    async generateJSON<T>(_request: StructuredGenerationRequest): Promise<T> {
-      return {} as T;
-    },
-    describeImage: async () => description,
-  };
-  return provider;
-}
-
-function transcribingProvider(transcription: AudioTranscription | undefined): StructuredProvider {
-  const provider: AudioTranscribingProvider = {
-    name: "transcriber",
-    async generateJSON<T>(_request: StructuredGenerationRequest): Promise<T> {
-      return {} as T;
-    },
-    transcribeAudio: async () => transcription,
-  };
-  return provider;
 }
 
 describe("source extraction", () => {
@@ -214,12 +183,10 @@ describe("source extraction", () => {
       sourceText: "",
       sourceURL: url,
       sourceKind: "web",
-      provider: visionProvider({ caption: "A fetched photo" }),
       fetchImpl,
     });
     expect(source.kind).toBe("web");
-    expect(source.metadata.extraction).toBe("image-vision");
-    expect(source.text).toBe("A fetched photo");
+    expect(source.metadata.extraction).toBe("image-bytes");
     expect(source.references[0]).toMatchObject({ url, label: "source" });
   });
 });
@@ -237,34 +204,6 @@ describe("upload extraction", () => {
     expect(source.accessLevel).toBe("full");
     expect(source.originalURL).toBeUndefined();
     expect(source.references).toEqual([]);
-  });
-
-  it("routes image upload bytes to the image module with a vision provider", async () => {
-    const source = await createSourceExtractor().extract({
-      sourceText: "A note about this image",
-      sourceKind: "image",
-      provider: visionProvider({ caption: "A sunset over the bay" }),
-      uploadBytes: { bytes: pngBytes(), contentType: "image/png" },
-    });
-    expect(source.kind).toBe("image");
-    expect(source.metadata.extraction).toBe("image-vision");
-    expect(source.text).toBe("A note about this image\n\nA sunset over the bay");
-    expect(source.accessLevel).toBe("partial");
-    expect(source.extractionNotes?.join(" ")).toMatch(/no asset store/i);
-  });
-
-  it("routes audio upload bytes to the audio module with a transcribing provider", async () => {
-    const source = await createSourceExtractor().extract({
-      sourceText: "",
-      sourceKind: "podcast",
-      provider: transcribingProvider({ text: "Hello and welcome", language: "en" }),
-      uploadBytes: { bytes: mp3Bytes(), contentType: "audio/mpeg" },
-    });
-    expect(source.kind).toBe("podcast");
-    expect(source.metadata.extraction).toBe("audio-transcription");
-    expect(source.metadata.language).toBe("en");
-    expect(source.text).toBe("Hello and welcome");
-    expect(source.accessLevel).toBe("full");
   });
 
   it("keeps a metadata-only envelope for uploaded video", async () => {
@@ -393,121 +332,7 @@ describe("upload extraction", () => {
     expect(source.depthCap).toBe("medium");
   });
 
-  it("retries the YouTube video hook through a 429 before succeeding", async () => {
-    const url = "https://www.youtube.com/watch?v=abc123";
-    let attempts = 0;
-    const flakyProvider = {
-      name: "gemini",
-      async generateJSON<T>(): Promise<T> {
-        throw new Error("unreachable in this test");
-      },
-      async generateYouTubeJSON<T>(): Promise<T> {
-        attempts += 1;
-        if (attempts === 1) {
-          const error = new Error("Gemini request failed (429)") as Error & { status: number };
-          error.status = 429;
-          throw error;
-        }
-        return { title: "A Video", author: "Channel", transcript: "real words here", summary: "s", claims: [] } as T;
-      },
-    };
-    const source = await createSourceExtractor().extract({ sourceText: "", sourceURL: url, sourceKind: "youtube", provider: flakyProvider });
-    expect(attempts).toBe(2);
-    expect(source.title).toBe("A Video");
-    expect(source.accessLevel).toBe("full");
-  }, 20_000);
-
-  it("lets the yt-dlp sidecar lead YouTube extraction when it returns a transcript", async () => {
-    const url = "https://www.youtube.com/watch?v=abc123";
-    const sidecarURL = "https://sidecar.internal";
-    const endpoint = `${sidecarURL}/extract?url=${encodeURIComponent(url)}`;
-    const fetchImpl = mockFetch({
-      [endpoint]: new Response(
-        JSON.stringify({
-          ok: true,
-          title: "Sidecar Video",
-          uploader: "Channel One",
-          transcript: "real transcript words",
-          transcript_source: "subtitles",
-          webpage_url: url,
-        }),
-        { status: 200, headers: { "content-type": "application/json" } },
-      ),
-    });
-    let geminiCalls = 0;
-    const provider = {
-      name: "gemini",
-      async generateJSON<T>(): Promise<T> {
-        throw new Error("unreachable in this test");
-      },
-      async generateYouTubeJSON<T>(): Promise<T> {
-        geminiCalls += 1;
-        throw new Error("the sidecar result should win before this hook runs");
-      },
-    };
-    const source = await createSourceExtractor({ sidecarURL }).extract({ sourceText: "", sourceURL: url, sourceKind: "youtube", provider, fetchImpl });
-    expect(geminiCalls).toBe(0);
-    expect(source.metadata.extraction).toBe("ytdlp-sidecar");
-    expect(source.title).toBe("Sidecar Video");
-    expect(source.accessLevel).toBe("full");
-  });
-
-  it("runs the Gemini video hook when the sidecar returns nothing", async () => {
-    const url = "https://www.youtube.com/watch?v=abc123";
-    // Sidecar configured but unreachable (404) → the video tier resolves undefined.
-    const fetchImpl = mockFetch({});
-    let geminiCalls = 0;
-    const provider = {
-      name: "gemini",
-      async generateJSON<T>(): Promise<T> {
-        throw new Error("unreachable in this test");
-      },
-      async generateYouTubeJSON<T>(): Promise<T> {
-        geminiCalls += 1;
-        return { title: "Gemini Video", author: "Channel", transcript: "real words here", summary: "s", claims: [] } as T;
-      },
-    };
-    const source = await createSourceExtractor({ sidecarURL: "https://sidecar.internal" }).extract({
-      sourceText: "",
-      sourceURL: url,
-      sourceKind: "youtube",
-      provider,
-      fetchImpl,
-    });
-    expect(geminiCalls).toBe(1);
-    expect(source.metadata.extraction).toBe("gemini-youtube-video-hook");
-    expect(source.title).toBe("Gemini Video");
-    expect(source.accessLevel).toBe("full");
-  });
-
-  it("runs the Gemini video hook when the sidecar returns metadata only", async () => {
-    const url = "https://www.youtube.com/watch?v=abc123";
-    const sidecarURL = "https://sidecar.internal";
-    const endpoint = `${sidecarURL}/extract?url=${encodeURIComponent(url)}`;
-    const fetchImpl = mockFetch({
-      [endpoint]: new Response(
-        JSON.stringify({ ok: true, title: "Sidecar Video", uploader: "Channel One", webpage_url: url }),
-        { status: 200, headers: { "content-type": "application/json" } },
-      ),
-    });
-    let geminiCalls = 0;
-    const provider = {
-      name: "gemini",
-      async generateJSON<T>(): Promise<T> {
-        throw new Error("unreachable in this test");
-      },
-      async generateYouTubeJSON<T>(): Promise<T> {
-        geminiCalls += 1;
-        return { title: "Gemini Video", author: "Channel", transcript: "real words here", summary: "s", claims: [] } as T;
-      },
-    };
-    const source = await createSourceExtractor({ sidecarURL }).extract({ sourceText: "", sourceURL: url, sourceKind: "youtube", provider, fetchImpl });
-    expect(geminiCalls).toBe(1);
-    expect(source.metadata.extraction).toBe("gemini-youtube-video-hook");
-    expect(source.accessLevel).toBe("full");
-  });
-
-  it("keeps the metadata-only sidecar result when no Gemini hook is configured", async () => {
+  it("keeps the metadata-only sidecar result when the video has no subtitles", async () => {
     const url = "https://www.youtube.com/watch?v=abc123";
     const sidecarURL = "https://sidecar.internal";
     const endpoint = `${sidecarURL}/extract?url=${encodeURIComponent(url)}`;
@@ -521,7 +346,6 @@ describe("upload extraction", () => {
     expect(source.metadata.extraction).toBe("ytdlp-sidecar");
     expect(source.title).toBe("Sidecar Video");
     expect(source.accessLevel).toBe("metadata");
-    expect(source.extractionNotes?.join(" ")).toMatch(/No Gemini YouTube extraction provider configured/);
     expect(source.extractionNotes?.join(" ")).toMatch(/No subtitles available/);
   });
 

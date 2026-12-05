@@ -27,7 +27,7 @@ For a local engine, run `npm run dev` in `engine/` (port 8787) and set
 `engine/.dev.vars`.
 
 Everything on screen is made by a real maker: the person's own agent
-through the connector, or a model API key on the engine. To see the screens
+through the connector. To see the screens
 with something in them, run Open Sourcebook with `npm start` at the root, add a source,
 and make a plan; nothing writes stand-in items into the local database. The
 tests use their own fixtures (`src/test/`) and never need an engine.

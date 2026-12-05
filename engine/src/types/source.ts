@@ -1,7 +1,7 @@
 /** Sources: what a job reads. One source is extracted once and cached by hash (engine/README.md). */
 import type { ByteType, ByteDepth } from "../cards/blocks";
 import type { AssetStore } from "../assets";
-import type { FetchLike, StructuredProvider } from "./provider";
+import type { FetchLike } from "./provider";
 import { BYTE_TYPES } from "../cards/blocks";
 
 export type SourceKind =
@@ -122,47 +122,12 @@ export interface SourceEnvelope {
   fetchedAt: string;
 }
 
-export interface SupplementalReference extends SourceReference {
-  label: "supplemental";
-  reason: string;
-}
-
-/** Structured, no-key metadata returned by a paper enrichment tier. */
-export interface PaperMetadata {
-  workURL?: string;
-  title: string;
-  doiURL?: string;
-  landingPageURL?: string;
-  publicationYear?: number;
-  authors: string[];
-  venue?: string;
-  citedByCount?: number;
-  referenceCount: number;
-  references: Array<{ url: string; title?: string }>;
-}
-
-export interface PaperMetadataProvider {
-  readonly name: string;
-  enrich(source: SourceEnvelope): Promise<PaperMetadata | undefined>;
-}
-
-export interface ResearchResult {
-  summary: string;
-  claims: string[];
-  references: SupplementalReference[];
-  limitations: string[];
-  /** Present when a paper/pdf source was enriched by a metadata provider. */
-  paper?: PaperMetadata;
-}
-
-
 export interface ExtractionRequest {
   sourceText: string;
   sourceURL?: string;
   sourceKind: SourceKind;
   /** Raw bytes of a client-uploaded file; routed by contentType when present. */
   uploadBytes?: { bytes: ArrayBuffer; contentType: string; filename?: string };
-  provider?: StructuredProvider;
   assetStore?: AssetStore;
   fetchImpl?: FetchLike;
   now?: () => string;

@@ -37,7 +37,7 @@ fix   No coding agent is ready, so the chat can't answer: install Claude Code an
 Agent connector  ready  http://127.0.0.1:9100  (no signed-in agent, the chat can't answer)
 ```
 
-Install Claude Code (or Codex, OpenCode, Antigravity, Cursor, GitHub Copilot, Gemini CLI, Qwen Code or Mistral Vibe), sign in, and start Open Sourcebook again. `npm run status` shows the same words while Open Sourcebook runs. The other three programs are up and Open Sourcebook opens; only the making needs an agent. A model API key in `engine/.dev.vars` is the other way (see [`INSTALL.md`](INSTALL.md)).
+Install Claude Code (or Codex, OpenCode, Antigravity, Cursor, GitHub Copilot, Gemini CLI, Qwen Code or Mistral Vibe), sign in, and start Open Sourcebook again. `npm run status` shows the same words while Open Sourcebook runs. The other three programs are up and Open Sourcebook opens; only the making needs an agent.
 
 ## An agent is installed but you are not signed in
 

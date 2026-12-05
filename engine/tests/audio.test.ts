@@ -114,7 +114,6 @@ function context(audioSettings: AudioSettings) {
     assumes: [],
     inputs: [],
     services: {
-      provider: { name: "none", generateJSON: async () => { throw new Error("no model is called"); } },
       assets: new AssetStore(bucket),
       usage: new InMemoryUsageSink(),
       fetch: async () => new Response(null),

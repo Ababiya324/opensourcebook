@@ -86,11 +86,11 @@ async function readEpisode(input: LinkInput, feed: Feed, feedURL: string, choice
     const audio = await extractAudioModule({
       url: episode.audio.url,
       sourceText: "",
-      ...(input.provider ? { provider: input.provider } : {}),
       fetchImpl: input.fetch,
       ...(input.assetStore ? { assetStore: input.assetStore } : {}),
       ...(input.ctx.options.sidecarURL ? { sidecarURL: input.ctx.options.sidecarURL } : {}),
       ...(input.ctx.options.sidecarToken ? { sidecarToken: input.ctx.options.sidecarToken } : {}),
+      ...(input.ctx.options.local ? { local: input.ctx.options.local } : {}),
       timeoutMs: Math.max(input.ctx.options.timeoutMs, input.ctx.options.videoTimeoutMs),
       maxBytes: MAX_EPISODE_BYTES,
       maxTextChars: input.ctx.options.maxTextChars,

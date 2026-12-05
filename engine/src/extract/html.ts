@@ -53,11 +53,6 @@ export function cleanOptional(value: string | undefined): string | undefined {
   return cleanText(value, 2_000);
 }
 
-export function cleanStringArray(value: string[] | undefined, maxItems: number): string[] {
-  if (!Array.isArray(value)) return [];
-  return value.map((item) => cleanText(item, 1_000)).filter((item): item is string => Boolean(item)).slice(0, maxItems);
-}
-
 export function metaContent(html: string, key: string): string | undefined {
   const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const patterns = [

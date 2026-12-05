@@ -17,7 +17,7 @@ export const sections = [
       { slug: 'desktop-app', from: 'docs/guide/desktop-app.md',
         description: 'Open Sourcebook in its own window, for a Mac, Windows or Linux, and what to click the first time.' },
       { slug: 'install', from: 'docs/INSTALL.md', title: 'The one-line install',
-        description: 'Install it by pasting one line, once. Also: an API key instead of a plan.' },
+        description: 'Install it by pasting one line, once. Also: an API key instead of a plan, through an agent.' },
       { slug: 'first-video', from: 'docs/guide/first-video.md',
         description: 'From your sources to a video you can watch, in four steps.' },
       { slug: 'your-agent', from: 'docs/guide/your-agent.md',

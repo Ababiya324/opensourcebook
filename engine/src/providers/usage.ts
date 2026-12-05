@@ -1,4 +1,4 @@
-import type { ModelPrice, PriceTable, UsageError, UsageEvent, UsageSink } from "../types/provider";
+import type { ModelPrice, UsageEvent, UsageSink } from "../types/provider";
 
 /** Estimates USD from token counts; undefined when the model has no price or no counts. */
 export function estimateUSD(
@@ -9,20 +9,6 @@ export function estimateUSD(
   if (!price || tokensIn === undefined || tokensOut === undefined) return undefined;
   const usd = (tokensIn * price.inputPerMillion + tokensOut * price.outputPerMillion) / 1_000_000;
   return Math.round(usd * 1_000_000) / 1_000_000;
-}
-
-/** The price in force on `at` (default now): the entry with the latest `effectiveFrom` not after it. */
-export function priceFor(table: PriceTable | undefined, model: string, at: Date = new Date()): ModelPrice | undefined {
-  const entry = table?.[model];
-  if (!entry) return undefined;
-  const day = at.toISOString().slice(0, 10);
-  const schedule = Array.isArray(entry) ? entry : [entry];
-  let chosen: ModelPrice | undefined;
-  for (const price of schedule) {
-    if (price.effectiveFrom && price.effectiveFrom > day) continue;
-    if (!chosen || (price.effectiveFrom ?? "") >= (chosen.effectiveFrom ?? "")) chosen = price;
-  }
-  return chosen;
 }
 
 /** Collects events in memory; used by tests and by local dev without D1. */
@@ -44,18 +30,6 @@ export const nullUsageSink: UsageSink = { record() {} };
 /**
  * Wraps a sink so that a failing record() never fails a generation call.
  */
-/**
- * Why a provider call failed, for its usage row. An abort is the adapter's
- * own timer (the request may still be answered and billed); an error with a
- * `code` the adapters use says the rest.
- */
-export function usageErrorOf(cause: unknown): UsageError {
-  if (cause instanceof Error && cause.name === "AbortError") return "timeout";
-  const code = (cause as { code?: unknown } | undefined)?.code;
-  if (code === "UPSTREAM_HTTP") return "http";
-  if (code === "EMPTY_OUTPUT" || code === "INVALID_JSON") return "output";
-  return "network";
-}
 
 export function safeRecord(sink: UsageSink | undefined, event: UsageEvent): void {
   if (!sink) return;
@@ -67,26 +41,6 @@ export function safeRecord(sink: UsageSink | undefined, event: UsageEvent): void
   } catch {
     // Usage logging is best effort.
   }
-}
-
-/** OpenAI-style `usage` object → token counts. */
-export function tokensFromOpenAIUsage(usage: unknown): { tokensIn?: number; tokensOut?: number } {
-  if (!usage || typeof usage !== "object") return {};
-  const record = usage as { prompt_tokens?: unknown; completion_tokens?: unknown };
-  return {
-    tokensIn: typeof record.prompt_tokens === "number" ? record.prompt_tokens : undefined,
-    tokensOut: typeof record.completion_tokens === "number" ? record.completion_tokens : undefined,
-  };
-}
-
-/** Gemini `usageMetadata` object → token counts. */
-export function tokensFromGeminiUsage(usage: unknown): { tokensIn?: number; tokensOut?: number } {
-  if (!usage || typeof usage !== "object") return {};
-  const record = usage as { promptTokenCount?: unknown; candidatesTokenCount?: unknown };
-  return {
-    tokensIn: typeof record.promptTokenCount === "number" ? record.promptTokenCount : undefined,
-    tokensOut: typeof record.candidatesTokenCount === "number" ? record.candidatesTokenCount : undefined,
-  };
 }
 
 /**

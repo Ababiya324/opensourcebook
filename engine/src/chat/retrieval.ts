@@ -8,34 +8,10 @@
  * Words come from `Intl.Segmenter`, so text in any script splits into words
  * the way that language does, with no word list or language assumed.
  */
-import { buildPassages, type Passage } from "../sources/passages";
-import type { NodeSource } from "../studio/types";
-
-export interface PassagePick {
-  passages: Passage[];
-  /** How many passages the sources hold in all. */
-  total: number;
-}
+import type { Passage } from "../sources/passages";
 
 const K1 = 1.2;
 const B = 0.75;
-
-export function pickPassages(sources: NodeSource[], query: string, budgetChars: number, context = ""): PassagePick {
-  const all = buildPassages(sources);
-  const size = all.reduce((sum, passage) => sum + passage.text.length, 0);
-  if (size <= budgetChars) return { passages: all, total: all.length };
-
-  const scored = rankPassages(all, query, context);
-  const chosen: typeof scored = [];
-  let used = 0;
-  for (const entry of scored) {
-    if (used + entry.passage.text.length > budgetChars) continue;
-    chosen.push(entry);
-    used += entry.passage.text.length;
-  }
-  chosen.sort((a, b) => a.index - b.index);
-  return { passages: chosen.map((entry, position) => ({ ...entry.passage, label: `P${position + 1}` })), total: all.length };
-}
 
 /**
  * Passages ranked against a query (and, weighted less, the turns around

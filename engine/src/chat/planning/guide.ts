@@ -1,7 +1,6 @@
 /**
- * The planner's skill (skills/planner), as every planner reads it: the
- * person's agent in the chat (agent/prompt.ts) and Open Sourcebook's own model
- * (prompts.ts). Its SKILL.md is given whole on every turn, since a small
+ * The planner's skill (skills/planner), as the person's agent reads it in
+ * the chat (agent/prompt.ts). Its SKILL.md is given whole on every turn, since a small
  * model may not open a file by itself; its references are there to read
  * with `read_skill`. What the skill says is judgement written by hand; what
  * is registered (shapes, settings, makers, styles, what is ready now) is

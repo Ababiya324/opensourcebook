@@ -10,9 +10,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { createDefaultSkills } from "../src/chat/default-skills";
-import { ChatService } from "../src/chat/service";
 import { claimProposal, proposalOf } from "../src/chat/making/direct";
-import { createDefaultConditions } from "../src/studio/conditions";
 import { handleRequest } from "../src/index";
 import { createScenesMaker } from "../src/engines/video/scenes/maker";
 import { ScenesClient, refreshScenesStatus } from "../src/engines/video/scenes/client";
@@ -21,10 +19,10 @@ import { FakeScenesService } from "./support/fake-scenes";
 import { PlanRunner } from "../src/studio/plan-runner";
 import type { FormatRegistry } from "../src/studio/registry";
 import type { FetchLike } from "../src/types";
+import { agentMakers } from "./support/agent-makers";
 import { authed, bodyOf, createTestEngine } from "./support/engine-harness";
 
 const HEART = "The heart pumps blood in two loops. The right side sends blood to the lungs; the left side sends it to the body.";
-const PRICE = { inputPerMillion: 0.1, outputPerMillion: 0.4 };
 
 interface Started {
   turnId: string;
@@ -48,7 +46,7 @@ function fakeConnector() {
   return { fetch, started };
 }
 
-async function setup(registry: FormatRegistry = createDefaultRegistry({ flashcards: { price: PRICE }, quiz: { price: PRICE } })) {
+async function setup(registry: FormatRegistry = createDefaultRegistry(agentMakers())) {
   const connector = fakeConnector();
   const engine = createTestEngine({ agent: { fetch: connector.fetch }, skills: createDefaultSkills(), registry });
   const queued: string[] = [];
@@ -111,7 +109,7 @@ describe("commands come from the registry", () => {
   });
 
   it("a new format becomes a command with nothing else changed", async () => {
-    const registry = createDefaultRegistry({ flashcards: { price: PRICE }, quiz: { price: PRICE } });
+    const registry = createDefaultRegistry(agentMakers());
     const quiz = registry.require("quiz");
     registry.register({ ...quiz, descriptor: { ...quiz.descriptor, id: "riddle", label: "riddle", aliases: [], blurb: "questions told as riddles" }, engine: { ...quiz.engine, type: "riddle" } } as never);
     const t = await setup(registry);
@@ -210,7 +208,7 @@ describe("one thing asked for in the chat opens its make sheet", () => {
   });
 
   it("a press that makes nothing leaves the sheet open", async () => {
-    const t = await setup(createDefaultRegistry({ flashcards: { price: PRICE }, quiz: { price: PRICE, api: false } }));
+    const t = await setup(createDefaultRegistry({ flashcards: agentMakers().flashcards }));
     const { reply } = await t.turn("/quiz the heart", async (turn) => void (await t.tool(turn, "make_item", QUIZ)));
     expect((await makeFromSheet(t, reply)).status).toBe(409);
     const stored = (await t.call(`/v1/chats/${t.chat.id}`)).body.messages.find((message: { id: string }) => message.id === reply.id);
@@ -256,7 +254,7 @@ describe("one thing asked for in the chat opens its make sheet", () => {
   });
 
   it("when nothing can make it, the sheet says why, the agent is told, and nothing is saved", async () => {
-    const t = await setup(createDefaultRegistry({ flashcards: { price: PRICE }, quiz: { price: PRICE, api: false } }));
+    const t = await setup(createDefaultRegistry({ flashcards: agentMakers().flashcards }));
     const { reply } = await t.turn("/quiz the heart", async (turn) => {
       const opened = await t.tool(turn, "make_item", QUIZ);
       expect(opened.text).toContain("can't be made on this computer now");
@@ -266,45 +264,6 @@ describe("one thing asked for in the chat opens its make sheet", () => {
     expect(sheet.issues.length).toBeGreaterThan(0);
     expect((await makeFromSheet(t, reply)).status).toBe(409);
     expect((await t.call(`/v1/projects/${t.project.id}/plans`)).body.plans).toEqual([]);
-  });
-});
-
-describe("Open Sourcebook's own model opens the same sheet", () => {
-  it("a /quiz answered by the make skill saves nothing and carries the sheet", async () => {
-    const registry = createDefaultRegistry({ flashcards: { price: PRICE }, quiz: { price: PRICE } });
-    const engine = createTestEngine({ skills: createDefaultSkills(), registry, answer: () => ({ reply: "Here is a five-question quiz on the loops.", item: QUIZ }) });
-    engine.deps.plans = new PlanRunner({ repos: engine.deps.repos, jobs: engine.deps.jobs, registry, schedule: async () => undefined });
-    const call = async (path: string, method = "GET", body?: unknown) => {
-      const response = await handleRequest(authed(path, { method, ...(body === undefined ? {} : { body }) }), engine.deps);
-      return { status: response.status, body: await bodyOf(response) };
-    };
-    const project = (await call("/v1/projects", "POST", { title: "Biology" })).body.project;
-    await call("/v1/sources", "POST", { text: HEART, projectId: project.id });
-    const chat = (await call(`/v1/projects/${project.id}/chats`, "POST", {})).body.chat;
-    const reply = (await call(`/v1/chats/${chat.id}/messages`, "POST", { text: "/quiz the heart" })).body.messages[1];
-    expect(reply.pieces[0]).toMatchObject({ kind: "text", text: "Here is a five-question quiz on the loops." });
-    expect(reply.pieces[1]).toMatchObject({ kind: "make", format: "quiz", title: QUIZ.title, state: "open" });
-    expect((await call(`/v1/projects/${project.id}/plans`)).body.plans).toEqual([]);
-  });
-
-  it("from a terminal the make skill makes it at once, as the agent does", async () => {
-    const registry = createDefaultRegistry({ flashcards: { price: PRICE }, quiz: { price: PRICE } });
-    const engine = createTestEngine({ skills: createDefaultSkills(), registry, answer: () => ({ reply: "Making a five-question quiz on the loops.", item: QUIZ }) });
-    const queued: string[] = [];
-    engine.deps.plans = new PlanRunner({ repos: engine.deps.repos, jobs: engine.deps.jobs, registry, schedule: async (id) => void queued.push(id) });
-    engine.deps.chat = new ChatService({ repos: engine.deps.repos, registry, skills: engine.deps.chat!.skills, conditions: createDefaultConditions(), plans: engine.deps.plans, provider: engine.deps.provider });
-    const call = async (path: string, method = "GET", body?: unknown) => {
-      const response = await handleRequest(authed(path, { method, ...(body === undefined ? {} : { body }) }), engine.deps);
-      return { status: response.status, body: await bodyOf(response) };
-    };
-    const project = (await call("/v1/projects", "POST", { title: "Biology" })).body.project;
-    await call("/v1/sources", "POST", { text: HEART, projectId: project.id });
-    const chat = (await call(`/v1/projects/${project.id}/chats`, "POST", {})).body.chat;
-    const reply = (await call(`/v1/chats/${chat.id}/messages`, "POST", { text: "/quiz the heart", from: "terminal" })).body.messages[1];
-    expect(reply.pieces[0]).toMatchObject({ kind: "text", text: "Making a five-question quiz on the loops." });
-    expect(reply.pieces[1]).toEqual({ kind: "plan", planId: expect.any(String), action: "created", made: "made" });
-    expect(reply.pieces.some((piece: { kind: string }) => piece.kind === "make")).toBe(false);
-    expect(queued).toHaveLength(1);
   });
 });
 
@@ -379,7 +338,7 @@ describe("making without the chat", () => {
   });
 
   it("refuses with the reason when nothing can make it", async () => {
-    const t = await setup(createDefaultRegistry({ flashcards: { price: PRICE }, quiz: { price: PRICE, api: false } }));
+    const t = await setup(createDefaultRegistry({ flashcards: agentMakers().flashcards }));
     const made = await t.call(`/v1/projects/${t.project.id}/make`, "POST", { format: "quiz" });
     expect(made.status).toBe(409);
     expect(made.body.error).toBe("cannot_make_now");
@@ -395,7 +354,7 @@ describe("a video that will have no sound says so, in the maker's own words, whe
     const service = new FakeScenesService({ voice: { id: "silent", label: "No voice (made without sound)", real: false, note: NOTE } });
     const client = new ScenesClient({ url: "http://127.0.0.1:8670", token: service.token }, service.fetch);
     await refreshScenesStatus(client);
-    const registry = createDefaultRegistry({ flashcards: { price: PRICE }, quiz: { price: PRICE }, video: { makers: [createScenesMaker({ client, pollMs: 0, sleep: async () => undefined })] } });
+    const registry = createDefaultRegistry({ ...agentMakers(), video: { makers: [createScenesMaker({ client, pollMs: 0, sleep: async () => undefined })] } });
     return setup(registry);
   }
 

@@ -141,7 +141,7 @@ export class MakerRegistry<Settings extends { maker?: string }, Payload = unknow
     const resolved = this.resolve(settings);
     if ("missing" in resolved) {
       return resolved.missing === OPEN_PICK
-        ? [`nothing here can make a ${this.thing}: connect your agent (start the connector on this computer) or add a model API key`]
+        ? [`nothing here can make a ${this.thing}: connect your agent (start the connector on this computer and sign in to your agent)`]
         : [`its maker "${resolved.missing}" is not set up here: pick another maker`];
     }
     return resolved.maker.issues?.(settings) ?? [];
@@ -285,7 +285,7 @@ function isMadeBlueprint(value: unknown): value is MadeBlueprint {
 /** A stored item whose maker is not set up here fails with that said, never as another maker. */
 export function missingMaker(thing: string, id: string): JobFailure {
   return id === OPEN_PICK
-    ? new JobFailure(`Nothing on this engine can make a ${thing}: no agent is connected and no model API key is set.`, false, "no_maker")
+    ? new JobFailure(`Nothing on this engine can make a ${thing}: no agent is connected.`, false, "no_maker")
     : new JobFailure(`The ${thing} maker "${id}" is not set up on this engine.`, false, "maker_missing");
 }
 

@@ -6,22 +6,20 @@
  * told how to do the same.
  */
 import { describe, expect, it } from "vitest";
-import { ANSWER_SYSTEM_PROMPT, readAnswer } from "../src/chat/answer";
+import { readAnswer } from "../src/chat/answer";
 import { agentSystemPrompt } from "../src/chat/agent/prompt";
 import { createDefaultTools } from "../src/chat/agent/default-tools";
 import { MAX_MAP_NODES } from "../src/chat/blocks";
 import { createDefaultSkills } from "../src/chat/default-skills";
 import { createMindMapSkill, MIND_MAP_GUIDE } from "../src/chat/mind-map";
 import { pieceKinds } from "../src/chat/pieces";
-import { ROUTER_SYSTEM_PROMPT } from "../src/chat/router";
 import { SkillRegistry } from "../src/chat/skills";
 import { blockGuide } from "../src/chat/writing";
 import { handleRequest } from "../src/index";
 import type { Passage } from "../src/sources/passages";
 import { createDefaultConditions } from "../src/studio/conditions";
 import { createDefaultRegistry } from "../src/studio/default-registry";
-import type { StructuredGenerationRequest } from "../src/types";
-import { authed, bodyOf, createTestEngine, type ProviderAnswer } from "./support/engine-harness";
+import { authed, bodyOf, createTestEngine } from "./support/engine-harness";
 
 const passages: Passage[] = [
   { id: "c1", label: "S1#1", sourceId: "s1", text: "Plants make glucose from carbon dioxide and water. The energy comes from sunlight, caught by chlorophyll." },
@@ -45,7 +43,7 @@ const MAP = {
 
 describe("the mindmap block", () => {
   it("reads each idea with its cites and each link, the central idea first", () => {
-    const read = readAnswer({ blocks: [{ kind: "paragraph", text: "Light drives it all." }, MAP] }, passages, [], { strict: true });
+    const read = readAnswer({ blocks: [{ kind: "paragraph", text: "Light drives it all." }, MAP] }, passages, { strict: true });
     expect(read.problems).toEqual([]);
     expect(read.badQuotes).toEqual([]);
     const block = read.reply.pieces[1] as unknown as Record<string, unknown>;
@@ -85,9 +83,7 @@ describe("the mindmap block", () => {
           },
         ],
       },
-      passages,
-      [],
-      { strict: true },
+      passages, { strict: true },
     );
     expect(read.badQuotes).toEqual([{ passage: "S1#2", quote: "oxygen is eaten" }]);
     const block = read.reply.pieces[0] as unknown as { nodes: unknown[]; links: unknown[] };
@@ -96,7 +92,7 @@ describe("the mindmap block", () => {
   });
 
   it("sends back a map that is not one: too few ideas, a repeated id, a link to nowhere, an idea linked to nothing, too many ideas", () => {
-    const problems = (block: Record<string, unknown>) => readAnswer({ blocks: [{ kind: "mindmap", ...block }] }, passages, [], { strict: true }).problems;
+    const problems = (block: Record<string, unknown>) => readAnswer({ blocks: [{ kind: "mindmap", ...block }] }, passages, { strict: true }).problems;
     expect(problems({ nodes: [{ id: "p", text: "Photosynthesis" }] })).toEqual([
       "Block 1 (mindmap): it needs `nodes`: the central idea and at least one more, each with an `id` and `text`.",
     ]);
@@ -125,8 +121,8 @@ describe("the mindmap block", () => {
 
 const PHOTOSYNTHESIS = "Plants make glucose from carbon dioxide and water. The energy comes from sunlight, caught by chlorophyll.";
 
-async function setup(answer: ProviderAnswer, skills = new SkillRegistry().register(createMindMapSkill())) {
-  const engine = createTestEngine({ answer, skills });
+async function setup(skills = new SkillRegistry().register(createMindMapSkill())) {
+  const engine = createTestEngine({ skills });
   const call = async (path: string, method = "GET", body?: unknown) => {
     const response = await handleRequest(authed(path, { method, ...(body === undefined ? {} : { body }) }), engine.deps);
     return { status: response.status, body: await bodyOf(response) };
@@ -137,34 +133,9 @@ async function setup(answer: ProviderAnswer, skills = new SkillRegistry().regist
   return { engine, call, chat };
 }
 
-/** The label the prompt gave the passage starting with `text`. */
-function labelOf(request: StructuredGenerationRequest, text: string): string {
-  const match = new RegExp(`\\[(P\\d+)\\][^\\n]*\\n${text.slice(0, 20)}`).exec(request.userPrompt);
-  if (!match) throw new Error(`no passage starting "${text.slice(0, 20)}" in the prompt`);
-  return match[1];
-}
-
-function mapFrom(request: StructuredGenerationRequest) {
-  const label = labelOf(request, PHOTOSYNTHESIS);
-  return {
-    blocks: [
-      { kind: "paragraph", text: "Sunlight powers it all." },
-      {
-        kind: "mindmap",
-        nodes: [
-          { id: "p", text: "Photosynthesis", cites: [{ passage: label, quote: "Plants make glucose" }] },
-          { id: "light", text: "Sunlight", cites: [{ passage: label, quote: "The energy comes from sunlight" }] },
-        ],
-        links: [{ from: "light", to: "p", text: "powers" }],
-      },
-    ],
-    covered: true,
-  };
-}
-
 describe("the mind map skill", () => {
   it("is a command with its own button words, offered only in the chat", async () => {
-    const t = await setup(() => ({}));
+    const t = await setup();
     const listed = (await t.call("/v1/skills")).body;
     expect(listed.commands).toEqual([
       {
@@ -182,32 +153,6 @@ describe("the mind map skill", () => {
     expect(words).toEqual(expect.arrayContaining(["plan", "teachback", "mindmap"]));
   });
 
-  it("alone, maps the whole of the sources, and answers with a cited mindmap block", async () => {
-    const t = await setup((request) => (request.systemPrompt === ANSWER_SYSTEM_PROMPT ? mapFrom(request) : {}));
-    const reply = (await t.call(`/v1/chats/${t.chat.id}/messages`, "POST", { text: "/mindmap" })).body.messages[1];
-    expect(reply.skill).toBe("mindMap");
-    expect(reply.pieces[1]).toMatchObject({ kind: "mindmap", nodes: [{ id: "p", cites: [0] }, { id: "light", cites: [1] }], links: [{ from: "light", to: "p", text: "powers" }] });
-    expect(reply.cites).toHaveLength(2);
-    const prompt = t.engine.provider.calls.find((request) => request.systemPrompt === ANSWER_SYSTEM_PROMPT)!.userPrompt;
-    expect(prompt).toContain("the main ideas across the sources");
-    expect(prompt).toContain(MIND_MAP_GUIDE);
-  });
-
-  it("with a topic, finds the passages from the topic and says to map it", async () => {
-    const t = await setup((request) => (request.systemPrompt === ANSWER_SYSTEM_PROMPT ? mapFrom(request) : {}));
-    await t.call(`/v1/chats/${t.chat.id}/messages`, "POST", { text: "/mindmap where the energy comes from" });
-    const prompt = t.engine.provider.calls.find((request) => request.systemPrompt === ANSWER_SYSTEM_PROMPT)!.userPrompt;
-    expect(prompt).toContain("a mind map of what the message names");
-    expect(prompt.split("Message:\n").at(-1)).toBe("where the energy comes from");
-  });
-
-  it("is chosen by the router when the person asks plainly", async () => {
-    const t = await setup((request) => (request.systemPrompt === ROUTER_SYSTEM_PROMPT ? { use: "mindMap" } : request.systemPrompt === ANSWER_SYSTEM_PROMPT ? mapFrom(request) : {}));
-    const reply = (await t.call(`/v1/chats/${t.chat.id}/messages`, "POST", { text: "How does it all fit together?" })).body.messages[1];
-    expect(reply.skill).toBe("mindMap");
-    const router = t.engine.provider.calls.find((request) => request.systemPrompt === ROUTER_SYSTEM_PROMPT)!.userPrompt;
-    expect(router).toContain("- mindMap: Lays out the main ideas");
-  });
 });
 
 describe("the person's agent", () => {

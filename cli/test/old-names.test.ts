@@ -25,12 +25,12 @@ test("the shim sets each new name from its old one, and a new name that is set w
 });
 
 test("a file the launcher writes gets new names only", () => {
-  assert.deepEqual(underNewNames({ GEMINI_API_KEY: "g", RE_CLIENT_TOKEN: "old", RE_BROWSER_GATE: "off", OPENSOURCEBOOK_BROWSER_GATE: "on" }), { GEMINI_API_KEY: "g", OPENSOURCEBOOK_BROWSER_GATE: "on", OPENSOURCEBOOK_CLIENT_TOKEN: "old" });
+  assert.deepEqual(underNewNames({ JINA_API_KEY: "g", RE_CLIENT_TOKEN: "old", RE_BROWSER_GATE: "off", OPENSOURCEBOOK_BROWSER_GATE: "on" }), { JINA_API_KEY: "g", OPENSOURCEBOOK_BROWSER_GATE: "on", OPENSOURCEBOOK_CLIENT_TOKEN: "old" });
 });
 
 test("a setting is read by its new name, else by its old one", () => {
   assert.equal(settingOf({ RE_ENGINE_INSPECTOR: "1" }, "OPENSOURCEBOOK_ENGINE_INSPECTOR"), "1");
   assert.equal(settingOf({ RE_ENGINE_INSPECTOR: "1", OPENSOURCEBOOK_ENGINE_INSPECTOR: "0" }, "OPENSOURCEBOOK_ENGINE_INSPECTOR"), "0");
   assert.equal(settingOf({}, "OPENSOURCEBOOK_ENGINE_INSPECTOR"), undefined);
-  assert.equal(settingOf({ DEEPSEEK_API_KEY: "k" }, "DEEPSEEK_API_KEY"), "k");
+  assert.equal(settingOf({ ELEVENLABS_API_KEY: "k" }, "ELEVENLABS_API_KEY"), "k");
 });

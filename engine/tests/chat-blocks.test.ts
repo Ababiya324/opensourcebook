@@ -32,9 +32,7 @@ describe("reply blocks", () => {
         ],
         covered: true,
       },
-      passages,
-      [],
-      { strict: true },
+      passages, { strict: true },
     );
     expect(read.badQuotes).toEqual([]);
     expect(read.problems).toEqual([]);
@@ -51,7 +49,7 @@ describe("reply blocks", () => {
   });
 
   it("drops a failing cite from its item and marks only that item", () => {
-    const read = readAnswer({ blocks: [{ kind: "bullets", items: [{ text: "A", cites: [{ passage: "S1#1", quote: "not there" }] }, { text: "B", cites: [{ passage: "S1#1", quote: "final covers everything" }] }] }] }, passages, [], { strict: true });
+    const read = readAnswer({ blocks: [{ kind: "bullets", items: [{ text: "A", cites: [{ passage: "S1#1", quote: "not there" }] }, { text: "B", cites: [{ passage: "S1#1", quote: "final covers everything" }] }] }] }, passages, { strict: true });
     expect(read.badQuotes).toEqual([{ passage: "S1#1", quote: "not there" }]);
     expect((read.reply.pieces[0] as { items: unknown[] }).items).toEqual([
       { text: "A", cites: [], unchecked: true },
@@ -68,20 +66,20 @@ describe("reply blocks", () => {
   });
 
   it("keeps the cites of earlier calls at their numbers", () => {
-    const first = readAnswer({ blocks: [{ kind: "paragraph", text: "x", cites: [{ passage: "S2#1", quote: "difference quotient" }] }] }, passages, [], { strict: true });
-    const second = readAnswer({ blocks: [{ kind: "paragraph", text: "y", cites: [{ passage: "S1#1", quote: "final covers everything" }, { passage: "S2#1", quote: "difference quotient" }] }] }, passages, [], { strict: true, cites: first.reply.cites });
+    const first = readAnswer({ blocks: [{ kind: "paragraph", text: "x", cites: [{ passage: "S2#1", quote: "difference quotient" }] }] }, passages, { strict: true });
+    const second = readAnswer({ blocks: [{ kind: "paragraph", text: "y", cites: [{ passage: "S1#1", quote: "final covers everything" }, { passage: "S2#1", quote: "difference quotient" }] }] }, passages, { strict: true, cites: first.reply.cites });
     expect(second.reply.pieces[0]).toMatchObject({ cites: [1, 0] });
     expect(second.reply.cites?.[0]).toEqual(first.reply.cites?.[0]);
   });
 
   it("reads an unknown kind with words as a paragraph, and says what can't be shown", () => {
-    const read = readAnswer({ blocks: [{ kind: "poem", text: "Roses." }, { kind: "bullets", items: [] }, { kind: "table", header: ["Only"] }] }, passages, [], { strict: true });
+    const read = readAnswer({ blocks: [{ kind: "poem", text: "Roses." }, { kind: "bullets", items: [] }, { kind: "table", header: ["Only"] }] }, passages, { strict: true });
     expect(read.reply.pieces).toEqual([{ kind: "text", text: "Roses.", cites: [] }]);
     expect(read.problems).toEqual([expect.stringContaining("Block 2 (bullets)"), expect.stringContaining("Block 3 (table)")]);
   });
 
   it("keeps what the writer adds apart: a background block carries no cite and says it is not from the sources", () => {
-    const read = readAnswer({ blocks: [{ kind: "background", text: "Such a value is usually read as a large gap.", cites: [{ passage: "S1#1", quote: "Midterm covers" }] }] }, passages, [], { strict: true });
+    const read = readAnswer({ blocks: [{ kind: "background", text: "Such a value is usually read as a large gap.", cites: [{ passage: "S1#1", quote: "Midterm covers" }] }] }, passages, { strict: true });
     expect(read.reply.pieces).toEqual([{ kind: "background", text: "Such a value is usually read as a large gap." }]);
     expect(createBlockKinds().asText(read.reply.pieces[0] as unknown as Record<string, unknown>)).toContain("Background, not from the sources");
     expect(blockGuide()).toContain('- "background": What you add that the sources do not say');

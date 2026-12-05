@@ -1,64 +1,18 @@
-/** LLM provider interface shared by every adapter and the router. */
-import type { ByteDepth } from "../cards/blocks";
+/** What a call to a model or service reports to the usage log, and the fetch every call is made with. */
 import type { MediaTask } from "./media";
 
 export type ProviderTask = "planning" | "section" | "repair" | "youtube" | "research" | "longContext" | "chat";
 
-export interface StructuredGenerationRequest {
-  systemPrompt: string;
-  userPrompt: string;
-  /** Routing hint; it is never logged or sent as user content. */
-  task?: ProviderTask;
-  depth?: ByteDepth;
-  /** Provider-specific request hint; it is never logged. */
-  grounding?: boolean;
-  youtubeURL?: string;
-}
-
-export interface StructuredProvider {
-  readonly name: string;
-  generateJSON<T>(request: StructuredGenerationRequest): Promise<T>;
-  generateYouTubeJSON?<T>(request: StructuredGenerationRequest & { youtubeURL: string }): Promise<T>;
-  generateGroundedJSON?<T>(request: StructuredGenerationRequest): Promise<T>;
-}
-
 export interface FetchLike {
   (input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
-}
-
-
-export interface ImageDescription {
-  title?: string;
-  caption?: string;
-  /** Text visible inside the image (OCR), when the provider can read it. */
-  textContent?: string;
-}
-
-/**
- * Optional vision capability on top of StructuredProvider. The base contract
- * is text-in/JSON-out and cannot accept image bytes, so image description
- * rides on this extension; providers without it are skipped with an honest
- * limitation.
- */
-export interface ImageDescribingProvider extends StructuredProvider {
-  describeImage?(bytes: ArrayBuffer, contentType: string): Promise<ImageDescription | undefined>;
 }
 
 export interface AudioTranscription {
   text?: string;
   /** BCP-47 language tag when the provider reports one; surfaced in metadata. */
   language?: string;
-  /** Optional provenance such as faster-whisper; provider adapters may omit it. */
+  /** Optional provenance such as faster-whisper. */
   source?: string;
-}
-
-/**
- * Optional transcription capability on top of StructuredProvider. Providers
- * without it are skipped with an honest limitation; the sidecar is attempted
- * before this provider path.
- */
-export interface AudioTranscribingProvider extends StructuredProvider {
-  transcribeAudio?(bytes: ArrayBuffer, contentType: string): Promise<AudioTranscription | undefined>;
 }
 
 /**

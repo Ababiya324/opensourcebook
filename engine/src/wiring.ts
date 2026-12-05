@@ -1,7 +1,7 @@
 /**
  * Builds what the routes and the queue consumer use from the worker's env:
- * stores, repositories, the source service, the registry, the provider
- * factory and the job runners. Tests build the same `EngineDeps` from
+ * stores, repositories, the source service, the registry and the
+ * job runners. Tests build the same `EngineDeps` from
  * fakes; nothing below the routes reads `env`.
  */
 import { AssetStore } from "./assets";
@@ -12,14 +12,6 @@ import { sendToLane } from "./jobs/lanes";
 import { keepJobsSoon, type AgentCheck, type VoiceCheck } from "./jobs/keeper";
 import { D1GenerationJobStore } from "./jobs/d1-store";
 import type { GenerationJobStore, JobQueueMessageBody } from "./jobs/types";
-import { createDeepSeekProvider } from "./providers/deepseek";
-import { createGeminiProvider } from "./providers/gemini";
-import { createOpenAlexProvider } from "./providers/openalex";
-import { createOpenRouterProvider } from "./providers/openrouter";
-import { MODEL_PRICES } from "./providers/prices";
-import { priceFor } from "./providers/usage";
-import { createProviderRouter } from "./providers/router";
-import { researchSource } from "./research";
 import { SourceService } from "./sources/service";
 import { DEFAULT_TURN_TIMEOUT_MS, isLoopback, type AgentConfig, type TurnPick } from "./chat/agent/connector";
 import { picksByScope } from "./chat/planning/commit";
@@ -47,10 +39,7 @@ import type {
   BrowserBindingLike,
   BrowserRenderingBindingLike,
   FetchLike,
-  ModelPrice,
   R2BucketLike,
-  StructuredProvider,
-  UsageSink,
   WorkerEnv,
   WorkerExecutionContext,
 } from "./types";
@@ -72,8 +61,6 @@ export interface EngineDeps {
   videoMakers?: VideoMakerRegistry;
   /** The R2 bucket behind /v1/assets and /v1/uploads; absent disables both. */
   bucket?: R2BucketLike;
-  /** Builds a provider whose every call reports to `usage`; undefined when no key is set. */
-  provider(usage: UsageSink): StructuredProvider | undefined;
   /** Job kind → runner. */
   runners: Record<string, JobRunner>;
   /** Without a queue, a job runs in the background of the request that scheduled it. */
@@ -115,31 +102,17 @@ export function depsForEnv(env: WorkerEnv): EngineDeps | undefined {
     // This computer's reading tools (a browser, text in pictures, speech to text, captions), through the launcher.
     ...(localTools ? { local: localTools } : {}),
   });
-  const openAlex = () =>
-    createOpenAlexProvider({
-      fetchImpl,
-      ...(env.OPENALEX_BASE_URL ? { baseURL: env.OPENALEX_BASE_URL } : {}),
-      ...(env.OPENALEX_MAILTO ? { mailto: env.OPENALEX_MAILTO } : {}),
-    });
-  // Cost estimates are priced for the model that writes flashcards, quiz and video text.
-  const price = writingModelPrice(env);
   // Video makers (DECISIONS #54, #69); each is set up only when its own config is. With none, video is not made here.
   const makers = videoMakersFromEnv(env, fetchImpl, madeInFrom(repos, "video", () => registry.descriptor("video")), drawFasterFrom(repos));
-  // Flashcards and quizzes: the person's own agent when it is connected, and Open Sourcebook's own writer when a model key is set.
+  // Flashcards, quizzes, audio and guides: the person's own agent, when it is connected.
   const work = agentWorkFromEnv(env, fetchImpl);
-  const api = createProvider(env, fetchImpl, { record: () => undefined }) !== undefined;
   // Audio: written by the person's agent, voiced by the scenes service on this computer (the same service as videos).
   const scenes = scenesClientFromEnv(env, fetchImpl);
   const voice = scenes ? new AudioVoiceClient(scenes.config, fetchImpl) : undefined;
-  const itemMakers = { api, ...(env.ITEM_MAKER_DEFAULT?.trim() ? { defaultMaker: env.ITEM_MAKER_DEFAULT.trim() } : {}) };
+  const itemMakers = env.ITEM_MAKER_DEFAULT?.trim() ? { defaultMaker: env.ITEM_MAKER_DEFAULT.trim() } : {};
   const registry = createDefaultRegistry({
-    flashcards: {
-      research: (source, services) => researchSource(source, services.provider, openAlex()),
-      ...(price ? { price } : {}),
-      ...itemMakers,
-      ...(work ? { makers: [createAgentFlashcardsMaker({ work })] } : {}),
-    },
-    quiz: { ...(price ? { price } : {}), ...itemMakers, ...(work ? { makers: [createAgentQuizMaker({ work })] } : {}) },
+    flashcards: { ...itemMakers, ...(work ? { makers: [createAgentFlashcardsMaker({ work })] } : {}) },
+    quiz: { ...itemMakers, ...(work ? { makers: [createAgentQuizMaker({ work })] } : {}) },
     ...(makers.length > 0 ? { video: { makers, ...videoMakerDefault(env) } } : {}),
     audio: { ...(voice ? { voice } : {}), ...(work && voice ? { makers: [createAgentAudioMaker({ work, voice })] } : {}) },
     // A guide: written by the person's agent; nothing else to make, the page is drawn from it.
@@ -147,7 +120,6 @@ export function depsForEnv(env: WorkerEnv): EngineDeps | undefined {
   });
   const localFiles = localFilesFromEnv(env, fetchImpl);
   const sources = new SourceService({ repos, extractor, uploads, assets, ...(localFiles ? { localFiles } : {}) });
-  const provider = (usage: UsageSink) => createProvider(env, fetchImpl, usage);
   const jobs = new D1GenerationJobStore(env.OPENSOURCEBOOK_JOB_DB);
   const deps: EngineDeps = {
     clientToken: env.OPENSOURCEBOOK_CLIENT_TOKEN,
@@ -158,13 +130,11 @@ export function depsForEnv(env: WorkerEnv): EngineDeps | undefined {
     registry,
     videoMakers: registeredVideoMakers(registry),
     ...(env.OPENSOURCEBOOK_ASSETS ? { bucket: env.OPENSOURCEBOOK_ASSETS } : {}),
-    provider,
     runners: {
       output: new OutputJobRunner({
         repos,
         registry,
         sources,
-        provider,
         assets,
         fetch: fetchImpl,
         sourceFetch: defaultFetch,
@@ -206,7 +176,6 @@ export function depsForEnv(env: WorkerEnv): EngineDeps | undefined {
     skills: createDefaultSkills(),
     conditions: plans.conditions,
     plans,
-    provider,
     ...(agent ? { agent } : {}),
     workDefault: async () => deps.videoMakers?.default()?.defaultAgent?.(),
   });
@@ -452,56 +421,6 @@ export function keepJobsInBackground(deps: EngineDeps, ctx: WorkerExecutionConte
 
 export function consumerOptions(deps: EngineDeps): JobConsumerOptions {
   return { ...deps.consumer, store: deps.jobs, runners: deps.runners };
-}
-
-/** The August provider selection, with every adapter reporting to `usage`. */
-function createProvider(env: WorkerEnv, fetchImpl: FetchLike, usageSink: UsageSink): StructuredProvider | undefined {
-  const gemini = env.GEMINI_API_KEY
-    ? createGeminiProvider({ apiKey: env.GEMINI_API_KEY, model: env.GEMINI_MODEL, baseURL: env.GEMINI_BASE_URL, fetchImpl, usageSink, prices: MODEL_PRICES })
-    : undefined;
-  const deepseek = env.DEEPSEEK_API_KEY
-    ? createDeepSeekProvider({ apiKey: env.DEEPSEEK_API_KEY, model: env.DEEPSEEK_MODEL, baseURL: env.DEEPSEEK_BASE_URL, fetchImpl, usageSink, prices: MODEL_PRICES })
-    : undefined;
-  const openrouter = env.OPENROUTER_API_KEY
-    ? createOpenRouterProvider({
-        apiKey: env.OPENROUTER_API_KEY,
-        model: env.OPENROUTER_MODEL,
-        baseURL: env.OPENROUTER_BASE_URL,
-        fetchImpl,
-        usageSink,
-        prices: MODEL_PRICES,
-      })
-    : undefined;
-  if (!gemini && !deepseek && !openrouter) return undefined;
-  if (env.GENERATION_PROVIDER === "gemini") return gemini ?? deepseek ?? openrouter;
-  if (env.GENERATION_PROVIDER === "deepseek") return deepseek ?? gemini ?? openrouter;
-  return createProviderRouter({ gemini, deepseek, openrouter });
-}
-
-/**
- * The model that writes flashcard and quiz text, as `createProvider` picks it:
- * the configured provider when GENERATION_PROVIDER names one, otherwise the
- * router's text order (DeepSeek, then OpenRouter, then Gemini). Undefined
- * when that provider has no key or no model set; an estimate is then flagged
- * unpriced.
- */
-export function writingModel(env: WorkerEnv): string | undefined {
-  const gemini = { key: env.GEMINI_API_KEY, model: env.GEMINI_MODEL };
-  const deepseek = { key: env.DEEPSEEK_API_KEY, model: env.DEEPSEEK_MODEL };
-  const openrouter = { key: env.OPENROUTER_API_KEY, model: env.OPENROUTER_MODEL };
-  const order =
-    env.GENERATION_PROVIDER === "gemini"
-      ? [gemini, deepseek, openrouter]
-      : env.GENERATION_PROVIDER === "deepseek"
-        ? [deepseek, gemini, openrouter]
-        : [deepseek, openrouter, gemini];
-  return order.find((provider) => provider.key)?.model;
-}
-
-/** The price in force today for `writingModel`, from the price table. */
-export function writingModelPrice(env: WorkerEnv, at: Date = new Date()): ModelPrice | undefined {
-  const model = writingModel(env);
-  return model ? priceFor(MODEL_PRICES, model, at) : undefined;
 }
 
 /**
