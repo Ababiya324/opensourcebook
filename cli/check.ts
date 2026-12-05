@@ -4,6 +4,7 @@
  * so the wording is tested without this computer.
  */
 import { carryOldNames } from "./old-names.ts";
+import { keyHomeOf } from "./apikey.ts";
 import { stateFolder } from "./state.ts";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -214,10 +215,12 @@ async function agentFacts(root: string, env: NodeJS.ProcessEnv): Promise<AgentFa
   try {
     const registry = (await import(pathToFileURL(join(root, "services", "agent-connector", "src", "agents", "registry.ts")).href)) as {
       agentBins(env: NodeJS.ProcessEnv): Record<string, string | undefined>;
-      createDefaultAgents(bins: Record<string, string | undefined>): { list(): Array<{ id: string; label: string; signIn?: string; info(): Promise<Omit<AgentFacts, "id" | "label" | "signIn">> }> };
+      createDefaultAgents(bins: Record<string, string | undefined>, keys: object, settings: { keyHome?: string }): { list(): Array<{ id: string; label: string; signIn?: string; takesKey?: boolean; info(): Promise<Omit<AgentFacts, "id" | "label" | "signIn">> }> };
     };
-    const agents = registry.createDefaultAgents(registry.agentBins(env)).list();
-    return await Promise.all(agents.map(async (a) => ({ id: a.id, label: a.label, ...(a.signIn ? { signIn: a.signIn } : {}), ...(await a.info()) })));
+    const agents = registry.createDefaultAgents(registry.agentBins(env), {}, { keyHome: keyHomeOf(stateFolder(root, env)) }).list();
+    const facts = await Promise.all(agents.map(async (a) => ({ takesKey: a.takesKey, fact: { id: a.id, label: a.label, ...(a.signIn ? { signIn: a.signIn } : {}), ...(await a.info()) } })));
+    // A pasted API key is something set up in the app, not a program to install: told only once there is one.
+    return facts.filter(({ takesKey, fact }) => !takesKey || fact.installed).map(({ fact }) => fact);
   } catch (error) {
     return { error: error instanceof Error ? error.message.split("\n")[0]! : String(error) };
   }

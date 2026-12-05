@@ -24,10 +24,15 @@ OpenRouter works through OpenCode. Connect OpenRouter inside OpenCode with your 
 
 ## Use an API key
 
-You do not need a key when your agent is signed in on a plan. A key of your own works too, billed to you by its provider as API use. A key runs through OpenCode as your agent, so it makes everything, videos included.
+You do not need a key when your agent is signed in on a plan. A key of your own works too, billed to you by its provider as API use. It makes everything, videos included.
 
-- **Coming in 0.3.1: Use an API key.** Paste a key from OpenRouter, DeepSeek, OpenAI, Anthropic or others in the app, and it sets up OpenCode with that key's models in the picker ([Roadmap](../ROADMAP.md#031-fixes-now)).
-- **Today.** Connect the key's provider inside OpenCode yourself, as in [OpenRouter](#openrouter) above, and pick OpenCode as your agent.
+1. In Setup, or Settings › Providers, pick **API key**.
+2. Choose who your key is from (OpenRouter, DeepSeek, OpenAI, Anthropic, Google Gemini, Mistral, Groq or xAI) and paste it. No key yet? The link beside the box opens the provider's page for making one. Or pick **Free models to try**, which need no key.
+3. Save. The first time, Open Sourcebook sets up what runs the key on its own, in a minute or two. Then the model pickers list that key's models.
+
+Your key is kept in a file on your computer that only you can read, and is sent only to the provider it is from. Behind the scenes it runs through OpenCode, which Open Sourcebook installs in its own folder: nothing to install yourself, and an OpenCode of your own is left alone. A real answer on a real key has not been run for the record yet ([What works](../LIMITS.md#supported-agents)).
+
+If you already use OpenCode with a provider connected, picking OpenCode as your agent works as well, as in [OpenRouter](#openrouter) above.
 
 ## Local models
 

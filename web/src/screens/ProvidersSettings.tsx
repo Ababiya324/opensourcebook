@@ -8,6 +8,7 @@ import { ProviderMark } from "../design/ProviderMark";
 import { Switch } from "../design/ui";
 import { aToZ } from "../make/makerKey";
 import { said, tone } from "../project/providers";
+import { KeyForm } from "../firstrun/KeyForm";
 import { SectionHead } from "./settings/SectionHead";
 import { useNarrow } from "./settings/useNarrow";
 
@@ -60,7 +61,7 @@ export function ProvidersSettings({
           )
         }
       >
-        Your own agents answer the chat and make things, on your computer and with your own sign-in. Open Sourcebook never holds their credentials.
+        Your own agents answer the chat and make things, on your computer, with your own sign-in or an API key you paste in. Open Sourcebook never holds their sign-ins.
       </SectionHead>
       {body}
     </>
@@ -172,6 +173,15 @@ function Command({ text }: { text: string }) {
  * once with its own command) and a check-again.
  */
 function Setup({ provider: p, checking, onCheck }: { provider: Provider; checking: boolean; onCheck: () => void }) {
+  // One that runs on a pasted key: the box for the key, whatever its state, to save, change or remove it.
+  if (p.takesKey) {
+    return (
+      <div className="pv-setup">
+        {p.state !== "ready" && <p>Paste an API key from a model provider, or try free models with no key.</p>}
+        <KeyForm onReady={onCheck} />
+      </div>
+    );
+  }
   if (p.state === "ready") return null;
   const install = p.state === "missing" ? p.install : undefined;
   return (
@@ -243,7 +253,7 @@ function ProviderDetail({ provider: p, chatPick, checking, onChange, onCheck }: 
             <h4>Account</h4>
             <p className="pv-d">
               {p.state === "ready"
-                ? (p.detail ?? `Signed in on your computer. ${p.label} answers with your own account; Open Sourcebook never holds its credentials.`)
+                ? (p.detail ?? (p.takesKey ? "Your key is saved on this computer." : `Signed in on your computer. ${p.label} answers with your own account; Open Sourcebook never holds its credentials.`))
                 : `Sign in on your computer with the command below, then check again.`}
             </p>
           </section>

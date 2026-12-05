@@ -27,6 +27,8 @@ export interface Maker {
 }
 
 export const marks = {
+  // Open Sourcebook's own drawing of a key, for an API key the person pastes in (./apikey.ts), in the text's colour.
+  key: { path: "M7 7a5 5 0 1 1 0 10a5 5 0 1 1 0-10zM7 10a2 2 0 1 0 0 4a2 2 0 1 0 0-4zM11 11h11v2h-2v3h-2v-3h-7z" },
   // Simple Icons 16.38.1 `cursor` (drawn from cursor.com/brand), black in the brand, so in the text's colour.
   cursor: { path: "M11.503.131 1.891 5.678a.84.84 0 0 0-.42.726v11.188c0 .3.162.575.42.724l9.609 5.55a1 1 0 0 0 .998 0l9.61-5.55a.84.84 0 0 0 .42-.724V6.404a.84.84 0 0 0-.42-.726L12.497.131a1.01 1.01 0 0 0-.996 0M2.657 6.338h18.55c.263 0 .43.287.297.515L12.23 22.918c-.062.107-.229.064-.229-.06V12.335a.59.59 0 0 0-.295-.51l-9.11-5.257c-.109-.063-.064-.23.061-.23" },
   // LobeHub Icons 1.105.0 `antigravity` (github.com/lobehub/lobe-icons, MIT), Google Antigravity's own mark, one colour in

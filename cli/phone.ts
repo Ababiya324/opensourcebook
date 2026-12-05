@@ -21,6 +21,10 @@
  *   POST   /launcher/voices/:id/install       installs it
  *   GET    /launcher/agents/:id/sign-in       how signing in to an agent from the setup screen is going
  *   POST   /launcher/agents/:id/sign-in       starts the agent's own sign-in, which opens the browser
+ *   GET    /launcher/api-key                  the providers an API key can be for, which one is kept, and setting up what runs it (cli/apikey.ts)
+ *   POST   /launcher/api-key                  { provider, key? }: keeps the key (never sent back) and sets up what runs it
+ *   DELETE /launcher/api-key                  forgets the key
+ *   POST   /launcher/api-key/install          sets up what runs it again, after a try that failed
  *   GET    /launcher/backups                  the weekly backup: on or off, how many are kept, the last one (cli/backups.ts)
  *   POST   /launcher/backups/on|off           turns it on (backing up now when one is due) or off
  *   POST   /launcher/backups/keep/:n          keeps the newest n
@@ -46,6 +50,7 @@ import type { OpenCodes, RunKeys } from "./opener.ts";
 import type { SetupRow } from "./check.ts";
 import { keepOf, MAX_KEEP, type BackupSchedule } from "./backups.ts";
 import { UnknownAgent, type AgentSignIns } from "./signin.ts";
+import { BadKey, type ApiKeys } from "./apikey.ts";
 import type { VoiceInstalls } from "./voice.ts";
 import { CannotUpdate, type Updates } from "./updates.ts";
 import { PairingCodes } from "./pairing.ts";
@@ -111,6 +116,8 @@ export interface PhoneOptions {
   voices?: VoiceInstalls;
   /** The agents' own sign-ins, which the setup screen's button starts (cli/signin.ts). */
   signIns?: AgentSignIns;
+  /** An API key the person pastes in, and setting up what runs it (cli/apikey.ts). */
+  apiKeys?: ApiKeys;
   /** What this computer has and lacks, for first-time setup (cli/check.ts); read only. */
   check?: () => Promise<SetupRow[]>;
   /** The weekly backup into the library (cli/backups.ts), which Settings › Backups turns on and off. */
@@ -322,6 +329,31 @@ export class Phone {
           if (error instanceof UnknownAgent) return reply(404, { error: "not_found", message: error.message });
           throw error;
         }
+      }
+      // An API key pasted into the app: which provider it is for (never the key), keeping or forgetting it, and setting up what runs it.
+      const apiKeys = this.o.apiKeys;
+      if (apiKeys && path === "/launcher/api-key") {
+        if (req.method === "GET") return reply(200, await apiKeys.view());
+        if (req.method === "DELETE") return reply(200, await apiKeys.remove());
+        if (req.method === "POST") {
+          const text = await readSmall(req, 4096);
+          let body: unknown;
+          try {
+            body = JSON.parse(text ?? "");
+          } catch {
+            return reply(400, { error: "bad_request", message: "Send the key as JSON." });
+          }
+          try {
+            return reply(200, await apiKeys.save(body));
+          } catch (error) {
+            if (error instanceof BadKey) return reply(400, { error: "bad_key", message: error.message });
+            throw error;
+          }
+        }
+      }
+      if (apiKeys && path === "/launcher/api-key/install" && req.method === "POST") {
+        await apiKeys.settle(true);
+        return reply(202, await apiKeys.view());
       }
       // The weekly backup: its setting and the last one, and turning it on or off.
       const backups = this.o.backups;

@@ -201,6 +201,11 @@ export interface AgentAdapter {
   /** What to run on this computer to sign in to it, shown in its "How to connect" and when it is signed out. */
   readonly signIn?: string;
   /**
+   * Set when it runs on an API key the person pastes into Open Sourcebook (`./apikey.ts`): the app shows a box for the
+   * key instead of install and sign-in steps.
+   */
+  readonly takesKey?: boolean;
+  /**
    * How to start its own sign-in without a terminal: its program as it is found now, and the arguments. Only for an
    * agent whose sign-in finishes by itself in the person's browser, so nothing is typed back anywhere. Open Sourcebook
    * only starts it (the launcher's sign-in button); the sign-in is the agent's own and its login is never read.

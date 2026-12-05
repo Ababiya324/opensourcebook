@@ -71,50 +71,69 @@ export function openCodeAdapter(options: OpenCodeOptions = {}): AgentAdapter {
       return { installed: true, version: version.text.replace(/^opencode\s+v?/i, ""), note: OPENCODE_NOTE, ...(models.length ? { models } : {}) };
     },
     run(spec: TurnSpec): RunningTurn {
-      const bin = where();
-      const out = spec.workspace?.access === "files" ? linksOut(spec.cwd) : [];
-      if (out.length) return { done: Promise.resolve({ ok: false, problem: "error", detail: `the folder holds links that lead out of it: ${out.slice(0, 3).join(", ")}` }), kill: () => undefined };
-      // Open Sourcebook's prompt goes in as a file, in a folder of the turn's own: added to OpenCode's own as an
-      // instructions file, or as the agent's own prompt by a reference to the file. Never in the environment.
-      const extra = mkdtempSync(join(tmpdir(), "opensourcebook-opencode-"));
-      const promptFile = join(extra, "opensourcebook.md");
-      let spawned: ReturnType<typeof run>;
-      const seen: OpenCodeFacts = {};
-      try {
-        writeFileSync(promptFile, spec.systemPrompt, { mode: 0o600 });
-        spawned = run(bin, openCodeArgs(spec), { cwd: spec.cwd, stdin: spec.prompt, env: openCodeEnv(spec, process.env, promptFile), onLine: (line) => readOpenCodeLine(line, seen) });
-      } catch (error) {
-        rmSync(extra, { recursive: true, force: true });
-        throw error;
-      }
-      let killed = false;
-      const done = spawned.exited.then(({ code, stderr, missing }): TurnEnd => {
-        rmSync(extra, { recursive: true, force: true });
-        if (missing) return { ok: false, problem: "agentMissing", detail: `${bin} was not found` };
-        const facts = {
-          ...(spec.model ? { model: modelName(spec.model) } : {}),
-          ...(seen.tokensIn !== undefined ? { tokensIn: seen.tokensIn } : {}),
-          ...(seen.inputTokens !== undefined ? { inputTokens: seen.inputTokens } : {}),
-          ...(seen.tokensOut !== undefined ? { tokensOut: seen.tokensOut } : {}),
-          ...(seen.cacheReadTokens !== undefined ? { cacheReadTokens: seen.cacheReadTokens } : {}),
-          ...(seen.cacheWriteTokens !== undefined ? { cacheWriteTokens: seen.cacheWriteTokens } : {}),
-          ...(seen.costUsd !== undefined ? { costUsd: seen.costUsd } : {}),
-        };
-        if (killed) return { ok: false, problem: "stopped", ...facts };
-        // It exits 0 even when the model refused the turn, so the turn is judged by its events.
-        if (code === 0 && seen.steps && !seen.error) return { ok: true, ...(seen.text ? { text: seen.text } : {}), ...facts };
-        const said = `${seen.error ?? ""}\n${stderr}`;
-        const problem = seen.errorProblem ?? classifyOpenCode(said);
-        const limit = problem === "agentLimit" ? heardLimit(said) : undefined;
-        return { ok: false, problem, ...facts, ...(limit ? { limit } : {}), ...saidOf(seen.errorMessage), detail: `exit ${code}; ${said.trim().slice(0, 300)}` };
-      });
-      return {
-        done,
-        kill() {
-          killed = true;
-          stop(spawned.child);
-        },
-      };
+      return runOpenCode(where(), spec);
+    },
+  };
+}
+
+/** What a caller adds to a turn of OpenCode: settings of its own for this run, and more of the environment. */
+export interface OpenCodeExtra {
+  /** Merged over the turn's settings at the top level (e.g. `enabled_providers`). */
+  config?: Record<string, unknown>;
+  /** Added to the turn's environment (e.g. where OpenCode keeps its own files, a provider's key). */
+  env?: NodeJS.ProcessEnv;
+  /** The model as OpenCode names it, when the caller's pick names it another way. */
+  model?: string;
+  /** Words never to keep in what the turn reports (a key, should the program ever print it). */
+  hide?: string[];
+}
+
+/** One turn of OpenCode's `run`, boxed in as this file says, ended by its JSON events. */
+export function runOpenCode(bin: string, spec: TurnSpec, extra: OpenCodeExtra = {}): RunningTurn {
+  const out = spec.workspace?.access === "files" ? linksOut(spec.cwd) : [];
+  if (out.length) return { done: Promise.resolve({ ok: false, problem: "error", detail: `the folder holds links that lead out of it: ${out.slice(0, 3).join(", ")}` }), kill: () => undefined };
+  // Open Sourcebook's prompt goes in as a file, in a folder of the turn's own: added to OpenCode's own as an
+  // instructions file, or as the agent's own prompt by a reference to the file. Never in the environment.
+  const extraDir = mkdtempSync(join(tmpdir(), "opensourcebook-opencode-"));
+  const promptFile = join(extraDir, "opensourcebook.md");
+  const named = extra.model ?? (spec.model ? modelName(spec.model) : undefined);
+  const turn = { ...spec, ...(named ? { model: named } : {}) };
+  let spawned: ReturnType<typeof run>;
+  const seen: OpenCodeFacts = {};
+  try {
+    writeFileSync(promptFile, spec.systemPrompt, { mode: 0o600 });
+    spawned = run(bin, openCodeArgs(turn), { cwd: spec.cwd, stdin: spec.prompt, env: openCodeEnv(spec, process.env, promptFile, extra), onLine: (line) => readOpenCodeLine(line, seen) });
+  } catch (error) {
+    rmSync(extraDir, { recursive: true, force: true });
+    throw error;
+  }
+  const hide = (text: string) => (extra.hide ?? []).filter((word) => word.length >= 4).reduce((t, word) => t.split(word).join("[hidden]"), text);
+  let killed = false;
+  const done = spawned.exited.then(({ code, stderr, missing }): TurnEnd => {
+    rmSync(extraDir, { recursive: true, force: true });
+    if (missing) return { ok: false, problem: "agentMissing", detail: `${bin} was not found` };
+    const facts = {
+      ...(named ? { model: named } : {}),
+      ...(seen.tokensIn !== undefined ? { tokensIn: seen.tokensIn } : {}),
+      ...(seen.inputTokens !== undefined ? { inputTokens: seen.inputTokens } : {}),
+      ...(seen.tokensOut !== undefined ? { tokensOut: seen.tokensOut } : {}),
+      ...(seen.cacheReadTokens !== undefined ? { cacheReadTokens: seen.cacheReadTokens } : {}),
+      ...(seen.cacheWriteTokens !== undefined ? { cacheWriteTokens: seen.cacheWriteTokens } : {}),
+      ...(seen.costUsd !== undefined ? { costUsd: seen.costUsd } : {}),
+    };
+    if (killed) return { ok: false, problem: "stopped", ...facts };
+    // It exits 0 even when the model refused the turn, so the turn is judged by its events.
+    if (code === 0 && seen.steps && !seen.error) return { ok: true, ...(seen.text ? { text: seen.text } : {}), ...facts };
+    const said = `${seen.error ?? ""}\n${stderr}`;
+    const problem = seen.errorProblem ?? classifyOpenCode(said);
+    const limit = problem === "agentLimit" ? heardLimit(said) : undefined;
+    return { ok: false, problem, ...facts, ...(limit ? { limit } : {}), ...saidOf(seen.errorMessage === undefined ? undefined : hide(seen.errorMessage)), detail: hide(`exit ${code}; ${said.trim().slice(0, 300)}`) };
+  });
+  return {
+    done,
+    kill() {
+      killed = true;
+      stop(spawned.child);
     },
   };
 }
@@ -172,9 +191,10 @@ export function openCodeConfig(spec: TurnSpec, promptFile: string): Record<strin
 }
 
 /** The environment of a turn: the connector's own less Open Sourcebook's settings, and OpenCode's settings for the turn. */
-export function openCodeEnv(spec: TurnSpec, env: NodeJS.ProcessEnv, promptFile: string): NodeJS.ProcessEnv {
+export function openCodeEnv(spec: TurnSpec, env: NodeJS.ProcessEnv, promptFile: string, extra: OpenCodeExtra = {}): NodeJS.ProcessEnv {
   return agentEnv(env, {
-    OPENCODE_CONFIG_CONTENT: JSON.stringify(openCodeConfig(spec, promptFile)),
+    ...extra.env,
+    OPENCODE_CONFIG_CONTENT: JSON.stringify({ ...openCodeConfig(spec, promptFile), ...extra.config }),
     OPENCODE_DISABLE_PROJECT_CONFIG: "1",
     OPENCODE_DISABLE_AUTOUPDATE: "1",
     OPENCODE_DISABLE_CLAUDE_CODE: "1",
@@ -250,8 +270,13 @@ export function classifyOpenCode(said: string): Problem {
 
 /** The models OpenCode offers on this computer (`opencode models`, one `provider/model` a line), or none when it can't say. */
 export async function openCodeModels(bin: string): Promise<AgentModel[]> {
-  const { lines, code } = await allLines(bin, ["models", "--standalone"], { timeoutMs: 30_000, env: agentEnv(process.env, { OPENCODE_DISABLE_AUTOUPDATE: "1", OPENCODE_DISABLE_PROJECT_CONFIG: "1", OPENCODE_DISABLE_CLAUDE_CODE: "1" }), cwd: tmpdir() });
+  const { lines, code } = await openCodeModelLines(bin);
   return code === 0 ? readOpenCodeModels(lines) : [];
+}
+
+/** What `opencode models` prints, one `provider/model` a line, with `env` added to its environment. */
+export function openCodeModelLines(bin: string, env: NodeJS.ProcessEnv = {}): Promise<{ lines: string[]; code: number | null }> {
+  return allLines(bin, ["models", "--standalone"], { timeoutMs: 30_000, env: agentEnv(process.env, { ...env, OPENCODE_DISABLE_AUTOUPDATE: "1", OPENCODE_DISABLE_PROJECT_CONFIG: "1", OPENCODE_DISABLE_CLAUDE_CODE: "1" }), cwd: tmpdir() });
 }
 
 /**

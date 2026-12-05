@@ -241,6 +241,8 @@ test("status lists the agents without any credential", async () => {
 
 test("every registered agent says where it is installed from, and status passes that on with its sign-in command", async () => {
   for (const agent of createDefaultAgents().list()) {
+    // A pasted API key is set up in the app itself: nothing to install or sign in to.
+    if (agent.takesKey) continue;
     assert.ok(agent.install, agent.id);
     assert.match(agent.install.url, /^https:\/\/[^\s]+$/, agent.id);
     if (agent.install.command !== undefined) assert.ok(agent.install.command.trim() && !agent.install.command.includes("\n"), agent.id);

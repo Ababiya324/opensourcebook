@@ -106,7 +106,7 @@ const atProviders = "/settings#providers";
 test("lists your providers A to Z beside the chosen one's state and models, with nothing marked as preferred", async () => {
   renderApp(atProviders, { "GET /v1/providers": listed(codex, claude, pi) });
   const section = await screen.findByRole("region", { name: "Providers" });
-  expect(section).toHaveTextContent("Your own agents answer the chat and make things, on your computer and with your own sign-in. Open Sourcebook never holds their credentials.");
+  expect(section).toHaveTextContent("Your own agents answer the chat and make things, on your computer, with your own sign-in or an API key you paste in. Open Sourcebook never holds their sign-ins.");
   const list = await within(section).findByRole("list", { name: "Your providers" });
   // Only the providers in the list, A to Z whatever order the engine sends; one not added waits under Add provider.
   expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual([expect.stringContaining("Claude Code"), expect.stringContaining("Codex")]);

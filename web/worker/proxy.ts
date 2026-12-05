@@ -336,6 +336,8 @@ function openPage(): Response {
 }
 
 const PHONE_METHODS = new Set(["GET", "POST", "DELETE"]);
+/** The most a JSON body to the launcher may hold. */
+const LAUNCHER_BODY = 4096;
 
 /** Settings > Phone, through to the launcher's phone control with its token. */
 async function phone(request: Request, url: URL, env: ProxyEnv, fetchImpl: typeof fetch, what = "Opening Open Sourcebook on a phone"): Promise<Response> {
@@ -344,11 +346,15 @@ async function phone(request: Request, url: URL, env: ProxyEnv, fetchImpl: typeo
   if (!env.PHONE_URL || !env.PHONE_TOKEN) {
     return error(503, "phone_unavailable", `${what} needs it started the usual way, with all its parts, not the web app alone.`);
   }
+  // A small JSON body goes on as it is (an API key the person pasted in, which the launcher keeps); nothing else is sent.
+  const body = request.method === "POST" && (request.headers.get("content-type") ?? "").startsWith("application/json") ? await request.text() : undefined;
+  if (body !== undefined && body.length > LAUNCHER_BODY) return error(413, "too_large", "That is too long.");
   let upstream: Response;
   try {
     upstream = await fetchImpl(new URL(url.pathname.slice(PREFIX.length - 1), env.PHONE_URL).toString(), {
       method: request.method,
-      headers: { "x-phone-token": env.PHONE_TOKEN },
+      headers: { "x-phone-token": env.PHONE_TOKEN, ...(body !== undefined ? { "content-type": "application/json" } : {}) },
+      ...(body !== undefined ? { body } : {}),
       redirect: "manual",
     });
   } catch {

@@ -1,0 +1,14 @@
+/* Using an API key (KeyForm.tsx): in first-time setup and in Settings › Providers. */
+.fr-key { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-8); font-size: 12px; line-height: 19px; color: var(--mutedText); }
+.fr-key-form { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+.fr-key-form label { font-weight: 600; color: var(--text); }
+.fr-key-form select,
+.fr-key-form input { font: inherit; font-size: 13px; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface, var(--bg)); color: var(--text); }
+.fr-key-form input { font-family: var(--font-mono); }
+.fr-key-acts { display: inline-flex; flex-wrap: wrap; gap: var(--space-8); margin-top: 4px; }
+.fr-key-acts .obtn, .fr-key-acts .btn { padding: 5px 14px; }
+.fr-key-saved { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8); color: var(--text); }
+.fr-key-note { margin: 0; }
+.fr-key a { color: var(--primaryText); font-weight: 600; }
+.fr-key-more summary { cursor: pointer; }
+.fr-key-more p { margin: 4px 0 0; }

@@ -77,6 +77,8 @@ export interface ProviderView {
   signIn?: string;
   /** Where it is installed from: its own install page, and its one-line install command when it has one. */
   install?: { command?: string; url: string };
+  /** It runs on an API key the person pastes into the app: the app shows a box for the key instead of install and sign-in steps. */
+  takesKey?: boolean;
   version?: string;
   /** The chat's pick (`picks.chat`, set in Settings): it answers a chat that picked none. Nothing else is a default. */
   default?: boolean;
@@ -159,6 +161,7 @@ export function providerViews(
       ...said,
       ...(agent.signIn ? { signIn: agent.signIn } : {}),
       ...(agent.install ? { install: agent.install } : {}),
+      ...(agent.takesKey ? { takesKey: true } : {}),
       ...(agent.version ? { version: agent.version } : {}),
       ...(isDefault ? { default: true } : {}),
       ...(isDefault && chat?.model ? { defaultModel: chat.model } : {}),

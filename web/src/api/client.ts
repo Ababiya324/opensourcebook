@@ -64,6 +64,7 @@ import type {
   VoiceServiceView,
   VoiceOption,
   AgentSignInState,
+  ApiKeyView,
   SetupCheck,
   SetupState,
   DrawingSettings,
@@ -619,6 +620,20 @@ export class ApiClient {
   }
   startAgentSignIn(id: string): Promise<AgentSignInState> {
     return this.request("POST", `/launcher/agents/${enc(id)}/sign-in`);
+  }
+
+  // An API key pasted into the app, kept by the launcher (cli/apikey.ts), through the proxy. Only this computer reaches it; the key is never sent back.
+  apiKey(): Promise<ApiKeyView> {
+    return this.request("GET", "/launcher/api-key");
+  }
+  saveApiKey(provider: string, key?: string): Promise<ApiKeyView> {
+    return this.request("POST", "/launcher/api-key", { json: key === undefined ? { provider } : { provider, key } });
+  }
+  removeApiKey(): Promise<ApiKeyView> {
+    return this.request("DELETE", "/launcher/api-key");
+  }
+  setUpApiKey(): Promise<ApiKeyView> {
+    return this.request("POST", "/launcher/api-key/install");
   }
 
   // What this computer has and lacks (Node, ffmpeg, an agent, its sign-in, a voice), asked of the launcher through the proxy. Only this computer reaches it.

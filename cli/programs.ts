@@ -13,6 +13,7 @@ import { newNameOf, settingOf, underNewNames } from "./old-names.ts";
 import { writePrivate, type Secrets } from "./secrets.ts";
 import { existsSync, readFileSync } from "node:fs";
 import type { RunKeys } from "./opener.ts";
+import { keyHomeOf } from "./apikey.ts";
 
 export interface Wiring {
   /** The repo root. */
@@ -180,6 +181,8 @@ export const PROGRAMS: Program[] = [
         // The scenes service holds a narrower token: turns only in its own folder, and only its own turns.
         OPENSOURCEBOOK_CONNECTOR_SCENES_TOKEN: w.secrets.SCENES_CONNECTOR_TOKEN,
         OPENSOURCEBOOK_CONNECTOR_SCENES_ROOTS: scenesJobs(w),
+        // Where an API key the person pasted in is kept, with the OpenCode it runs through (cli/apikey.ts); read at each turn.
+        OPENSOURCEBOOK_KEY_HOME: keyHomeOf(w.home),
       },
     }),
     health: (w) => ({ path: "/status", token: w.secrets.OPENSOURCEBOOK_CONNECTOR_TOKEN }),

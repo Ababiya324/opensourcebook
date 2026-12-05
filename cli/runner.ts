@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { launchArgs } from "./build.ts";
 import { releasePorts } from "./ports.ts";
 import { askOwnWindow, OpenCodes, openAddress, OWN_WINDOW_ENV } from "./opener.ts";
+import { ApiKeys } from "./apikey.ts";
 import { setupChecker } from "./check.ts";
 import { BackupSchedule } from "./backups.ts";
 import { Updates } from "./updates.ts";
@@ -261,8 +262,11 @@ export async function run(w: Wiring, options: RunOptions, programs: Program[] = 
   // A tab from an earlier run asks for a fresh page: the browser opens one, or an app's own window shows it (opener.ts).
   const ownWindow = w.env[OWN_WINDOW_ENV]?.trim();
   const reopen = (to: string) => (ownWindow ? askOwnWindow(ownWindow, to) : openInBrowser(openAddress(frontUrl, openCodes.issue().code, to)));
+  // An API key kept from before gets what runs it, as an update may ask for a newer version (cli/apikey.ts).
+  const apiKeys = new ApiKeys({ root: w.root, home: w.home });
+  void apiKeys.start().catch(() => undefined);
   if (w.ports.phone && w.ports["phone-control"] && w.ports.web) {
-    phone = new Phone({ home: w.home, webPort: w.ports.web, doorPort: w.ports.phone, controlPort: w.ports["phone-control"], token: w.secrets.PHONE_TOKEN, say, ansi, openCodes, voices: new VoiceInstalls({ root: w.root, home: w.home }), check: setupChecker(w.root), signIns: new AgentSignIns({ root: w.root }), ...(backups ? { backups } : {}), updates, reopen, ...(w.keys ? { keys: w.keys } : {}) });
+    phone = new Phone({ home: w.home, webPort: w.ports.web, doorPort: w.ports.phone, controlPort: w.ports["phone-control"], token: w.secrets.PHONE_TOKEN, say, ansi, openCodes, voices: new VoiceInstalls({ root: w.root, home: w.home }), check: setupChecker(w.root), signIns: new AgentSignIns({ root: w.root }), apiKeys, ...(backups ? { backups } : {}), updates, reopen, ...(w.keys ? { keys: w.keys } : {}) });
     try {
       await phone.start(options.phone ?? phoneChoice(w.home));
     } catch (error) {

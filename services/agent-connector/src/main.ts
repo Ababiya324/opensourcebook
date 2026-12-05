@@ -40,6 +40,8 @@ const agents = createDefaultAgents(agentBins(process.env), {
   // OPENSOURCEBOOK_KEEP_AGENT_SESSIONS=1 keeps each Claude Code turn's own session and its folder, for asking the agent
   // about work it finished afterwards. For testing and diagnosis only: off, a turn saves no session.
   keepSessions: process.env.OPENSOURCEBOOK_KEEP_AGENT_SESSIONS?.trim() === "1",
+  // Where the launcher keeps an API key the person pasted in and the OpenCode it runs through; read at each turn.
+  ...(process.env.OPENSOURCEBOOK_KEY_HOME?.trim() ? { keyHome: process.env.OPENSOURCEBOOK_KEY_HOME.trim() } : {}),
 });
 // The connector's own agent only when the person names one: none by default, so no provider is preferred and the
 // engine names the agent of each turn (the person's pick, or the only one they connected).

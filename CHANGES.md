@@ -6,6 +6,7 @@ The lines are kept under the day they landed and are never reordered, because an
 
 ## 2026-12-05
 
+- You can use an API key instead of a coding agent: in Setup or Settings › Providers pick API key, choose who it is from (OpenRouter, DeepSeek, OpenAI, Anthropic and more) and paste it, or try free models with no key; Open Sourcebook sets up the rest by itself and the pickers list that key's models.
 - Chat and every maker now run only through your agent; the old setting for a model API key on the engine is gone. A key of your own still works through OpenCode.
 - A plan of one thing made outside Make, from the chat say, now shows as the thing it made (a video, a quiz, a guide) in Made here, the chat, the Library and the player, once it has started.
 - A stopped video that you start again now uses the reviewer you have picked for it then, not only the one it started with.

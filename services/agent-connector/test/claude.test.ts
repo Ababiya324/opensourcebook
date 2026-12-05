@@ -174,9 +174,9 @@ test("a turn out of usage ends as a limit, with the reset the stream gave and th
   }
 });
 
-test("the registry: every agent once, Claude Code, Codex, OpenCode, Antigravity, Cursor, GitHub Copilot, Gemini CLI, Qwen Code and Mistral Vibe by default, each key only to its own provider's agents", () => {
+test("the registry: every agent once, Claude Code, Codex, OpenCode, Antigravity, Cursor, GitHub Copilot, Gemini CLI, Qwen Code, Mistral Vibe and a pasted API key by default, each key only to its own provider's agents", () => {
   const agents = createDefaultAgents({}, { anthropic: "sk-ant-fake" });
-  assert.deepEqual(agents.list().map((a) => a.id), ["claude", "codex", "opencode", "antigravity", "cursor", "copilot", "gemini", "qwen", "vibe"]);
+  assert.deepEqual(agents.list().map((a) => a.id), ["claude", "codex", "opencode", "antigravity", "cursor", "copilot", "gemini", "qwen", "vibe", "apikey"]);
   assert.equal(agents.get("claude")!.boxing!.unready(), undefined);
   assert.notEqual(agents.get("codex")!.boxing!.unready(), undefined, "an Anthropic key is not Codex's");
   assert.equal(agents.get("opencode")!.boxing, undefined);

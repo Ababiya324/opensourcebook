@@ -145,6 +145,18 @@ describe("/api/launcher, to what only the launcher can do", () => {
     expect(calls).toHaveLength(1);
   });
 
+  test("passes a small JSON body on to the launcher, such as a pasted API key, and refuses a large one", async () => {
+    const { calls, fetchImpl } = engine(200, { saved: { provider: "openrouter", label: "OpenRouter" } });
+    const body = JSON.stringify({ provider: "openrouter", key: "sk-or-v1-test-fake-key" });
+    const res = await proxy(new Request("https://web.test/api/launcher/api-key", { method: "POST", headers: { origin: "https://web.test", "content-type": "application/json" }, body }), withPhone, fetchImpl);
+    expect(res.status).toBe(200);
+    expect(calls[0]).toMatchObject({ url: "http://127.0.0.1:5181/launcher/api-key", init: { method: "POST", body } });
+    expect(new Headers(calls[0]?.init.headers).get("content-type")).toBe("application/json");
+    const big = await proxy(new Request("https://web.test/api/launcher/api-key", { method: "POST", headers: { origin: "https://web.test", "content-type": "application/json" }, body: "x".repeat(5000) }), withPhone, fetchImpl);
+    expect(big.status).toBe(413);
+    expect(calls).toHaveLength(1);
+  });
+
   test("asks the launcher what this computer lacks, with the phone token, and says phone_unavailable when there is no launcher", async () => {
     const { calls, fetchImpl } = engine(200, { rows: [] });
     const res = await proxy(new Request("https://web.test/api/launcher/setup-check", { headers: { origin: "https://web.test" } }), withPhone, fetchImpl);

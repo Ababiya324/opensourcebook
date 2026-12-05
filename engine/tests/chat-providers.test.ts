@@ -156,6 +156,20 @@ describe("providers", () => {
     expect(tinted.mark).toEqual({ path: "M0 0z" });
   });
 
+  it("marks one that runs on a key pasted into the app, and keeps every model of a key with many", async () => {
+    const connector = fakeConnector();
+    const many = Array.from({ length: 400 }, (_, i) => ({ id: `maker_model-${i}`, label: `maker/model-${i}` }));
+    const fetch: FetchLike = async (input, init) => {
+      if (new URL(String(input)).pathname !== "/status") return connector.fetch(input, init);
+      return Response.json({ agents: [{ id: "apikey", label: "API key", installed: true, takesKey: true, models: many }, { id: "plain", label: "Plain", installed: true, takesKey: "yes" }] });
+    };
+    const t = await setup({ connector: { ...connector, fetch } });
+    const [key, plain] = (await t.call("/v1/providers")).body.providers;
+    expect(key).toMatchObject({ id: "apikey", takesKey: true, state: "ready" });
+    expect(key.models).toHaveLength(400);
+    expect(plain.takesKey).toBeUndefined();
+  });
+
   it("says how to sign in to one that is signed out", async () => {
     const t = await setup({ connector: fakeConnector({ signedIn: false }) });
     const [claude] = (await t.call("/v1/providers")).body.providers;

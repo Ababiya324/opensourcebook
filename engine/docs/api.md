@@ -1630,7 +1630,11 @@ other than the configured one runs on its own default model.
   `{ command?, url }`, its own install page over https and the one-line
   command that page gives, when it gives one). Both are served whatever its
   state, for its "How to connect": install it, sign in once, then check
-  again (`?fresh=1`).
+  again (`?fresh=1`). `takesKey: true` marks the one that runs on an API key
+  the person pastes into the app (the launcher keeps it, `cli/apikey.ts`):
+  the app shows a box for the key instead of install and sign-in steps, and
+  it is `missing` until a key is kept and what runs it is set up. Up to 600
+  models are kept per provider.
 - `default: true` marks the chat's remembered pick (`picks.chat`) and
   nothing else; `defaultModel` and `defaultEffort` are what that pick names.
   With no `picks.chat`, no provider is the default. `state` is `ready`, `signedOut`, `missing` or

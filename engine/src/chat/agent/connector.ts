@@ -60,6 +60,8 @@ export interface ConnectorAgent {
   efforts?: Array<{ id: string; label: string; weight?: EffortWeight }>;
   /** What to run on the person's computer to sign in to it. */
   signIn?: string;
+  /** It runs on an API key the person pastes into the app, which shows a box for the key instead of install and sign-in steps. */
+  takesKey?: boolean;
   /** Where it is installed from, from its adapter: its own install page, and its one-line install command when it has one. */
   install?: { command?: string; url: string };
   /** Its plan's usage limit, while the connector remembers it hit one: since when, and when it said it resets. */
@@ -162,6 +164,7 @@ export class ConnectorClient {
         ...(defaultsOf(agent.defaultEfforts) ? { defaultEfforts: defaultsOf(agent.defaultEfforts) } : {}),
         ...(Array.isArray(agent.efforts) ? { efforts: effortsOf(agent.efforts) } : {}),
         ...(typeof agent.signIn === "string" && agent.signIn.trim() ? { signIn: agent.signIn.trim().slice(0, 200) } : {}),
+        ...(agent.takesKey === true ? { takesKey: true } : {}),
         ...installOf(agent.install),
         ...(isRecord(agent.limit) ? { limit: readLimit(agent.limit) } : {}),
       }),
@@ -343,11 +346,15 @@ function defaultsOf(value: unknown): { chat?: string; work?: string } | undefine
 }
 
 /** The models an agent offers, as the connector lists them; anything malformed is dropped. */
+/** The most models kept for one agent. */
+export const MAX_MODELS = 600;
+
 function modelsOf(list: unknown[]): Array<{ id: string; label: string; tier?: ModelTier }> {
   return list
     .filter(isRecord)
     .filter((model) => typeof model.id === "string" && /^[a-z0-9][a-z0-9._-]{0,63}$/i.test(model.id))
-    .slice(0, 20)
+    // A key for a provider of many models (OpenRouter's are in the hundreds) lists them all; the pickers search them.
+    .slice(0, MAX_MODELS)
     .map((model) => ({
       id: String(model.id),
       label: typeof model.label === "string" && model.label.trim() ? model.label.trim().slice(0, 60) : String(model.id),

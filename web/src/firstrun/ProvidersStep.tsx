@@ -7,10 +7,23 @@ import { OutlineButton, PrimaryButton } from "../design/Buttons";
 import { Icon } from "../design/Icon";
 import { ProviderMark } from "../design/ProviderMark";
 import { byName, isConnected } from "./rules";
+import { KeyForm } from "./KeyForm";
 import { SignInStep } from "./SignInStep";
 
 /** The words under a name; the short ones (phone) are the part not marked long. */
 function Status({ p }: { p: Provider }): ReactNode {
+  if (p.takesKey) {
+    return p.state === "ready" ? (
+      <>
+        <span className="fr-long">Set up, </span>
+        <span className="fr-cap">ready</span>
+      </>
+    ) : (
+      <>
+        Paste a key from a model provider<span className="fr-long">, or try free models</span>
+      </>
+    );
+  }
   if (p.state === "ready") {
     return (
       <>
@@ -127,6 +140,11 @@ export function ProvidersStep({ onNext, onConnected, onChecked }: { onNext: () =
       setChecking(false);
     }
   }
+  /** A key was kept and set up: look again, then connect it. */
+  async function keyReady(p: Provider) {
+    await check();
+    if (!isConnected(p)) await change(p, true);
+  }
   const toggle = (id: string) => setOpen((o) => (o.includes(id) ? o.filter((x) => x !== id) : [...o, id]));
 
   const note =
@@ -173,7 +191,8 @@ export function ProvidersStep({ onNext, onConnected, onChecked }: { onNext: () =
             const on = isConnected(p);
             const expanded = open.includes(p.id);
             // Installed but not signed in: the one thing left, signing in, shows at once, connected or not.
-            const howTo = p.state === "signedOut" ? true : !on && expanded;
+            const howTo = p.takesKey ? false : p.state === "signedOut" ? true : !on && expanded;
+            const keyBox = p.takesKey && (expanded || (!on && p.state === "ready"));
             return (
               <li key={p.id}>
                 <div className="fr-row">
@@ -186,7 +205,11 @@ export function ProvidersStep({ onNext, onConnected, onChecked }: { onNext: () =
                       <Status p={p} />
                     </span>
                   </span>
-                  {on ? (
+                  {p.takesKey && !on && p.state !== "ready" ? (
+                    <OutlineButton aria-label={`Use ${p.label}`} aria-expanded={expanded} onClick={() => toggle(p.id)}>
+                      Use a key
+                    </OutlineButton>
+                  ) : on ? (
                     <span className="fr-on">
                       <span className="fr-ok">
                         <Icon name="check" />
@@ -207,6 +230,11 @@ export function ProvidersStep({ onNext, onConnected, onChecked }: { onNext: () =
                   )}
                 </div>
                 {howTo && <HowTo p={p} onCheck={() => void check()} checking={checking} checked={checked} />}
+                {keyBox && (
+                  <div className="fr-how">
+                    <KeyForm onReady={() => void keyReady(p)} />
+                  </div>
+                )}
               </li>
             );
           })}

@@ -17,8 +17,11 @@ Every agent here is supported: Open Sourcebook has the code to run it for the ch
 | Gemini CLI | ✓ | ✓ | ✓ | Its real program with a stand-in model, and signed out; not on a real model yet. |
 | Qwen Code | ✓ | ✓ | ✓ | A chat turn on a real provider. |
 | Mistral Vibe | ✓ | ✓ | ✓ | Its real program with a stand-in model, and signed out; not on a real model yet. |
+| An API key pasted in the app (OpenRouter, DeepSeek, OpenAI, Anthropic, Google Gemini, Mistral, Groq, xAI), or free models with no key | ✓ | ✓ | ✓ (file tools only in its work folder) | On a Mac in a scratch copy: OpenCode installed by itself into the app's folder, the paste-a-key box, OpenRouter's 343 models in the picker (a stand-in key), and a chat turn on the free models as far as the call to the model, which was refused for being past the free use. Not yet a real answer on a real key. |
 
 Used most with Claude Code and Codex. If an agent fails for you, open an issue and it gets fixed. On a plan alone (no API key), your agent works in a folder of its own with its file tools only: no shell, no web.
+
+**An API key instead of an agent.** In Setup or Settings › Providers, pick **API key**, choose who the key is from and paste it, or pick the free models that need no key. Open Sourcebook keeps the key in a file on your computer that only you can read and sends it only to that provider. The first time, it installs what runs the key (OpenCode) into its own folder, which takes a minute or two; nothing goes on your PATH and an OpenCode of your own is left alone. The model pickers then list that key's models.
 
 ## What works where
 

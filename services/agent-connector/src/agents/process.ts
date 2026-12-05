@@ -120,6 +120,11 @@ export class Remembered<T> {
     this.value = { at: Date.now(), value };
     return value;
   }
+
+  /** Forgets the value, so the next `get` asks again. */
+  clear(): void {
+    this.value = undefined;
+  }
 }
 
 /** An agent's own words on why its turn failed, as `TurnEnd.said`: one line, at most 300 characters; none when empty. */

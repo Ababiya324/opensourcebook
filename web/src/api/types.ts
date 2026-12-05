@@ -998,6 +998,8 @@ export interface Provider {
   signIn?: string;
   /** How to install it: its own install page, and its one-line install command when it has one. */
   install?: { command?: string; url: string };
+  /** It runs on an API key pasted into the app: shown with a box for the key (`KeyForm`), not install and sign-in steps. */
+  takesKey?: boolean;
   version?: string;
   /** Answers a chat that picked none. */
   default?: boolean;
@@ -1258,6 +1260,16 @@ export interface PairedDevice {
 }
 
 /** An install of a voice that runs on this computer, as the launcher runs it (cli/voice.ts). */
+/** An API key pasted into the app, as the launcher keeps it (cli/apikey.ts): which provider it is for, never the key. */
+export interface ApiKeyView {
+  providers: Array<{ id: string; label: string; needsKey: boolean; keyUrl?: string }>;
+  saved?: { provider: string; label: string };
+  /** Setting up what runs the key, in Open Sourcebook's own folder. */
+  setup: { state: "idle" } | { state: "installing"; since: string } | { state: "done" } | { state: "failed"; message: string };
+  /** What runs it, for the details a person may open. */
+  runner: { name: string; version: string; installed?: string };
+}
+
 export type VoiceInstallState = { voice: string } & ({ state: "idle" } | { state: "installing"; since: string } | { state: "done" } | { state: "failed"; message: string });
 
 /** Signing in to an agent from the setup screen, as the launcher runs it (cli/signin.ts). `unsupported`: its sign-in needs a terminal. */
