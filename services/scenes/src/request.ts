@@ -161,6 +161,28 @@ export function readSkills(raw: unknown, problems: string[]): ExtraSkill[] {
   return out;
 }
 
+/** Who watches a finished video fresh, as a request names it: `review` and the viewer's own agent, model and effort. */
+export type Reviewer = Pick<VideoRequest, "review" | "reviewAgent" | "reviewModel" | "reviewEffort">;
+
+/**
+ * The reviewer sent when a stopped video goes on (`POST /videos/:id/resume`), checked as a new request's: an empty
+ * object leaves it to the service's own setting. Undefined when it is not one.
+ */
+export function readReviewer(raw: unknown): Reviewer | undefined {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return undefined;
+  const r = raw as Record<string, unknown>;
+  if (r.review !== undefined && typeof r.review !== "boolean") return undefined;
+  const named: Record<string, string> = {};
+  for (const key of ["reviewAgent", "reviewModel", "reviewEffort"] as const) {
+    const value = r[key];
+    if (value === undefined) continue;
+    if (typeof value !== "string" || !value.trim()) return undefined;
+    named[key] = value.trim();
+  }
+  if ((named.reviewModel || named.reviewEffort) && !named.reviewAgent) return undefined;
+  return { ...(typeof r.review === "boolean" ? { review: r.review } : {}), ...named };
+}
+
 const MAX_PASSAGE_CHARS = 60_000;
 
 export function readRequest(body: unknown, styles: string[]): { request: VideoRequest } | { problems: string[] } {

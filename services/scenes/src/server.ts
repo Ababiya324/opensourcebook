@@ -42,7 +42,7 @@ import type { Connector } from "./connector.ts";
 import { view, type Jobs } from "./jobs.ts";
 import { openFolder } from "./folder.ts";
 import { stylePreview } from "./preview.ts";
-import { readRequest } from "./request.ts";
+import { readRequest, readReviewer } from "./request.ts";
 import type { SpeedBook } from "./speed.ts";
 import { framesAtOnce, thisMachine } from "../pipeline/lib/frames-at-once.ts";
 import type { Style } from "./styles.ts";
@@ -196,8 +196,10 @@ export function createScenesServer(o: ServerOptions): Server {
         return send(response, 202, { id });
       }
       if (what === "resume" && request.method === "POST") {
-        const body = (await readJson(request)) as { withoutSound?: unknown; approveScenes?: boolean; changes?: { title: string; brief: string; style: string; targetSeconds: number | null; scenePlan?: string } } | undefined;
-        const r = o.jobs.resume(id, { withoutSound: body?.withoutSound === true, approveScenes: body?.approveScenes === true, ...(body?.changes ? { changes: body.changes } : {}) });
+        const body = (await readJson(request)) as { withoutSound?: unknown; approveScenes?: boolean; reviewer?: unknown; changes?: { title: string; brief: string; style: string; targetSeconds: number | null; scenePlan?: string } } | undefined;
+        const reviewer = body?.reviewer === undefined ? undefined : readReviewer(body.reviewer);
+        if (body?.reviewer !== undefined && !reviewer) return send(response, 400, { error: "reviewer: { review?, reviewAgent?, reviewModel?, reviewEffort? }, a model or effort only with its agent." });
+        const r = o.jobs.resume(id, { withoutSound: body?.withoutSound === true, approveScenes: body?.approveScenes === true, ...(reviewer ? { reviewer } : {}), ...(body?.changes ? { changes: body.changes } : {}) });
         if (!r.job) return send(response, 404, { error: "not_found" });
         if (r.refused) return send(response, 409, { error: r.refused });
         return send(response, 200, view(r.job));

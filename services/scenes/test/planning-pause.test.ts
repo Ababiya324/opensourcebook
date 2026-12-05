@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { Connector } from "../src/connector.ts";
 import { Jobs, view } from "../src/jobs.ts";
-import { readRequest } from "../src/request.ts";
+import { readRequest, readReviewer } from "../src/request.ts";
 import { DEFAULT_LIMITS } from "../src/script.ts";
 import { listStyles } from "../src/styles.ts";
 import { callTool, emptyDraft, type ToolContext } from "../src/tools.ts";
@@ -75,4 +75,25 @@ test("a maker's scene list pauses the live job before any scene is drawn", async
     assert.deepEqual(draft.scenes, {});
     await new Promise((resolve) => setTimeout(resolve, 20));
   } finally { await jobs.stop(request.id); rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("a stopped video goes on with the reviewer the person has now, and a bad one is not taken", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "scene-reviewer-"));
+  const first = { ...request, id: "reviewed", approveScenes: false, review: false };
+  const folder = join(dir, first.id);
+  mkdirSync(folder);
+  writeFileSync(join(folder, "draft.json"), JSON.stringify(emptyDraft()));
+  writeFileSync(join(folder, "job.json"), JSON.stringify({ id: first.id, request: first, state: "stopped", progress: 0.1, step: "Stopped", steps: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), timings: { writingMs: 0, voiceMs: 0, buildMs: 0, renderMs: 0, toolCalls: 0, turns: 0 } }));
+  const connector = new Connector({ url: "http://127.0.0.1:1", token: "test" }, async () => new Response(JSON.stringify({ agent: "test", agents: [{ id: "test", installed: false }] }), { headers: { "content-type": "application/json" } }));
+  const jobs = new Jobs({ dataDir: dir, connector, voice: silentVoice(), styles: listStyles, callbackBase: () => "http://127.0.0.1:1", log: () => undefined });
+  try {
+    assert.equal(readReviewer({ reviewModel: "big" }), undefined);
+    assert.equal(readReviewer({ review: "yes" }), undefined);
+    assert.deepEqual(readReviewer({}), {});
+    assert.ok(jobs.resume(first.id, { reviewer: { review: true, reviewAgent: "other", reviewModel: "big", reviewEffort: "high" } }).job);
+    const now = jobs.get(first.id)!.request;
+    assert.deepEqual([now.review, now.reviewAgent, now.reviewModel, now.reviewEffort], [true, "other", "big", "high"]);
+    assert.equal(JSON.parse(readFileSync(join(folder, "job.json"), "utf8")).request.reviewAgent, "other");
+    await new Promise((resolve) => setTimeout(resolve, 30));
+  } finally { await jobs.stop(first.id); rmSync(dir, { recursive: true, force: true }); }
 });

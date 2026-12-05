@@ -187,6 +187,9 @@ export interface ScenesLimits {
   quoteChars: number;
 }
 
+/** Who watches a finished video fresh, as a scenes request says it (`reviewOf`). */
+export type ScenesReviewer = Pick<NewScenesVideo, "review" | "reviewAgent" | "reviewModel" | "reviewEffort">;
+
 export interface NewScenesVideo {
   id: string;
   title: string;
@@ -330,10 +333,12 @@ export class ScenesClient {
 
   /**
    * Carries a video that ended (failed or stopped) on from its draft, with a
-   * new turn of the agent told what exists. False when the service will not
-   * (it no longer has the video, or it is an older service without it).
+   * new turn of the agent told what exists. `reviewer` is who watches it now
+   * (as `reviewOf` says it; empty for the service's own setting). False when
+   * the service will not (it no longer has the video, or it is an older
+   * service without it).
    */
-  async resume(id: string, signal?: AbortSignal, options: { withoutSound?: boolean; approveScenes?: boolean; changes?: { title: string; brief: string; style: string; targetSeconds: number | null; scenePlan?: string } } = {}): Promise<boolean> {
+  async resume(id: string, signal?: AbortSignal, options: { withoutSound?: boolean; approveScenes?: boolean; reviewer?: ScenesReviewer; changes?: { title: string; brief: string; style: string; targetSeconds: number | null; scenePlan?: string } } = {}): Promise<boolean> {
     const response = await this.call("POST", `/videos/${encodeURIComponent(id)}/resume`, options, CALL_TIMEOUT_MS, signal);
     if (response.ok) return true;
     if (response.status === 409 || response.status === 404 || response.status === 405) return false;

@@ -29,7 +29,7 @@ import { currentCut, makeCut, type Cut } from "./cut.ts";
 import { changedBeats, keepBeforePolish, keepCut, polishText, readBeforePolish, restoreCut, reviewLines, VIEWER_INSTRUCTIONS, VIEWER_MINUTES, VIEWER_SYSTEM, viewerCall, viewerListing, viewerPrompt, reviewFromText, type Review, type ViewerSession } from "./review.ts";
 import { clock, reportText } from "./report.ts";
 import { speedBook } from "./speed.ts";
-import type { VideoRequest } from "./request.ts";
+import type { Reviewer, VideoRequest } from "./request.ts";
 import type { Style } from "./styles.ts";
 import type { Toolbox } from "./toolbox/index.ts";
 import { normalizePictures } from "./toolbox/assets.ts";
@@ -485,8 +485,9 @@ export class Jobs {
    * else the voicing and render again. Asked for by the engine (after a usage limit, or its own restart), so it does
    * not count among the job's own carry-ons, which start afresh. `withoutSound`, after the voice could not speak: the
    * video is finished with no voice, its captions carrying the words, as a video with no voice key is made.
+   * `reviewer`, who watches the finished video fresh as the person has it now, replaces the request's.
    */
-  resume(id: string, o: { withoutSound?: boolean; approveScenes?: boolean; changes?: { title: string; brief: string; style: string; targetSeconds: number | null; scenePlan?: string } } = {}): { job?: JobRecord; refused?: string } {
+  resume(id: string, o: { withoutSound?: boolean; approveScenes?: boolean; reviewer?: Reviewer; changes?: { title: string; brief: string; style: string; targetSeconds: number | null; scenePlan?: string } } = {}): { job?: JobRecord; refused?: string } {
     const job = this.jobs.get(id);
     if (!job) return {};
     if (job.state !== "failed" && job.state !== "stopped" && !(job.state === "done" && o.changes)) return { job, refused: `Only a video that failed or was stopped can be carried on; this one is ${job.state}.` };
@@ -528,6 +529,11 @@ export class Jobs {
       this.saveDraft(job.id, draft);
     }
     if (job.state === "done" && !changedRequest) return { job, refused: "This video is already done." };
+    // Who watches it fresh is the person's choice as it stands now, not as it was when the video started.
+    if (o.reviewer) {
+      const { review: _review, reviewAgent: _agent, reviewModel: _model, reviewEffort: _effort, ...rest } = job.request;
+      job.request = { ...rest, ...o.reviewer };
+    }
     const why = changedRequest ? "the person changed the request, length or style; adapt the saved draft to the current request before finishing" : job.failure ? CUT_BECAUSE[job.failure.code] : undefined;
     if (o.withoutSound && !job.withoutSound) {
       job.withoutSound = { because: draft.voiceDown?.message ?? "" };

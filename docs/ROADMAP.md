@@ -71,7 +71,7 @@ All twelve steps are built (style worlds for 4 styles so far), each behind its o
 - ✅ A blocked web page (an "Access Denied" page, say) is saved as if it were read, instead of failing ([#137](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/pull/137))
 - ✅ Web page sources don't keep their figures and pictures ([#151](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/pull/151))
 - ⬜ The voice pauses mid-sentence, and narration pace should fit each video
-- ⬜ The reviewer setting is ignored when a stopped video is resumed: it is sent only on the first start
+- ✅ The reviewer setting is ignored when a stopped video is resumed: it is sent only on the first start ([#152](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/pull/152))
 - ✅ In a browser, the path box of Open a folder reloads the page ([#136](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/pull/136))
 - ⬜ A one-item plan made outside Make shows as a plan, not as the thing it made
 - ⬜ Use an API key: paste a key from OpenRouter, DeepSeek, OpenAI, Anthropic or others, and the app sets up what it needs on its own, with that key's models in the picker ([#31](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/31))

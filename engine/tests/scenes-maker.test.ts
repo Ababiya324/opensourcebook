@@ -334,6 +334,27 @@ describe("scenes maker: making a video", () => {
     expect(service.calls).toContain("POST /videos/job-1/resume");
   });
 
+  it("a stopped video goes on with the reviewer the item has now, not the one it started with", async () => {
+    const resumedWith = async (now: Record<string, unknown>) => {
+      forgetScenesStatus();
+      const service = new FakeScenesService({ failWith: { code: "stopped", message: "Stopped." } });
+      const t = setup({ service });
+      await refreshScenesStatus(t.client);
+      t.ctx.node.settings = { minutes: 1, aspect: "portrait", style: "chalkboard", agent: "agent:claude:sonnet", reviewer: "off" } as VideoSettings;
+      await runEngine(t.definition, t.ctx).catch(() => undefined);
+      expect(service.videos.get("job-1")!.body.review).toBe(false);
+      service.options.failWith = undefined;
+      t.ctx.node.settings = { minutes: 1, aspect: "portrait", style: "chalkboard", agent: "agent:claude:sonnet", ...now } as VideoSettings;
+      await runEngine(t.definition, t.ctx, { blueprint: { maker: "scenes", made: { style: "auto" } } });
+      expect(service.videos.get("job-1")!.resumed).toBe(1);
+      return service.videos.get("job-1")!.resumeBody?.reviewer;
+    };
+    expect(await resumedWith({ reviewer: "agent:codex:gpt-6", reviewEffort: "low" })).toEqual({ review: true, reviewAgent: "codex", reviewModel: "gpt-6", reviewEffort: "low" });
+    // Left to the service's own setting, it says so with nothing named.
+    expect(await resumedWith({ reviewer: "auto" })).toEqual({});
+    expect(await resumedWith({ reviewer: "off" })).toEqual({ review: false });
+  });
+
   it("a video whose voice cannot speak waits for the voice, offering to finish it without sound, and is carried on from its draft either way", async () => {
     const voiceDown = { code: "voiceDown", message: "The voice could not speak. What was made is kept.", voice: "credits" };
     const service = new FakeScenesService({ failWith: voiceDown, voiceCheck: { ok: false, trouble: "credits", message: "The ElevenLabs account is out of credits for this narration." } });

@@ -407,7 +407,9 @@ class ScenesEngine implements OutputEngine<VideoSettings, ScenesBlueprint, Video
       // The person chose to finish it without sound while it waited for the voice: carried on with no voice.
       const withoutSound = ctx.services.chosen === WITHOUT_SOUND.id;
       await ctx.services.progress({ stage: "writing", progress: 0.04, step: withoutSound ? "Finishing it without sound" : existing.failure?.code === "voiceDown" ? "Carrying on with the voice" : "Asking your agent to carry on" });
-      if (await this.call(() => this.client.resume(id, ctx.services.signal, { withoutSound, ...(ctx.services.chosen === "approve-scenes" ? { approveScenes: true } : {}), changes: { title: ctx.node.title, brief: ctx.node.prompt, style: blueprint.style, targetSeconds: ctx.node.settings.minutes > 0 ? Math.round(ctx.node.settings.minutes * 60) : null, ...(ctx.node.settings.scenePlan !== undefined ? { scenePlan: ctx.node.settings.scenePlan } : {}) } }))) {
+      // The reviewer as the item has it now, so a change made while it was stopped holds when it goes on.
+      const reviewer = reviewOf(ctx.node.settings, (await workPickFor(ctx)).agent);
+      if (await this.call(() => this.client.resume(id, ctx.services.signal, { withoutSound, reviewer, ...(ctx.services.chosen === "approve-scenes" ? { approveScenes: true } : {}), changes: { title: ctx.node.title, brief: ctx.node.prompt, style: blueprint.style, targetSeconds: ctx.node.settings.minutes > 0 ? Math.round(ctx.node.settings.minutes * 60) : null, ...(ctx.node.settings.scenePlan !== undefined ? { scenePlan: ctx.node.settings.scenePlan } : {}) } }))) {
         await ctx.services.checkpoint?.put(VIDEO_KEY, id);
         await ctx.services.checkpoint?.put("requestChanged", false);
         return id;
