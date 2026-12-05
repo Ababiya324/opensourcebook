@@ -4,7 +4,7 @@ Each project has a chat. Ask anything about your sources in your own words, and 
 
 ## Answers you can check
 
-Every claim in an answer carries a cite. Open Sourcebook checks each cite word for word against your source before you see it, and pressing a cite opens the passage it came from.
+Every claim in an answer carries a cite. Open Sourcebook checks each cite word for word against your source before you see it, and pressing a cite opens the passage it came from. What the check does and does not prove: [How cite-checking works](cite-checking.md).
 
 An answer can also add something that is not in your sources, such as background the agent knows. That part has no cite, and a line with no cite is not from your files.
 

@@ -30,6 +30,8 @@ export const sections = [
         description: 'What you can add to a project, and how.' },
       { slug: 'chat', from: 'docs/guide/chat.md',
         description: 'Ask about your sources and get answers whose cites are checked word for word.' },
+      { slug: 'cite-checking', from: 'docs/guide/cite-checking.md',
+        description: 'What the word-for-word check on every cite does, what happens when one fails, and what it does not check.' },
       { slug: 'plans', from: 'docs/guide/plans.md',
         description: 'A whole path through a subject, from one request.' },
       { slug: 'voice', from: 'docs/VOICE.md', title: 'A voice',

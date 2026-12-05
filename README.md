@@ -47,7 +47,7 @@ Website: [opensourcebook.app](https://opensourcebook.app)
 | **Flashcards that come back** | Nine kinds of card, from fill the gap to label the picture. The ones you miss return in the same sitting and on later days until they stick. |
 | **Quizzes that grade your working** | Choices, problems worked in steps, things to order, pairs to match, a line to draw on a graph. Three questions, or a timed practice exam. |
 | **Almost any source** | PDFs, slides, Word, Excel and EPUB files, scans and photos of notes (their text read on your computer), web pages, YouTube and podcasts, papers by DOI, arXiv id or Zotero, GitHub repos, code and notebooks, feeds, email, and exported notes and chats. Or open a folder and it stays in sync. |
-| **Answers you can check** | Every cite is checked word for word against your source, and opens the passage it came from. |
+| **Answers you can check** | Every cite is checked word for word against your source, and opens the passage it came from ([how the check works](docs/guide/cite-checking.md)). |
 | **Voices** | A voice service's key, or a free voice that runs on your computer, with 28 English voices to pick from and hear. |
 | **Audio, guides and a mind map** | A voice that walks you through your sources, notes to keep with a cite at every claim, and your sources' main ideas drawn as a map in the chat. |
 | **Talk back to anything** | Ask about a moment of a video, a card or a quiz answer, or say "make it shorter". One scene of a video can be made again from a note. |

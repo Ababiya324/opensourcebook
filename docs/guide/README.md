@@ -24,6 +24,7 @@ It is free and open source, and it runs on your own computer. Your files and pro
 
 - [Sources](sources.md): what you can add, and how.
 - [Chat and cites](chat.md): ask questions and get answers you can check.
+- [How cite-checking works](cite-checking.md): what the check on every cite does, and what it does not.
 - [Plans](plans.md): a whole path through a subject from one request.
 - [A voice](../VOICE.md) for videos and audio.
 - [On your phone](../PHONE.md).
