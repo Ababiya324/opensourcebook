@@ -50,11 +50,11 @@ Measured numbers are coming soon ([Time and cost per video](guide/cost.md#time-a
 
 ### Which AI agents work?
 
-Claude Code, Codex, OpenCode, Cursor, Antigravity and GitHub Copilot ([Your agent and plan](guide/your-agent.md)). What has been run for real with each: [What works](LIMITS.md#supported-agents).
+Claude Code, Codex, OpenCode, Cursor, Antigravity, GitHub Copilot, Gemini CLI, Qwen Code and Mistral Vibe ([Your agent and plan](guide/your-agent.md)). What has been run for real with each: [What works](LIMITS.md#supported-agents).
 
 ### Will Mistral Vibe, Gemini CLI or Qwen Code work?
 
-They are coming in 0.3.1 ([More agents coming](guide/your-agent.md#more-agents-coming)).
+Yes, from 0.3.1. Qwen Code has been run for real; Gemini CLI and Mistral Vibe are connected but not yet run on a real model ([Your agent and plan](guide/your-agent.md)).
 
 ### Can I use a local model?
 

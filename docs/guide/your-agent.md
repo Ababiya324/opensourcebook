@@ -18,9 +18,9 @@ Open Sourcebook does not have an AI of its own. The making is done by the AI you
 
 All nine are supported. Claude Code and Codex are the ones used most; the others have been run less ([What works](../LIMITS.md#supported-agents)). If one fails for you, that is a bug worth reporting.
 
-## More agents coming
+## More agents
 
-Mistral Vibe, Gemini CLI and Qwen Code are coming in 0.3.1 ([Roadmap](../ROADMAP.md#031-fixes-now)). Want another one? Ask on [GitHub Issues](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues).
+Gemini CLI, Qwen Code and Mistral Vibe were added in 0.3.1. Want another one? Ask on [GitHub Issues](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues).
 
 ## Connecting it
 
