@@ -140,3 +140,17 @@ export function saidOf(words: string | undefined): { said?: string } {
 export function slashSafe(prompt: string): string {
   return prompt.trimStart().startsWith("/") ? ` ${prompt.trimStart()}` : prompt;
 }
+
+/** The names a tool call's input gives what it touched, in lower case. */
+const TOUCHED = ["file_path", "filepath", "path", "absolutepath", "notebook_path", "target_file", "command", "commandline", "pattern", "glob_pattern", "globpattern", "url", "query"];
+/**
+ * One short line for a call to one of an agent's own tools, for the log: the tool's name and what it touched (the file,
+ * the command, the pattern or the page), from the call's input as its CLI reports it. CLIs name these differently
+ * (`file_path`, `path`, `Path`, `CommandLine`), so the names are matched whatever their case.
+ */
+export function ownToolLine(name: string, input: Record<string, unknown>): string {
+  const byName = new Map(Object.entries(input ?? {}).map(([key, value]) => [key.toLowerCase(), value] as const));
+  const what = TOUCHED.map((key) => byName.get(key)).find((value) => typeof value === "string" && value) as string | undefined;
+  const short = (what ?? "").replace(/\s+/g, " ").trim();
+  return short ? `${name} ${short.length > 160 ? `${short.slice(0, 159)}…` : short}` : name;
+}

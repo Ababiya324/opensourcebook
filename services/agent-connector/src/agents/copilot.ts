@@ -27,7 +27,18 @@
  * It has no command that says whether it is signed in, and its credentials are the keychain's or its own files, which
  * Open Sourcebook does not read, so it is shown as ready until a turn says otherwise. Hooks the person set up in their own
  * `~/.copilot` still run, as in every session of theirs: no flag turns them off for one run. Its JSON events give each
- * tool call once it is made, not while it is written, so there are no drafts.
+ * tool call once it is made, not while it is written, so there are no drafts; each call to a tool of its own in a
+ * folder goes to the log as it starts (`tool.execution_start`).
+ *
+ * Pictures for a turn are attached to the prompt (`--attachment`), which needs none of its own tools. It keeps every
+ * session, so a turn that asks ends with its id (`session.start`, and its result record) and a later turn goes on
+ * from it (`--resume=<id>`), with a new agent file of its own each time. Both tried with Copilot's CLI 1.0.121.
+ *
+ * Checked against Copilot's CLI 1.0.121, signed in, in December 2026: its effort flag is `--reasoning-effort` (the
+ * older `--effort` still works), and its routing model `auto` takes none, so none is passed with it. The models it
+ * knows it prints in `copilot help config`, which is read for the list; which of them an account's plan offers it
+ * says only inside a session, so a model the plan lacks ends the turn in its own words. It counts use in AI credits,
+ * not money, so no cost is reported. In its usage file the input count holds the cached tokens too.
  */
 import { programOf } from "./locate.ts";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -36,9 +47,9 @@ import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { linksOut } from "./folder.ts";
 import { heardLimit } from "./limit.ts";
-import { agentEnv, firstLine, run, saidOf, stop } from "./process.ts";
+import { agentEnv, allLines, firstLine, ownToolLine, Remembered, run, saidOf, stop } from "./process.ts";
 import { marks } from "./marks.ts";
-import type { AgentAdapter, AgentInfo, Problem, RunningTurn, TurnEnd, TurnSpec } from "./types.ts";
+import type { AgentAdapter, AgentInfo, AgentModel, Problem, RunningTurn, TurnEnd, TurnSpec } from "./types.ts";
 
 export interface CopilotOptions {
   bin?: string;
@@ -79,16 +90,29 @@ export const COPILOT_OWN_TOOLS = [
 /** Its environment variables that would widen a run (allow everything, trust the folder, add instructions or skills). */
 const WIDENING_ENV = ["COPILOT_ALLOW_ALL", "COPILOT_ASSISTED_APPROVAL", "COPILOT_PLAN_THEN_AUTOPILOT", "COPILOT_CUSTOM_INSTRUCTIONS_DIRS", "COPILOT_SKILLS_DIRS"];
 
+/** The models named here when its own list can't be read, and the name and tier of those it does list. `auto` lets it pick from what the plan offers. */
+export const COPILOT_MODELS: readonly AgentModel[] = [
+  { id: "auto", label: "Auto" },
+  { id: "claude-haiku-5.5", label: "Claude Haiku 5.5", tier: "fast" },
+  { id: "claude-sonnet-5.5", label: "Claude Sonnet 5.5", tier: "balanced" },
+  { id: "claude-opus-5.5", label: "Claude Opus 5.5", tier: "strong" },
+  { id: "gpt-6.1-sol", label: "GPT-6.1 Sol", tier: "balanced" },
+  { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash", tier: "fast" },
+];
+
 export function copilotAdapter(options: CopilotOptions = {}): AgentAdapter {
   const name = options.bin ?? "copilot";
   // Looked for again at each check and turn, also where it installs itself when that is not on the PATH (./locate.ts).
   const where = () => programOf(name);
+  const catalog = new Remembered<AgentModel[]>(5 * 60_000);
   return {
     id: "copilot",
     label: "GitHub Copilot",
     mark: marks.githubcopilot,
     // Its own sign-in: a GitHub account in the browser.
     signIn: `${name} login`,
+    // Its login opens the browser and takes the answer back by itself: nothing is typed back.
+    signInCommand: () => ({ bin: where(), args: ["login"] }),
     // From its own install page.
     install: {
         command: "npm install -g @github/copilot",
@@ -96,19 +120,14 @@ export function copilotAdapter(options: CopilotOptions = {}): AgentAdapter {
         url: "https://docs.github.com/en/copilot/how-tos/set-up/install-copilot-cli",
     },
     filesOnly: { note: COPILOT_FILES },
-    // From its own docs' list of models (November 2026); `auto` lets it pick from what the plan offers.
-    models: [
-      { id: "auto", label: "Auto" },
-      { id: "claude-haiku-5.5", label: "Claude Haiku 5.5", tier: "fast" },
-      { id: "claude-sonnet-5.5", label: "Claude Sonnet 5.5", tier: "balanced" },
-      { id: "claude-opus-5.5", label: "Claude Opus 5.5", tier: "strong" },
-      { id: "gpt-6.1-sol", label: "GPT-6.1 Sol", tier: "balanced" },
-      { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash", tier: "fast" },
-    ],
+    images: true,
+    sessions: true,
+    // A few from its own docs' list (November 2026), until its own list is read (`copilotModels`).
+    models: COPILOT_MODELS,
     // A fast one for a chat's many small steps; the middle one with high effort for long work such as a video.
     defaultModels: { chat: "claude-haiku-5.5", work: "claude-sonnet-5.5" },
     defaultEfforts: { work: "high" },
-    // What `--effort` takes (`max` only on Anthropic's models, so left out).
+    // What `--reasoning-effort` takes (`max` only on Anthropic's models, so left out).
     efforts: [
       { id: "low", label: "Low", weight: "light" },
       { id: "medium", label: "Medium", weight: "medium" },
@@ -120,7 +139,8 @@ export function copilotAdapter(options: CopilotOptions = {}): AgentAdapter {
       const version = await firstLine(bin, ["--version"]);
       if (version.missing || !version.text) return { installed: false };
       const number = /\d+\.\d+\.\d+(?:-[\w.]+)?/.exec(version.text)?.[0] ?? version.text;
-      return { installed: true, version: number, note: COPILOT_NOTE };
+      const models = await catalog.get(() => copilotModels(bin));
+      return { installed: true, version: number, note: COPILOT_NOTE, ...(models.length ? { models } : {}) };
     },
     run(spec: TurnSpec): RunningTurn {
       const bin = where();
@@ -131,7 +151,7 @@ export function copilotAdapter(options: CopilotOptions = {}): AgentAdapter {
       const own = mkdtempSync(join(tmpdir(), "opensourcebook-copilot-"));
       const files = writeCopilotFiles(spec, own);
       const seen: CopilotFacts = {};
-      const spawned = run(bin, copilotArgs(spec, files), { cwd: spec.cwd, stdin: spec.prompt, env: copilotEnv(), onLine: (line) => readCopilotLine(line, seen) });
+      const spawned = run(bin, copilotArgs(spec, files), { cwd: spec.cwd, stdin: spec.prompt, env: copilotEnv(), onLine: (line) => readCopilotLine(line, seen, spec.onOwnTool) });
       let killed = false;
       const done = spawned.exited.then(({ code, stderr, missing }): TurnEnd => {
         const usage = readUsage(files.usage);
@@ -140,6 +160,7 @@ export function copilotAdapter(options: CopilotOptions = {}): AgentAdapter {
         const model = seen.model ?? usage.model;
         const facts = {
           ...(model ? { model } : {}),
+          ...(spec.session && seen.sessionId ? { sessionId: seen.sessionId } : {}),
           ...(usage.tokensIn !== undefined ? { tokensIn: usage.tokensIn } : {}),
           ...(usage.inputTokens !== undefined ? { inputTokens: usage.inputTokens } : {}),
           ...(usage.tokensOut !== undefined ? { tokensOut: usage.tokensOut } : {}),
@@ -203,9 +224,36 @@ export function copilotArgs(spec: TurnSpec, files: CopilotFiles): string[] {
     ...denied.flatMap((kind) => ["--deny-tool", kind]),
     "--usage-output-file",
     files.usage,
+    ...(spec.session?.resume ? [`--resume=${spec.session.resume}`] : []),
+    ...(spec.images ?? []).flatMap((image) => ["--attachment", image.path]),
     ...(spec.model ? ["--model", spec.model] : []),
-    ...(spec.effort ? ["--effort", spec.effort] : []),
+    // Its routing model takes no effort, and refuses a turn that names one.
+    ...(spec.effort && spec.model !== "auto" ? ["--reasoning-effort", spec.effort] : []),
   ];
+}
+
+/** The models it knows, from `copilot help config` (the ids listed under its `model` setting), `auto` first; none when it can't say. */
+export async function copilotModels(bin: string): Promise<AgentModel[]> {
+  const { lines, code } = await allLines(bin, ["help", "config"], { timeoutMs: 15_000 });
+  return code === 0 ? readCopilotModels(lines) : [];
+}
+
+/**
+ * The model ids under the `model` setting in what `copilot help config` prints: the quoted ids on the lines that follow
+ * it, up to the next setting. Each gets the name and tier this file knows for it, else its id as its name.
+ */
+export function readCopilotModels(lines: string[]): AgentModel[] {
+  const start = lines.findIndex((line) => /^`model`:/.test(line.trim()));
+  if (start < 0) return [];
+  const ids: string[] = [];
+  for (const line of lines.slice(start + 1)) {
+    const id = /^-\s+"([a-z0-9][a-z0-9._-]{0,63})"$/i.exec(line.trim())?.[1];
+    if (id) ids.push(id);
+    else if (line.trim() && ids.length) break;
+  }
+  if (!ids.length) return [];
+  const known = new Map(COPILOT_MODELS.map((model) => [model.id, model]));
+  return ["auto", ...ids.filter((id) => id !== "auto")].map((id) => known.get(id) ?? { id, label: id });
 }
 
 /** Open Sourcebook's MCP server for the run, in the shape its MCP config takes. */
@@ -257,12 +305,11 @@ export function readUsage(path: string): { model?: string; tokensIn?: number; in
     const inp = num(counts.inputTokens);
     const read = num(counts.cacheReadTokens);
     const write = num(counts.cacheWriteTokens);
-    inputTokens = add(inputTokens, inp);
+    // Its input count holds the tokens read from and written to the cache too (its `tokenDetails` splits them).
+    tokensIn = add(tokensIn, inp);
+    inputTokens = add(inputTokens, inp === undefined ? undefined : Math.max(0, inp - (read ?? 0) - (write ?? 0)));
     cacheReadTokens = add(cacheReadTokens, read);
     cacheWriteTokens = add(cacheWriteTokens, write);
-    if (inp !== undefined || read !== undefined || write !== undefined) {
-      tokensIn = (tokensIn ?? 0) + (inp ?? 0) + (read ?? 0) + (write ?? 0);
-    }
     tokensOut = add(tokensOut, num(counts.outputTokens));
   }
   return {
@@ -276,6 +323,8 @@ export function readUsage(path: string): { model?: string; tokensIn?: number; in
 }
 
 interface CopilotFacts {
+  /** Its own id for the session, from its start or its result record. */
+  sessionId?: string;
   model?: string;
   /** The words it has said since its last tool call: its last words when the turn ends. */
   text?: string;
@@ -286,7 +335,7 @@ interface CopilotFacts {
 }
 
 /** One line of `copilot --output-format json`: one session event per line, and a result record at the end. */
-export function readCopilotLine(line: string, seen: CopilotFacts): void {
+export function readCopilotLine(line: string, seen: CopilotFacts, onOwnTool?: (what: string) => void): void {
   let event: Record<string, unknown>;
   try {
     event = JSON.parse(line) as Record<string, unknown>;
@@ -297,6 +346,8 @@ export function readCopilotLine(line: string, seen: CopilotFacts): void {
   if (typeof event.agentId === "string") return;
   const data = (event.data ?? {}) as Record<string, unknown>;
   if (event.type === "session.start" && typeof data.selectedModel === "string") seen.model ??= data.selectedModel;
+  if ((event.type === "session.start" || event.type === "session.resume") && typeof data.sessionId === "string") seen.sessionId = data.sessionId;
+  if (event.type === "result" && typeof event.sessionId === "string") seen.sessionId = event.sessionId;
   if (event.type === "session.model_change" && typeof data.newModel === "string") seen.model = data.newModel;
   if (event.type === "assistant.message") {
     if (typeof data.model === "string") seen.model = data.model;
@@ -304,7 +355,11 @@ export function readCopilotLine(line: string, seen: CopilotFacts): void {
     if (typeof data.content === "string" && data.content.trim()) seen.text = data.content;
     if (asks) seen.text = undefined;
   }
-  if (event.type === "tool.execution_start") seen.text = undefined;
+  if (event.type === "tool.execution_start") {
+    seen.text = undefined;
+    // A tool of its own (Open Sourcebook's carry their MCP server's name): its name and what it touched.
+    if (onOwnTool && typeof data.toolName === "string" && typeof data.mcpServerName !== "string") onOwnTool(ownToolLine(data.toolName, (typeof data.arguments === "object" && data.arguments !== null ? data.arguments : {}) as Record<string, unknown>));
+  }
   if (event.type === "session.error") {
     if (typeof data.message === "string" && data.message.trim()) seen.error = data.message;
     if (typeof data.errorType === "string") seen.errorType = data.errorType;

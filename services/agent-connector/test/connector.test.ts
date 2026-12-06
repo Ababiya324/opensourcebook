@@ -70,9 +70,9 @@ async function fakeEngine(answer: (body: any) => unknown = (body) => ({ text: `r
   return { url, calls, finish, server };
 }
 
-async function setup(agent: AgentAdapter, timeoutMs?: number, answer?: (body: any) => unknown, box?: Box, noWorkspaces = false) {
+async function setup(agent: AgentAdapter, timeoutMs?: number, answer?: (body: any) => unknown, box?: Box, noWorkspaces = false, sessions?: string) {
   const engine = await fakeEngine(answer);
-  const { server } = createConnector({ token: TOKEN, agents: new AgentRegistry().register(agent), defaults: { agent: "fake", model: "small" }, log: () => undefined, ...(timeoutMs ? { timeoutMs } : {}), ...(box ? { box } : {}), ...(noWorkspaces ? { noWorkspaces: true } : {}) });
+  const { server } = createConnector({ token: TOKEN, agents: new AgentRegistry().register(agent), defaults: { agent: "fake", model: "small" }, log: () => undefined, ...(timeoutMs ? { timeoutMs } : {}), ...(box ? { box } : {}), ...(noWorkspaces ? { noWorkspaces: true } : {}), ...(sessions ? { sessions } : {}) });
   const url = await listen(server);
   const post = (path: string, body: unknown, token = TOKEN) =>
     fetch(`${url}${path}`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -1126,5 +1126,91 @@ test("an agent with its own lock gets its shell, files and web in the folder on 
   } finally {
     t.close();
     rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test("pictures reach an agent that takes them as files of the turn's own, removed when it ends; any other agent is not started", async () => {
+  const pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==";
+  const dir = mkdtempSync(join(tmpdir(), "opensourcebook-pictures-"));
+  const file = join(dir, "photo.png");
+  writeFileSync(file, Buffer.from(pixel, "base64"));
+  let seen: TurnSpec["images"];
+  let there = false;
+  const agent = { ...fakeAgent(async (_mcp, spec) => {
+    seen = spec.images;
+    there = (spec.images ?? []).every((image) => existsSync(image.path));
+    return { ok: true };
+  }), images: true };
+  const t = await setup(agent);
+  try {
+    assert.equal((await t.post("/turns", { ...t.turn("i1"), images: [{ path: file }, { mediaType: "image/png", dataBase64: pixel }] })).status, 202);
+    await t.engine.finish;
+    assert.equal(seen?.length, 2);
+    assert.deepEqual(seen!.map((image) => image.mediaType), ["image/png", "image/png"]);
+    assert.ok(there, "both were files while the turn ran");
+    assert.ok(seen!.every((image) => image.path !== file), "the agent gets a copy, never the caller's own file");
+    assert.deepEqual(readFileSync(file), Buffer.from(pixel, "base64"), "the caller's file is as it was");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.ok(seen!.every((image) => !existsSync(image.path)), "removed when the turn ended");
+    for (const bad of [[{ path: "relative.png" }], [{ path: join(dir, "notes.txt") }], [{ path: join(dir, "missing.png") }], [{ mediaType: "text/plain", dataBase64: pixel }], [{}], new Array(9).fill({ path: file })]) {
+      const refused = await t.post("/turns", { ...t.turn("i2"), images: bad });
+      assert.equal(refused.status, 400, JSON.stringify(bad).slice(0, 60));
+    }
+    const status = (await (await fetch(`${t.url}/status`, { headers: { authorization: `Bearer ${TOKEN}` } })).json()) as any;
+    assert.equal(status.agents[0].images, true);
+  } finally {
+    t.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+  const plain = await setup(fakeAgent(async () => ({ ok: true })));
+  try {
+    const refused = await plain.post("/turns", { ...plain.turn("i3"), images: [{ mediaType: "image/png", dataBase64: pixel }] });
+    assert.equal(refused.status, 400);
+    assert.match(((await refused.json()) as any).message, /takes no pictures/);
+    assert.equal(plain.engine.calls.length, 0, "nothing was started");
+  } finally {
+    plain.close();
+  }
+});
+
+test("a kept session: its turns run in one folder that stays, the end carries the agent's session id, and the next turn names it", async () => {
+  const sessions = mkdtempSync(join(tmpdir(), "opensourcebook-sessions-"));
+  const specs: TurnSpec[] = [];
+  const agent = { ...fakeAgent(async (_mcp, spec) => {
+    specs.push(spec);
+    writeFileSync(join(spec.cwd, "left-by-the-agent"), "x");
+    return { ok: true, sessionId: "sess-1" };
+  }), sessions: true };
+  const t = await setup(agent, undefined, undefined, undefined, false, sessions);
+  try {
+    assert.equal((await t.post("/turns", { ...t.turn("s1"), session: {} })).status, 400, "without a workspace it needs a key");
+    assert.equal((await t.post("/turns", { ...t.turn("s1"), session: { key: "../up" } })).status, 400);
+    assert.equal((await t.post("/turns", { ...t.turn("s1"), session: { key: "chat-42", resume: "a b" } })).status, 400);
+    assert.equal((await t.post("/turns", { ...t.turn("s1"), session: { key: "chat-42" } })).status, 202);
+    const end = await t.engine.finish;
+    assert.equal(end.sessionId, "sess-1");
+    assert.deepEqual(specs[0]!.session, {});
+    assert.equal(specs[0]!.cwd, join(sessions, "fake", "chat-42"));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.ok(existsSync(join(sessions, "fake", "chat-42", "left-by-the-agent")), "the folder stays between turns");
+    assert.equal((await t.post("/turns", { ...t.turn("s2"), session: { key: "chat-42", resume: "sess-1" } })).status, 202);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    assert.deepEqual(specs[1]!.session, { resume: "sess-1" });
+    assert.equal(specs[1]!.cwd, specs[0]!.cwd);
+    const status = (await (await fetch(`${t.url}/status`, { headers: { authorization: `Bearer ${TOKEN}` } })).json()) as any;
+    assert.equal(status.agents[0].sessions, true);
+  } finally {
+    t.close();
+    rmSync(sessions, { recursive: true, force: true });
+  }
+  const plain = await setup(fakeAgent(async () => ({ ok: true, sessionId: "never-told" })));
+  try {
+    const refused = await plain.post("/turns", { ...plain.turn("s3"), session: { key: "chat-1" } });
+    assert.equal(refused.status, 400);
+    assert.match(((await refused.json()) as any).message, /cannot go on from an earlier session/);
+    assert.equal((await plain.post("/turns", plain.turn("s4"))).status, 202);
+    assert.equal((await plain.engine.finish).sessionId, undefined, "an id is told only for a turn that kept its session");
+  } finally {
+    plain.close();
   }
 });

@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { CLAUDE_ON_KEY, claudeAdapter, claudeArgs, claudeProjectFolder, readLine, signedInFrom, ToolInputs } from "../src/agents/claude.ts";
+import { CLAUDE_ON_KEY, claudeAdapter, claudeArgs, claudeInput, claudeProjectFolder, readLine, signedInFrom, ToolInputs } from "../src/agents/claude.ts";
 import { agentBins, createDefaultAgents } from "../src/agents/registry.ts";
 import { claudeLimited, fakeCli, nodeProgram } from "./fake-cli.ts";
 
@@ -192,11 +192,13 @@ test("each agent's program is found by its own <ID>_BIN, and only a registered a
   assert.equal((createDefaultAgents({ claude: "/opt/claude" }).get("claude")!.signIn), "/opt/claude auth login");
 });
 
-test("the sign-in button starts the agents' own sign-in where it finishes in the browser by itself: Claude Code's and Codex's, nobody else's yet", () => {
+test("the sign-in button starts the agents' own sign-in where it finishes in the browser by itself: Claude Code's, Codex's, Cursor's and Copilot's", () => {
   const agents = createDefaultAgents({ claude: "/opt/claude", codex: "/opt/codex" });
   assert.deepEqual(agents.get("claude")!.signInCommand!(), { bin: "/opt/claude", args: ["auth", "login"] });
   assert.deepEqual(agents.get("codex")!.signInCommand!(), { bin: "/opt/codex", args: ["login"] });
-  for (const other of ["opencode", "antigravity", "cursor", "copilot", "gemini", "qwen", "vibe"]) assert.equal(agents.get(other)!.signInCommand, undefined, `${other} asks something in a terminal, so it keeps the terminal line`);
+  assert.deepEqual(agents.get("cursor")!.signInCommand!().args, ["login"]);
+  assert.deepEqual(agents.get("copilot")!.signInCommand!().args, ["login"]);
+  for (const other of ["opencode", "antigravity", "gemini", "qwen", "vibe"]) assert.equal(agents.get(other)!.signInCommand, undefined, `${other} asks something in a terminal, so it keeps the terminal line`);
 });
 
 test("claudeAdapter tags its model tiers, effort weights, and high work effort", () => {
@@ -336,4 +338,27 @@ test("with sessions kept it saves the session, keeps its folder and says the id;
     else process.env.CLAUDE_CONFIG_DIR = saved;
     rmSync(base, { recursive: true, force: true });
   }
+});
+
+test("pictures go in with the prompt as one message on stdin, and a kept session is saved and gone on from by its id", () => {
+  const dir = mkdtempSync(join(tmpdir(), "opensourcebook-claude-images-"));
+  try {
+    const path = join(dir, "image-1.png");
+    writeFileSync(path, Buffer.from("not really a png"));
+    assert.equal(claudeInput({ prompt: "What is this?" }), "What is this?", "plain words without pictures");
+    const line = JSON.parse(claudeInput({ prompt: "What is this?", images: [{ path, mediaType: "image/png" }] }));
+    assert.deepEqual(line, { type: "user", message: { role: "user", content: [{ type: "image", source: { type: "base64", media_type: "image/png", data: Buffer.from("not really a png").toString("base64") } }, { type: "text", text: "What is this?" }] } });
+    const withImages = claudeArgs({ ...spec, images: [{ path, mediaType: "image/png" }] });
+    assert.equal(withImages[withImages.indexOf("--input-format") + 1], "stream-json");
+    assert.deepEqual(withImages.slice(withImages.indexOf("--tools"), withImages.indexOf("--tools") + 2), ["--tools", ""], "its own tools stay off");
+    assert.ok(!claudeArgs(spec).includes("--input-format"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  const kept = claudeArgs({ ...spec, session: { resume: "6c3d4dd6-1111" } }, undefined, true);
+  assert.ok(!kept.includes("--no-session-persistence"), "a kept session is saved");
+  assert.equal(kept[kept.indexOf("--resume") + 1], "6c3d4dd6-1111");
+  assert.ok(claudeArgs(spec).includes("--no-session-persistence") && !claudeArgs(spec).includes("--resume"));
+  assert.equal(claudeAdapter().images, true);
+  assert.equal(claudeAdapter().sessions, true);
 });

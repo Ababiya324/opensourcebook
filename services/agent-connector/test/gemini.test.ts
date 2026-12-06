@@ -62,6 +62,17 @@ test("its settings for a turn: Open Sourcebook's MCP server, the only one allowe
   });
 });
 
+test("its settings at an effort: a thinking level for its Gemini 3 models and a budget for its Gemini 2.5 ones, added to its own", () => {
+  const thinking = (effort: string) => {
+    const overrides = (geminiSettings({ ...base, effort }).modelConfigs as { customOverrides: { match: { model: string }; modelConfig: { generateContentConfig: { thinkingConfig: unknown } } }[] }).customOverrides;
+    return overrides.map((o) => [o.match.model, o.modelConfig.generateContentConfig.thinkingConfig]);
+  };
+  assert.deepEqual(thinking("low"), [["chat-base-3", { thinkingLevel: "LOW" }], ["chat-base-2.5", { thinkingBudget: 1024 }]]);
+  assert.deepEqual(thinking("high"), [["chat-base-3", { thinkingLevel: "HIGH" }], ["chat-base-2.5", { thinkingBudget: 24576 }]]);
+  assert.equal(geminiSettings(base).modelConfigs, undefined, "no effort, its own thinking");
+  assert.ok(!("overrides" in (geminiSettings({ ...base, effort: "low" }).modelConfigs as object)), "never its own overrides replaced");
+});
+
 test("its environment: Open Sourcebook's system prompt, the turn's folder trusted, never Open Sourcebook's own settings or every tool approved", () => {
   const env = geminiEnv("/tmp/g/system.md", { PATH: "/usr/bin", OPENSOURCEBOOK_CONNECTOR_TOKEN: "x", GEMINI_YOLO: "1", GEMINI_API_KEY: "theirs" });
   assert.equal(env.GEMINI_SYSTEM_MD, "/tmp/g/system.md");
@@ -79,7 +90,8 @@ test("what it says about itself: not installed, or its version and how it answer
   assert.equal(adapter.maker, "google");
   assert.deepEqual(adapter.models!.map((m) => [m.id, m.tier]), [["auto", undefined], ["flash-lite", "fast"], ["flash", "balanced"], ["pro", "strong"]]);
   assert.deepEqual(adapter.defaultModels, { chat: "flash", work: "pro" });
-  assert.equal(adapter.efforts, undefined);
+  assert.deepEqual(adapter.efforts!.map((e) => [e.id, e.weight]), [["low", "light"], ["high", "high"]]);
+  assert.equal(adapter.defaultEfforts, undefined, "none passed unless picked");
   assert.equal(installForPlatform(adapter.install!, "win32").command, "npm install -g @google/gemini-cli");
   assert.equal(installForPlatform(adapter.install!, "darwin").command, "npm install -g @google/gemini-cli");
   const cli = fakeCli([{ args: "--version", out: "0.72.0\n" }]);

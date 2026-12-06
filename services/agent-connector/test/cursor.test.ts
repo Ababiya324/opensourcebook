@@ -9,7 +9,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { classifyCursor, CURSOR_FILE_TOOLS, CURSOR_FILES, CURSOR_MCP_TOOLS, CURSOR_NOTE, cursorAdapter, cursorArgs, cursorConfig, cursorEnv, cursorFolderProblem, cursorPlugin, cursorPrompt, parseCursorModels, readCursorLine } from "../src/agents/cursor.ts";
+import { classifyCursor, CURSOR_FILE_TOOLS, CURSOR_FILES, CURSOR_MCP_TOOLS, CURSOR_NOTE, cursorAdapter, cursorArgs, cursorConfig, cursorEnv, cursorFolderProblem, cursorOwnTool, cursorPlugin, cursorPrompt, parseCursorModels, readCursorLine } from "../src/agents/cursor.ts";
 import { fakeCli } from "./fake-cli.ts";
 
 const base = { turnId: "t1", systemPrompt: "You are Open Sourcebook's chat.", prompt: "hi", cwd: "/tmp/opensourcebook-agent-x", mcp: { name: "opensourcebook", url: "http://127.0.0.1:8650/mcp/t1", headers: { Authorization: "Bearer s3cret" } } };
@@ -169,4 +169,30 @@ test("a files-only folder holding a link out of it, or a .cursor folder, is refu
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("it offers no effort of its own: a model's effort is in the model's id, which goes as picked", () => {
+  assert.equal(cursorAdapter({ bin: "/nonexistent/cursor-agent" }).efforts, undefined);
+  assert.deepEqual(cursorArgs({ ...base, model: "grok-4.7-high", effort: "low" }, "/p").slice(-2), ["--model", "grok-4.7-high"]);
+});
+
+test("its sign-in starts from the button: its own login, which ends in the browser by itself", () => {
+  assert.deepEqual(cursorAdapter({ bin: "/opt/cursor-agent" }).signInCommand!(), { bin: "/opt/cursor-agent", args: ["login"] });
+});
+
+test("its own tools in a folder: each call goes to the log as it starts, Open Sourcebook's own never", () => {
+  assert.equal(cursorOwnTool({ readToolCall: { args: { path: "/work/skills/teaching/SKILL.md" } } }), "read /work/skills/teaching/SKILL.md");
+  assert.equal(cursorOwnTool({ grepToolCall: { args: { pattern: "KIWI", path: "." } } }), "grep .");
+  assert.equal(cursorOwnTool({ shellToolCall: { args: { command: "ls -la" } } }), "shell ls -la");
+  assert.equal(cursorOwnTool({ updateTodosToolCall: { args: { todos: [] } } }), "updateTodos");
+  assert.equal(cursorOwnTool({ function: { name: "custom", arguments: JSON.stringify({ url: "https://example.org" }) } }), "custom https://example.org");
+  assert.equal(cursorOwnTool({ mcpToolCall: { args: { name: "reply" } } }), undefined);
+  assert.equal(cursorOwnTool({ getMcpToolsToolCall: { args: {} } }), undefined);
+  assert.equal(cursorOwnTool(undefined), undefined);
+  const heard: string[] = [];
+  const seen: Parameters<typeof readCursorLine>[1] = {};
+  for (const line of TURN) readCursorLine(line, seen, (what) => heard.push(what));
+  readCursorLine(JSON.stringify({ type: "tool_call", subtype: "started", call_id: "c2", tool_call: { readToolCall: { args: { path: "notes.md" } } } }), seen, (what) => heard.push(what));
+  readCursorLine(JSON.stringify({ type: "tool_call", subtype: "completed", call_id: "c2", tool_call: { readToolCall: { args: { path: "notes.md" }, result: {} } } }), seen, (what) => heard.push(what));
+  assert.deepEqual(heard, ["read notes.md"], "once, as it starts");
 });

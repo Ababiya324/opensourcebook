@@ -41,6 +41,18 @@ export interface TurnSpec {
   /** Open Sourcebook's tools, as an MCP server over HTTP on this connector. */
   mcp: { name: string; url: string; headers: Record<string, string> };
   /**
+   * Pictures handed to the agent with the prompt, for the model to look at: files in a folder of the turn's own, which
+   * the connector made and removes (`TurnSpec.images` is only set for an adapter with `images`). The agent's CLI
+   * reads them itself; none of its own tools is turned on for it.
+   */
+  images?: readonly TurnImage[];
+  /**
+   * The agent keeps its own session for this turn, so a later turn can go on from it, and goes on from an earlier one
+   * when `resume` names it (the id an earlier turn ended with, `TurnEnd.sessionId`). Only set for an adapter with
+   * `sessions`. The turn's folder (`cwd`) is then one that stays between turns, as most CLIs find a session by its folder.
+   */
+  session?: { resume?: string };
+  /**
    * Called while the agent is still writing the input of a call to one of
    * Open Sourcebook's tools, with the tool's name (as Open Sourcebook lists it) and the input's JSON
    * so far, unfinished. Adapters whose CLI cannot stream tool input never
@@ -87,6 +99,12 @@ export interface TurnSpec {
   };
 }
 
+/** A picture for a turn: where the file is, and what kind it is (`image/png`, `image/jpeg`, `image/webp` or `image/gif`). */
+export interface TurnImage {
+  path: string;
+  mediaType: string;
+}
+
 /** What an agent may do in a workspace of its own: its file tools only, or its shell, files and web. */
 export type WorkspaceAccess = "files" | "full";
 
@@ -97,8 +115,8 @@ export interface TurnEnd {
   text?: string;
   model?: string;
   /**
-   * The agent's own id for the session it kept, when its adapter keeps sessions (`OPENSOURCEBOOK_KEEP_AGENT_SESSIONS=1`),
-   * so it can be asked about this turn's work afterwards.
+   * The agent's own id for the session it kept, when the turn asked to keep one (`TurnSpec.session`) or its adapter
+   * keeps every session (`OPENSOURCEBOOK_KEEP_AGENT_SESSIONS=1`), so a later turn can go on from this one.
    */
   sessionId?: string;
   tokensIn?: number;
@@ -196,6 +214,10 @@ export interface AgentAdapter {
   readonly defaultEfforts?: { readonly chat?: string; readonly work?: string };
   /** The efforts a chat can pick for it, lightest first; none means it takes no effort. */
   readonly efforts?: readonly AgentEffort[];
+  /** True when a turn can hand it pictures with the prompt (`TurnSpec.images`), through its CLI's own way to attach one. */
+  readonly images?: boolean;
+  /** True when it can keep its own session for a turn and go on from it in a later one (`TurnSpec.session`). */
+  readonly sessions?: boolean;
   /** True when this adapter can replace its built-in instructions on a work turn without breaking its own tool protocol. */
   readonly replacesWorkPrompt?: boolean;
   /** What to run on this computer to sign in to it, shown in its "How to connect" and when it is signed out. */

@@ -12,15 +12,15 @@
  * the smallest turn there is (`probe`).
  */
 import { randomBytes } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
+import { dirname, extname, isAbsolute, join } from "node:path";
 import type { AgentRegistry } from "./agents/registry.ts";
-import type { AgentAdapter, LimitReset, Problem, RunningTurn, TurnEnd, Upstream, WorkspaceAccess } from "./agents/types.ts";
+import type { AgentAdapter, LimitReset, Problem, RunningTurn, TurnEnd, TurnImage, Upstream, WorkspaceAccess } from "./agents/types.ts";
 import { boxTemp, checkWorkspace, reachOf, readsOf, realPath, within, withReach, type Box, type Reach } from "./box.ts";
 import { fitImage, MAX_IMAGE_BASE64 } from "./image-fit.ts";
 import { handleMcp, type ToolAnswer, type ToolImage, type ToolListing } from "./mcp.ts";
-import { MCP_SERVER } from "./names.ts";
+import { connectorHome, MCP_SERVER } from "./names.ts";
 import { isLoopback, safeEqual } from "./net.ts";
 import { appendUsageLog, type UsageOutcome } from "./usage-log.ts";
 
@@ -64,6 +64,11 @@ export interface TurnsOptions {
   roots?: string[];
   /** Path to the JSONL file where finished turns' usage is appended. */
   usageLog?: string;
+  /**
+   * Where the folders of kept sessions are (`StartBody.session`), one for each agent and key; the connector's own
+   * folder in the home folder by default (`sessionFolder`).
+   */
+  sessions?: string;
 }
 
 interface Turn {
@@ -105,6 +110,10 @@ interface Turn {
   ownTools?: boolean;
   /** The own tool lines on their way to the caller, in order; a call to the caller's tools waits for them. */
   ownSent?: Promise<void>;
+  /** The folder of the turn's own that holds its pictures, removed when the turn ends. */
+  images?: string;
+  /** The agent keeps its session for this turn: its end tells the caller the session's id. */
+  session?: boolean;
 }
 
 /** How often, at most, a turn's unfinished tool input is sent to the engine. */
@@ -251,6 +260,12 @@ export class Turns {
     const limit = this.limitOf(agent.id);
     if (limit?.resetsAt) return { ok: false, status: 429, problem: "agentLimit", message: limitMessage(agent.label, limit), limit };
 
+    // Pictures and a kept session only for an agent whose CLI has a way for them; said plainly otherwise, never dropped.
+    if (read.images?.length && !agent.images) return { ok: false, status: 400, problem: "badRequest", message: `${agent.label} takes no pictures with a prompt.` };
+    if (read.session && !agent.sessions) return { ok: false, status: 400, problem: "badRequest", message: `${agent.label} cannot go on from an earlier session.` };
+    if (read.session && read.workspace === undefined && !read.session.key) return { ok: false, status: 400, problem: "badRequest", message: "session.key is required for a turn without a workspace: it names the folder the session is kept in." };
+    if (scope && read.images?.some((image) => "path" in image && !scope.roots.map(realPath).some((root) => within(realPath(image.path), root)))) return { ok: false, status: 403, problem: "badRequest", message: `images must be inside the ${scope.name} service's own folders.` };
+
     // A workspace is given as the agent and this computer allow (`workspaceAccess`); otherwise its own tools stay off.
     let workspace: string | undefined;
     let reach: Reach | undefined;
@@ -285,12 +300,29 @@ export class Turns {
       drafts: new Set(read.drafts ?? []),
       ...(read.ownTools ? { ownTools: true } : {}),
     };
+    // A kept session without a workspace runs in a folder that stays between turns, as most CLIs find a session by its folder.
+    const kept = read.session && !workspace ? sessionFolder(this.options.sessions ?? join(connectorHome(this.options.home ?? homedir()), "sessions"), agent.id, read.session.key!) : undefined;
+    if (kept && [...this.turns.values()].some((other) => other.cwd === kept)) return { ok: false, status: 409, problem: "badRequest", message: "A turn of that session is already running." };
     this.turns.set(turn.id, turn);
-    turn.cwd = workspace ?? (await mkdtemp(join(tmpdir(), "opensourcebook-agent-")));
-    if (workspace) turn.workspace = true;
+    if (kept) await mkdir(kept, { recursive: true, mode: 0o700 });
+    turn.cwd = workspace ?? kept ?? (await mkdtemp(join(tmpdir(), "opensourcebook-agent-")));
+    if (workspace || kept) turn.workspace = true;
+    if (read.session) turn.session = true;
     // A boxed agent's own temporary folder: the shared ones are shut in the box. An agent held by its own lock is not boxed.
     const boxed = !!workspace && !!this.options.box && !offer.own;
     if (boxed) turn.tmp = await boxTemp();
+    // Its pictures as files in a folder of the turn's own (inside its own temporary folder when boxed, which the box opens).
+    let images: TurnImage[] = [];
+    if (read.images?.length) {
+      turn.images = turn.tmp ? join(turn.tmp, "images") : await mkdtemp(join(tmpdir(), "opensourcebook-images-"));
+      const written = await writeTurnImages(read.images, turn.images);
+      if ("problem" in written) {
+        this.turns.delete(turn.id);
+        await this.clean(turn);
+        return { ok: false, status: 400, problem: "badRequest", message: written.problem };
+      }
+      images = written.images;
+    }
     const upstream = workspace && offer.access === "full" && !offer.own ? agent.boxing?.upstream?.() : undefined;
     if (upstream) turn.model = { secret: randomBytes(32).toString("hex"), upstream };
     const own = agent.id === this.options.defaults.agent;
@@ -305,6 +337,8 @@ export class Turns {
       prompt: read.prompt,
       ...(model ? { model } : {}),
       ...(effort ? { effort } : {}),
+      ...(images.length ? { images } : {}),
+      ...(read.session ? { session: read.session.resume ? { resume: read.session.resume } : {} } : {}),
       cwd: turn.cwd,
       mcp: { name: MCP_SERVER, url: `${this.options.baseUrl()}/mcp/${encodeURIComponent(turn.id)}`, headers: { Authorization: `Bearer ${turn.secret}` } },
       ...(turn.drafts.size ? { onDraft: (tool: string, input: string) => this.drafted(turn, tool, input) } : {}),
@@ -570,6 +604,8 @@ export class Turns {
       ...(result.cacheReadTokens !== undefined ? { cacheReadTokens: result.cacheReadTokens } : {}),
       ...(result.cacheWriteTokens !== undefined ? { cacheWriteTokens: result.cacheWriteTokens } : {}),
       ...(result.costUsd !== undefined ? { costUsd: result.costUsd } : {}),
+      // The agent's own id for the session it kept, for the caller to name in a later turn (`session.resume`).
+      ...(turn.session && result.sessionId ? { sessionId: result.sessionId } : {}),
       // How many of the caller's tools the agent called: none means it ended before any work.
       toolCalls: turn.toolCalls,
       durationMs,
@@ -578,8 +614,7 @@ export class Turns {
     // With sessions kept (OPENSOURCEBOOK_KEEP_AGENT_SESSIONS=1), where to find this one: the work folder and its id.
     if (result.sessionId) this.log(`${turn.callback ? `turn ${short(turn.id)}` : `probe ${turn.agent}`}: session ${result.sessionId} in ${turn.cwd}`);
     this.turns.delete(turn.id);
-    if (turn.cwd && !turn.workspace) await rm(turn.cwd, { recursive: true, force: true }).catch(() => undefined);
-    if (turn.tmp) await rm(turn.tmp, { recursive: true, force: true }).catch(() => undefined);
+    await this.clean(turn);
     if (!turn.callback) return turn.onEnd?.(problem);
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
@@ -595,6 +630,13 @@ export class Turns {
       }
     }
     this.log(`turn ${short(turn.id)}: could not tell the engine it ended`);
+  }
+
+  /** Removes what was a turn's own: its empty folder (never a workspace or a kept session's), its pictures, its temporary folder. */
+  private async clean(turn: Turn): Promise<void> {
+    if (turn.cwd && !turn.workspace) await rm(turn.cwd, { recursive: true, force: true }).catch(() => undefined);
+    if (turn.images) await rm(turn.images, { recursive: true, force: true }).catch(() => undefined);
+    if (turn.tmp) await rm(turn.tmp, { recursive: true, force: true }).catch(() => undefined);
   }
 
   /**
@@ -643,6 +685,66 @@ interface StartBody {
   read?: unknown[];
   /** What the turn is for, recorded in the usage log. */
   target?: TurnTarget;
+  /**
+   * Pictures for the agent to look at with the prompt, at most eight: each a file on this computer (`{ path }`, an
+   * absolute path) or the picture itself (`{ mediaType, dataBase64 }`). Only for an agent that takes them (`images` in
+   * `/status`).
+   */
+  images?: StartImage[];
+  /**
+   * The agent keeps its own session for this turn, and goes on from an earlier one when `resume` gives its id (the
+   * `sessionId` an earlier turn's end carried). Without a workspace, `key` names the folder the session lives in, the
+   * same for every turn of one conversation. Only for an agent that keeps sessions (`sessions` in `/status`).
+   */
+  session?: { key?: string; resume?: string };
+}
+
+/** A picture as a caller hands it over: a file's path, or its bytes. */
+export type StartImage = { path: string } | { mediaType: string; dataBase64: string };
+
+/** The most a picture's file may hold before it is read at all. */
+const MAX_IMAGE_FILE_BYTES = 30_000_000;
+const IMAGE_EXTENSIONS: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif" };
+const IMAGE_SUFFIX: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" };
+
+/** The folder a kept session's turns run in: one for each agent and key, under the connector's own folder. */
+export function sessionFolder(root: string, agent: string, key: string): string {
+  return join(root, agent, key);
+}
+
+/**
+ * Writes a turn's pictures into `dir` as files of the turn's own, each a copy fitted under the size a model takes
+ * (`fitImage`): a caller's own file is only read, never changed. One that is not a picture, not there or too large to
+ * fit is a problem said to the caller, as a picture a person added is never dropped without a word.
+ */
+export async function writeTurnImages(given: StartImage[], dir: string): Promise<{ images: TurnImage[] } | { problem: string }> {
+  await mkdir(dir, { recursive: true, mode: 0o700 });
+  const images: TurnImage[] = [];
+  for (const [index, image] of given.entries()) {
+    let mediaType: string;
+    let dataBase64: string;
+    if ("path" in image) {
+      const known = IMAGE_EXTENSIONS[extname(image.path).toLowerCase()];
+      if (!isAbsolute(image.path) || !known) return { problem: `images[${index}].path must be the absolute path of a PNG, JPEG, WebP or GIF file.` };
+      try {
+        const info = await stat(image.path);
+        if (!info.isFile() || info.size === 0 || info.size > MAX_IMAGE_FILE_BYTES) return { problem: `images[${index}] is not a picture file of a size that can be sent.` };
+        dataBase64 = (await readFile(image.path)).toString("base64");
+      } catch {
+        return { problem: `images[${index}] could not be read.` };
+      }
+      mediaType = known;
+    } else {
+      if (!IMAGE_TYPES.has(image.mediaType) || !image.dataBase64 || !/^[A-Za-z0-9+/]+=*$/.test(image.dataBase64)) return { problem: `images[${index}] must be { mediaType, dataBase64 } of a PNG, JPEG, WebP or GIF picture.` };
+      ({ mediaType, dataBase64 } = image);
+    }
+    const fitted = dataBase64.length <= MAX_IMAGE_BASE64 ? { mimeType: mediaType, dataBase64 } : await fitImage(mediaType, dataBase64);
+    if (!fitted) return { problem: `images[${index}] is too large and could not be made smaller.` };
+    const path = join(dir, `image-${index + 1}.${IMAGE_SUFFIX[fitted.mimeType] ?? "png"}`);
+    await writeFile(path, Buffer.from(fitted.dataBase64, "base64"), { mode: 0o600 });
+    images.push({ path, mediaType: fitted.mimeType });
+  }
+  return { images };
 }
 
 function readStart(body: unknown): StartBody | { problem: string } {
@@ -670,10 +772,31 @@ function readStart(body: unknown): StartBody | { problem: string } {
     const id = typeof raw.id === "string" && raw.id.trim() ? raw.id.trim().slice(0, 200) : undefined;
     if (type || id) target = { ...(type ? { type } : {}), ...(id ? { id } : {}) };
   }
+  let images: StartImage[] | undefined;
+  if (value.images !== undefined) {
+    if (!Array.isArray(value.images) || value.images.length > MAX_IMAGES) return { problem: `images must be a list of at most ${MAX_IMAGES} pictures.` };
+    images = [];
+    for (const raw of value.images as unknown[]) {
+      const item = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+      if (typeof item.path === "string" && item.path) images.push({ path: item.path });
+      else if (typeof item.mediaType === "string" && typeof item.dataBase64 === "string") images.push({ mediaType: item.mediaType, dataBase64: item.dataBase64 });
+      else return { problem: "Each of images must be { path } or { mediaType, dataBase64 }." };
+    }
+  }
+  let session: { key?: string; resume?: string } | undefined;
+  if (value.session !== undefined) {
+    const raw = (typeof value.session === "object" && value.session !== null ? value.session : {}) as Record<string, unknown>;
+    // Both go on a command line or name a folder: plain names only.
+    if (raw.key !== undefined && (typeof raw.key !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/.test(raw.key))) return { problem: "session.key must be letters, digits, - and _ (at most 100)." };
+    if (raw.resume !== undefined && (typeof raw.resume !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}$/.test(raw.resume))) return { problem: "session.resume must be a session id an earlier turn ended with." };
+    session = { ...(typeof raw.key === "string" ? { key: raw.key } : {}), ...(typeof raw.resume === "string" ? { resume: raw.resume } : {}) };
+  }
   return {
     turnId,
     systemPrompt,
     prompt,
+    ...(images?.length ? { images } : {}),
+    ...(session ? { session } : {}),
     tools: tools as ToolListing[],
     callback: { url: callback.url.replace(/\/$/, ""), token: callback.token },
     ...(text("agent") ? { agent: text("agent")! } : {}),

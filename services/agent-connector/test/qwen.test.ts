@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { test } from "node:test";
-import { classifyQwen, QWEN_NOTE, QWEN_OWN_TOOLS, qwenAdapter, qwenArgs, qwenEnv, qwenMcpConfig, readQwenLine } from "../src/agents/qwen.ts";
+import { classifyQwen, QWEN_NOTE, QWEN_OWN_TOOLS, qwenAdapter, qwenArgs, qwenEffortSettings, qwenEnv, qwenMcpConfig, qwenSystemSettingsInPlace, readQwenLine } from "../src/agents/qwen.ts";
 import { installForPlatform } from "../src/agents/types.ts";
 import { fakeCli } from "./fake-cli.ts";
 
@@ -58,6 +58,7 @@ test("what it says about itself: not installed, or its version and how it answer
   assert.equal(adapter.signIn, "/nonexistent/qwen");
   assert.equal(adapter.signInCommand, undefined, "its sign-in asks in a terminal");
   assert.equal(adapter.models, undefined, "its models are its provider's");
+  assert.deepEqual(adapter.efforts!.map((e) => e.id), ["low", "medium", "high", "xhigh", "max"]);
   assert.match(installForPlatform(adapter.install!, "darwin").command!, /install-qwen-standalone\.sh \| bash$/);
   assert.match(installForPlatform(adapter.install!, "win32").command!, /^irm .*install-qwen-standalone\.ps1 \| iex$/);
   const cli = fakeCli([{ args: "--version", out: "0.29.4\n" }]);
@@ -108,4 +109,30 @@ test("its events: only the main agent's words since its last tool call, the mode
   const mid: Parameters<typeof readQwenLine>[1] = {};
   for (const line of TURN.slice(0, 3)) readQwenLine(line, mid);
   assert.equal(mid.text, undefined, "words said beside a tool call are not its last words");
+});
+
+test("an effort: its setting alone, in a settings file of the turn's own named as its system settings, removed after", async () => {
+  assert.deepEqual(qwenEffortSettings("high"), { model: { reasoningEffort: "high" } });
+  assert.equal(qwenEnv("/s", { PATH: "/usr/bin" }, "/tmp/q/settings.json").QWEN_CODE_SYSTEM_SETTINGS_PATH, "/tmp/q/settings.json");
+  assert.equal(qwenEnv("/s", { PATH: "/usr/bin" }).QWEN_CODE_SYSTEM_SETTINGS_PATH, undefined, "no effort, nothing added");
+  assert.equal(qwenEnv("/s", { QWEN_CODE_SYSTEM_SETTINGS_PATH: "/admin.json" }).QWEN_CODE_SYSTEM_SETTINGS_PATH, "/admin.json", "an admin's own kept");
+  // Qwen's system settings already in place are never put aside.
+  assert.equal(qwenSystemSettingsInPlace({ QWEN_CODE_SYSTEM_SETTINGS_PATH: "/admin.json" }, "linux", () => false), true);
+  assert.equal(qwenSystemSettingsInPlace({}, "darwin", (path) => path === "/Library/Application Support/QwenCode/settings.json"), true);
+  assert.equal(qwenSystemSettingsInPlace({}, "linux", (path) => path === "/etc/qwen-code/settings.json"), true);
+  assert.equal(qwenSystemSettingsInPlace({}, "win32", () => false), false);
+  if (qwenSystemSettingsInPlace()) return;
+  const cli = fakeCli([{ args: "--output-format stream-json", out: `${TURN.join("\n")}\n` }]);
+  try {
+    assert.equal((await qwenAdapter({ bin: cli.bin }).run({ ...base, cwd: tmpdir(), effort: "xhigh" }).done).ok, true);
+    const line = cli.env().find((entry) => entry.startsWith("QWEN_CODE_SYSTEM_SETTINGS_PATH="));
+    const path = line!.slice("QWEN_CODE_SYSTEM_SETTINGS_PATH=".length);
+    assert.match(path, /opensourcebook-qwen-.*settings\.json$/);
+    assert.ok(!existsSync(path), "removed when the turn ends");
+    assert.ok(!cli.calls()[0]!.includes("effort"), "no flag of its own for it");
+    await qwenAdapter({ bin: cli.bin }).run({ ...base, cwd: tmpdir() }).done;
+    assert.ok(!cli.env().some((entry) => entry.startsWith("QWEN_CODE_SYSTEM_SETTINGS_PATH=")), "no effort, no settings file");
+  } finally {
+    cli.remove();
+  }
 });

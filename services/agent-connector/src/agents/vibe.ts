@@ -67,11 +67,13 @@ export function vibeAdapter(options: VibeOptions = {}): AgentAdapter {
       { id: "mistral-large-4-0", label: "Mistral Large 4", tier: "strong" },
     ],
     defaultModels: { chat: "mistral-medium-3.5" },
-    // What `--thinking` takes; which a model offers depends on the model, so none is passed unless picked.
+    // What `--thinking` takes (its help, 3.2.1); which a model offers depends on the model, so none is passed unless picked.
     efforts: [
       { id: "low", label: "Low", weight: "light" },
       { id: "medium", label: "Medium", weight: "medium" },
       { id: "high", label: "High", weight: "high" },
+      { id: "xhigh", label: "Extra high", weight: "max" },
+      { id: "max", label: "Max", weight: "max" },
     ],
     async info(): Promise<AgentInfo> {
       const version = await firstLine(where(), ["--version"]);

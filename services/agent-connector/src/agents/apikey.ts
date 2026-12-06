@@ -9,7 +9,8 @@
  * folder of Open Sourcebook's (`XDG_*`), so nothing of the person's own OpenCode is read or changed. Each turn gets the
  * key as the provider's own environment variable and only that provider turned on (`enabled_providers`), and is boxed
  * in exactly as OpenCode's own adapter is (`./opencode.ts`). On screen it is "API key"; OpenCode is named only where a
- * person opens the details.
+ * person opens the details. Its efforts are OpenCode's (a variant of the model), and its own tool calls in a folder go
+ * to the log the same way.
  *
  * Where everything is: one folder the launcher names (`OPENSOURCEBOOK_KEY_HOME`), holding `key.json` (the provider and
  * the key, mode 0600), `opencode/` (the installed program) and `opencode/home/` (its own files).
@@ -19,7 +20,7 @@ import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { marks } from "./marks.ts";
 import { firstLine, Remembered } from "./process.ts";
-import { openCodeModelLines, runOpenCode } from "./opencode.ts";
+import { OPENCODE_EFFORTS, openCodeModelLines, runOpenCode } from "./opencode.ts";
 import type { AgentAdapter, AgentInfo, AgentModel, RunningTurn, TurnSpec } from "./types.ts";
 
 /** A provider a pasted key can be for: its id in OpenCode, its name on screen, the variable its key goes in, and where to get one. */
@@ -164,6 +165,11 @@ export function apiKeyAdapter(options: ApiKeyOptions = {}): AgentAdapter {
     label: "API key",
     mark: marks.key,
     takesKey: true,
+    // Pictures and kept sessions as OpenCode has them; its sessions live in Open Sourcebook's own folder for it.
+    images: true,
+    sessions: true,
+    // The same as OpenCode's, which runs its turns: none by default, a variant of the model only when one is picked.
+    efforts: OPENCODE_EFFORTS,
     filesOnly: { note: "Works in each piece of work's own folder with its file tools only (read, write, search), on your key: no shell or web of its own." },
     async info(): Promise<AgentInfo> {
       if (!home) return { installed: false, unavailable: NO_KEY_HOME };
@@ -182,7 +188,7 @@ export function apiKeyAdapter(options: ApiKeyOptions = {}): AgentAdapter {
     run(spec: TurnSpec): RunningTurn {
       const saved = home ? readSavedKey(home) : undefined;
       if (!home || !saved) return { done: Promise.resolve({ ok: false, problem: "agentSignedOut", detail: "no API key is saved" }), kill: () => undefined };
-      const turn = (name: string | undefined) => runOpenCode(bin(), spec, { env: keyEnv(home, saved), config: keyConfig(saved), ...(name ? { model: name } : {}), ...(saved.key ? { hide: [saved.key] } : {}) });
+      const turn = (name: string | undefined) => runOpenCode(bin(), spec, { env: keyEnv(home, saved), config: keyConfig(saved), ...(name ? { model: name } : {}), ...(saved.key ? { hide: [saved.key] } : {}), unnamed: true });
       if (!spec.model) return turn(undefined);
       // The pick names a model by its id; the name OpenCode takes is the one the list said it stands for.
       let current: RunningTurn | undefined;

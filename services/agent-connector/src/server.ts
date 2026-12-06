@@ -1,7 +1,7 @@
 /**
  * The connector's HTTP server, on this computer only (127.0.0.1).
  *
- *   GET  /status[?fresh=1]     → 200 { agent?, model?, effort?, agents: [{ id, label, installed, version?, signedIn?, apiKey?, note?, unavailable?, mark?, models?, makers?, defaultModels?, defaultEfforts?, efforts?, signIn?, takesKey?, install?, workspace, workspaceAccess?, workspaceNote?, workspaceUnavailable?, workspaceReads?, limit? }] }
+ *   GET  /status[?fresh=1]     → 200 { agent?, model?, effort?, agents: [{ id, label, installed, version?, signedIn?, apiKey?, note?, unavailable?, mark?, models?, makers?, defaultModels?, defaultEfforts?, efforts?, images?, sessions?, signIn?, takesKey?, install?, workspace, workspaceAccess?, workspaceNote?, workspaceUnavailable?, workspaceReads?, limit? }] }
  *   POST /turns               → 202 { ok, agent, model?, effort?, workspace, access?, read? }   start a turn (the engine, the scenes service)
  *                               429 { problem: "agentLimit", message, limit }   not started: the agent's limit resets later
  *   GET  /turns/:id           → 200 { running }       whether that turn still runs here (the engine, to tell a dropped turn)
@@ -50,6 +50,8 @@ export interface ConnectorOptions {
   usageLog?: string;
   /** The home folder a workspace is checked against; the user's own unless a test names one. */
   home?: string;
+  /** Where the folders of kept sessions are; the connector's own folder in the home folder unless a test names one. */
+  sessions?: string;
   /** The system the install lines are for; this computer's own unless a test names one. */
   platform?: NodeJS.Platform;
 }
@@ -66,6 +68,7 @@ export function createConnector(options: ConnectorOptions): { server: Server; tu
     ...(options.fetch ? { fetch: options.fetch } : {}),
     ...(options.log ? { log: options.log } : {}),
     ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : {}),
+    ...(options.sessions ? { sessions: options.sessions } : {}),
     ...(options.box ? { box: options.box } : {}),
     ...(options.noWorkspaces ? { noWorkspaces: true } : {}),
     ...(options.scenes?.roots.length ? { roots: options.scenes.roots } : {}),
@@ -118,7 +121,7 @@ export function createConnector(options: ConnectorOptions): { server: Server; tu
       if (!cached || Date.now() - cached.at > STATUS_CACHE_MS || url.searchParams.get("fresh") === "1") {
         const agents = await Promise.all(options.agents.list().map(
             async (agent) => {
-              const entry = { id: agent.id, label: agent.label, ...(agent.models?.length ? { models: agent.models } : {}), ...(agent.defaultModels?.chat || agent.defaultModels?.work ? { defaultModels: agent.defaultModels } : {}), ...(agent.defaultEfforts?.chat || agent.defaultEfforts?.work ? { defaultEfforts: agent.defaultEfforts } : {}), ...(agent.efforts?.length ? { efforts: agent.efforts } : {}), ...(agent.replacesWorkPrompt ? { replacesWorkPrompt: true } : {}), ...(agent.signIn ? { signIn: agent.signIn } : {}), ...(agent.takesKey ? { takesKey: true } : {}), ...(agent.install ? { install: installForPlatform(agent.install, options.platform ?? process.platform) } : {}), ...(await agent.info()), ...workspaceOf(agent, options.box, options.noWorkspaces) } satisfies AgentInfo & { id: string; label: string; workspace: boolean; workspaceUnavailable?: string };
+              const entry = { id: agent.id, label: agent.label, ...(agent.models?.length ? { models: agent.models } : {}), ...(agent.defaultModels?.chat || agent.defaultModels?.work ? { defaultModels: agent.defaultModels } : {}), ...(agent.defaultEfforts?.chat || agent.defaultEfforts?.work ? { defaultEfforts: agent.defaultEfforts } : {}), ...(agent.efforts?.length ? { efforts: agent.efforts } : {}), ...(agent.replacesWorkPrompt ? { replacesWorkPrompt: true } : {}), ...(agent.images ? { images: true } : {}), ...(agent.sessions ? { sessions: true } : {}), ...(agent.signIn ? { signIn: agent.signIn } : {}), ...(agent.takesKey ? { takesKey: true } : {}), ...(agent.install ? { install: installForPlatform(agent.install, options.platform ?? process.platform) } : {}), ...(await agent.info()), ...workspaceOf(agent, options.box, options.noWorkspaces) } satisfies AgentInfo & { id: string; label: string; images?: boolean; sessions?: boolean; workspace: boolean; workspaceUnavailable?: string };
               return { ...entry, ...marksOf(agent, entry.models) };
             },
           ));

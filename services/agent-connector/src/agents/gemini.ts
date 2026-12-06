@@ -16,6 +16,12 @@
  * - no extensions (`--extensions none`), and Open Sourcebook's system prompt in place of its own (`GEMINI_SYSTEM_MD`, a
  *   file of the turn's own). A system settings file would be stronger, but it is read only from a folder owned by root.
  *
+ * It has no effort flag. An effort is set in the same settings as how hard its chat models think
+ * (`modelConfigs.customOverrides`, added to its own): a thinking level for its Gemini 3 models, a thinking budget for its
+ * Gemini 2.5 ones, which are what `pro` and `auto` fall back to without the newer models. Tried with Gemini CLI 0.72.0
+ * against a stand-in model: each of `auto`, `flash-lite`, `flash`, `pro`, a Gemini 2.5 model and no model named sent the
+ * picked level or budget. Gemini 3 Pro takes only low and high, so those are the two offered; high is its own default.
+ *
  * A prompt that starts with `/` would be read as one of its commands, so such a prompt is sent with a space before it.
  * It has no command that says whether it is signed in, so that is left unsaid until a turn says otherwise; a turn
  * that finds no login makes it ask, on its output, to open a browser, and that turn is stopped and called signed out.
@@ -63,6 +69,11 @@ export function geminiAdapter(options: GeminiOptions = {}): AgentAdapter {
       { id: "pro", label: "Gemini Pro", tier: "strong" },
     ],
     defaultModels: { chat: "flash", work: "pro" },
+    // Set in its settings for the turn (`geminiSettings`); none is passed unless picked.
+    efforts: [
+      { id: "low", label: "Low", weight: "light" },
+      { id: "high", label: "High", weight: "high" },
+    ],
     async info(): Promise<AgentInfo> {
       const version = await firstLine(where(), ["--version"]);
       if (version.missing || !version.text) return { installed: false };
@@ -156,9 +167,29 @@ export function geminiPolicy(server: string): string {
   ].join("\n");
 }
 
+/**
+ * How hard it thinks at each effort: a thinking level for the models under its `chat-base-3` settings (Gemini 3), a
+ * thinking budget in tokens for those under `chat-base-2.5` (Gemini 2.5; 24576 is the most every one of them takes).
+ */
+const GEMINI_THINKING: Record<string, { level: string; budget: number }> = {
+  low: { level: "LOW", budget: 1024 },
+  high: { level: "HIGH", budget: 24576 },
+};
+
 /** Its settings for one turn, in the turn's folder: Open Sourcebook's MCP server only, nothing else of its own on. */
-export function geminiSettings(spec: Pick<TurnSpec, "mcp">): Record<string, unknown> {
+export function geminiSettings(spec: Pick<TurnSpec, "mcp" | "effort">): Record<string, unknown> {
+  const thinking = spec.effort ? GEMINI_THINKING[spec.effort] : undefined;
   return {
+    ...(thinking
+      ? {
+          modelConfigs: {
+            customOverrides: [
+              { match: { model: "chat-base-3" }, modelConfig: { generateContentConfig: { thinkingConfig: { thinkingLevel: thinking.level } } } },
+              { match: { model: "chat-base-2.5" }, modelConfig: { generateContentConfig: { thinkingConfig: { thinkingBudget: thinking.budget } } } },
+            ],
+          },
+        }
+      : {}),
     // Open Sourcebook's tools can take minutes (a render).
     mcpServers: { [spec.mcp.name]: { httpUrl: spec.mcp.url, headers: spec.mcp.headers, trust: true, timeout: 900_000 } },
     mcp: { allowed: [spec.mcp.name] },

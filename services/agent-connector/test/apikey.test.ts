@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { apiKeyAdapter, KEY_PROVIDERS, keyConfig, keyEnv, keyModelId, NO_KEY, NO_KEY_HOME, openCodeBin, readKeyModels, readSavedKey } from "../src/agents/apikey.ts";
 import { createDefaultAgents } from "../src/agents/registry.ts";
+import { OPENCODE_EFFORTS } from "../src/agents/opencode.ts";
 import { fakeCli } from "./fake-cli.ts";
 
 // The turns' own folders go in a temporary folder of this file's, apart from OpenCode's tests, which count theirs.
@@ -158,6 +159,27 @@ test("it is registered, with its folder from the connector's settings", async ()
     assert.equal(agent.takesKey, true);
     assert.deepEqual(await agent.info(), { installed: false, unavailable: NO_KEY });
   } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("its efforts are OpenCode's: a variant on the model's own name, and none without a model picked", async () => {
+  const home = keyHome({ provider: "openrouter", key: FAKE });
+  const cli = fakeCli([{ args: "models --standalone", out: MODELS }, { args: "run --standalone", out: `${TURN.join("\n")}\n` }]);
+  try {
+    const adapter = apiKeyAdapter({ home, bin: cli.bin });
+    assert.equal(adapter.efforts, OPENCODE_EFFORTS);
+    assert.equal(adapter.defaultEfforts, undefined, "none unless picked");
+    const end = await adapter.run({ ...base, model: "openai_gpt-5", effort: "high" }).done;
+    assert.equal(end.ok, true);
+    const run = cli.calls().find((c) => c.startsWith("run"))!;
+    assert.ok(run.endsWith("-m openrouter/openai/gpt-5#high"), run);
+    const none = await adapter.run({ ...base, effort: "high" }).done;
+    assert.equal(none.ok, false);
+    assert.match(none.said!, /needs a model picked/);
+    assert.ok(!/opencode/i.test(none.said!), "OpenCode is not named on screen for a key");
+  } finally {
+    cli.remove();
     rmSync(home, { recursive: true, force: true });
   }
 });

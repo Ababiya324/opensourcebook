@@ -198,7 +198,7 @@ test("a turn it refuses before any work (a model its account does not offer) end
 test("its JSON events: the last message, token counts, a failed turn; its warnings and log lines are ignored", () => {
   const seen: Parameters<typeof readCodexLine>[1] = {};
   for (const line of ["2026-11-16T17:52:01Z ERROR codex_models_manager: failed", ...TURN]) readCodexLine(line, seen);
-  assert.deepEqual(seen, { text: "Done.", completed: true, tokensIn: 200, inputTokens: 200, tokensOut: 20, cacheReadTokens: 0, cacheWriteTokens: 0 });
+  assert.deepEqual(seen, { sessionId: "01a1eb38", text: "Done.", completed: true, tokensIn: 200, inputTokens: 200, tokensOut: 20, cacheReadTokens: 0, cacheWriteTokens: 0 });
   // Cached input is included inside Codex's input_tokens and separated into cacheReadTokens.
   const cached: Parameters<typeof readCodexLine>[1] = {};
   readCodexLine('{"type":"turn.completed","usage":{"input_tokens":500,"cached_input_tokens":380,"output_tokens":15}}', cached);
@@ -269,4 +269,20 @@ test("the toolkit PATH is stable and runtime reads do not expose service setting
   assert.ok(env.PATH?.endsWith("/usr/bin"));
   assert.ok(toolkitReads.some(p => p.endsWith(join("src", "toolkit"))));
   assert.ok(toolkitReads.every(p => !p.endsWith(".env") && !p.endsWith(".data")));
+});
+
+test("pictures are attached to the prompt, and a kept session is saved, ends with its id and is gone on from by it", () => {
+  const plain = codexArgs(base);
+  assert.ok(plain.includes("--ephemeral"), "no session saved by default");
+  assert.ok(!plain.some((a) => a.startsWith("--image") || a === "resume"));
+  const kept = codexArgs({ ...base, session: {} });
+  assert.ok(!kept.includes("--ephemeral"), "a kept session is saved");
+  assert.ok(!kept.includes("resume"), "a first turn starts a new one");
+  const next = codexArgs({ ...base, session: { resume: "01a24af3-bf30" }, images: [{ path: "/t/image-1.png", mediaType: "image/png" }] });
+  assert.deepEqual(next.slice(-4), ["resume", "01a24af3-bf30", "--image=/t/image-1.png", "-"], "after exec's own flags, the prompt still on stdin");
+  assert.equal(next[0], "exec");
+  assert.ok(next.indexOf("-C") < next.indexOf("resume"), "exec's flags come before resume");
+  const adapter = codexAdapter({ bin: "/nonexistent/codex" });
+  assert.equal(adapter.images, true);
+  assert.equal(adapter.sessions, true);
 });

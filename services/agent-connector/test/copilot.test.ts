@@ -2,14 +2,15 @@
  * GitHub Copilot's CLI: its command line, the MCP config and agent it gets for a turn, what it says about itself, how a
  * turn runs and ends, and reading its JSON events. The events below are in the shape its published event schema
  * (`schemas/session-events.schema.json` in @github/copilot 1.0.114) and its JSON writer give them, read from the
- * package; no real Copilot CLI has run against this adapter yet.
+ * package. The own-tool event, the usage file and the model list below are as a real, signed-in Copilot CLI 1.0.121
+ * gave them in December 2026.
  */
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { classifyCopilot, COPILOT_FILE_TOOLS, COPILOT_FILES, COPILOT_NOTE, COPILOT_OWN_TOOLS, copilotAdapter, copilotAgent, copilotArgs, copilotEnv, copilotMcpConfig, readCopilotLine, readUsage } from "../src/agents/copilot.ts";
+import { classifyCopilot, COPILOT_FILE_TOOLS, COPILOT_FILES, COPILOT_MODELS, COPILOT_NOTE, COPILOT_OWN_TOOLS, copilotAdapter, copilotAgent, copilotArgs, copilotEnv, copilotMcpConfig, readCopilotLine, readCopilotModels, readUsage } from "../src/agents/copilot.ts";
 import { fakeCli } from "./fake-cli.ts";
 
 const base = { turnId: "t1", systemPrompt: "You are Open Sourcebook's chat.", prompt: "hi", cwd: "/tmp/opensourcebook-agent-x", mcp: { name: "opensourcebook", url: "http://127.0.0.1:8650/mcp/t1", headers: { Authorization: "Bearer s3cret" } } };
@@ -46,7 +47,7 @@ test("its command line: JSON events, its own tools off the list and refused by k
   assert.equal(args[args.indexOf("--allow-tool") + 1], "opensourcebook");
   assert.deepEqual(args.flatMap((a, i) => (a === "--deny-tool" ? [args[i + 1]] : [])), ["shell", "url", "memory", "read", "write"]);
   assert.equal(args[args.indexOf("--usage-output-file") + 1], "/tmp/c/usage.json");
-  assert.deepEqual(args.slice(-4), ["--model", "claude-haiku-5.5", "--effort", "low"]);
+  assert.deepEqual(args.slice(-4), ["--model", "claude-haiku-5.5", "--reasoning-effort", "low"]);
   assert.ok(!copilotArgs(base, files).includes("--model"), "its own default model");
   assert.ok(!args.includes(base.prompt), "the prompt is piped on stdin");
   assert.ok(!args.some((a) => /^(--allow-all|--yolo|--allow-all-tools|--allow-all-paths|--trust-folder|--autopilot|--enable-memory)$/.test(a)), "nothing approved or trusted wholesale");
@@ -83,7 +84,7 @@ test("what it says about itself: not installed, or ready with how it answers; it
   const cli = fakeCli([{ args: "--version", out: "GitHub Copilot CLI 1.0.114.\nRun 'copilot update' to check for updates.\n" }]);
   try {
     assert.deepEqual(await copilotAdapter({ bin: cli.bin }).info(), { installed: true, version: "1.0.114", note: COPILOT_NOTE });
-    assert.deepEqual(cli.calls(), ["--version"], "never asked about, nor reading, its sign-in");
+    assert.deepEqual(cli.calls(), ["--version", "help config"], "asked for its models; never asked about, nor reading, its sign-in");
   } finally {
     cli.remove();
   }
@@ -112,7 +113,8 @@ test("its usage file: tokens summed over its models, and the model when there wa
   try {
     const path = join(dir, "usage.json");
     writeFileSync(path, JSON.stringify({ totalNanoAiu: 1, totalPremiumRequestCost: 1, modelMetrics: { "claude-haiku-5.5": { requests: { count: 2, cost: 1 }, usage: { inputTokens: 200, outputTokens: 10, cacheReadTokens: 40, cacheWriteTokens: 10 } } } }));
-    assert.deepEqual(readUsage(path), { model: "claude-haiku-5.5", tokensIn: 250, inputTokens: 200, tokensOut: 10, cacheReadTokens: 40, cacheWriteTokens: 10 });
+    // Its input count holds the cached tokens too: 200 in all, 150 of them new.
+    assert.deepEqual(readUsage(path), { model: "claude-haiku-5.5", tokensIn: 200, inputTokens: 150, tokensOut: 10, cacheReadTokens: 40, cacheWriteTokens: 10 });
     writeFileSync(path, JSON.stringify({ modelMetrics: { a: { usage: { inputTokens: 1, outputTokens: 1 } }, b: { usage: { inputTokens: 2, outputTokens: 3 } } } }));
     assert.deepEqual(readUsage(path), { tokensIn: 3, inputTokens: 3, tokensOut: 4 });
     assert.deepEqual(readUsage(join(dir, "none.json")), {});
@@ -141,7 +143,7 @@ test("a turn's end: out of its plan's requests, signed out, missing, or another 
 test("its JSON events: only the main agent's words since its last tool call, the model, a result's exit code and an error's words", () => {
   const seen: Parameters<typeof readCopilotLine>[1] = {};
   for (const line of ["Loading…", ...TURN]) readCopilotLine(line, seen);
-  assert.deepEqual(seen, { model: "claude-haiku-5.5", text: "Done.", exitCode: 0 });
+  assert.deepEqual(seen, { model: "claude-haiku-5.5", sessionId: "s1", text: "Done.", exitCode: 0 });
   const failed: Parameters<typeof readCopilotLine>[1] = {};
   for (const line of QUOTA) readCopilotLine(line, failed);
   assert.equal(failed.errorType, "quota");
@@ -194,4 +196,59 @@ test("copilotAdapter tags its model tiers, effort weights, and high work effort"
     adapter.efforts!.map((e) => [e.id, e.weight]),
     [["low", "light"], ["medium", "medium"], ["high", "high"], ["xhigh", "max"]],
   );
+});
+
+test("its effort: the flag its help names, and none with its routing model, which takes none", () => {
+  const withEffort = copilotArgs({ ...base, model: "claude-sonnet-5.5", effort: "high" }, files);
+  assert.deepEqual(withEffort.slice(-4), ["--model", "claude-sonnet-5.5", "--reasoning-effort", "high"]);
+  assert.ok(!withEffort.includes("--effort"));
+  const auto = copilotArgs({ ...base, model: "auto", effort: "high" }, files);
+  assert.ok(!auto.includes("--reasoning-effort"), "auto refuses a turn that names an effort");
+  assert.deepEqual(auto.slice(-2), ["--model", "auto"]);
+});
+
+test("its models: the ids its config help lists, auto first, with the names and tiers known here", async () => {
+  const help = ["Configuration Settings:", "", "  `stayInAutopilot`: whether to stay.", "    - When `true` (default), it stays", "", "  `model`: AI model to use for Copilot CLI; can be changed with /model.", '    - "claude-sonnet-5.5"', '    - "mai-code-2-flash"', '    - "claude-haiku-5.5"', "", "  `contextTier`: context window tier.", '    - "default"'];
+  assert.deepEqual(readCopilotModels(help), [
+    { id: "auto", label: "Auto" },
+    { id: "claude-sonnet-5.5", label: "Claude Sonnet 5.5", tier: "balanced" },
+    { id: "mai-code-2-flash", label: "mai-code-2-flash" },
+    { id: "claude-haiku-5.5", label: "Claude Haiku 5.5", tier: "fast" },
+  ]);
+  assert.deepEqual(readCopilotModels(["no settings here"]), []);
+  const cli = fakeCli([{ args: "--version", out: "GitHub Copilot CLI 1.0.121.\n" }, { args: "help config", out: `${help.join("\n")}\n` }]);
+  try {
+    const info = await copilotAdapter({ bin: cli.bin }).info();
+    assert.deepEqual(info.models!.map((m) => m.id), ["auto", "claude-sonnet-5.5", "mai-code-2-flash", "claude-haiku-5.5"]);
+  } finally {
+    cli.remove();
+  }
+  assert.equal(copilotAdapter().models, COPILOT_MODELS, "a few named here until its own list is read");
+});
+
+test("its own tools in a folder: each call goes to the log as it starts, Open Sourcebook's own never", () => {
+  const heard: string[] = [];
+  const seen: Parameters<typeof readCopilotLine>[1] = {};
+  readCopilotLine(ev("tool.execution_start", { toolCallId: "c1", toolName: "view", toolTitle: "Viewing file", arguments: { path: "/work/skills/teaching/SKILL.md" }, model: "mai-code-2-flash" }), seen, (what) => heard.push(what));
+  readCopilotLine(ev("tool.execution_start", { toolCallId: "c2", toolName: "rg", arguments: { pattern: "KIWI", paths: "." } }), seen, (what) => heard.push(what));
+  readCopilotLine(ev("tool.execution_start", { toolCallId: "c3", toolName: "opensourcebook-reply", mcpServerName: "opensourcebook", mcpToolName: "reply" }), seen, (what) => heard.push(what));
+  assert.deepEqual(heard, ["view /work/skills/teaching/SKILL.md", "rg KIWI"]);
+  readCopilotLine(ev("tool.execution_start", { toolCallId: "c4", toolName: "view", arguments: { path: "/x" } }), seen);
+});
+
+test("pictures are attached to the prompt, and a kept session ends with its id and is gone on from by it", async () => {
+  const args = copilotArgs({ ...base, images: [{ path: "/t/image-1.png", mediaType: "image/png" }, { path: "/t/image-2.jpg", mediaType: "image/jpeg" }], session: { resume: "568d4243-aaaa" } }, files);
+  assert.ok(args.join(" ").includes("--attachment /t/image-1.png --attachment /t/image-2.jpg"));
+  assert.ok(args.includes("--resume=568d4243-aaaa"));
+  assert.ok(!copilotArgs(base, files).some((a) => a.startsWith("--resume") || a === "--attachment"), "neither unless the turn has them");
+  const adapter = copilotAdapter({ bin: "/nonexistent/copilot" });
+  assert.equal(adapter.images, true);
+  assert.equal(adapter.sessions, true);
+  const cli = fakeCli([{ args: "--output-format json", out: `${TURN.join("\n")}\n` }]);
+  try {
+    assert.equal((await copilotAdapter({ bin: cli.bin }).run({ ...base, cwd: tmpdir(), session: {} }).done).sessionId, "s1");
+    assert.equal((await copilotAdapter({ bin: cli.bin }).run({ ...base, cwd: tmpdir() }).done).sessionId, undefined, "only when the turn keeps its session");
+  } finally {
+    cli.remove();
+  }
 });

@@ -36,6 +36,7 @@ import {
   passedFor,
   probePrompt,
   readAntigravityLine,
+  readAntigravitySignedIn,
   readAntigravityModels,
   writeLoginTurnFiles,
 } from "../src/agents/antigravity.ts";
@@ -423,7 +424,7 @@ test("a turn's end: not installed, not signed in, out of quota, or another error
 test("its JSON events: the words since its last tool step or its result's response, the model, the tokens", () => {
   const seen: Parameters<typeof readAntigravityLine>[1] = {};
   for (const line of ["Loading…", ...TURN]) readAntigravityLine(line, seen);
-  assert.deepEqual(seen, { model: "gemini-3.8-flash-medium", text: "Done.", status: "SUCCESS", tokensIn: 10302, inputTokens: 2189, tokensOut: 582, cacheReadTokens: 8113 });
+  assert.deepEqual(seen, { model: "gemini-3.8-flash-medium", text: "Done.", status: "SUCCESS", tokensIn: 10302, inputTokens: 2189, tokensOut: 582, cacheReadTokens: 8113, conversationId: "c1" });
   // Without a response its words since the last tool step are its last.
   const deltas: Parameters<typeof readAntigravityLine>[1] = {};
   for (const line of TURN.slice(0, -1)) readAntigravityLine(line, deltas);
@@ -440,10 +441,48 @@ test("its models: what `agy models` lists, with tiers from their names; the docu
     ],
   );
   const adapter = antigravityAdapter();
-  assert.deepEqual(adapter.models!.map((m) => [m.id, m.tier]), [["gemini-3.8-flash-medium", "fast"], ["gemini-4-neon-xhigh", "strong"]]);
-  assert.deepEqual(adapter.defaultModels, { chat: "gemini-3.8-flash-medium" });
+  // As `agy` 1.5.25 prints them: a tab between the slug and the name, after a line that is neither.
+  assert.deepEqual(readAntigravityModels(["Fetching available models...", "gemini-4-neon-xhigh\tGemini 4 Neon (XHigh)", "gemini-4-hydrogen-low\tGemini 4 Hydrogen (Low)", "claude-sonnet-5-5-low\tClaude Sonnet 5.5 (Low)"]), [
+    { id: "gemini-4-neon-xhigh", label: "Gemini 4 Neon (XHigh)", tier: "strong" },
+    { id: "gemini-4-hydrogen-low", label: "Gemini 4 Hydrogen (Low)", tier: "balanced" },
+    { id: "claude-sonnet-5-5-low", label: "Claude Sonnet 5.5 (Low)", tier: "balanced" },
+  ]);
+  assert.deepEqual(adapter.models!.map((m) => [m.id, m.tier]), [["gemini-4-hydrogen-low", "balanced"], ["gemini-4-neon-xhigh", "strong"]]);
+  assert.deepEqual(adapter.defaultModels, { chat: "gemini-4-hydrogen-low" }, "a slug agy really lists");
   assert.equal(adapter.defaultEfforts, undefined, "a slug already names its level");
   assert.deepEqual(adapter.efforts!.map((e) => e.id), ["low", "medium", "high", "xhigh", "max"]);
   assert.deepEqual(adapter.install, { command: "curl -fsSL https://antigravity.google/cli/install.sh | bash", url: "https://antigravity.google/docs/getting-started?tab=cli" });
   assert.equal(adapter.signIn, "agy");
+});
+
+test("whether it is signed in: its usage command answers when it is, and asks to sign in when it is not", () => {
+  assert.equal(readAntigravitySignedIn(JSON.stringify({ conversation_id: "", status: "SUCCESS", response: "Gemini Models\tWeekly Limit Remaining\t88%", command: { name: "usage" } })), true);
+  assert.equal(readAntigravitySignedIn("Error: Please sign in to view account usage. Launch the CLI without arguments to sign in."), false);
+  assert.equal(readAntigravitySignedIn(JSON.stringify({ status: "ERROR", error: "network unreachable" })), undefined, "it could not say");
+  assert.equal(readAntigravitySignedIn(""), undefined);
+  assert.equal(readAntigravitySignedIn("unknown command: usage"), undefined, "an older agy");
+});
+
+test("its own tools in the box: each step goes to the log once, Open Sourcebook's own never", () => {
+  const heard: string[] = [];
+  const seen: Parameters<typeof readAntigravityLine>[1] = {};
+  const step = (index: number, state: string, name: string, parameters: Record<string, unknown>) => JSON.stringify({ event: "step_update", step_update: { conversation_id: "c1", step_index: index, state, step_type: "tool", tool_name: name, tool_info: { name, parameters } } });
+  for (const line of [
+    step(2, "ACTIVE", "read_file", { Path: "/work/note.txt" }),
+    step(2, "DONE", "read_file", { Path: "/work/note.txt" }),
+    step(3, "ACTIVE", "run_command", { CommandLine: 'grep -rn "KIWI" .' }),
+    step(3, "DONE", "run_command", { CommandLine: 'grep -rn "KIWI" .' }),
+    step(4, "DONE", "call_mcp_tool", { ServerName: "opensourcebook", ToolName: "reply" }),
+    step(5, "DONE", "mcp_opensourcebook_reply", {}),
+  ]) readAntigravityLine(line, seen, (what) => heard.push(what));
+  assert.deepEqual(heard, ["read_file /work/note.txt", 'run_command grep -rn "KIWI" .']);
+});
+
+test("a kept conversation on the sign-in is gone on from by its id; in the box nothing is kept; it takes no pictures", () => {
+  assert.deepEqual(antigravityArgs({ ...base, session: { resume: "f739e393-9f2b" } }).slice(-2), ["--conversation", "f739e393-9f2b"]);
+  assert.ok(!antigravityArgs({ ...base, session: {} }).includes("--conversation"), "a first turn starts a new one");
+  assert.ok(!antigravityArgs({ ...base, session: { resume: "x1" }, workspace: { access: "full", connectorPort: 1 } }).includes("--conversation"), "its home in the box goes with the turn");
+  const adapter = antigravityAdapter();
+  assert.equal(adapter.sessions, true);
+  assert.equal(adapter.images, undefined, "its input takes words only");
 });

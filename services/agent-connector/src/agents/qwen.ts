@@ -15,12 +15,22 @@
  * - Open Sourcebook's system prompt in place of its own (`QWEN_SYSTEM_MD`, a file of the turn's own), and the session
  *   not saved (`--chat-recording false`).
  *
+ * It has no flag for effort: the effort a chat picks goes in its setting `model.reasoningEffort`, in a settings file of
+ * the turn's own named as its system settings (`QWEN_CODE_SYSTEM_SETTINGS_PATH`). That layer is laid over the person's
+ * own settings rather than in place of them, so their provider and model still apply, and it wins over an effort they
+ * set themselves. Tried with Qwen Code 0.29.4 under `--safe-mode` against a stand-in server: the model call carried
+ * `reasoning: { effort }` for low, medium, high and xhigh; max was sent as xhigh on an OpenAI-style provider (it lowers
+ * an effort to what the route takes), and an unknown value was dropped. It is sent to any model, so a model without
+ * reasoning gets it too and its provider decides. Two cases keep their own effort: a system settings file already in
+ * place (an admin's; it is never put aside), and an effort the person saved for one model in Qwen's desktop app, which
+ * wins over this setting. With no effort picked, nothing is added.
+ *
  * A prompt that starts with `/` would be read as one of its commands, so such a prompt is sent with a space before it.
  * It has no command that says whether it is signed in (its `auth` command was removed), so that is left unsaid until a
  * turn says otherwise. Its JSON events give each tool call once it is made, not while it is written, so there are no
  * drafts.
  */
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { heardLimit } from "./limit.ts";
@@ -68,6 +78,14 @@ export function qwenAdapter(options: QwenOptions = {}): AgentAdapter {
       windowsCommand: "irm https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/installation/install-qwen-standalone.ps1 | iex",
       url: "https://github.com/QwenLM/qwen-code#installation",
     },
+    // Its own effort tiers (its `/effort`), lightest first.
+    efforts: [
+      { id: "low", label: "Low", weight: "light" },
+      { id: "medium", label: "Medium", weight: "medium" },
+      { id: "high", label: "High", weight: "high" },
+      { id: "xhigh", label: "Extra high", weight: "max" },
+      { id: "max", label: "Max", weight: "max" },
+    ],
     // Its models are the provider's the person set up, so none is listed: its own default is used.
     async info(): Promise<AgentInfo> {
       const version = await firstLine(where(), ["--version"]);
@@ -80,8 +98,10 @@ export function qwenAdapter(options: QwenOptions = {}): AgentAdapter {
       const files = { mcp: join(own, "mcp.json"), systemPrompt: join(own, "system.md") };
       writeFileSync(files.mcp, JSON.stringify(qwenMcpConfig(spec), null, 2), { mode: 0o600 });
       writeFileSync(files.systemPrompt, spec.systemPrompt, { mode: 0o600 });
+      const settings = spec.effort && !qwenSystemSettingsInPlace() ? join(own, "settings.json") : undefined;
+      if (settings) writeFileSync(settings, JSON.stringify(qwenEffortSettings(spec.effort!), null, 2), { mode: 0o600 });
       const seen: QwenFacts = {};
-      const spawned = run(bin, qwenArgs(spec, files.mcp), { cwd: spec.cwd, stdin: slashSafe(spec.prompt), env: qwenEnv(files.systemPrompt), onLine: (line) => readQwenLine(line, seen) });
+      const spawned = run(bin, qwenArgs(spec, files.mcp), { cwd: spec.cwd, stdin: slashSafe(spec.prompt), env: qwenEnv(files.systemPrompt, process.env, settings), onLine: (line) => readQwenLine(line, seen) });
       let killed = false;
       const done = spawned.exited.then(({ code, stderr, missing }): TurnEnd => {
         rmSync(own, { recursive: true, force: true });
@@ -140,11 +160,26 @@ export function qwenMcpConfig(spec: Pick<TurnSpec, "mcp">): Record<string, unkno
   return { mcpServers: { [spec.mcp.name]: { httpUrl: spec.mcp.url, headers: spec.mcp.headers, trust: true, timeout: 900_000 } } };
 }
 
-/** The environment of a turn: the connector's own less Open Sourcebook's settings and anything that would widen it, with its system prompt. */
-export function qwenEnv(systemPrompt: string, env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-  const base = agentEnv(env, { QWEN_SYSTEM_MD: systemPrompt, NO_COLOR: "1" });
+/**
+ * The environment of a turn: the connector's own less Open Sourcebook's settings and anything that would widen it, with
+ * its system prompt, and the turn's effort settings as its system settings when there are any.
+ */
+export function qwenEnv(systemPrompt: string, env: NodeJS.ProcessEnv = process.env, settings?: string): NodeJS.ProcessEnv {
+  const base = agentEnv(env, { QWEN_SYSTEM_MD: systemPrompt, NO_COLOR: "1", ...(settings ? { QWEN_CODE_SYSTEM_SETTINGS_PATH: settings } : {}) });
   for (const key of WIDENING_ENV) delete base[key];
   return base;
+}
+
+/** The settings of a turn with an effort: only the effort, laid over the person's own. */
+export function qwenEffortSettings(effort: string): Record<string, unknown> {
+  return { model: { reasoningEffort: effort } };
+}
+
+/** Whether a system settings file of Qwen Code's is already in place (named, or at its own path), which a turn's own must not put aside. */
+export function qwenSystemSettingsInPlace(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform, exists: (path: string) => boolean = existsSync): boolean {
+  if (env.QWEN_CODE_SYSTEM_SETTINGS_PATH) return true;
+  const path = platform === "darwin" ? "/Library/Application Support/QwenCode/settings.json" : platform === "win32" ? "C:\\ProgramData\\qwen-code\\settings.json" : "/etc/qwen-code/settings.json";
+  return exists(path);
 }
 
 interface QwenFacts {

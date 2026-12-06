@@ -35,15 +35,20 @@
  *   and `~/.claude/.credentials.json` stay shut.
  *
  * The key also answers a turn when the CLI is not signed in.
+ *
+ * Pictures for a turn go in with the prompt as one message on stdin (`--input-format stream-json`: a `user` message
+ * holding each picture and then the prompt), so the model sees them with every tool of its own still off. A turn that
+ * keeps its session saves it (no `--no-session-persistence`, and the folder Claude Code made for its directory stays)
+ * and ends with the session's id; a later turn goes on from it (`--resume`). Both tried with Claude Code 2.1.337.
  */
 import { programOf } from "./locate.ts";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { plainEnv, programReads, tempEnv, toolReads, within, type BoxSpec } from "../box.ts";
 import { epochToIso, heardLimit } from "./limit.ts";
 import { marks } from "./marks.ts";
-import { toolkitReads, toolkitEnv, agentEnv, allLines, firstLine, Remembered, run, saidOf, stop } from "./process.ts";
+import { toolkitReads, toolkitEnv, agentEnv, allLines, firstLine, ownToolLine, Remembered, run, saidOf, stop } from "./process.ts";
 import type { AgentAdapter, AgentInfo, Problem, RunningTurn, TurnEnd, TurnSpec } from "./types.ts";
 import type { Box, Reach } from "../box.ts";
 
@@ -148,6 +153,8 @@ export function claudeAdapter(options: ClaudeOptions = {}): AgentAdapter {
     mark: marks.claude,
     maker: "anthropic",
     replacesWorkPrompt: true,
+    images: true,
+    sessions: true,
     // With its file tools only it runs inside the box where there is one, which opens what is beside its folder exactly.
     filesOnly: { note: CLAUDE_FILES, reads: true },
     // Its own sandbox where it has one: its shell, files and web on the person's own login, no key and no box.
@@ -192,7 +199,7 @@ export function claudeAdapter(options: ClaudeOptions = {}): AgentAdapter {
     },
     run(spec: TurnSpec): RunningTurn {
       const bin = where();
-      const keepSession = options.keepSessions === true;
+      const keepSession = options.keepSessions === true || !!spec.session;
       const boxedTurn = spec.workspace?.access === "full" && !spec.workspace.own;
       if (boxedTurn && (!spec.workspace!.model || !spec.workspace!.box)) return { done: Promise.resolve({ ok: false, problem: "error", detail: NO_CLAUDE_KEY }), kill: () => undefined };
       // Passed via file so long prompts stay clear of OS argv limits; inside a boxed turn's own tmp when boxed.
@@ -223,7 +230,7 @@ export function claudeAdapter(options: ClaudeOptions = {}): AgentAdapter {
             openProjectFolder(projectFolder);
           }
           if (killed) return { ok: false, problem: "stopped" };
-          const spawned = run(command.bin, command.args, { cwd: spec.cwd, stdin: spec.prompt, onLine: (line) => readLine(line, seen, drafts, spec.onOwnTool), env: command.env });
+          const spawned = run(command.bin, command.args, { cwd: spec.cwd, stdin: claudeInput(spec), onLine: (line) => readLine(line, seen, drafts, spec.onOwnTool), env: command.env });
           child = spawned.child;
           const { code, stderr, missing } = await spawned.exited;
           if (missing) return { ok: false, problem: "agentMissing", detail: `${bin} was not found` };
@@ -399,6 +406,10 @@ export function claudeArgs(spec: TurnSpec, promptFile?: string, keepSession = fa
     "",
     // A turn saves no session of its own unless the person asked to keep them for later (a test or a diagnosis).
     ...(keepSession ? [] : ["--no-session-persistence"]),
+    // Going on from an earlier turn's session, by the id that turn ended with.
+    ...(spec.session?.resume ? ["--resume", spec.session.resume] : []),
+    // With pictures the prompt comes as a message on stdin, not as plain words (`claudeInput`).
+    ...(spec.images?.length ? ["--input-format", "stream-json"] : []),
     "--disable-slash-commands",
     // Open Sourcebook's prompt replaces the coding one, or is added to it when the caller keeps the agent's own.
     promptFile
@@ -410,6 +421,16 @@ export function claudeArgs(spec: TurnSpec, promptFile?: string, keepSession = fa
     // Tool input as it is written, so Open Sourcebook can show a reply while the agent still writes it.
     ...(spec.onDraft ? ["--include-partial-messages"] : []),
   ];
+}
+
+/**
+ * What a turn gets on stdin: the prompt as it is, or, with pictures, one `user` message as a JSON line holding each
+ * picture (its bytes, read here from the turn's own copy) and then the prompt.
+ */
+export function claudeInput(spec: Pick<TurnSpec, "prompt" | "images">): string {
+  if (!spec.images?.length) return spec.prompt;
+  const pictures = spec.images.map((image) => ({ type: "image", source: { type: "base64", media_type: image.mediaType, data: readFileSync(image.path).toString("base64") } }));
+  return `${JSON.stringify({ type: "user", message: { role: "user", content: [...pictures, { type: "text", text: spec.prompt }] } })}\n`;
 }
 
 /**
@@ -472,15 +493,10 @@ function usageTokensIn(usage: Record<string, unknown> | undefined): number | und
   return total > 0 ? total : undefined;
 }
 
-/** One line of `--output-format stream-json`. Lines that are not JSON are ignored. */
-/** One short line for a call to one of Claude Code's own tools: its name and what it touched. */
-export function ownToolLine(name: string, input: Record<string, unknown>): string {
-  const first = (...keys: string[]) => keys.map((k) => input[k]).find((v) => typeof v === "string" && v) as string | undefined;
-  const what = first("file_path", "path", "notebook_path", "command", "pattern", "url", "query") ?? "";
-  const short = what.replace(/\s+/g, " ").trim();
-  return short ? `${name} ${short.length > 160 ? `${short.slice(0, 159)}…` : short}` : name;
-}
+/** Kept here too for callers that read it from Claude Code's adapter. */
+export { ownToolLine };
 
+/** One line of `--output-format stream-json`. Lines that are not JSON are ignored. */
 export function readLine(line: string, seen: StreamFacts, drafts?: ToolInputs, onOwnTool?: (what: string) => void): void {
   let event: Record<string, unknown>;
   try {

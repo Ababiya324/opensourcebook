@@ -1,8 +1,9 @@
 /**
  * Google's Antigravity CLI (`agy`), the Google agent Open Sourcebook lists, run headless for one turn of Open Sourcebook's chat or a piece of
- * work: the unmodified program as the person installed it. Written from Google's documentation only
- * (antigravity.google/docs, read Nov 23, 2026); no real `agy` has run against this adapter yet, so every part below is
- * as the documentation says, untried.
+ * work: the unmodified program as the person installed it. Written from Google's documentation
+ * (antigravity.google/docs, read Nov 23, 2026). Tried with a real `agy` 1.5.25, signed in, in December 2026: its
+ * flags for a turn, its events (`init`, `step_update`, `result`), its model list and its usage command are as written
+ * here. The gate below and the box are still as the documentation says, and the gate is checked on each computer.
  *
  * One turn is `agy --input-format stream-json --output-format stream-json`: the prompt goes on stdin as one `user`
  * event (Open Sourcebook's instructions first, as it takes no system prompt of a caller's), stdin is closed, and it ends after its
@@ -44,8 +45,13 @@
  * not, it finds nothing it may read and the turn fails, without anything of the person's opened. Every tool is
  * approved there (`--dangerously-skip-permissions`), and only there, as the operating system holds the walls.
  *
- * Whether it is signed in it has no documented command to say, and Open Sourcebook does not read its keychain, so that is left
- * unsaid until a turn says otherwise (`authentication required`).
+ * A turn on the sign-in that keeps its conversation ends with its id (`conversation_id`), and a later turn goes on
+ * from it (`--conversation`); tried with `agy` 1.5.25. In the box its home folder is the turn's own and goes with the
+ * turn, so nothing is kept there. It takes no pictures: its input takes words only.
+ *
+ * Whether it is signed in it says itself: `agy usage --json` answers with the account's quota when it is, and asks to
+ * sign in when it is not (`antigravitySignedIn`; only that is read, never its keychain). In the box each call to a
+ * tool of its own goes to the log as its step starts.
  */
 import { programOf } from "./locate.ts";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -55,7 +61,7 @@ import { plainEnv, programReads, tempEnv, toolReads, type Box, type BoxSpec } fr
 import { connectorHome, MCP_SERVER } from "../names.ts";
 import { heardLimit } from "./limit.ts";
 import { marks } from "./marks.ts";
-import { agentEnv, allLines, firstLine, Remembered, run, saidOf, stop } from "./process.ts";
+import { agentEnv, allLines, firstLine, ownToolLine, Remembered, run, saidOf, stop } from "./process.ts";
 import type { AgentAdapter, AgentInfo, AgentModel, ModelTier, Problem, RunningTurn, TurnEnd, TurnSpec } from "./types.ts";
 
 export interface AntigravityOptions {
@@ -130,7 +136,7 @@ export function antigravityAdapter(options: AntigravityOptions = {}): AgentAdapt
       command = { bin, args: antigravityArgs(spec), env: agentEnv(process.env) };
     }
     const seen: AntigravityFacts = {};
-    const spawned = run(command.bin, command.args, { cwd: spec.cwd, stdin: antigravityInput(spec), env: command.env, onLine: (line) => readAntigravityLine(line, seen) });
+    const spawned = run(command.bin, command.args, { cwd: spec.cwd, stdin: antigravityInput(spec), env: command.env, onLine: (line) => readAntigravityLine(line, seen, spec.onOwnTool) });
     let killed = false;
     const done = spawned.exited.then(({ code, stderr, missing }): TurnEnd => {
       if (gate) {
@@ -141,6 +147,8 @@ export function antigravityAdapter(options: AntigravityOptions = {}): AgentAdapt
       const model = seen.model ?? spec.model;
       const facts = {
         ...(model ? { model } : {}),
+        // Kept only on the sign-in: a boxed turn's home folder, where it would be, goes with the turn.
+        ...(spec.session && !boxedTurn && seen.conversationId ? { sessionId: seen.conversationId } : {}),
         ...(seen.tokensIn !== undefined ? { tokensIn: seen.tokensIn } : {}),
         ...(seen.inputTokens !== undefined ? { inputTokens: seen.inputTokens } : {}),
         ...(seen.tokensOut !== undefined ? { tokensOut: seen.tokensOut } : {}),
@@ -167,16 +175,18 @@ export function antigravityAdapter(options: AntigravityOptions = {}): AgentAdapt
     mark: marks.antigravity,
     // Its first interactive run signs in with a Google account (docs/install).
     signIn: name,
+    sessions: true,
     // From its own install page (docs/getting-started, the CLI tab): macOS and Linux.
     install: { command: "curl -fsSL https://antigravity.google/cli/install.sh | bash", url: "https://antigravity.google/docs/getting-started?tab=cli" },
     boxing: { note: ANTIGRAVITY_FULL, unready, upstream: () => (options.apiKey ? { origin: options.apiOrigin ?? GEMINI_API, headers: { "x-goog-api-key": options.apiKey }, allows: geminiAllows } : undefined) },
-    // The slugs its documentation names (docs/cli/headless, docs/models); `agy models` gives the account's own.
+    // Two of the slugs `agy models` lists (1.5.25), until the account's own list is read. A slug names its level too.
     models: [
-      { id: "gemini-3.8-flash-medium", label: "Gemini 3.8 Flash", maker: "google", tier: "fast" },
-      { id: "gemini-4-neon-xhigh", label: "Gemini 4 Neon", maker: "google", tier: "strong" },
+      { id: "gemini-4-hydrogen-low", label: "Gemini 4 Hydrogen (Low)", maker: "google", tier: "balanced" },
+      { id: "gemini-4-neon-xhigh", label: "Gemini 4 Neon (XHigh)", maker: "google", tier: "strong" },
     ],
-    // Flash for a chat's many small steps (on every plan, Free too); for long work its own default, Gemini 4 Neon.
-    defaultModels: { chat: "gemini-3.8-flash-medium" },
+    // The lightest it lists for a chat's many small steps; for long work its own default, Gemini 4 Neon. (The Flash
+    // slug its documentation named is not one `agy` 1.5.25 knows: it refuses a turn that asks for it.)
+    defaultModels: { chat: "gemini-4-hydrogen-low" },
     // What `--effort` takes; which of them a model offers depends on the model (most: low to high), and a level it
     // lacks is refused, so none is passed unless picked (a slug already names its level).
     efforts: [
@@ -190,13 +200,13 @@ export function antigravityAdapter(options: AntigravityOptions = {}): AgentAdapt
       const bin = where();
       const version = await firstLine(bin, ["--version"]);
       if (version.missing || !version.text) return { installed: false };
-      const models = await catalog.get(() => antigravityModels(bin));
+      const [models, signedIn] = await Promise.all([catalog.get(() => antigravityModels(bin)), antigravitySignedIn(bin)]);
       const v = versionOf(version.text);
       // Never ready before a pass: a check is started (or the running one joined), and until it ends it says so.
       void verdictFor(v);
       const settled: CheckVerdict | undefined = passedFor(stateDir) === v ? { ok: true } : check?.version === v && !check.running ? check.verdict : undefined;
       const unavailable = !settled ? ON_LOGIN_CHECKING : settled.ok ? undefined : settled.reason;
-      return { installed: true, version: v, ...(unavailable ? { unavailable } : {}), ...(models.length ? { models } : {}) };
+      return { installed: true, version: v, ...(signedIn !== undefined ? { signedIn } : {}), ...(unavailable ? { unavailable } : {}), ...(models.length ? { models } : {}) };
     },
     run(spec: TurnSpec): RunningTurn {
       const bin = where();
@@ -343,6 +353,7 @@ export function antigravityArgs(spec: Partial<TurnSpec>): string[] {
     ...(boxed ? ["--dangerously-skip-permissions"] : ["--sandbox"]),
     ...(spec.model ? ["--model", spec.model] : []),
     ...(spec.effort ? ["--effort", spec.effort] : []),
+    ...(spec.session?.resume && !boxed ? ["--conversation", spec.session.resume] : []),
   ];
 }
 
@@ -463,10 +474,13 @@ export function antigravityTier(label: string): ModelTier | undefined {
   return undefined;
 }
 
-/** The models `agy models` lists for this account, a slug and its name on each line (docs/cli/headless). */
+/**
+ * The models `agy models` lists for this account, a slug and its name on each line, a tab between them (1.5.25) or
+ * two spaces and more (docs/cli/headless). Its other lines ("Fetching available models...") hold neither.
+ */
 export function readAntigravityModels(lines: string[]): AgentModel[] {
   return lines.flatMap((line) => {
-    const m = /^([a-z0-9][a-z0-9._-]*)\s{2,}(\S.*)$/i.exec(line.trim());
+    const m = /^([a-z0-9][a-z0-9._-]*)(?:\t+|\s{2,})(\S.*)$/i.exec(line.trim());
     if (!m) return [];
     const tier = antigravityTier(m[2]!);
     return [{ id: m[1]!, label: m[2]!.trim(), ...(tier ? { tier } : {}) }];
@@ -474,8 +488,31 @@ export function readAntigravityModels(lines: string[]): AgentModel[] {
 }
 
 async function antigravityModels(bin: string): Promise<AgentModel[]> {
-  const { lines, code } = await allLines(bin, ["models"]);
+  const { lines, code } = await allLines(bin, ["models"], { timeoutMs: 20_000 });
   return code === 0 ? readAntigravityModels(lines) : [];
+}
+
+/** Whether it is signed in, from `agy usage --json`; undefined when it can't say. */
+export async function antigravitySignedIn(bin: string): Promise<boolean | undefined> {
+  const { lines, missing } = await allLines(bin, ["usage", "--json"], { timeoutMs: 15_000 });
+  return missing ? undefined : readAntigravitySignedIn(lines.join("\n"));
+}
+
+/**
+ * What `agy usage --json` printed, read for one thing: signed in when its answer's `status` is `SUCCESS`, signed out
+ * when it asks to sign in ("Please sign in to view account usage"), and unsaid otherwise (no network, an older `agy`).
+ * The quota it lists is not kept.
+ */
+export function readAntigravitySignedIn(text: string): boolean | undefined {
+  if (/please sign in|not (signed|logged) in|authentication required/i.test(text)) return false;
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  if (start < 0 || end < start) return undefined;
+  try {
+    return (JSON.parse(text.slice(start, end + 1)) as { status?: unknown }).status === "SUCCESS" ? true : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 interface AntigravityFacts {
@@ -488,31 +525,46 @@ interface AntigravityFacts {
   inputTokens?: number;
   tokensOut?: number;
   cacheReadTokens?: number;
+  /** Its own id for the conversation, from its `init` or `result` event. */
+  conversationId?: string;
+  /** The tool steps already put in the log, by their index: a step is reported as it starts and again as it ends. */
+  toolSteps?: Set<number>;
 }
 
 const record = (value: unknown) => (typeof value === "object" && value !== null ? (value as Record<string, unknown>) : undefined);
 
 /** One line of `--output-format stream-json`: `init`, `step_update` or `result` events. Lines that are not JSON are ignored. */
-export function readAntigravityLine(line: string, seen: AntigravityFacts): void {
+export function readAntigravityLine(line: string, seen: AntigravityFacts, onOwnTool?: (what: string) => void): void {
   let event: Record<string, unknown>;
   try {
     event = JSON.parse(line) as Record<string, unknown>;
   } catch {
     return;
   }
+  if (typeof event.conversation_id === "string" && event.conversation_id) seen.conversationId = event.conversation_id;
   if (event.event === "init") {
     const init = record(event.init);
     if (typeof init?.model === "string") seen.model = init.model;
   }
   if (event.event === "step_update") {
     const step = record(event.step_update);
-    if (step?.step_type === "tool") seen.text = undefined;
+    if (step?.step_type === "tool") {
+      seen.text = undefined;
+      // A tool of its own (Open Sourcebook's go through `call_mcp_tool` or are named `mcp_…`): once for each step.
+      const name = typeof step.tool_name === "string" ? step.tool_name : undefined;
+      const index = typeof step.step_index === "number" ? step.step_index : undefined;
+      if (onOwnTool && name && name !== "call_mcp_tool" && !name.startsWith("mcp_") && !(index !== undefined && seen.toolSteps?.has(index))) {
+        if (index !== undefined) (seen.toolSteps ??= new Set()).add(index);
+        onOwnTool(ownToolLine(name, record(record(step.tool_info)?.parameters) ?? {}));
+      }
+    }
     if (step?.step_type === "agent_response" && typeof step.text_delta === "string") seen.text = `${seen.text ?? ""}${step.text_delta}`;
   }
   if (event.event === "result") {
     const result = record(event.result);
     if (!result) return;
     if (typeof result.status === "string") seen.status = result.status;
+    if (typeof result.conversation_id === "string" && result.conversation_id) seen.conversationId = result.conversation_id;
     if (typeof result.response === "string" && result.response.trim()) seen.text = result.response;
     if (typeof result.error === "string" && result.error.trim()) seen.error = result.error;
     const usage = record(result.usage);

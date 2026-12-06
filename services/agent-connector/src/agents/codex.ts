@@ -14,6 +14,11 @@
  * state in a folder of its own (`CODEX_HOME`) and holds no credential at all: its model calls go to this connector,
  * signed with the turn's own secret, and the connector forwards them to OpenAI with the key.
  *
+ * Pictures for a turn are attached to the prompt (`--image`), which needs none of its own tools. A turn that keeps
+ * its session saves it (no `--ephemeral`) and ends with its id (`thread.started`); a later turn goes on from it (`codex
+ * exec … resume <id>`). Codex 0.172.0 takes both command lines and starts the session; the model's own answer to a
+ * picture and to a resumed session has not been seen yet (the account tried was at its spend cap).
+ *
  * It has no files-only workspace: Codex reads files only through its shell (it has no file-reading tool of its own),
  * so on a plan alone work that asks for a folder runs with Open Sourcebook's tools only.
  */
@@ -68,6 +73,8 @@ export function codexAdapter(options: CodexOptions = {}): AgentAdapter {
     maker: "openai",
     // Its own sandbox, on macOS, Linux and Windows: no key and no box.
     ownLock: { note: CODEX_OWN },
+    images: true,
+    sessions: true,
     boxing: { note: CODEX_FULL, unready, upstream: () => (options.apiKey ? { origin: options.apiOrigin ?? OPENAI, headers: { authorization: `Bearer ${options.apiKey}` }, allows: openaiAllows } : undefined) },
     signIn: `${name} login`,
     signInCommand: () => ({ bin: where(), args: ["login"] }),
@@ -116,6 +123,7 @@ export function codexAdapter(options: CodexOptions = {}): AgentAdapter {
         if (missing) return { ok: false, problem: "agentMissing", detail: `${bin} was not found` };
         const facts = {
           ...(spec.model ? { model: spec.model } : {}),
+          ...(spec.session && seen.sessionId ? { sessionId: seen.sessionId } : {}),
           ...(seen.tokensIn !== undefined ? { tokensIn: seen.tokensIn } : {}),
           ...(seen.inputTokens !== undefined ? { inputTokens: seen.inputTokens } : {}),
           ...(seen.tokensOut !== undefined ? { tokensOut: seen.tokensOut } : {}),
@@ -160,7 +168,8 @@ export function codexArgs(spec: TurnSpec): string[] {
     "exec",
     "--json",
     "--skip-git-repo-check",
-    "--ephemeral",
+    // No session saved, unless the turn keeps one to go on from later.
+    ...(spec.session ? [] : ["--ephemeral"]),
     "--ignore-user-config",
     "--ignore-rules",
     // In the box its own tools are on and the box is the wall (Codex's own sandbox can't nest in it). Without a box its
@@ -195,6 +204,10 @@ export function codexArgs(spec: TurnSpec): string[] {
       : []),
     ...(spec.model ? ["-m", spec.model] : []),
     ...(spec.effort ? ["-c", `model_reasoning_effort=${toml(spec.effort)}`] : []),
+    // Going on from an earlier turn's session: `resume <id>` after the flags of `exec`, which it keeps.
+    ...(spec.session?.resume ? ["resume", spec.session.resume] : []),
+    // Its pictures, each as one argument so the flag never takes the prompt's `-` for a file.
+    ...(spec.images ?? []).map((image) => `--image=${image.path}`),
     "-",
   ];
 }
@@ -216,6 +229,8 @@ export function boxedCodex(bin: string, args: string[], spec: TurnSpec, env: Nod
 }
 
 interface CodexFacts {
+  /** Its own id for the session (its thread), from the first event. */
+  sessionId?: string;
   text?: string;
   completed?: boolean;
   failed?: string;
@@ -239,6 +254,7 @@ export function readCodexLine(line: string, seen: CodexFacts, onOwnTool?: (what:
     return;
   }
   const item = event.item as Record<string, unknown> | undefined;
+  if (event.type === "thread.started" && typeof event.thread_id === "string") seen.sessionId = event.thread_id;
   // Its own tools: a command it ran, files it changed, a search it made, each once it is done.
   if (onOwnTool && event.type === "item.completed" && item) {
     const clip = (s: string) => { const t = s.replace(/\s+/g, " ").trim(); return t.length > 160 ? `${t.slice(0, 159)}…` : t; };

@@ -90,7 +90,7 @@ test("what it says about itself: not installed, or its version and how it answer
   assert.equal(adapter.maker, "mistral");
   assert.deepEqual(adapter.models!.map((m) => [m.id, m.tier]), [["mistral-medium-3.5", "balanced"], ["mistral-large-4-0", "strong"]]);
   assert.deepEqual(adapter.defaultModels, { chat: "mistral-medium-3.5" });
-  assert.deepEqual(adapter.efforts!.map((e) => e.id), ["low", "medium", "high"]);
+  assert.deepEqual(adapter.efforts!.map((e) => e.id), ["low", "medium", "high", "xhigh", "max"], "what its --thinking takes");
   assert.equal(installForPlatform(adapter.install!, "darwin").command, "curl -LsSf https://mistral.ai/vibe/install.sh | bash");
   assert.equal(installForPlatform(adapter.install!, "win32").command, "uv tool install --python 3.14 mistral-vibe");
   const cli = fakeCli([{ args: "--version", out: "vibe 3.2.1\n" }]);
