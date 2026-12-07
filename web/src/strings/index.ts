@@ -7,6 +7,7 @@
  */
 import { useSyncExternalStore } from "react";
 import { en } from "./en";
+import { fr } from "./fr";
 
 type English = typeof en;
 type Section = keyof English;
@@ -17,6 +18,7 @@ export type Translation = { [S in Section]?: { [K in keyof English[S]]?: string 
 /** Every language the app can show, by its code (`en`, `fr`, `pt-BR`). One line per language. */
 export const LANGUAGES: Record<string, { name: string; strings: Translation }> = {
   en: { name: "English", strings: en },
+  fr: { name: "Français", strings: fr },
 };
 
 /** A key into the strings, `"<section>.<name>"`, checked against the English file. */
