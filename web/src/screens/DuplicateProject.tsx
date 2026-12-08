@@ -3,7 +3,9 @@ import { createPortal } from "react-dom";
 import type { Project, ProjectDuplicated } from "../api/types";
 import { useApi } from "../app/context";
 import { ErrorNotice } from "../app/Status";
+import { Icon } from "../design/Icon";
 import { t } from "../strings";
+import "./duplicateProject.css";
 
 /**
  * Asks before a project is duplicated: the copy is named "<title> (copy)" and gets its own copy of every source.
@@ -37,19 +39,23 @@ export function DuplicateProject({ project, onCancel, onDone }: { project: Proje
     }
   }
   return createPortal(
-    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && !busy && onCancel()}>
-      <div className="confirm" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+    <div className="scrim dup-scrim" onMouseDown={(e) => e.target === e.currentTarget && !busy && onCancel()}>
+      <div className="confirm dup" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <h2 id={titleId}>{t("duplicateProject.title", { title: project.title })}</h2>
         <p>{t("duplicateProject.body", { copy: t("duplicateProject.copyName", { title: project.title }) })}</p>
         <label className="dup-chats">
-          <input type="checkbox" checked={chats} disabled={busy} onChange={(e) => setChats(e.target.checked)} /> {t("duplicateProject.alsoChats")}
+          <span className="dup-box">
+            <input type="checkbox" checked={chats} disabled={busy} onChange={(e) => setChats(e.target.checked)} />
+            <Icon name="check" />
+          </span>
+          {t("duplicateProject.alsoChats")}
         </label>
         <ErrorNotice error={error} />
         <div className="acts">
           <button ref={cancel} className="btn ghost" type="button" disabled={busy} onClick={onCancel}>
             {t("duplicateProject.cancel")}
           </button>
-          <button className="btn soft" type="button" disabled={busy} onClick={() => void duplicate()}>
+          <button className="btn" type="button" disabled={busy} onClick={() => void duplicate()}>
             {busy ? t("duplicateProject.duplicating") : t("duplicateProject.duplicate")}
           </button>
         </div>

@@ -241,6 +241,8 @@ export function MakersSettings() {
       ) : (
         <>
       {!canPick && <NoAgent providers={providers} />}
+      {/* The table scrolls sideways inside its wrap; the tip floats over it from here, under the "?", so it is never clipped. */}
+      <div className="mw-outer">
       <div className="mw-wrap">
         <table className="mw">
           <thead>
@@ -300,12 +302,15 @@ export function MakersSettings() {
                     {!row.format ? (
                       <span className="mw-not">{t("makersSettings.notForChat")}</span>
                     ) : hasReviewer(row) ? (
-                      <button type="button" className="mw-cell" disabled={!canPick} aria-label={t("makersSettings.reviewedByCell", { name: rowName(row) })} onClick={() => setOpen({ kind: "reviewer", row })}>
+                      <button type="button" className={`mw-cell${review.kind === "off" ? " mw-add" : ""}`} disabled={!canPick} aria-label={t("makersSettings.reviewedByCell", { name: rowName(row) })} onClick={() => setOpen({ kind: "reviewer", row })}>
                         {review.kind === "off" ? (
-                          <span className="mw-two muted">
-                            <b>{t("makersSettings.none")}</b>
-                            <span>{t("makersSettings.addOne")}</span>
-                          </span>
+                          <>
+                            <Icon name="eye" />
+                            <span className="mw-two muted">
+                              <b>{t("makersSettings.none")}</b>
+                              <span>{t("makersSettings.addOne")}</span>
+                            </span>
+                          </>
                         ) : (
                           <Who pick={review.pick} turnKind={turnKindOf(row.format, "reviewer")} />
                         )}
@@ -324,15 +329,16 @@ export function MakersSettings() {
           </tbody>
         </table>
       </div>
-      </>
-      )}
-      {loadState === "ready" && why && (
+      {why && (
         <div className="mw-tip" id={tip} role="note">
           <b>{t("makersSettings.whyTime")}</b>
           <p>
             {t("makersSettings.whyTimeBody")}
           </p>
         </div>
+      )}
+      </div>
+      </>
       )}
       {error !== undefined && <p className="setnote err">{errorText(error)}</p>}
       <MakerDialogs makers={makers} />

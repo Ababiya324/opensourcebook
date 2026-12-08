@@ -1,0 +1,11 @@
+/* A format's settings in a plan item's form. Tokens only. */
+
+/* The checkboxes wear the app's primary, like the picks beside them. */
+.grid2 .fld input[type="checkbox"] { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--primary); cursor: pointer; }
+.grid2 .fld input[type="checkbox"]:disabled { cursor: default; }
+.grid2 .fld select { cursor: pointer; }
+
+/* On a phone every field takes the whole row. */
+@media (max-width: 640px) {
+  .grid2 { grid-template-columns: minmax(0, 1fr); }
+}

@@ -54,9 +54,24 @@
 .srow.adding .nm span, .srow.reading .nm span { color: var(--accentText); }
 .srow.done .nm span { color: var(--successText); }
 .srow.failed .nm span { color: var(--danger); }
-.srow.asking .dot { background: var(--accent); }
-.srow .nm span.ask, .srow .nm span.note { white-space: normal; overflow: visible; color: var(--text); }
-.srow-ask { flex: none; display: flex; gap: 6px; }
+/* A row that asks: amber, a warning tile for the dot, the question under the name and its two answers at the right. */
+/* The plan card's own `.asking` (plan/planCard.css) is global; this row keeps its own margin, corners and text. */
+.srow.asking { flex-wrap: wrap; align-items: flex-start; margin: 0; padding: var(--space-12) 14px; border-radius: var(--r-12); border-color: var(--accentBorder); background: var(--accentSoft); color: var(--text); font-size: inherit; font-weight: 400; }
+.srow .srow-warn { flex: none; }
+.srow-warn { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--r-8); background: var(--surface); color: var(--accentText); }
+.srow-warn .ico { width: 14px; height: 14px; }
+.srow .nm span.ask { margin-top: 2px; white-space: normal; overflow: visible; color: var(--text); font-size: var(--fs-caption); line-height: var(--lh-caption); }
+.srow-ask { flex: none; display: flex; gap: var(--space-8); align-self: center; margin-left: auto; }
+/* A page read thin: its own amber line with an info mark, under the green Read. */
+.srow .nm span.note { display: flex; align-items: flex-start; gap: var(--space-8); margin-top: 6px; padding: var(--space-8) 10px; border-radius: var(--r-8); background: var(--accentSoft); color: var(--accentText); white-space: normal; overflow: visible; }
+.srow .nm span.note > span { color: inherit; white-space: normal; overflow: visible; }
+.srow .nm span.note .ico { flex: none; width: 14px; height: 14px; margin-top: 1px; }
+.srow:has(.note) { align-items: flex-start; }
+.srow:has(.note) .dot { margin-top: 6px; }
+@media (max-width: 640px) {
+  .srow-ask { flex-basis: 100%; display: grid; grid-template-columns: 1fr 1fr; margin: 0; }
+  .srow-ask .btn { padding: var(--space-8); }
+}
 
 .sadder.compact .sadder-drop { padding: 18px 14px; gap: 12px; }
 .sadder.compact .sadder-btns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }

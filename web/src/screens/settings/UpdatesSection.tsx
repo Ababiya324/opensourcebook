@@ -63,9 +63,9 @@ function Found({ view, onOpen }: { view: UpdateView; onOpen: () => void }) {
         title={t("updatesSection.isOut", { label: view.latest.label })}
         acts={
           <>
-            <button type="button" className="upd-plain" aria-haspopup="dialog" onClick={onOpen}>
+            <OutlineButton aria-haspopup="dialog" onClick={onOpen}>
               {t("updatesSection.seeWhatsNew")}
-            </button>
+            </OutlineButton>
             {view.canUpdate && (
               <PrimaryButton disabled={pressed} onClick={() => void go()}>
                 {pressed ? t("updatesSection.starting") : t("updatesSection.updateAndRestart")}
@@ -117,6 +117,22 @@ function Row({ tile, tone, title, children, acts }: { tile: ReactNode; tone?: "o
   );
 }
 
+/** A row of the second card: its words are the switch's label, so a click on them turns it too. */
+function SwitchRow({ title, about, children, after }: { title: string; about: string; children: ReactNode; after?: ReactNode }) {
+  return (
+    <div className="upd-sw">
+      <label className="upd-row">
+        <span className="upd-tx">
+          <b>{title}</b>
+          <span>{about}</span>
+        </span>
+        <span className="upd-row-acts">{children}</span>
+      </label>
+      {after}
+    </div>
+  );
+}
+
 /** Check for updates automatically: on unless turned off; off, Open Sourcebook asks nothing by itself (Check for updates still looks). */
 function AutoRow({ on, setAuto }: { on: boolean; setAuto: (on: boolean) => Promise<void> }) {
   const [busy, setBusy] = useState(false);
@@ -129,25 +145,18 @@ function AutoRow({ on, setAuto }: { on: boolean; setAuto: (on: boolean) => Promi
     }
   }
   return (
-    <div className="upd-row">
-      <div>
-        <b>{t("usageStats.autoCheck")}</b>
-        <p>{t("usageStats.autoCheckAbout")}</p>
-      </div>
-      <span className="upd-row-acts">
-        <Switch checked={on} disabled={busy} label={t("usageStats.autoCheck")} onChange={(next) => void flip(next)} />
-      </span>
-    </div>
+    <SwitchRow title={t("usageStats.autoCheck")} about={t("usageStats.autoCheckAbout")}>
+      <Switch checked={on} disabled={busy} label={t("usageStats.autoCheck")} onChange={(next) => void flip(next)} />
+    </SwitchRow>
   );
 }
 
 /** Share usage statistics: the same answer as setup's question and the one-time card. Off or not answered, nothing is sent. */
-export function UsageRow() {
+function useUsage() {
   const client = useApi();
   const setup = useLoad(() => client.setup(), [client]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
-  const share = setup.data?.usage?.share;
   async function flip(next: boolean) {
     setBusy(true);
     setError(undefined);
@@ -159,24 +168,25 @@ export function UsageRow() {
       setBusy(false);
     }
   }
-  if (!setup.data?.usage) return null;
+  return { shown: Boolean(setup.data?.usage), share: setup.data?.usage?.share, busy, error, flip };
+}
+
+function UsageRow({ usage }: { usage: ReturnType<typeof useUsage> }) {
+  const { share, busy, error, flip } = usage;
   return (
-    <div className="card upd-card">
-      <div className="upd-row">
-        <div>
-          <b>{t("usageStats.setting")}</b>
-          <p>{t("usageStats.body")}</p>
-          {error !== undefined && (
-            <p className="upd-alert" role="alert">
-              {errorText(error)}
-            </p>
-          )}
-        </div>
-        <span className="upd-row-acts">
-          <Switch checked={share === true} disabled={busy} label={t("usageStats.setting")} onChange={(next) => void flip(next)} />
-        </span>
-      </div>
-    </div>
+    <SwitchRow
+      title={t("usageStats.setting")}
+      about={t("usageStats.body")}
+      after={
+        error !== undefined && (
+          <p className="upd-alert" role="alert">
+            {errorText(error)}
+          </p>
+        )
+      }
+    >
+      <Switch checked={share === true} disabled={busy} label={t("usageStats.setting")} onChange={(next) => void flip(next)} />
+    </SwitchRow>
   );
 }
 
@@ -201,7 +211,9 @@ export function UpdatesSection() {
     }
   }
 
+  const usage = useUsage();
   const version = view && versionParts(view);
+  const auto = here && canLook && setAuto && typeof view.auto === "boolean" ? { on: view.auto, setAuto } : undefined;
   return (
     <section className="sx-sec" aria-labelledby={heading}>
       <SectionHead id={heading} title={t("settings.updates")}>
@@ -244,14 +256,14 @@ export function UpdatesSection() {
             )}
           </>
         )}
-        {here && canLook && setAuto && typeof view.auto === "boolean" && (
-          <>
-            <div className="upd-rule" aria-hidden="true" />
-            <AutoRow on={view.auto} setAuto={setAuto} />
-          </>
-        )}
       </div>
-      <UsageRow />
+      {(auto || usage.shown) && (
+        <div className="card upd-card">
+          {auto && <AutoRow on={auto.on} setAuto={auto.setAuto} />}
+          {auto && usage.shown && <div className="upd-rule" aria-hidden="true" />}
+          {usage.shown && <UsageRow usage={usage} />}
+        </div>
+      )}
       {opened && <UpdateDialog onClose={() => setOpened(false)} />}
     </section>
   );

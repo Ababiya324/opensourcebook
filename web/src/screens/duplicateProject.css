@@ -1,0 +1,17 @@
+/* Duplicate a project: the confirm card, with "Also copy the chats" as one bordered row. Tokens only. */
+
+.dup .dup-chats { display: flex; align-items: center; gap: 10px; margin-top: var(--space-4); padding: 10px var(--space-12); border: 1px solid var(--border); border-radius: var(--r-12); background: var(--bg); color: var(--text); font-weight: 600; cursor: pointer; }
+.dup .dup-chats:has(input:disabled) { opacity: .55; cursor: not-allowed; }
+/* The browser's checkbox, drawn as the app's: a small rounded box, filled with a check when ticked. */
+.dup-box { position: relative; flex: none; display: inline-grid; place-items: center; width: 16px; height: 16px; }
+.dup-box input { appearance: none; -webkit-appearance: none; position: absolute; inset: 0; width: 16px; height: 16px; margin: 0; border: 1.5px solid var(--borderStrong); border-radius: var(--r-4); background: var(--surface); cursor: inherit; }
+.dup-box input:checked { background: var(--primary); border-color: var(--primary); }
+.dup-box .ico { position: relative; width: 12px; height: 12px; stroke-width: 3; color: var(--onPrimary); opacity: 0; pointer-events: none; }
+.dup-box input:checked + .ico { opacity: 1; }
+
+@media (max-width: 640px) {
+  /* On a phone the question rises from the bottom, its two buttons side by side. */
+  .dup-scrim { place-items: end stretch; padding: 0; }
+  .dup.confirm { width: 100%; border-radius: 22px 22px 0 0; padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
+  .dup .acts { display: grid; grid-template-columns: 1fr 1fr; }
+}

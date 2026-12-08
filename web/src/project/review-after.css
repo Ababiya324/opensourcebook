@@ -1,17 +1,49 @@
-/* Review this video, over a finished video being watched: a quiet pill under the top bar, and its small sheet. */
-.rvafter { position: absolute; z-index: 6; top: 64px; right: 12px; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; max-width: calc(100% - 24px); padding: 6px; border: 1px solid var(--border); border-radius: var(--r-12); background: var(--surface); color: var(--text); box-shadow: 0 6px 24px rgb(15 23 42 / .28); font-size: var(--fs-caption); line-height: var(--lh-caption); }
-.rvafter > span, .rvafter > b { padding: 0 6px; }
-.rvafter > b { font-weight: 600; }
-.rvafter .rverr, .rvsheet .rverr { flex-basis: 100%; color: var(--danger); }
+/* Review this video, over a finished video being watched: one dark see-through pill under the top bar, and its small sheet.
+   The pill sits over the picture in either theme, so it keeps fixed dark values, as the player's own bar does. */
+.rvafter { position: absolute; z-index: 6; top: 64px; right: 12px; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; max-width: calc(100% - 24px); padding: 6px 6px 6px 12px; border-radius: var(--r-pill); background: rgb(14 16 21 / .88); color: #E7E9EE; box-shadow: 0 0 0 1px rgb(255 255 255 / .08); font-size: var(--fs-label); line-height: var(--lh-label); font-weight: 600; }
+/* Only the button: the button is the pill. */
+.rvafter.rvsolo { padding: 0; background: none; box-shadow: none; }
+/* A line with its buttons under it. */
+.rvafter.rvblock { flex-direction: column; align-items: stretch; gap: 8px; width: 300px; padding: 10px 12px; border-radius: 14px; }
+.rvafter.rvkept { padding-right: 12px; }
+.rvafter.rvkept > .ico { width: 13px; height: 13px; color: #4ADE80; stroke-width: 3; }
+.rvafter .rvline { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.rvafter .rvline > span:last-child:not(.rvdot) { flex: 1; min-width: 0; }
+.rvafter.rvblock > .obtn { align-self: flex-end; }
+.rvafter .rvacts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.rvdot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #9CA3AF; }
+.rvdot.live { background: #FFB020; animation: rvpulse 1.6s ease-in-out infinite; }
+.rvdot.done { background: #22C55E; }
+@keyframes rvpulse { 50% { opacity: .35; } }
 
-.rvsheet { position: absolute; z-index: 7; left: 12px; right: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--border); border-radius: var(--r-12); background: var(--surface); color: var(--text); box-shadow: 0 10px 32px rgb(15 23 42 / .34); }
+/* Small pills over the picture; Keep this one is the only filled one. */
+.rvafter .obtn, .rvafter .pbtn { display: inline-flex; align-items: center; gap: 5px; padding: 5px 12px; border-radius: var(--r-pill); font-size: var(--fs-label); line-height: var(--lh-label); font-weight: 600; }
+.rvafter .obtn { border: 1px solid rgb(255 255 255 / .22); background: rgb(14 16 21 / .88); color: #fff; }
+.rvafter .obtn:hover { border-color: rgb(255 255 255 / .4); }
+.rvafter .obtn .ico, .rvafter .pbtn .ico { width: 12px; height: 12px; }
+.rvafter .rverr, .rvsheet .rverr { flex-basis: 100%; color: var(--danger); }
+.rvafter .rverr { color: #FF8A80; font-weight: 400; }
+
+.rvsheet { position: absolute; z-index: 7; left: 12px; right: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--borderStrong); border-radius: 16px; background: var(--surface); color: var(--text); box-shadow: 0 12px 32px rgb(0 0 0 / .5); }
 .rvsheet .rvtitle { font-size: 15px; line-height: 20px; font-weight: 600; }
 .rvsheet .rvabout { margin: 0; color: var(--mutedText); font-size: 13px; line-height: 18px; }
 .rvsheet label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 18px; font-weight: 600; }
-.rvsheet label small { color: var(--mutedText); font-weight: 400; }
-.rvsheet textarea { resize: none; min-height: 44px; padding: 6px 10px; border: 1px solid var(--borderStrong); border-radius: 10px; background: none; color: var(--text); font: inherit; font-size: 14px; line-height: 20px; font-weight: 400; }
-.rvsheet textarea:focus { outline: 0; border-color: var(--primary); }
+.rvsheet label small { color: var(--mutedText); font-weight: 400; font-size: var(--fs-label); line-height: var(--lh-label); }
+.rvsheet textarea { resize: none; min-height: 52px; padding: 8px 12px; border: 1px solid var(--borderStrong); border-radius: 10px; background: var(--bg); color: var(--text); font: inherit; font-size: 14px; line-height: 20px; font-weight: 400; }
+.rvsheet textarea:focus { border-color: var(--primary); }
 .rvsheet textarea::placeholder { color: var(--mutedText); }
-.rvsheet .rvwho { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; font-size: 13px; line-height: 18px; }
-.rvsheet .rvwho > span { color: var(--mutedText); }
-.rvsheet .rvrow { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
+/* Who reviews: one bordered row, the value and Change. */
+.rvsheet .rvwho { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-12); background: var(--bg); }
+.rvsheet .rvwho-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.rvsheet .rvwho-tx > span { color: var(--mutedText); font-size: var(--fs-label); line-height: var(--lh-label); }
+.rvsheet .rvwho-tx > b { font-size: 13px; line-height: 18px; font-weight: 600; overflow-wrap: anywhere; }
+.rvsheet .rvwho > .obtn { flex: none; }
+.rvsheet .rvrow { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.rvsheet .rvrow > .obtn, .rvsheet .rvrow > .pbtn { justify-content: center; padding: var(--space-8) var(--space-16); font-size: var(--fs-caption); line-height: var(--lh-caption); }
+
+@media (max-width: 640px) {
+  /* On a phone the sheet rises from the bottom, edge to edge, with its two buttons side by side. */
+  .rvsheet { left: 0; right: 0; bottom: 0; border-width: 1px 0 0; border-radius: 20px 20px 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+  .rvsheet .rvrow { display: grid; grid-template-columns: 1fr 1fr; }
+  .rvafter.rvblock { width: auto; }
+}

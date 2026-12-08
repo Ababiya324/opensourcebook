@@ -192,3 +192,28 @@ test("a long list shows the first five, filters by language and shows all on req
     vi.unstubAllGlobals();
   }
 });
+
+test("arrow keys move between the services and show the one they land on; in the voices they only move, a press picks", async () => {
+  const { calls } = renderWithEngine(<VoiceSetup />);
+  const choice = await screen.findByRole("radiogroup", { name: "Who speaks" });
+  const radios = within(choice).getAllByRole("radio");
+  const shown = radios.find((r) => r.getAttribute("aria-checked") === "true")!;
+  // One Tab stop: the card shown.
+  expect(radios.filter((r) => r.tabIndex === 0)).toEqual([shown]);
+  shown.focus();
+  await userEvent.keyboard("{ArrowRight}");
+  const next = radios[(radios.indexOf(shown) + 1) % radios.length]!;
+  expect(next).toHaveFocus();
+  expect(next).toHaveAttribute("aria-checked", "true");
+  await userEvent.keyboard("{ArrowLeft}");
+  expect(shown).toHaveFocus();
+  expect(shown).toHaveAttribute("aria-checked", "true");
+
+  const voices = await screen.findByRole("radiogroup", { name: "Hosted A voices" });
+  const warm = within(voices).getByRole("radio", { name: "Warm" });
+  expect(warm).toHaveAttribute("tabindex", "0");
+  warm.focus();
+  await userEvent.keyboard("{ArrowDown}");
+  expect(within(voices).getByRole("radio", { name: "Bright" })).toHaveFocus();
+  expect(calls.some((c) => c.method === "PUT" && c.path === "/v1/voice")).toBe(false);
+});

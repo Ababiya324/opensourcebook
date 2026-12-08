@@ -14,8 +14,21 @@
 .ss-field select.ipt { width: 100%; }
 .ss-field .chip { cursor: pointer; font: inherit; font-size: var(--fs-label); line-height: var(--lh-label); }
 .ss-field .chip[disabled] { cursor: default; }
+/* A toggle is a row: its label and help on the left, Off | On on the right. */
+.ss-tog { flex-direction: row; align-items: center; gap: var(--space-12); }
+.ss-tog-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ss-tog .ss-lbl { color: var(--text); font-size: var(--fs-caption); line-height: var(--lh-caption); }
+.ss-field.ss-tog > .seg { flex: none; width: 120px; }
+/* A toggle with the fields it opens: one bordered box, the opened fields under a line. */
+.ss-group { grid-column: 1 / -1; min-width: 0; border: 1px solid var(--borderStrong); border-radius: var(--r-12); background: var(--bg); overflow: hidden; }
+.ss-group > .ss-field { padding: var(--space-12); }
+.ss-group-in { border-top: 1px solid var(--border); }
+.ss-group-in > .ss-field { padding: var(--space-12); }
+.ss-count { align-self: flex-end; margin-top: -2px; font-size: 11px; line-height: 15px; color: var(--mutedText); font-variant-numeric: tabular-nums; }
 @media (max-width: 640px) {
   .ss { grid-template-columns: minmax(0, 1fr); }
+  .ss-tog { align-items: flex-start; }
+  .ss-field.ss-tog > .seg { width: 104px; }
 }
 
 .mb-box { border: 1px solid var(--borderStrong); border-radius: var(--r-12); background: var(--bg); overflow: hidden; }

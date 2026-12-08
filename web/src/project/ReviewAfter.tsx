@@ -3,6 +3,7 @@ import type { JsonObject, Output, PlanView, Provider } from "../api/types";
 import { errorText, isApiError } from "../api/errors";
 import { useApi, useProviders } from "../app/context";
 import { OutlineButton, PrimaryButton } from "../design/Buttons";
+import { Icon } from "../design/Icon";
 import { MakerPicker, type MakerPick } from "../make/MakerPicker";
 import { t } from "../strings";
 import "./review-after.css";
@@ -76,30 +77,36 @@ export function ReviewAfter({ output, onPlay, onPlanChange }: { output: Output; 
     const before = pair.before === o.id;
     const other = before ? pair.after : pair.before;
     return (
-      <div className="rvafter rvpair" role="group" aria-label={before ? t("reviewAfter.before") : t("reviewAfter.after")}>
-        <b>{before ? t("reviewAfter.before") : t("reviewAfter.after")}</b>
-        <OutlineButton icon="play" onClick={() => onPlay(other, itemId)}>
-          {before ? t("reviewAfter.watchAfter") : t("reviewAfter.watchBefore")}
-        </OutlineButton>
-        <OutlineButton
-          disabled={busy}
-          onClick={() =>
-            void act(async () => {
-              await client.keepReviewed(o.id);
-              setKept(true);
-              if (o.planId) onPlanChange?.(await client.getPlan(o.planId));
-            })
-          }
-        >
-          {t("reviewAfter.keep")}
-        </OutlineButton>
+      <div className="rvafter rvblock rvpair" role="group" aria-label={before ? t("reviewAfter.before") : t("reviewAfter.after")}>
+        <b className="rvline">
+          <span className={`rvdot${before ? "" : " done"}`} aria-hidden="true" />
+          {before ? t("reviewAfter.before") : t("reviewAfter.after")}
+        </b>
+        <span className="rvacts">
+          <OutlineButton icon="play" onClick={() => onPlay(other, itemId)}>
+            {before ? t("reviewAfter.watchAfter") : t("reviewAfter.watchBefore")}
+          </OutlineButton>
+          <PrimaryButton
+            disabled={busy}
+            onClick={() =>
+              void act(async () => {
+                await client.keepReviewed(o.id);
+                setKept(true);
+                if (o.planId) onPlanChange?.(await client.getPlan(o.planId));
+              })
+            }
+          >
+            {t("reviewAfter.keep")}
+          </PrimaryButton>
+        </span>
         {error !== undefined && <small className="rverr">{errorText(error)}</small>}
       </div>
     );
   }
   if (kept) {
     return (
-      <div className="rvafter" role="status">
+      <div className="rvafter rvkept" role="status">
+        <Icon name="check" />
         <span>{t("reviewAfter.kept")}</span>
       </div>
     );
@@ -113,9 +120,12 @@ export function ReviewAfter({ output, onPlay, onPlanChange }: { output: Output; 
       await reread();
     };
     return (
-      <div className="rvafter" role="status">
-        <span>{failed ? (job.errorMessage ? t("reviewAfter.failedWith", { message: job.errorMessage }) : t("reviewAfter.failed")) : job.step ? t("reviewAfter.reviewingStep", { step: job.step }) : t("reviewAfter.reviewing")}</span>
-        <OutlineButton disabled={busy} onClick={() => void act(async () => (failed ? (await client.retryJob(job.id), await reread()) : await stop()))}>
+      <div className="rvafter rvblock" role="status">
+        <span className="rvline">
+          {!failed && <span className="rvdot live" aria-hidden="true" />}
+          <span>{failed ? (job.errorMessage ? t("reviewAfter.failedWith", { message: job.errorMessage }) : t("reviewAfter.failed")) : job.step ? t("reviewAfter.reviewingStep", { step: job.step }) : t("reviewAfter.reviewing")}</span>
+        </span>
+        <OutlineButton icon={failed ? undefined : "stop"} disabled={busy} onClick={() => void act(async () => (failed ? (await client.retryJob(job.id), await reread()) : await stop()))}>
           {failed ? t("reviewAfter.tryAgain") : t("reviewAfter.stop")}
         </OutlineButton>
         {error !== undefined && <small className="rverr">{errorText(error)}</small>}
@@ -126,8 +136,10 @@ export function ReviewAfter({ output, onPlay, onPlanChange }: { output: Output; 
   return (
     <>
       {!asking && (
-        <div className="rvafter">
-          <OutlineButton onClick={() => (setError(undefined), setAsking(true))}>{t("reviewAfter.button")}</OutlineButton>
+        <div className="rvafter rvsolo">
+          <OutlineButton icon="eye" onClick={() => (setError(undefined), setAsking(true))}>
+            {t("reviewAfter.button")}
+          </OutlineButton>
         </div>
       )}
       {asking && (
@@ -171,7 +183,8 @@ function ReviewSheet({ output, busy, error, onCancel, onReview }: { output: Outp
         if (!busy) onReview(note.trim() || undefined, pick);
       }}
       onKeyDown={(e) => {
-        if (e.key === "Escape") {
+        // Escape in the reviewer picker (drawn inside this form) closes only the picker, by its own key handling.
+        if (e.key === "Escape" && !(e.target instanceof Element && e.target.closest(".picker-layer"))) {
           e.stopPropagation();
           onCancel();
         }
@@ -185,17 +198,15 @@ function ReviewSheet({ output, busy, error, onCancel, onReview }: { output: Outp
         <small>{t("reviewAfter.commentHint")}</small>
       </label>
       <div className="rvwho">
-        <span>{t("reviewAfter.who")}</span>
-        <b>{who}</b>
-        <button type="button" className="link" onClick={() => setChoosing(true)}>
-          {t("reviewAfter.change")}
-        </button>
+        <span className="rvwho-tx">
+          <span>{t("reviewAfter.who")}</span>
+          <b>{who}</b>
+        </span>
+        <OutlineButton onClick={() => setChoosing(true)}>{t("reviewAfter.change")}</OutlineButton>
       </div>
       {error !== undefined && <small className="rverr">{reviewError(error)}</small>}
       <div className="rvrow">
-        <button type="button" className="link" onClick={onCancel}>
-          {t("reviewAfter.cancel")}
-        </button>
+        <OutlineButton onClick={onCancel}>{t("reviewAfter.cancel")}</OutlineButton>
         <PrimaryButton type="submit" disabled={busy}>
           {t("reviewAfter.review")}
         </PrimaryButton>

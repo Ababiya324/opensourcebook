@@ -56,6 +56,27 @@ test("Use sends the agent, model and effort picked, then closes", async () => {
   expect(onClose).toHaveBeenCalled();
 });
 
+test("arrow keys move along the agents and the models, one tab stop each, and picking still waits for Enter", async () => {
+  const { onChange } = await open({ settings: { minutes: 3 } });
+  const alpha = screen.getByRole("tab", { name: "Alpha Code" });
+  const zeta = screen.getByRole("tab", { name: "Zeta Agent" });
+  expect(alpha).toHaveAttribute("tabindex", "0");
+  expect(zeta).toHaveAttribute("tabindex", "-1");
+  alpha.focus();
+  await userEvent.keyboard("{ArrowDown}");
+  expect(zeta).toHaveFocus();
+  expect(zeta).toHaveAttribute("aria-selected", "true");
+  const options = screen.getAllByRole("option");
+  expect(options.map((o) => o.getAttribute("tabindex"))).toEqual(["0", ...options.slice(1).map(() => "-1")]);
+  options[0]!.focus();
+  await userEvent.keyboard("{ArrowDown}");
+  expect(options[1]).toHaveFocus();
+  expect(screen.queryByRole("option", { selected: true })).toBeNull();
+  await userEvent.keyboard("{Enter}");
+  expect(options[1]).toHaveAttribute("aria-selected", "true");
+  expect(onChange).not.toHaveBeenCalled();
+});
+
 test("a reviewer can be off, and its times are the review's own", async () => {
   const { onChange, calls } = await open({ role: "reviewer", allowNone: true, value: null });
   expect(await screen.findByRole("dialog", { name: "Reviewed by, for videos" })).toBeInTheDocument();

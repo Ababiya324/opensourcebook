@@ -51,8 +51,11 @@
 
 .fr-how { margin: 0 16px 16px; padding: 12px 14px; border-radius: 12px; background: var(--bg); box-shadow: 0 0 0 1px var(--border); display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-8); }
 .fr-how b { font-size: 13px; }
-.fr-how ol { margin: 0; padding-left: 18px; font-size: 12px; line-height: 19px; color: var(--mutedText); }
+.fr-how ol { align-self: stretch; margin: 0; padding: 0; list-style: none; counter-reset: fr-how; display: flex; flex-direction: column; gap: var(--space-12); font-size: var(--fs-caption); line-height: 19px; color: var(--text); }
+.fr-how ol > li { counter-increment: fr-how; position: relative; min-width: 0; padding-left: 30px; }
+.fr-how ol > li::before { content: counter(fr-how); position: absolute; left: 0; top: 0; width: 20px; height: 20px; border-radius: var(--r-pill); background: var(--fill); color: var(--mutedText); font-size: 11px; line-height: 20px; font-weight: 700; text-align: center; }
 .fr-how code { font-family: var(--font-mono); font-size: 12px; color: var(--text); overflow-wrap: anywhere; }
+.fr-how ol > li > code { display: block; margin-top: 6px; padding: var(--space-8) 10px; border-radius: var(--r-8); background: var(--fill); line-height: 17px; }
 .fr-how a { color: var(--primaryText); font-weight: 600; }
 .fr-signin { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--space-8); }
 .fr-signin .obtn { padding: 4px 12px; }

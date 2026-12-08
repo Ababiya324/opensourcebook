@@ -1,9 +1,9 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { errorText, isApiError } from "../api/errors";
 import type { VoiceOption, VoiceServiceView, VoiceSetup as Setup } from "../api/types";
 import { useApi } from "../app/context";
 import { useLoad } from "../app/useLoad";
-import { CopyButton } from "../design/Buttons";
+import { CopyButton, OUTLINE_BUTTON, PRIMARY_BUTTON } from "../design/Buttons";
 import { Icon } from "../design/Icon";
 import { KEY_GUIDES, type KeyGuide as Guide } from "./keyGuides";
 import { serviceReady as ready } from "./ready";
@@ -49,7 +49,7 @@ export function VoiceSetup({ onDone, compact = false, start }: VoiceSetupProps) 
                 : errorText(setup.error)}
           </p>
           {!setup.loading && (
-            <button className="mini" type="button" onClick={() => void setup.reload()}>
+            <button className={OUTLINE_BUTTON} type="button" onClick={() => void setup.reload()}>
               <Icon name="retry" />
               {t("voice.checkAgain")}
             </button>
@@ -99,14 +99,14 @@ export function VoiceSetup({ onDone, compact = false, start }: VoiceSetupProps) 
           <LocalSetup service={service} checking={setup.loading} onCheck={() => void setup.reload()} />
         ) : service.needsKey ? (
           <>
-            {!service.keySet && KEY_GUIDES[service.id] && <KeyGuide service={service} guide={KEY_GUIDES[service.id]!} />}
-            <KeyField
-              key={service.id}
-              service={service}
-              onSaved={replaceService}
-              onCleared={(next) => setup.set(next)}
-              onError={setError}
-            />
+            {!service.keySet && KEY_GUIDES[service.id] ? (
+              // The field is the guide's last step until a key is set.
+              <KeyGuide service={service} guide={KEY_GUIDES[service.id]!}>
+                <KeyField key={service.id} service={service} onSaved={replaceService} onCleared={(next) => setup.set(next)} onError={setError} inGuide />
+              </KeyGuide>
+            ) : (
+              <KeyField key={service.id} service={service} onSaved={replaceService} onCleared={(next) => setup.set(next)} onError={setError} />
+            )}
             {!service.keySet && local && (
               <FreeVoice
                 service={local}
@@ -122,7 +122,7 @@ export function VoiceSetup({ onDone, compact = false, start }: VoiceSetupProps) 
         ) : null}
         {s.note && <p className="vs-d">{s.note}</p>}
         {error !== undefined && (
-          <p className="vs-err" role="alert">
+          <p className="vs-err notice error" role="alert">
             {errorText(error)}
           </p>
         )}
@@ -157,11 +157,14 @@ function KeyField({
   onSaved,
   onCleared,
   onError,
+  inGuide = false,
 }: {
   service: VoiceServiceView;
   onSaved: (view: VoiceServiceView) => void;
   onCleared: (setup: Setup) => void;
   onError: (e: unknown) => void;
+  /** Inside the guide's "Paste it here" step, which says what the field is, so its label is for a screen reader only. */
+  inGuide?: boolean;
 }) {
   const client = useApi();
   const field = useId();
@@ -209,10 +212,10 @@ function KeyField({
           <span>
             {t("voiceSetup.keyIsSet")}{s.keyHint ? <>{t("voiceSetup.endingIn")} <code>{s.keyHint}</code></> : ""}
           </span>
-          <button className="mini" type="button" disabled={busy} onClick={() => setReplacing(true)}>
+          <button className={OUTLINE_BUTTON} type="button" disabled={busy} onClick={() => setReplacing(true)}>
             {t("voiceSetup.replaceKey")}
           </button>
-          <button className="mini" type="button" disabled={busy} onClick={() => void clear()}>
+          <button className={OUTLINE_BUTTON} type="button" disabled={busy} onClick={() => void clear()}>
             {t("voiceSetup.removeKey")}
           </button>
         </div>
@@ -228,7 +231,7 @@ function KeyField({
         void save();
       }}
     >
-      <label className="vs-lbl" htmlFor={field}>
+      <label className={inGuide ? "sr-only" : "vs-lbl"} htmlFor={field}>
         {name}
       </label>
       <div className="vs-keyrow">
@@ -242,11 +245,11 @@ function KeyField({
           maxLength={400}
           onChange={(e) => setKey(e.target.value)}
         />
-        <button className="btn soft" type="submit" disabled={busy || !key.trim()}>
+        <button className={PRIMARY_BUTTON} type="submit" disabled={busy || !key.trim()}>
           {busy ? t("voice.checking") : t("voiceSetup.saveAndCheck")}
         </button>
         {replacing && (
-          <button className="btn ghost" type="button" disabled={busy} onClick={() => (setKey(""), setReplacing(false))}>
+          <button className={OUTLINE_BUTTON} type="button" disabled={busy} onClick={() => (setKey(""), setReplacing(false))}>
             {t("voiceSetup.cancel")}
           </button>
         )}
@@ -276,16 +279,16 @@ function KeyNote({ service: s }: { service: VoiceServiceView }) {
 
 /**
  * How to get a key for a hosted service, from its guide (`keyGuides.ts`): what it costs with a link to its own prices,
- * then numbered steps from signing up to copying the key, the last one pointing at the key field below.
+ * then numbered steps from signing up to copying the key, the last one holding the key field (`children`).
  */
-function KeyGuide({ service: s, guide }: { service: VoiceServiceView; guide: Guide }) {
+function KeyGuide({ service: s, guide, children }: { service: VoiceServiceView; guide: Guide; children: ReactNode }) {
   const heading = useId();
   return (
     <section className="vs-guide" aria-labelledby={heading}>
-      <span className="vs-lbl" id={heading}>
+      <b className="vs-guide-h" id={heading}>
         {t("voiceKeyGuide.title", { name: s.label })}
-      </span>
-      <p className="vs-d">
+      </b>
+      <p className="vs-cost">
         <b>{t("voiceKeyGuide.cost")}:</b> {t(guide.cost)}{" "}
         <a href={guide.pricingUrl} target="_blank" rel="noreferrer">
           {t("voiceKeyGuide.pricing", { name: s.label })}
@@ -298,16 +301,29 @@ function KeyGuide({ service: s, guide }: { service: VoiceServiceView; guide: Gui
             {step.link && (
               <>
                 {" "}
-                <a href={step.link.url} target="_blank" rel="noreferrer">
+                <a className="vs-out" href={step.link.url} target="_blank" rel="noreferrer">
                   {t(step.link.label)}
+                  <OutMark />
                 </a>
               </>
             )}
           </li>
         ))}
-        <li>{t("voiceKeyGuide.pasteHere")}</li>
+        <li>
+          {t("voiceKeyGuide.pasteHere")}
+          {children}
+        </li>
       </ol>
     </section>
+  );
+}
+
+/** The small mark on a link that opens another site. */
+function OutMark() {
+  return (
+    <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M14 5h5v5M19 5l-8 8M11 7H5v12h12v-6" />
+    </svg>
   );
 }
 
@@ -316,12 +332,14 @@ function FreeVoice({ service: s, checking, onCheck, onUse }: { service: VoiceSer
   const heading = useId();
   return (
     <section className="vs-free" aria-labelledby={heading}>
-      <span className="vs-lbl" id={heading}>
-        {t("voiceKeyGuide.freeTitle")}
-      </span>
-      <p className="vs-d">{t("voiceKeyGuide.freeText", { name: s.label })}</p>
+      <div className="vs-free-t">
+        <b className="vs-free-h" id={heading}>
+          {t("voiceKeyGuide.freeTitle")}
+        </b>
+        <p className="vs-d">{t("voiceKeyGuide.freeText", { name: s.label })}</p>
+      </div>
       {s.installed ? (
-        <button className="mini go" type="button" onClick={onUse}>
+        <button className={OUTLINE_BUTTON} type="button" onClick={onUse}>
           {t("voiceKeyGuide.useFree")}
         </button>
       ) : (
@@ -377,7 +395,8 @@ function LocalSetup({ service: s, checking, onCheck, noCommand = false }: { serv
     <div className="vs-local">
       <p className="vs-d">{t("voiceSetup.notInstalledYet")}</p>
       <div className="vs-install">
-        <button className="mini go" type="button" disabled={installing || checking} onClick={() => void start()}>
+        {/* The main action where this is the service shown; beside a key, one of the rest. */}
+        <button className={noCommand ? OUTLINE_BUTTON : PRIMARY_BUTTON} type="button" disabled={installing || checking} onClick={() => void start()}>
           {installing ? t("voiceSetup.installing") : t("voiceSetup.install")}
         </button>
         {installing && (
@@ -387,7 +406,7 @@ function LocalSetup({ service: s, checking, onCheck, noCommand = false }: { serv
         )}
       </div>
       {install.state === "failed" && (
-        <p className="vs-err" role="alert">
+        <p className="vs-err notice error" role="alert">
           {install.message}
         </p>
       )}
@@ -400,7 +419,7 @@ function LocalSetup({ service: s, checking, onCheck, noCommand = false }: { serv
           </div>
         </>
       )}
-      <button className="mini" type="button" disabled={checking || installing} onClick={onCheck}>
+      <button className={OUTLINE_BUTTON} type="button" disabled={checking || installing} onClick={onCheck}>
         {checking ? t("voice.checking") : t("voice.checkAgain")}
       </button>
     </div>
@@ -425,18 +444,31 @@ function statusOf(s: VoiceServiceView): { text: string; tone: "ok" | "warn" | "p
 function ServiceCards({ setup, shown, onShow }: { setup: Setup; shown: string | undefined; onShow: (id: string) => void }) {
   const label = useId();
   const base = useId();
+  const group = useRef<HTMLDivElement>(null);
+  const ids = setup.services.map((x) => x.id);
+  // One stop for Tab: the card shown, else the first.
+  const stop = shown !== undefined && ids.includes(shown) ? shown : ids[0];
+  /** Arrow keys move between the cards and show the one they land on, as radio buttons do. */
+  function onKey(e: KeyboardEvent<HTMLDivElement>) {
+    const at = ids.indexOf(stop ?? "");
+    const next = arrowed(e.key, at, ids.length);
+    if (next === undefined) return;
+    e.preventDefault();
+    onShow(ids[next]!);
+    group.current?.querySelectorAll<HTMLElement>('[role="radio"]')[next]?.focus();
+  }
   return (
     <div className="vs-who-speaks">
       <span className="vs-lbl" id={label}>
         {t("voiceSetup.whoSpeaks")}
       </span>
-      <div className="vs-svcs" role="radiogroup" aria-labelledby={label}>
+      <div className="vs-svcs" role="radiogroup" aria-labelledby={label} ref={group} onKeyDown={onKey}>
         {setup.services.map((x) => {
           const on = x.id === shown;
           const status = statusOf(x);
           const id = `${base}-${x.id}`;
           return (
-            <button key={x.id} type="button" role="radio" aria-checked={on} className={`vs-svc${on ? " on" : ""}`} aria-labelledby={`${id}-n`} aria-describedby={`${id}-d`} onClick={() => onShow(x.id)}>
+            <button key={x.id} type="button" role="radio" aria-checked={on} tabIndex={x.id === stop ? 0 : -1} className={`vs-svc${on ? " on" : ""}`} aria-labelledby={`${id}-n`} aria-describedby={`${id}-d`} onClick={() => onShow(x.id)}>
               <span className="vs-svc-h">
                 <span className="vs-radio" aria-hidden="true" />
                 <b id={`${id}-n`}>{x.label}</b>
@@ -464,6 +496,16 @@ function ServiceCards({ setup, shown, onShow }: { setup: Setup; shown: string | 
   );
 }
 
+/** Where an arrow key goes from `at` in a list of `n`, wrapping around; none for any other key. */
+function arrowed(key: string, at: number, n: number): number | undefined {
+  if (n === 0) return undefined;
+  if (key === "ArrowDown" || key === "ArrowRight") return at < 0 ? 0 : (at + 1) % n;
+  if (key === "ArrowUp" || key === "ArrowLeft") return at < 0 ? n - 1 : (at - 1 + n) % n;
+  if (key === "Home") return 0;
+  if (key === "End") return n - 1;
+  return undefined;
+}
+
 /** How many voices show before "Show all". */
 const FIRST = 5;
 
@@ -477,6 +519,7 @@ function Voices({ service: s, setup, busy, onPick }: { service: VoiceServiceView
   const [only, setOnly] = useState<string>();
   const [all, setAll] = useState(false);
   const rowId = useId();
+  const listRef = useRef<HTMLUListElement>(null);
 
   const list = voices.data ?? [];
   const languages = [...new Set(list.map((v) => v.language).filter((l): l is string => Boolean(l)))];
@@ -486,6 +529,17 @@ function Voices({ service: s, setup, busy, onPick }: { service: VoiceServiceView
   let shown = all ? matching : matching.slice(0, FIRST);
   const picked = matching.find((v) => v.id === pickedId);
   if (picked && !shown.includes(picked)) shown = [...shown, picked];
+  // One stop for Tab in the list: the voice in use, else the first. Arrow keys only move between voices; a press picks one.
+  const listStop = picked ? picked.id : shown[0]?.id;
+  function onListKey(e: KeyboardEvent<HTMLUListElement>) {
+    const radios = [...(listRef.current?.querySelectorAll<HTMLElement>('[role="radio"]') ?? [])];
+    const at = radios.indexOf(document.activeElement as HTMLElement);
+    if (at < 0) return;
+    const next = arrowed(e.key, at, radios.length);
+    if (next === undefined) return;
+    e.preventDefault();
+    radios[next]?.focus();
+  }
 
   return (
     <section className="vs-card vs-voices" aria-label={t("voiceSetup.pickVoice")}>
@@ -541,7 +595,7 @@ function Voices({ service: s, setup, busy, onPick }: { service: VoiceServiceView
         <p className="vs-d">{t("voiceSetup.noVoices", { name: s.label })}</p>
       ) : (
         <>
-          <ul className="vs-list" role="radiogroup" aria-label={t("voice.voicesOf", { name: s.label })}>
+          <ul className="vs-list" role="radiogroup" aria-label={t("voice.voicesOf", { name: s.label })} ref={listRef} onKeyDown={onListKey}>
             {shown.map((v) => {
               const on = pickedId === v.id;
               const sounding = playing === v.id;
@@ -559,6 +613,7 @@ function Voices({ service: s, setup, busy, onPick }: { service: VoiceServiceView
                     type="button"
                     role="radio"
                     aria-checked={on}
+                    tabIndex={v.id === listStop ? 0 : -1}
                     className="vs-pick"
                     aria-labelledby={`${rowId}-${v.id}`}
                     {...(about ? { "aria-describedby": `${rowId}-${v.id}-d` } : {})}

@@ -31,8 +31,12 @@
 }
 .mk-rail button:hover { background: var(--fill); color: var(--text); }
 .mk-rail button.on { background: var(--fill); color: var(--text); font-weight: 600; }
-.mk-off { width: 16px; height: 16px; display: grid; place-items: center; border: 1px dashed var(--borderStrong); border-radius: 4px; color: var(--muted); }
-.mk-off .ico { width: 10px; height: 10px; }
+.mk-off { width: 16px; height: 16px; display: grid; place-items: center; color: inherit; }
+.mk-off .ico { width: 14px; height: 14px; }
+/* Off: nothing to pick, so one quiet line in the middle of the panel. */
+.mk-offpane { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 160px; padding: 0 var(--space-24); text-align: center; }
+.mk-offtile { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r-8); background: var(--fill); color: var(--mutedText); }
+.mk-offtile .ico { width: 14px; height: 14px; }
 .mk-main { padding: 10px var(--space-12) var(--space-12); display: flex; flex-direction: column; gap: var(--space-12); min-width: 0; }
 .mk-sec { display: flex; flex-direction: column; gap: var(--space-4); }
 .mk-lbl { font-size: var(--fs-label); line-height: var(--lh-label); font-weight: 600; color: var(--mutedText); }
@@ -49,7 +53,10 @@
 .mk-time { flex: none; font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text); white-space: nowrap; }
 .mk-time.muted { color: var(--mutedText); }
 .mk-main .seg button { padding: 6px var(--space-8); font-size: var(--fs-caption); line-height: var(--lh-caption); white-space: nowrap; }
-.mk-effort { align-self: flex-start; min-width: 160px; font-size: var(--fs-caption); }
+/* More efforts than a switch holds: the list, drawn like the app's fields with its own chevron. */
+.mk-select { position: relative; align-self: flex-start; display: inline-flex; }
+.mk-effort { min-width: 160px; padding-right: 32px; appearance: none; -webkit-appearance: none; font-size: var(--fs-caption); cursor: pointer; }
+.mk-select > .ico { position: absolute; right: 10px; top: 50%; width: 14px; height: 14px; margin-top: -7px; color: var(--mutedText); pointer-events: none; }
 .mk-say, .mk-empty { margin: 0; padding: var(--space-4) 0; font-size: var(--fs-caption); line-height: var(--lh-caption); color: var(--mutedText); }
 .mk-say p, .mk-empty p { margin: 0 0 var(--space-8); }
 .mk-empty { padding: var(--space-16); }

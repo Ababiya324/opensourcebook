@@ -39,31 +39,38 @@
 .upd-acts .btn, .upd-acts .pbtn, .upd-big { height: 36px; box-sizing: border-box; padding: 0 var(--space-16); font-size: var(--fs-caption); line-height: var(--lh-caption); }
 .upd-big { border-color: var(--borderStrong); }
 
-/* Settings › Updates. */
+/* Settings › Updates: one card for this copy and what the last look found, one for the two switches. */
 .upd-card { display: flex; flex-direction: column; gap: var(--space-16); padding: var(--space-20); border-radius: 16px; max-width: 820px; box-sizing: border-box; }
 .upd-row { display: flex; align-items: center; gap: var(--space-16); }
-.upd-row > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.upd-row > div, .upd-row > .upd-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .upd-row b { font-size: var(--fs-caption); line-height: var(--lh-caption); }
 .upd-row .upd-ver { font-size: 15px; line-height: 22px; }
 .upd-ver code { margin-left: 6px; font-family: var(--font-mono); font-size: var(--fs-label); font-weight: 500; color: var(--muted); }
-.upd-row p { margin: 0; font-size: var(--fs-label); line-height: var(--lh-label); color: var(--mutedText); overflow-wrap: anywhere; }
+.upd-row p, .upd-tx > span { margin: 0; font-size: var(--fs-label); line-height: var(--lh-label); color: var(--mutedText); overflow-wrap: anywhere; }
 .upd-row .upd-tile { width: 36px; height: 36px; border-radius: 10px; }
 .upd-row .upd-tile .ico { width: 16px; height: 16px; }
 .upd-tile.ok { background: var(--successSoft); color: var(--successText); }
 .upd-tile.wait { background: var(--fill); color: var(--muted); }
 .upd-rule { height: 1px; background: var(--border); }
 .upd-row-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-8); }
-.upd-row-acts .pbtn, .upd-row-acts .obtn, .upd-row-acts .upd-plain { height: 36px; box-sizing: border-box; padding: 0 var(--space-16); font-size: var(--fs-caption); line-height: var(--lh-caption); }
+.upd-row-acts .pbtn, .upd-row-acts .obtn { height: 36px; box-sizing: border-box; padding: 0 var(--space-16); font-size: var(--fs-caption); line-height: var(--lh-caption); }
 .upd-row-acts .obtn { border-color: var(--borderStrong); }
-.upd-plain { display: inline-flex; align-items: center; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--mutedText); font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; }
-.upd-plain:hover { background: var(--fill); color: var(--text); }
+/* A switch row: the whole row is the switch's label. */
+.upd-sw { display: flex; flex-direction: column; gap: var(--space-8); }
+label.upd-row { cursor: pointer; }
 .upd-card .upd-alert { margin: 0; color: var(--danger); font-size: var(--fs-caption); line-height: var(--lh-caption); }
 
 /* On a phone the search that opens fills the bar; the button waits until it closes. The rows put their buttons under. */
 @media (max-width: 640px) {
   .topbar.finding .upd-btn { display: none; }
   .upd-dialog { padding: var(--space-20); gap: var(--space-16); }
+  .upd-card { padding: var(--space-16); }
   .upd-row { flex-wrap: wrap; }
-  .upd-row-acts { width: 100%; justify-content: flex-start; }
+  /* The buttons go under the words, side by side, each as wide as its half. */
+  .upd-row-acts { width: 100%; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .upd-row > .upd-big { width: 100%; }
+  /* A switch stays beside its words. */
+  label.upd-row { flex-wrap: nowrap; }
+  label.upd-row .upd-row-acts { width: auto; display: flex; }
   .upd-acts .upd-grow { flex-basis: 100%; }
 }

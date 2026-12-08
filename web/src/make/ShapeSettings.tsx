@@ -4,7 +4,7 @@ import { AutoCustom } from "../design/AutoCustom";
 import { Segmented } from "../design/ui";
 import { fieldValue, longText, setField, visibleFields } from "../plan/planModel";
 import { StyleRow } from "./StyleRow";
-import { t } from "../strings";
+import { t, useLanguage } from "../strings";
 import "./sheet.css";
 
 type NumberField = SettingField & { kind: "number" };
@@ -24,11 +24,28 @@ export function ShapeSettings({ format, settings, onChange }: ShapeSettingsProps
   const fields = visibleFields(format, settings).filter((f) => f.kind !== "agent");
   if (fields.length === 0) return null;
   const set = (key: string, value: Json | undefined) => onChange(setField(format, settings, key, value));
+  const draw = (field: SettingField) => <ShapeField key={field.key} format={format} field={field} value={fieldValue(format, settings, field.key)} onChange={(v) => set(field.key, v)} />;
+  // A toggle that other fields are shown under (the descriptor's `showWhen`) draws as one box with them.
+  const groups = new Set(fields.filter((f) => f.kind === "toggle" && format.settings.some((d) => d.kind !== "agent" && !d.hidden && d.showWhen?.key === f.key)).map((f) => f.key));
+  const under = (f: SettingField) => !!f.showWhen && groups.has(f.showWhen.key);
   return (
     <div className="ss">
-      {fields.map((field) => (
-        <ShapeField key={field.key} format={format} field={field} value={fieldValue(format, settings, field.key)} onChange={(v) => set(field.key, v)} />
-      ))}
+      {fields.map((field) =>
+        under(field) ? null : groups.has(field.key) ? (
+          <div key={field.key} className="ss-group">
+            {draw(field)}
+            {fields
+              .filter((d) => d.showWhen?.key === field.key)
+              .map((d) => (
+                <div key={d.key} className="ss-group-in">
+                  {draw(d)}
+                </div>
+              ))}
+          </div>
+        ) : (
+          draw(field)
+        ),
+      )}
     </div>
   );
 }
@@ -71,7 +88,8 @@ function isSwitch(field: SettingField & { kind: "choice" }): boolean {
  * pictures are wide. Read from each field's kind alone, never from a shape.
  */
 function isWide(field: SettingField): boolean {
-  if (field.kind === "number" || field.kind === "toggle") return false;
+  if (field.kind === "toggle") return true;
+  if (field.kind === "number") return false;
   if (field.kind === "choice") return isSwitch(field) || field.options.some((o) => o.preview);
   return true;
 }
@@ -80,7 +98,9 @@ function isWide(field: SettingField): boolean {
 export function ShapeField({ format, field, value, onChange }: { format: FormatDescriptor; field: SettingField; value: Json | undefined; onChange: (v: Json | undefined) => void }) {
   const id = useId();
   const labelId = `${id}-label`;
+  const lang = useLanguage();
   let control: React.ReactNode;
+  let count: string | undefined;
   let help = field.help;
   switch (field.kind) {
     case "number": {
@@ -153,6 +173,11 @@ export function ShapeField({ format, field, value, onChange }: { format: FormatD
       control = <Segmented label={field.label} options={[{ value: "off", label: t("makeShapeSettings.off") }, { value: "on", label: t("makeShapeSettings.on") }]} value={value === true ? "on" : "off"} onChange={(v) => onChange(v === "on")} />;
       break;
     case "text":
+      // A long text shows how much of its room is used, in numbers only.
+      if (longText(field) && field.maxLength) {
+        const n = new Intl.NumberFormat(lang);
+        count = `${n.format(typeof value === "string" ? value.length : 0)} / ${n.format(field.maxLength)}`;
+      }
       control = <textarea className="ipt" rows={longText(field) ? 8 : 2} aria-labelledby={labelId} maxLength={field.maxLength} value={typeof value === "string" ? value : ""} onChange={(e) => onChange(e.target.value || undefined)} />;
       break;
     case "textList": {
@@ -176,12 +201,31 @@ export function ShapeField({ format, field, value, onChange }: { format: FormatD
     default:
       return null;
   }
+  if (field.kind === "toggle") {
+    // A toggle is a row: what it is on the left, Off | On on the right.
+    return (
+      <div className="ss-field ss-tog wide">
+        <div className="ss-tog-tx">
+          <span className="ss-lbl" id={labelId}>
+            {field.label}
+          </span>
+          {help && <small className="ss-help">{help}</small>}
+        </div>
+        {control}
+      </div>
+    );
+  }
   return (
     <div className={`ss-field${isWide(field) ? " wide" : ""}`}>
       <span className="ss-lbl" id={labelId}>
         {field.label}
       </span>
       {control}
+      {count && (
+        <span className="ss-count" aria-hidden="true">
+          {count}
+        </span>
+      )}
       {help && <small className="ss-help">{help}</small>}
     </div>
   );

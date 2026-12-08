@@ -247,17 +247,17 @@ describe("step 3: share usage statistics", () => {
     expect(needsSetup(older)).toBe(false);
   });
 
-  it("asks with Share large and No thanks a small plain button under it, neither chosen", async () => {
+  it("asks with Share and No thanks the same size and weight, neither chosen", async () => {
     renderApp("/welcome/share", engineWith(asked));
     expect(await screen.findByRole("heading", { name: "Share anonymous usage statistics?" })).toBeInTheDocument();
     expect(screen.getByText("Only anonymous numbers: which features are used, and how many people use Open Sourcebook.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "See exactly what is sent" })).toHaveAttribute("href", expect.stringContaining("/docs/privacy#"));
     const share = screen.getByRole("button", { name: "Share" });
     const no = screen.getByRole("button", { name: "No thanks" });
-    // Share is the one large button and No thanks a small plain one, but neither is chosen: neither is focused or
-    // pressed, and there is no Next to go on without one.
-    expect(share.className).toContain("pbtn");
-    expect(no.className).toContain("link");
+    // Share and No thanks look the same and neither is filled or chosen: neither is focused or pressed, and there is
+    // no Next to go on without one.
+    expect(share.className).toBe(no.className);
+    expect(share.className).not.toContain("pbtn");
     expect(share.compareDocumentPosition(no) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(share).not.toHaveFocus();
     expect(no).not.toHaveFocus();

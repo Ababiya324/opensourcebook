@@ -23,8 +23,9 @@ describe("the one-time card for a copy set up before the question", () => {
     expect(screen.getByRole("link", { name: "See exactly what is sent" })).toHaveAttribute("href", expect.stringContaining("/docs/privacy#"));
     const share = screen.getByRole("button", { name: "Share" });
     const no = screen.getByRole("button", { name: "No thanks" });
-    expect(share.className).toContain("pbtn");
-    expect(no.className).toContain("link");
+    // The same look for both, neither filled.
+    expect(share.className).toBe(no.className);
+    expect(share.className).not.toContain("pbtn");
     expect(share).not.toHaveFocus();
     expect(no).not.toHaveFocus();
     await userEvent.click(no);

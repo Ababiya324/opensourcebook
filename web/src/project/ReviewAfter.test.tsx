@@ -100,6 +100,17 @@ test("the sheet takes the focus when it opens", async () => {
   expect(within(playing).getByRole("textbox", { name: "Anything you want fixed?" })).toHaveFocus();
 });
 
+test("Escape in the reviewer picker closes only the picker, and the sheet stays", async () => {
+  open();
+  const playing = await screen.findByRole("complementary", { name: "Playing" });
+  await userEvent.click(await within(playing).findByRole("button", { name: "Review this video" }));
+  await userEvent.click(within(playing).getByRole("button", { name: "Change" }));
+  await screen.findByRole("tab", { name: /Alpha Code/ });
+  await userEvent.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("tab", { name: /Alpha Code/ })).not.toBeInTheDocument());
+  expect(within(playing).getByRole("dialog", { name: "Review this video" })).toBeInTheDocument();
+});
+
 test("a different reviewer shows by its name, Off is not offered, and the pick goes with Review", async () => {
   const { calls } = open();
   const playing = await screen.findByRole("complementary", { name: "Playing" });

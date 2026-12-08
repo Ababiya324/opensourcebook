@@ -119,18 +119,20 @@ export function ErrorNotice({ error }: { error: unknown }) {
   if (!error) return null;
   const lines = isApiError(error) ? error.issueLines : [];
   return (
-    <div className="notice error" role="alert">
-      <div>
-        {errorText(error)}
-        {lines.length > 0 && (
-          <ul>
-            {lines.map((l) => (
-              <li key={l}>{l}</li>
-            ))}
-          </ul>
-        )}
-        <ReportThis error={error} />
-      </div>
+    <div className="notice error report-this-host" role="alert">
+      <ReportThis error={error}>
+        <Icon name="alert" />
+        <div className="report-this-words">
+          {errorText(error)}
+          {lines.length > 0 && (
+            <ul>
+              {lines.map((l) => (
+                <li key={l}>{l}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </ReportThis>
     </div>
   );
 }

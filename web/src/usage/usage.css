@@ -1,8 +1,36 @@
-/* "Share anonymous usage statistics?" (UsageQuestion.tsx): Share large, No thanks a small plain button under it, and the one-time card. */
-.us-answers { display: flex; flex-direction: column; align-items: center; gap: var(--space-8); }
-.us-answers .us-decline { color: var(--mutedText); font-weight: 500; padding: 4px 8px; }
-.us-answers .us-decline:disabled { opacity: .5; }
-.us-card { position: fixed; right: 20px; bottom: 20px; z-index: 40; width: min(380px, calc(100vw - 40px)); padding: 16px; border-radius: 16px; background: var(--surface); box-shadow: 0 0 0 1px rgb(var(--edge) / .12), 0 12px 32px rgb(0 0 0 / .14); display: flex; flex-direction: column; gap: var(--space-12); }
+/* "Share anonymous usage statistics?" (UsageQuestion.tsx): Share and No thanks the same size and weight, neither filled, and the one-time card. */
+.us-answers { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.us-answers .us-answer { padding: 10px var(--space-16); border-color: var(--borderStrong); background: var(--bg); font-size: 14px; line-height: 20px; }
+.us-answers .us-answer:hover:not([disabled]) { border-color: var(--primary); }
+
+/* The privacy link: a link with a small mark that says it opens elsewhere. */
+.us-see { margin: 0; }
+.us-link { display: inline-flex; align-items: center; gap: 6px; }
+.us-link .ico { width: 13px; height: 13px; }
+
+/* Setup's step: a small tile beside the question. */
+.fr-head.us-head { display: flex; align-items: flex-start; gap: 14px; padding: 24px 20px 16px; }
+.us-head > div { flex: 1; min-width: 0; }
+.us-head .us-see { margin-top: 10px; }
+.us-tile { flex: none; width: 40px; height: 40px; border-radius: var(--r-12); display: grid; place-items: center; background: var(--primarySoft); color: var(--primaryText); }
+.us-tile .ico { width: 20px; height: 20px; }
+.fr-body .us-answers { padding-top: 2px; }
+
+/* The one-time card, in a corner. */
+.us-card { position: fixed; right: 20px; bottom: 20px; z-index: 40; box-sizing: border-box; width: min(380px, calc(100vw - 40px)); padding: 16px; border-radius: 16px; background: var(--surface); border: 1px solid var(--borderStrong); box-shadow: 0 12px 32px rgb(0 0 0 / .14); display: flex; flex-direction: column; gap: 10px; }
 .us-card h2 { margin: 0; font-size: 16px; line-height: 22px; }
 .us-card p { margin: 0; font-size: var(--fs-caption); line-height: 19px; color: var(--mutedText); }
-.fr-body .us-answers { padding-top: 2px; }
+.us-card .us-answers { margin-top: 2px; }
+
+@media (max-width: 640px) {
+  .us-answers { grid-template-columns: 1fr; }
+  .us-answers .us-answer { min-height: 48px; font-size: 15px; }
+  .fr-head.us-head { flex-direction: column; gap: 14px; padding: 8px 4px 16px; }
+  .fr-head.us-head h1 { font-size: 24px; line-height: 30px; }
+  .fr-head.us-head p { font-size: 15px; line-height: 22px; }
+  .us-foot .obtn { flex: 1; }
+  .us-card {
+    left: 12px; right: 12px; width: auto;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+}

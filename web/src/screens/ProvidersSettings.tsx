@@ -11,6 +11,7 @@ import { aToZ } from "../make/makerKey";
 import { said, tone } from "../project/providers";
 import { KeyForm } from "../firstrun/KeyForm";
 import { InstallStep } from "../firstrun/InstallStep";
+import { SignInStep } from "../firstrun/SignInStep";
 import { SectionHead } from "./settings/SectionHead";
 import { useNarrow } from "./settings/useNarrow";
 import { t } from "../strings";
@@ -186,10 +187,11 @@ function Setup({ provider: p, checking, onCheck }: { provider: Provider; checkin
   }
   if (p.state === "ready") return null;
   const install = p.state === "missing" ? p.install : undefined;
+  const signIn = Boolean(p.signIn) || p.state === "signedOut";
   return (
     <div className="pv-setup">
       <p>{p.detail ?? p.headline}</p>
-      {(install || p.signIn) && (
+      {(install || signIn) && (
         <ol className="pv-how" aria-label={t("providersSettings.howToConnect", { label: p.label })}>
           {install && (
             <li>
@@ -218,10 +220,21 @@ function Setup({ provider: p, checking, onCheck }: { provider: Provider; checkin
               )}
             </li>
           )}
-          {p.signIn && (
+          {signIn && (
             <li>
-              {t("providersSettings.signInOnce")}
-              <Command text={p.signIn} />
+              {/* A Sign in button that starts the agent's own sign-in in the browser; the line to copy where there is none. */}
+              <SignInStep
+                p={p}
+                onSignedIn={onCheck}
+                fallback={
+                  p.signIn ? (
+                    <>
+                      {t("providersSettings.signInOnce")}
+                      <Command text={p.signIn} />
+                    </>
+                  ) : undefined
+                }
+              />
             </li>
           )}
           <li>{t("providersSettings.comeBack")}</li>

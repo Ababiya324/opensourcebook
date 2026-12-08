@@ -47,4 +47,19 @@ describe("Report this", () => {
     expect(link.getAttribute("href")).toMatch(/^https:\/\/github\.com\/Mikiyas-Meles-Assefa\/opensourcebook\/issues\/new\?/);
     expect(link).toHaveAttribute("target", "_blank");
   });
+
+  it("moves focus to Open on GitHub, and back to Report this on Cancel or Escape", async () => {
+    render(<ErrorNotice error={leaky} />);
+    const button = screen.getByRole("button", { name: "Report this" });
+    await userEvent.click(button);
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("link", { name: "Open on GitHub" })).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("link", { name: "Open on GitHub" })).not.toBeInTheDocument();
+    expect(button).toHaveFocus();
+    await userEvent.click(button);
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("link", { name: "Open on GitHub" })).not.toBeInTheDocument();
+    expect(button).toHaveFocus();
+  });
 });

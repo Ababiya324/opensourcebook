@@ -44,6 +44,16 @@ describe("installing an agent with its own install line", () => {
     expect(engine.calls.filter((c) => c.method === "POST").map((c) => [c.path, c.body])).toEqual([["/launcher/agents/qwen/install", { confirm: true, command: line }]]);
     await waitFor(() => expect(installed).toHaveBeenCalledTimes(1));
     expect(screen.getByRole("status")).toHaveTextContent("Installed. Now sign in to it.");
+    expect(screen.queryByRole("button", { name: /Install/ })).not.toBeInTheDocument();
+    expect(screen.queryByText("Installs Qwen Code with its own installer.")).not.toBeInTheDocument();
+  });
+
+  it("puts focus on the yes when it asks, and back on Install when the ask goes", async () => {
+    open(launcher([{ ...base, found: false, state: "idle" }]));
+    await userEvent.click(await screen.findByRole("button", { name: "Install Qwen Code" }));
+    expect(screen.getByRole("button", { name: "Yes, install" })).toHaveFocus();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("button", { name: "Install Qwen Code" })).toHaveFocus();
   });
 
   it("runs nothing when the person cancels", async () => {
@@ -87,6 +97,8 @@ describe("installing an agent with its own install line", () => {
   it("says when it installed but is not seen yet, so the person checks again", async () => {
     open(launcher([{ ...base, found: false, state: "done" }]));
     expect(await screen.findByRole("status")).toHaveTextContent("Installed, but Open Sourcebook can't see it yet. Press Check again");
+    expect(screen.queryByRole("button", { name: /Install/ })).not.toBeInTheDocument();
+    expect(screen.queryByText("Installs Qwen Code with its own installer.")).not.toBeInTheDocument();
   });
 
   it.each([

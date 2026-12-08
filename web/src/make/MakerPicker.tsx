@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type KeyboardEvent } from "react";
 import { Link } from "react-router";
 import type { FormatDescriptor, JsonObject, Provider } from "../api/types";
 import { useAppData, useProviders } from "../app/context";
@@ -117,9 +117,9 @@ export function MakerPicker({ scope, role = "maker", value, allowNone, onChange,
         </div>
       ) : (
         <div className="mk-grid">
-          <div className="mk-rail" role="tablist" aria-label={t("makeMakerPicker.yourAgents")} aria-orientation="vertical">
+          <div className="mk-rail" role="tablist" aria-label={t("makeMakerPicker.yourAgents")} aria-orientation="vertical" onKeyDown={(e) => roam(e, '[role="tab"]', true)}>
             {allowNone && (
-              <button type="button" role="tab" aria-selected={off} className={off ? "on" : ""} onClick={() => setTab(OFF)}>
+              <button type="button" role="tab" aria-selected={off} tabIndex={off ? 0 : -1} className={off ? "on" : ""} onClick={() => setTab(OFF)}>
                 <span className="mk-off" aria-hidden="true">
                   <Icon name="x" />
                 </span>
@@ -127,7 +127,7 @@ export function MakerPicker({ scope, role = "maker", value, allowNone, onChange,
               </button>
             )}
             {rail.map((p) => (
-              <button key={p.id} type="button" role="tab" aria-selected={current === p.id} className={`${current === p.id ? "on" : ""}${usable(p) ? "" : " dim"}`} onClick={() => setTab(p.id)}>
+              <button key={p.id} type="button" role="tab" aria-selected={current === p.id} tabIndex={current === p.id ? 0 : -1} className={`${current === p.id ? "on" : ""}${usable(p) ? "" : " dim"}`} onClick={() => setTab(p.id)}>
                 <ProviderMark mark={p.mark} label={p.label} size={16} dim={!usable(p)} />
                 <span className="mk-who">{p.label}</span>
               </button>
@@ -135,7 +135,12 @@ export function MakerPicker({ scope, role = "maker", value, allowNone, onChange,
           </div>
           <div className="mk-main" role="tabpanel">
             {off ? (
-              <p className="mk-say">{t("makeMakerPicker.nothingReviews")}</p>
+              <div className="mk-offpane">
+                <span className="mk-offtile" aria-hidden="true">
+                  <Icon name="x" />
+                </span>
+                <p className="mk-say">{t("makeMakerPicker.nothingReviews")}</p>
+              </div>
             ) : provider && !usable(provider) ? (
               <div className="mk-say">
                 <p>{said(provider)}</p>
@@ -148,13 +153,15 @@ export function MakerPicker({ scope, role = "maker", value, allowNone, onChange,
                 <>
                   <div className="mk-sec">
                     <span className="mk-lbl">{noTimes ? t("makeMakerPicker.model") : lengthWords ? t("makeMakerPicker.modelTimeFor", { length: lengthWords }) : t("makeMakerPicker.modelTime")}</span>
-                    <div className="mk-models" role="listbox" aria-label={t("makeMakerPicker.models")}>
-                      {choices(provider).map((c) => {
+                    <div className="mk-models" role="listbox" aria-label={t("makeMakerPicker.models")} onKeyDown={(e) => roam(e, '[role="option"]', false)}>
+                      {choices(provider).map((c, i, all) => {
                         const on = picked(c);
+                        // One stop in the tab order: the picked model, else the first.
+                        const stop = on || (i === 0 && !all.some(picked));
                         const words = noTimes ? undefined : timeWords(timeResult(times, keyOf(provider, c.model?.id)));
                         const tier = c.model?.tier ? TIER_WORDS[c.model.tier] : undefined;
                         return (
-                          <button key={c.pick} type="button" role="option" aria-selected={on} className={`mk-model${on ? " on" : ""}`} onClick={() => pickModel(c)}>
+                          <button key={c.pick} type="button" role="option" aria-selected={on} tabIndex={stop ? 0 : -1} className={`mk-model${on ? " on" : ""}`} onClick={() => pickModel(c)}>
                             <span className="mk-name">
                               <b>{c.label}</b>
                               {tier && <span>{tier}</span>}
@@ -176,14 +183,17 @@ export function MakerPicker({ scope, role = "maker", value, allowNone, onChange,
                       {provider.efforts.length <= EFFORT_SWITCH_MOST ? (
                         <Segmented label={t("makeMakerPicker.effort")} options={provider.efforts.map((e) => ({ value: e.id, label: e.label }))} value={effortOn(provider) ?? ""} onChange={(e) => pickEffort(provider, e)} />
                       ) : (
-                        <select className="ipt mk-effort" aria-label={t("makeMakerPicker.effort")} value={effortOn(provider) ?? ""} onChange={(e) => pickEffort(provider, e.target.value)}>
-                          {!effortOn(provider) && <option value="">{t("makeMakerPicker.pickEffort")}</option>}
-                          {provider.efforts.map((e) => (
-                            <option key={e.id} value={e.id}>
-                              {e.label}
-                            </option>
-                          ))}
-                        </select>
+                        <span className="mk-select">
+                          <select className="ipt mk-effort" aria-label={t("makeMakerPicker.effort")} value={effortOn(provider) ?? ""} onChange={(e) => pickEffort(provider, e.target.value)}>
+                            {!effortOn(provider) && <option value="">{t("makeMakerPicker.pickEffort")}</option>}
+                            {provider.efforts.map((e) => (
+                              <option key={e.id} value={e.id}>
+                                {e.label}
+                              </option>
+                            ))}
+                          </select>
+                          <Icon name="down" />
+                        </span>
                       )}
                     </div>
                   )}
@@ -195,6 +205,27 @@ export function MakerPicker({ scope, role = "maker", value, allowNone, onChange,
       )}
     </Picker>
   );
+}
+
+/**
+ * Arrow keys move along a tab rail or a list of options (up and down, and
+ * left and right where the rail lies across a phone), Home and End to its
+ * ends. A tab opens as the focus lands on it, as a press would; an option is
+ * only focused, and Enter or Space picks it.
+ */
+function roam(e: KeyboardEvent<HTMLElement>, items: string, open: boolean) {
+  const keys = ["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft", "Home", "End"];
+  if (!keys.includes(e.key)) return;
+  const list = [...e.currentTarget.querySelectorAll<HTMLElement>(items)];
+  const at = list.indexOf(e.target as HTMLElement);
+  if (at < 0 || list.length === 0) return;
+  e.preventDefault();
+  const next = e.key === "Home" ? 0 : e.key === "End" ? list.length - 1 : (at + (e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : -1) + list.length) % list.length;
+  const to = list[next];
+  if (!to) return;
+  for (const el of list) el.tabIndex = el === to ? 0 : -1;
+  to.focus();
+  if (open) to.click();
 }
 
 /** The length the times are for: "3 min", or "Auto length". */

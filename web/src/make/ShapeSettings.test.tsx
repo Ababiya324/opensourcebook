@@ -207,6 +207,9 @@ test("Use my script opens a tall box for the person's own words, and closing it 
   expect(screen.getByText("Paste what the video should say, word for word.")).toBeInTheDocument();
   await userEvent.type(box, "Hi.");
   expect(seen).toHaveBeenLastCalledWith({ useScript: true, script: "Hi." });
+  // The box opens inside the toggle's own group, with a quiet count of its room in numbers only.
+  expect(box.closest(".ss-group")).toBe(toggle.closest(".ss-group"));
+  expect(box.closest(".ss-field")?.querySelector(".ss-count")).toHaveTextContent(`3 / ${(30000).toLocaleString("en")}`);
   await userEvent.click(within(toggle).getByRole("button", { name: "Off" }));
   expect(screen.queryByRole("textbox", { name: "Your script" })).toBeNull();
 });

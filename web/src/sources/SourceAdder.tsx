@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { Icon } from "../design/Icon";
 import { useApi } from "../app/context";
 import { errorText } from "../api/errors";
@@ -365,6 +365,32 @@ export function SourceAdder({ onEntries, disabled = false, initial, noFolder = f
 }
 
 /** The things being added, one row each: its name, what it is, where it stands; a waiting one can be taken out. */
+/** The two answers to a row's question; the first takes the focus as the question appears. */
+function AskButtons({ answer }: { answer: (use: boolean) => void }) {
+  const first = useRef<HTMLButtonElement>(null);
+  useEffect(() => first.current?.focus(), []);
+  return (
+    <div className="srow-ask">
+      <button ref={first} type="button" className="btn ghost small" onClick={() => answer(false)}>
+        {t("addQueue.skip")}
+      </button>
+      <button type="button" className="btn small" onClick={() => answer(true)}>
+        {t("addQueue.useAnyway")}
+      </button>
+    </div>
+  );
+}
+
+/** A small "i" in a ring, for a line that tells and asks nothing. */
+function InfoMark() {
+  return (
+    <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 11v5M12 8h.01" />
+    </svg>
+  );
+}
+
 export function AddingList({ entries, onRemove, label = t("sourceAdder.adding") }: { entries: readonly QueueEntry[]; onRemove?: (id: string) => void; label?: string }) {
   if (entries.length === 0) return null;
   return (
@@ -375,22 +401,24 @@ export function AddingList({ entries, onRemove, label = t("sourceAdder.adding") 
           const { state, text, note, answer } = e.status;
           return (
             <li key={e.id} className={`srow ${state}`}>
-              <span className="dot" aria-hidden="true" />
+              {state === "asking" ? (
+                <span className="srow-warn" aria-hidden="true">
+                  <Icon name="alert" />
+                </span>
+              ) : (
+                <span className="dot" aria-hidden="true" />
+              )}
               <div className="nm">
                 <b>{e.label}</b>
                 {state === "asking" ? <span className="ask" role="status">{text}</span> : <span>{state === "waiting" || !text ? e.kind : `${e.kind} · ${text}`}</span>}
-                {note && <span className="note">{note}</span>}
+                {note && (
+                  <span className="note">
+                    <InfoMark />
+                    <span>{note}</span>
+                  </span>
+                )}
               </div>
-              {answer && (
-                <div className="srow-ask">
-                  <button type="button" className="btn soft" onClick={() => answer(true)}>
-                    {t("addQueue.useAnyway")}
-                  </button>
-                  <button type="button" className="btn ghost" onClick={() => answer(false)}>
-                    {t("addQueue.skip")}
-                  </button>
-                </div>
-              )}
+              {answer && <AskButtons answer={answer} />}
               {onRemove && state === "waiting" && (
                 <button type="button" className="ib" aria-label={t("sourceAdder.removeEntry", { name: e.label })} onClick={() => onRemove(e.id)}>
                   <Icon name="x" />

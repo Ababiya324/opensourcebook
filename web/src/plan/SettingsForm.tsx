@@ -6,6 +6,7 @@ import { ModelPicker } from "../project/ModelPicker";
 import { onRail, shownChoice, shownEffort, workGuidance } from "../project/providers";
 import { fieldValue, longText, setField, specialValue, visibleFields } from "./planModel";
 import { t } from "../strings";
+import "./settingsForm.css";
 
 /** A format's settings drawn from its descriptor; nothing here knows a format. */
 export function SettingsForm({

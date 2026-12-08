@@ -139,10 +139,27 @@ h2 { margin: 0; font-size: var(--fs-body); line-height: var(--lh-body); letter-s
 .notice.error { background: var(--dangerSoft); color: var(--danger); }
 .notice.warn { background: var(--accentSoft); color: var(--accentText); }
 .notice ul { margin: var(--space-4) 0 0; padding-left: var(--space-16); }
-.notice .report-this { display: block; margin-top: var(--space-4); }
-.notice .report-this-box { margin-top: var(--space-8); color: var(--text); }
-.notice .report-this-box pre { white-space: pre-wrap; margin: var(--space-4) 0; padding: var(--space-8); border: 1px solid var(--border); border-radius: var(--r-8); font-size: var(--fs-label); }
-.notice .report-this-box .acts { display: flex; gap: var(--space-8); }
+/* An error with Report this (ErrorNotice): the error's own box with the button at its right (under the words when
+   narrow), and, opened, a plain panel under the error with what the report holds. */
+.notice.report-this-host { flex-direction: column; align-items: stretch; padding: 0; background: none; }
+.notice .report-this-line { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-8) 10px; padding: 10px var(--space-12); border-radius: var(--r-8); background: var(--dangerSoft); }
+.notice .report-this-line > .ico { flex: none; width: 16px; height: 16px; margin-top: 1px; }
+.notice .report-this-words { flex: 1 1 200px; min-width: 0; }
+.notice .report-this { flex: none; margin-left: auto; padding: 2px 10px; border: 1px solid currentColor; border-radius: var(--r-pill); background: none; color: inherit; font: inherit; font-size: var(--fs-label); line-height: var(--lh-label); font-weight: 600; cursor: pointer; }
+.notice .report-this:hover, .notice .report-this[aria-expanded="true"] { background: color-mix(in srgb, currentColor 10%, transparent); }
+.notice .report-this-box { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--border); border-radius: var(--r-12); background: var(--surface); color: var(--text); }
+.notice .report-this-box p { margin: 0; }
+.notice .report-this-box pre { margin: 0; padding: 10px var(--space-12); white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--border); border-radius: var(--r-8); background: var(--bg); color: var(--mutedText); font-family: var(--font-mono); font-size: var(--fs-label); line-height: 18px; }
+.notice .report-this-note { color: var(--mutedText); }
+.notice .report-this-box .acts { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-8); }
+.notice .report-this-box .acts .btn { padding: 6px 14px; }
+/* A screen's own `.notice a` colour does not reach the filled button. */
+.notice .report-this-box .acts a.btn { color: var(--onPrimary); }
+.notice .report-this-box .acts .ico { width: 13px; height: 13px; }
+@media (max-width: 640px) {
+  .notice .report-this-box .acts { flex-direction: column; }
+  .notice .report-this-box .acts .btn { padding: 10px var(--space-16); }
+}
 .loading { color: var(--muted); font-size: var(--fs-caption); line-height: var(--lh-caption); padding: var(--space-16) 0; animation: appear var(--dur-standard) var(--ease-out) 150ms both; }
 @keyframes appear { from { opacity: 0; } }
 .loadfail { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }

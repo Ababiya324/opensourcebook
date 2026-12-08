@@ -56,6 +56,12 @@ test("a page that came back with a server error is asked about, and not added wh
   expect(onAdded).not.toHaveBeenCalled();
 });
 
+test("the question takes the focus to its first answer", async () => {
+  setup(asking("page_not_found", 404));
+  await addLink("https://example.com/gone");
+  expect(await screen.findByRole("button", { name: "Don't add" })).toHaveFocus();
+});
+
 test("a working page is added at once, with no question", async () => {
   const { adds } = setup(() => [201, added()]);
   await addLink("https://example.com/fine");

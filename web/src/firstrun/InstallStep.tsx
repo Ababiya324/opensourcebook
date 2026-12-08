@@ -3,7 +3,8 @@ import { errorText, isApiError } from "../api/errors";
 import type { AgentInstallState, Provider } from "../api/types";
 import { useApi } from "../app/context";
 import { useLoad } from "../app/useLoad";
-import { OutlineButton } from "../design/Buttons";
+import { OutlineButton, PRIMARY_BUTTON } from "../design/Buttons";
+import { Icon } from "../design/Icon";
 import { t } from "../strings";
 import "./install-step.css";
 
@@ -28,9 +29,18 @@ export function InstallStep({ p, fallback, onInstalled, pollMs = POLL_MS }: { p:
   const state = now ?? loaded.data;
   const installed = useRef(onInstalled);
   const told = useRef(false);
+  const yes = useRef<HTMLButtonElement>(null);
+  const install = useRef<HTMLButtonElement>(null);
+  const wasAsking = useRef(false);
   useEffect(() => {
     installed.current = onInstalled;
   });
+  // Focus follows the ask: on "Yes, install" when it opens, back on Install when it closes.
+  useEffect(() => {
+    if (asking) yes.current?.focus();
+    else if (wasAsking.current) install.current?.focus();
+    wasAsking.current = asking;
+  }, [asking]);
 
   // While it runs, ask how it is going until it ends.
   const running = state?.state === "installing";
@@ -67,43 +77,69 @@ export function InstallStep({ p, fallback, onInstalled, pollMs = POLL_MS }: { p:
   }
 
   return (
-    <>
+    <div className="fr-install-step">
       {asking ? (
-        <span className="fr-install-ask" role="group" aria-label={t("installStep.installName", { name: p.label })}>
-          <span>{t("installStep.ask", { name: p.label })}</span> <code>{command}</code>
-          <span className="fr-install">
-            <OutlineButton onClick={() => void start()}>{t("installStep.yes")}</OutlineButton>
+        <div className="fr-install-ask" role="group" aria-label={t("installStep.installName", { name: p.label })}>
+          <span>{t("installStep.ask", { name: p.label })}</span> <code className="fr-install-cmd">{command}</code>
+          <span className="fr-install fr-install-acts">
+            <button ref={yes} type="button" className={PRIMARY_BUTTON} onClick={() => void start()}>
+              {t("installStep.yes")}
+            </button>
             <OutlineButton onClick={() => setAsking(false)}>{t("installStep.cancel")}</OutlineButton>
           </span>
-        </span>
-      ) : (
-        <span className="fr-install">
-          <OutlineButton aria-label={running ? undefined : t("installStep.installName", { name: p.label })} onClick={() => setAsking(true)} disabled={running || starting}>
-            {running ? t("installStep.installing") : state.state === "failed" ? t("installStep.tryAgain") : t("installStep.install")}
-          </OutlineButton>
-          <span>{running ? t("installStep.takesAWhile") : t("installStep.lead", { name: p.label })}</span>
-          {state.url && (
-            <a href={state.url} target="_blank" rel="noreferrer">
-              {t("installStep.page")}
-            </a>
+        </div>
+      ) : state.state === "done" ? null : (
+        <>
+          <span className="fr-install">
+            <button
+              ref={install}
+              type="button"
+              className={PRIMARY_BUTTON}
+              aria-label={running ? undefined : t("installStep.installName", { name: p.label })}
+              onClick={() => setAsking(true)}
+              disabled={running || starting}
+            >
+              {running ? t("installStep.installing") : state.state === "failed" ? t("installStep.tryAgain") : t("installStep.install")}
+            </button>
+            {!running && <span className="fr-install-lead">{t("installStep.lead", { name: p.label })}</span>}
+            {state.url && (
+              <a className="fr-install-page" href={state.url} target="_blank" rel="noreferrer">
+                {t("installStep.page")}
+              </a>
+            )}
+          </span>
+          {running && (
+            <>
+              <span className="fr-install-bar" aria-hidden="true">
+                <i />
+              </span>
+              <span className="fr-install-lead">{t("installStep.takesAWhile")}</span>
+            </>
           )}
-        </span>
+        </>
       )}
+      {/* Once it is done only what came of it shows: the tick, or the warn that it is not seen yet. */}
       {state.state === "failed" && (
-        <span className="fr-install-more" role="alert">
+        <div className="notice error fr-install-more" role="alert">
           {state.message}
-        </span>
+        </div>
       )}
-      {state.state === "done" && (
-        <span className="fr-install-more" role="status">
-          {state.found === false ? t("installStep.notSeen") : t("installStep.installed")}
-        </span>
-      )}
+      {state.state === "done" &&
+        (state.found === false ? (
+          <div className="notice warn fr-install-more" role="status">
+            {t("installStep.notSeen")}
+          </div>
+        ) : (
+          <span className="fr-install-ok" role="status">
+            <Icon name="check" />
+            {t("installStep.installed")}
+          </span>
+        ))}
       {problem !== undefined && (
-        <span className="fr-install-more" role="alert">
+        <div className="notice error fr-install-more" role="alert">
           {errorText(problem)}
-        </span>
+        </div>
       )}
-    </>
+    </div>
   );
 }

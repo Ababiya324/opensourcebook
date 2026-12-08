@@ -21,7 +21,10 @@ export function PlanVideos({ planId, made }: { planId: string; made: number }) {
   const v = videos.data;
   if (!v || v.total === 0) return null;
   return (
-    <div className="plp-row plp-videos">
+    <div className={`plp-row plp-videos${v.included.length > 0 ? "" : " none"}`}>
+      <span className="plp-vtile" aria-hidden="true">
+        <Icon name="download" />
+      </span>
       <p className="plp-line">{v.included.length > 0 ? includedWords(v) : t("planVideos.noneYet")}</p>
       {v.included.length > 0 && (
         <a className={OUTLINE_BUTTON} href={client.planVideosUrl(planId)} download={v.fileName}>

@@ -155,6 +155,33 @@ test("shows a signed-out provider's sign-in command as a step, and checks again 
   expect(calls.some((c) => c.method === "GET" && c.path === "/v1/providers" && c.query.get("fresh") === "1")).toBe(true);
 });
 
+test("a signed-out provider has a Sign in button where the launcher can start its sign-in, and a finished sign-in checks again fresh", async () => {
+  let step = 0;
+  const { calls } = renderApp("/settings?provider=claude", {
+    "GET /v1/providers": listed({ ...claude, state: "signedOut", headline: "Not signed in", detail: "Run this on your computer, then check again.", signIn: "claude auth login" }),
+    "GET /launcher/agents/:id/sign-in": () => (step++ === 0 ? { agent: "claude", state: "idle" } : { agent: "claude", state: "done" }),
+    "POST /launcher/agents/:id/sign-in": { agent: "claude", state: "waiting", since: "2026-11-28T10:00:00.000Z" },
+  });
+  const section = await screen.findByRole("region", { name: "Providers" });
+  const how = await within(section).findByRole("list", { name: "How to connect Claude Code" });
+  await userEvent.click(await within(how).findByRole("button", { name: "Sign in" }));
+  expect(calls.some((c) => c.method === "POST" && c.path === "/launcher/agents/claude/sign-in")).toBe(true);
+  await vi.waitFor(() => expect(calls.some((c) => c.method === "GET" && c.path === "/v1/providers" && c.query.get("fresh") === "1")).toBe(true), { timeout: 4000 });
+});
+
+test("a signed-out provider keeps the sign-in command to copy where the launcher cannot start its sign-in", async () => {
+  renderApp("/settings?provider=claude", {
+    "GET /v1/providers": listed({ ...claude, state: "signedOut", headline: "Not signed in", signIn: "claude auth login" }),
+    "GET /launcher/agents/:id/sign-in": { agent: "claude", state: "unsupported" },
+  });
+  const section = await screen.findByRole("region", { name: "Providers" });
+  const how = await within(section).findByRole("list", { name: "How to connect Claude Code" });
+  await new Promise((r) => setTimeout(r, 50));
+  expect(how).toHaveTextContent("Sign in once in a terminal:claude auth login");
+  expect(within(how).getByRole("button", { name: /Copy/ })).toBeInTheDocument();
+  expect(within(how).queryByRole("button", { name: "Sign in" })).not.toBeInTheDocument();
+});
+
 test("a ready provider says how it answers when its adapter says, else that it is signed in", async () => {
   const note = "Answers with the OpenAI API key in Open Sourcebook's connector settings, billed to that key, as Codex is not signed in.";
   renderApp("/settings?provider=codex", { "GET /v1/providers": listed(claude, { ...codex, state: "ready", headline: "Ready", detail: note }) });

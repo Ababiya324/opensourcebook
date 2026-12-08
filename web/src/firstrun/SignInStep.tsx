@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { errorText, isApiError } from "../api/errors";
 import type { AgentSignInState, Provider } from "../api/types";
 import { useApi } from "../app/context";
@@ -14,8 +14,9 @@ const POLL_MS = 2000;
  * browser and ends by itself (cli/signin.ts). Where there is no such button (the web app run alone, a launcher from
  * before it, or an agent whose sign-in asks something in a terminal) it says the terminal command, as it always has.
  * Open Sourcebook never sees the login; it only asks how the sign-in is going, and calls `onSignedIn` when it is done.
+ * A page that shows the command its own way passes it as `fallback`.
  */
-export function SignInStep({ p, onSignedIn, pollMs = POLL_MS }: { p: Provider; onSignedIn: () => void; pollMs?: number }) {
+export function SignInStep({ p, onSignedIn, fallback, pollMs = POLL_MS }: { p: Provider; onSignedIn: () => void; fallback?: ReactNode; pollMs?: number }) {
   const client = useApi();
   const loaded = useLoad(() => client.agentSignIn(p.id), [client, p.id]);
   const [now, setNow] = useState<AgentSignInState>();
@@ -43,7 +44,9 @@ export function SignInStep({ p, onSignedIn, pollMs = POLL_MS }: { p: Provider; o
     }
   }, [state?.state]);
 
-  const terminal = p.signIn ? (
+  const terminal = fallback !== undefined ? (
+    <>{fallback}</>
+  ) : p.signIn ? (
     <>
       {t("signInStep.inTerminal")} <code>{p.signIn}</code>
     </>

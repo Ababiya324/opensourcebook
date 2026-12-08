@@ -11,16 +11,23 @@ export function ShareStep({ onBack, onNext }: { onBack: () => void; onNext: () =
   return (
     <>
       <section className="fr-card" aria-labelledby="fr-h">
-        <div className="fr-head">
-          <h1 id="fr-h">{t("usageStats.title")}</h1>
-          <p>{t("usageStats.body")}</p>
-          <WhatIsSent />
+        <div className="fr-head us-head">
+          <span className="us-tile" aria-hidden="true">
+            <svg className="ico" viewBox="0 0 24 24">
+              <path d="M5 20V10M12 20V4M19 20v-7" />
+            </svg>
+          </span>
+          <div>
+            <h1 id="fr-h">{t("usageStats.title")}</h1>
+            <p>{t("usageStats.body")}</p>
+            <WhatIsSent />
+          </div>
         </div>
         <div className="fr-body">
           <UsageButtons onAnswered={onNext} />
         </div>
       </section>
-      <div className="fr-foot">
+      <div className="fr-foot us-foot">
         <OutlineButton onClick={onBack}>{t("usageStats.back")}</OutlineButton>
       </div>
     </>

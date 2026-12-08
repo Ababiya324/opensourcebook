@@ -1,7 +1,27 @@
 /* The Install button of an agent that is not on this computer (InstallStep.tsx), in setup and in Settings. */
+.fr-install-step { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-8); min-width: 0; }
 .fr-install { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--space-8); }
-.fr-install .obtn { padding: 4px 12px; }
-.fr-install-more { display: block; margin-top: 4px; }
-.fr-install-ask { display: block; }
-.fr-install-ask code { word-break: break-all; }
-.fr-install-ask .fr-install { display: flex; margin-top: 4px; }
+.fr-install .pbtn, .fr-install .obtn { padding: 5px 14px; font-size: var(--fs-label); line-height: var(--lh-label); }
+.fr-install-lead { font-size: var(--fs-label); line-height: var(--lh-label); color: var(--mutedText); }
+.fr-install-page { color: var(--primaryText); font-size: var(--fs-label); line-height: var(--lh-label); font-weight: 600; text-decoration: none; }
+.fr-install-page:hover { text-decoration: underline; }
+
+/* The ask: an amber box with the exact line in its own code box and the answer under it. */
+.fr-install-ask { display: flex; flex-direction: column; align-items: stretch; gap: 10px; padding: var(--space-12); border: 1px solid var(--accentBorder); border-radius: 10px; background: var(--accentSoft); color: var(--text); font-size: var(--fs-caption); line-height: 19px; }
+.fr-install-ask > .fr-install-cmd { display: block; padding: var(--space-8) 10px; border-radius: var(--r-8); background: var(--bg); font-family: var(--font-mono); font-size: 12px; line-height: 17px; color: var(--text); overflow-wrap: anywhere; word-break: break-all; }
+
+/* Installing: a thin line that moves until it ends. */
+.fr-install-bar { position: relative; display: block; height: 3px; border-radius: var(--r-pill); background: var(--fill); overflow: hidden; }
+.fr-install-bar i { position: absolute; top: 0; bottom: 0; left: 0; width: 35%; border-radius: inherit; background: var(--accent); animation: fr-install-run 1.6s var(--ease) infinite; }
+@keyframes fr-install-run { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+@media (prefers-reduced-motion: reduce) { .fr-install-bar i { animation: none; } }
+
+/* What came of it: the error look, the warn look, or a green tick. */
+.fr-install-more { margin: 0; }
+.fr-install-ok { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-caption); line-height: var(--lh-caption); font-weight: 600; color: var(--successText); }
+.fr-install-ok .ico { width: 14px; height: 14px; flex: none; }
+
+@media (max-width: 640px) {
+  .fr-install-acts { display: flex; flex-wrap: nowrap; }
+  .fr-install-acts .pbtn, .fr-install-acts .obtn { flex: 1 1 0; min-height: 44px; font-size: var(--fs-caption); line-height: var(--lh-caption); }
+}

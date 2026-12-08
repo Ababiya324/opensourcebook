@@ -9,6 +9,17 @@
 .plp-line { margin: 0; flex: 1; min-width: 0; font-size: var(--fs-label); line-height: 16px; color: var(--mutedText); }
 .plp-line b { color: var(--text); font-weight: 600; }
 .plp-row { display: flex; align-items: center; gap: var(--space-8); }
+/* A plan's videos to download: one bordered row; on a narrow panel the button drops under the line, full width. None finished: dashed, no button. */
+.plp-row.plp-videos { flex-wrap: wrap; gap: 10px; padding: 10px var(--space-12); border: 1px solid var(--border); border-radius: var(--r-12); background: var(--bg); }
+.plp-row.plp-videos.none { border-style: dashed; }
+.plp-videos .plp-line { flex: 1 1 160px; font-size: var(--fs-label); line-height: var(--lh-label); }
+.plp-vtile { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--r-8); background: var(--fill); color: var(--mutedText); }
+.plp-vtile .ico { width: 14px; height: 14px; }
+.plp-videos > a { flex: none; margin-left: auto; text-decoration: none; }
+.plp-sub:has(> .plp-videos) { container-type: inline-size; }
+@container (max-width: 380px) {
+  .plp-videos > a { flex: 1 1 100%; justify-content: center; }
+}
 .plp-acts { display: flex; flex-wrap: wrap; gap: var(--space-8); }
 .plp-bar { margin-top: 2px; }
 .plp-defaults { display: flex; align-items: center; gap: 10px; padding: var(--space-8) 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
