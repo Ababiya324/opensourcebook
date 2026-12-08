@@ -53,19 +53,19 @@
   },
   "music": {
     "documentary": {
-      "prompt": "Cinematic documentary underscore for a history explainer: low ambient strings, soft felt piano motif, gentle ticking pulse, minor key, mysterious and investigative, steady 90 bpm, no vocals, no big drums.",
+      "prompt": "Calm documentary underscore: reflective piano over low pulses, unhurried, no vocals, unobtrusive.",
       "seconds": 60
     },
     "curious": {
-      "prompt": "Light curious science explainer music: pizzicato strings, marimba and soft synth plucks, playful and inquisitive, bright major key, steady 100 bpm, no vocals, unobtrusive.",
+      "prompt": "Light, playful and down-to-earth explainer music, easygoing and inquisitive, no vocals, unobtrusive.",
       "seconds": 60
     },
     "focus": {
-      "prompt": "Calm focused background music for a math explainer: warm electric piano, soft pads, light minimal beat, thoughtful and clear, 85 bpm, no vocals.",
+      "prompt": "Calm lo-fi background music for a focused explainer: relaxed and warm with a light beat, no vocals.",
       "seconds": 60
     },
     "tension": {
-      "prompt": "Dark tense storytelling underscore: low drones, sparse plucked strings, distant heartbeat pulse, slow build of suspense, 70 bpm, no vocals.",
+      "prompt": "Dark ambient underscore: low, uneasy and sparse, a slow sense of suspense, no vocals.",
       "seconds": 60
     }
   }
