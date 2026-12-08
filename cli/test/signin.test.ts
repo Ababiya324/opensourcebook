@@ -391,3 +391,58 @@ test("sign-in: says the line opens the browser only where its one way here is th
   assert.equal((await state({ signInAcp: () => ({ bin: "x", args: [], methodId: "m" }) })).lineOpensBrowser, undefined, "its own protocol: the line may ask in the terminal");
   assert.equal((await state({})).lineOpensBrowser, undefined);
 });
+
+test("sign-in: each way carries the accounts the agent has connected for it, by name only; unknown stays absent", async () => {
+  const way = (id: string, label: string) => ({ id, label, command: () => ({ bin: process.execPath, args: ["-e", ""] }) });
+  const ways = { id: "opencode", label: "OpenCode", signInChoices: [way("opencode", "OpenCode account"), way("chatgpt", "ChatGPT"), way("github-copilot", "GitHub Copilot")] };
+  const answers = [
+    [
+      { way: "opencode", accounts: [{ label: "Personal", secret: SECRET }, { active: true }] },
+      { way: "chatgpt", accounts: [] },
+    ],
+    undefined,
+  ];
+  for (const answer of answers) {
+    const adapter = agent(undefined, [{ installed: true }], { ...ways, connectedAccounts: async () => answer as never });
+    const state = await signIns(adapter, runner()).state("opencode");
+    if (answer) {
+      assert.deepEqual(state.choices, [
+        { id: "opencode", label: "OpenCode account", connected: [{ label: "Personal" }, { active: true }] },
+        { id: "chatgpt", label: "ChatGPT", connected: [] },
+        { id: "github-copilot", label: "GitHub Copilot" },
+      ]);
+      assert.ok(!JSON.stringify(state).includes(SECRET), "nothing but the label and whether it is in use");
+    } else assert.deepEqual(state.choices, [{ id: "opencode", label: "OpenCode account" }, { id: "chatgpt", label: "ChatGPT" }, { id: "github-copilot", label: "GitHub Copilot" }]);
+  }
+  const throws = agent(undefined, [{ installed: true }], { ...ways, connectedAccounts: () => Promise.reject(new Error("boom")) });
+  assert.ok((await signIns(throws, runner()).state("opencode")).choices!.every((c) => !("connected" in c)), "a failed answer is unknown");
+});
+
+test("sign-in: the connected accounts are kept a few seconds, and asked again once a sign-in ends", async () => {
+  const f = device(0);
+  try {
+    let asked = 0;
+    let now: { way: string; accounts: { label?: string }[] }[] = [{ way: "chatgpt", accounts: [] }];
+    const way = (id: string, label: string) => ({ id, label, command: () => ({ bin: process.execPath, args: [f.script], printsOnly: true }) });
+    const adapter = agent(undefined, [{ installed: true }], {
+      id: "opencode",
+      label: "OpenCode",
+      signInChoices: [way("chatgpt", "ChatGPT"), way("github-copilot", "GitHub Copilot")],
+      connectedAccounts: async () => (asked++, now),
+    });
+    const s = signIns(adapter, runner());
+    await s.state("opencode");
+    await s.state("opencode");
+    assert.equal(asked, 1, "kept between quick asks");
+    await s.start("opencode", "chatgpt");
+    await until(() => s.state("opencode"), (v) => v.state === "waiting" && !!v.url);
+    assert.equal(asked, 1, "not asked while the browser is waited for");
+    now = [{ way: "chatgpt", accounts: [{ label: "Personal" }] }];
+    f.finish();
+    const done = await until(() => s.state("opencode"), (v) => v.state === "done");
+    assert.deepEqual(done.choices?.find((c) => c.id === "chatgpt")?.connected, [{ label: "Personal" }]);
+    assert.equal(asked, 2);
+  } finally {
+    f.remove();
+  }
+});

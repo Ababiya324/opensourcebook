@@ -254,6 +254,23 @@ function ProviderDetail({ provider: p, chatPick, checking, onChange, onCheck }: 
       </div>
       <Setup provider={p} checking={checking} onCheck={onCheck} />
 
+      {/* A ready agent that can also sign in to other accounts, as the launcher says: optional, each adds its models. */}
+      {p.state === "ready" && !p.takesKey && (
+        <SignInStep
+          p={p}
+          onSignedIn={onCheck}
+          optional={{
+            lead: t("providersSettings.accountsLead", { label: p.label }),
+            around: (body) => (
+              <section className="pv-sec pv-accounts" aria-label={t("providersSettings.accounts")}>
+                <h4>{t("providersSettings.accounts")}</h4>
+                <div className="pv-d">{body}</div>
+              </section>
+            ),
+          }}
+        />
+      )}
+
       {(p.held || p.openSwitch) && (
         <section className="pv-sec" aria-label={t("agentAccess.title")}>
           <h4>{t("agentAccess.title")}</h4>

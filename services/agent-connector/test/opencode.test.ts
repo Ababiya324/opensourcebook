@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { test } from "node:test";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { classifyOpenCode, fileReference, freePort, FULL_ACTIONS, linksOut, lockedCommand, modelName, OPENCODE_EFFORTS, OPENCODE_FILES, OPENCODE_NOTE, OPENCODE_OWN, openCodeAdapter, openCodeArgs, openCodeBoxSpec, openCodeConfig, openCodeEnv, openCodePaths, readOpenCodeLine, readOpenCodeModels, variantUnavailable } from "../src/agents/opencode.ts";
+import { classifyOpenCode, fileReference, freePort, FULL_ACTIONS, linksOut, lockedCommand, modelName, OPENCODE_EFFORTS, OPENCODE_FILES, OPENCODE_NOTE, OPENCODE_OWN, openCodeAdapter, openCodeArgs, openCodeBoxSpec, openCodeConfig, openCodeEnv, openCodePaths, readOpenCodeConnected, readOpenCodeLine, readOpenCodeModels, variantUnavailable } from "../src/agents/opencode.ts";
 import { boxForPlatform, type Box, type BoxSpec } from "../src/box.ts";
 import { fakeCli } from "./fake-cli.ts";
 
@@ -403,5 +403,56 @@ test("pictures are attached to the message, and a kept session ends with its id 
     assert.equal((await openCodeAdapter({ bin: cli.bin }).run({ ...base, cwd: tmpdir() }).done).sessionId, undefined, "only when the turn keeps its session");
   } finally {
     cli.remove();
+  }
+});
+
+// The shape `opencode auth list --format json` prints (2.4.1), with made-up ids and a stand-in for any secret it might hold.
+const AUTH_LIST = JSON.stringify([
+  { id: "opencode", name: "OpenCode", connections: [{ type: "credential", id: "cred_aaaaaaaaaaaaaaaaaaaaaaaaaa", label: "Personal", method: "oauth", token: "sk-secret-1", refresh: "rt-secret-2" }] },
+  { id: "openai", name: "OpenAI", connections: [
+    { type: "credential", id: "cred_bbbbbbbbbbbbbbbbbbbbbbbbbb", label: "Work", method: "oauth", active: false, key: "sk-secret-3" },
+    { type: "credential", id: "cred_cccccccccccccccccccccccccc", label: "Home", method: "oauth", active: true },
+  ] },
+  { id: "anthropic", name: "Anthropic", connections: [{ type: "credential", id: "cred_dddddddddddddddddddddddddd", method: "api" }] },
+]);
+
+test("which accounts it has connected: by label per sign-in, `active` only when it says so, nothing else of a connection", () => {
+  const connected = readOpenCodeConnected(AUTH_LIST);
+  assert.deepEqual(connected, [
+    { way: "opencode", accounts: [{ label: "Personal" }] },
+    { way: "chatgpt", accounts: [{ label: "Work", active: false }, { label: "Home", active: true }] },
+    { way: "github-copilot", accounts: [] },
+  ]);
+  const said = JSON.stringify(connected);
+  for (const secret of ["cred_", "sk-secret", "rt-secret", "oauth", "token", "refresh", "key"]) assert.ok(!said.includes(secret), `never ${secret}`);
+  for (const way of connected!) for (const account of way.accounts) for (const field of Object.keys(account)) assert.ok(["label", "active"].includes(field), field);
+  assert.deepEqual(readOpenCodeConnected("[]"), [
+    { way: "opencode", accounts: [] },
+    { way: "chatgpt", accounts: [] },
+    { way: "github-copilot", accounts: [] },
+  ]);
+});
+
+test("a list of a shape not expected, or not JSON, is not known", () => {
+  for (const text of ["", "not json", "{}", '{"opencode":[]}', "[1]", '[{"id":"opencode"}]', '[{"connections":[]}]', '[{"id":"opencode","connections":"x"}]', '[{"id":"opencode","connections":[null]}]']) {
+    assert.equal(readOpenCodeConnected(text), undefined, text);
+  }
+});
+
+test("asks OpenCode's own list with a private server; a failed, missing or odd answer is not known, and never throws", async () => {
+  const good = fakeCli([{ args: "auth list --format json --standalone", out: `${AUTH_LIST}\n` }]);
+  const failed = fakeCli([{ args: "auth list", out: AUTH_LIST, code: 1 }]);
+  const odd = fakeCli([{ args: "auth list", out: "Error: something\n" }]);
+  try {
+    const connected = await openCodeAdapter({ bin: good.bin }).connectedAccounts!();
+    assert.deepEqual(connected?.find((w) => w.way === "opencode"), { way: "opencode", accounts: [{ label: "Personal" }] });
+    assert.deepEqual(good.calls(), ["auth list --format json --standalone"]);
+    assert.equal(await openCodeAdapter({ bin: failed.bin }).connectedAccounts!(), undefined);
+    assert.equal(await openCodeAdapter({ bin: odd.bin }).connectedAccounts!(), undefined);
+    assert.equal(await openCodeAdapter({ bin: join(tmpdir(), "no-such-opencode-here") }).connectedAccounts!(), undefined);
+  } finally {
+    good.remove();
+    failed.remove();
+    odd.remove();
   }
 });

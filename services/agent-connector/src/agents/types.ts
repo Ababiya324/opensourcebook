@@ -214,6 +214,21 @@ export interface SignInChoice {
   readonly command: () => SignInCommand;
 }
 
+/**
+ * An account an agent has connected, by name only: its label as the agent shows it ("Personal"), and whether it is the
+ * one in use, only when the agent says so plainly. Never anything it signs in with.
+ */
+export interface ConnectedAccount {
+  readonly label?: string;
+  readonly active?: boolean;
+}
+
+/** What an agent has connected for one of its sign-in ways (`SignInChoice.id`): none, one or more accounts. */
+export interface ConnectedWay {
+  readonly way: string;
+  readonly accounts: readonly ConnectedAccount[];
+}
+
 /** An agent's Agent Client Protocol program, and the id of its sign-in method there. */
 export interface SignInAcp {
   bin: string;
@@ -269,6 +284,13 @@ export interface AgentAdapter {
    * says. Only ways that finish in the browser with nothing typed back anywhere; the launcher shows one button for each.
    */
   readonly signInChoices?: readonly SignInChoice[];
+  /**
+   * Which accounts it has connected for each of its `signInChoices`, by name only, as the agent itself lists them: so the
+   * app shows them and does not offer a sign-in that is already done. A way left out is not known. Undefined when the
+   * agent could not say (not installed, a slow or failed answer, a shape not expected); it never throws. The agent's
+   * credentials themselves are never read, kept or passed on.
+   */
+  connectedAccounts?(): Promise<readonly ConnectedWay[] | undefined>;
   /**
    * How to sign in to it through its own Agent Client Protocol program: the program and arguments that start it, and the
    * id of its own sign-in method there, one that opens the person's browser and answers once they have signed in. The

@@ -204,7 +204,7 @@ test("the sign-in button starts the agents' own sign-in where it finishes in the
   assert.deepEqual(
     opencode.signInChoices!.map((c) => [c.id, c.label, c.command()]),
     [
-      ["opencode", "OpenCode account", { bin: "/opt/opencode", args: ["auth", "login", "opencode", "--method", "device", "--standalone"], printsOnly: true }],
+      ["opencode", "OpenCode account (Zen and Go)", { bin: "/opt/opencode", args: ["auth", "login", "opencode", "--method", "device", "--standalone"], printsOnly: true }],
       ["chatgpt", "ChatGPT", { bin: "/opt/opencode", args: ["auth", "login", "openai", "--method", "chatgpt-browser", "--standalone"], printsOnly: true }],
       ["github-copilot", "GitHub Copilot", { bin: "/opt/opencode", args: ["auth", "login", "github-copilot", "--method", "device", "--answer", "deploymentType=github.com", "--standalone"], printsOnly: true }],
     ],

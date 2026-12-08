@@ -84,6 +84,52 @@ describe("signing in from the agent step", () => {
     expect(screen.getAllByRole("button", { name: /^Sign in with / })).toHaveLength(2);
   });
 
+  it("shows a way with an account connected as Connected with its name, and no Sign in button for it", async () => {
+    const choices = [
+      { id: "opencode", label: "OpenCode account", connected: [{ label: "Personal" }] },
+      { id: "chatgpt", label: "ChatGPT", connected: [] },
+      { id: "github-copilot", label: "GitHub Copilot" },
+    ];
+    open(launcher([{ agent: "claude", choices, state: "idle" }]));
+    const list = await screen.findByRole("list", { name: "Connected accounts" });
+    const row = within(list).getByRole("listitem");
+    expect(row).toHaveTextContent("OpenCode account");
+    expect(row).toHaveTextContent("Connected");
+    expect(row).toHaveTextContent("Personal");
+    expect(screen.queryByRole("button", { name: "Sign in with OpenCode account" })).not.toBeInTheDocument();
+    // Nothing connected, or not known: its Sign in button as before.
+    expect(screen.getAllByRole("button", { name: /^Sign in with / }).map((b) => b.textContent)).toEqual(["Sign in with ChatGPT", "Sign in with GitHub Copilot"]);
+  });
+
+  it("starts that way's sign-in from Add another account, a quiet link rather than a button to press by reflex", async () => {
+    const choices = [{ id: "opencode", label: "OpenCode account", connected: [{ label: "Personal" }] }, { id: "chatgpt", label: "ChatGPT", connected: [{ label: "Work" }] }];
+    const engine = open(launcher([{ agent: "claude", choices, state: "idle" }, { agent: "claude", choices, state: "waiting", since, choice: "opencode" }], { agent: "claude", choices, state: "waiting", since, choice: "opencode" }));
+    const add = await screen.findByRole("button", { name: "Add another account with OpenCode account" });
+    expect(add).toHaveTextContent("Add another account");
+    expect(add).toHaveClass("link");
+    // Every way connected: the list still shows, with no Sign in button at all.
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: /^Sign in/ })).not.toBeInTheDocument();
+    await userEvent.click(add);
+    expect(engine.calls.filter((c) => c.method === "POST").map((c) => c.body)).toEqual([{ choice: "opencode" }]);
+    expect(await screen.findByRole("button", { name: "Waiting for your browser…" })).toBeDisabled();
+    expect(screen.queryByRole("list", { name: "Connected accounts" })).not.toBeInTheDocument();
+  });
+
+  it("marks the account in use where several are connected and the agent says which", async () => {
+    const choices = [
+      { id: "opencode", label: "OpenCode account", connected: [{ label: "Personal", active: false }, { label: "Work", active: true }] },
+      { id: "chatgpt", label: "ChatGPT", connected: [{ label: "Home", active: true }] },
+      { id: "github-copilot", label: "GitHub Copilot", connected: [{}, {}] },
+    ];
+    open(launcher([{ agent: "claude", choices, state: "idle" }]));
+    const rows = within(await screen.findByRole("list", { name: "Connected accounts" })).getAllByRole("listitem");
+    expect(within(rows[0]!).getByText("In use").parentElement).toHaveTextContent("Work");
+    expect(within(rows[0]!).getAllByText("In use")).toHaveLength(1);
+    expect(within(rows[1]!).queryByText("In use")).not.toBeInTheDocument();
+    expect(rows[2]).toHaveTextContent("2 accounts");
+  });
+
   it("shows a code to enter on the sign-in page large, with a Copy button and the page's link beside it", async () => {
     const waiting: AgentSignInState = { agent: "claude", state: "waiting", since, url: "https://github.com/login/device", code: "WDJB-MJHT" };
     const writeText = vi.fn(async () => undefined);

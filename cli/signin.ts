@@ -4,7 +4,9 @@
  * it one of three ways: one command (`signInCommand`), several to pick from when the agent can use several accounts
  * (`signInChoices`, one button each), or its own Agent Client Protocol program and the id of its sign-in method there
  * (`signInAcp`), which the launcher asks to sign in and then stops. Open Sourcebook never reads, stores or passes on the
- * login (decision 68). All it keeps is whether the sign-in ended well, whether the agent then says it is signed in
+ * login (decision 68). Where the agent can say which accounts it has connected for each way, the launcher asks it, by
+ * name only (`connectedAccounts`), so the page shows them and does not offer a sign-in that is already done; that answer
+ * is kept a few seconds, and asked again once a sign-in ends. All it keeps is whether the sign-in ended well, whether the agent then says it is signed in
  * (asked the way the status check asks), the address the program printed for the browser, so a person whose browser
  * did not open can open it by hand, and a code the program printed for the person to enter on that page. The launcher
  * opens that address itself, once, for a program that only prints it. What the program says is otherwise never kept,
@@ -19,13 +21,25 @@ import { openInBrowser } from "./opener.ts";
 
 /** How long the browser is waited for. */
 const WAIT_MS = 10 * 60_000;
+/** How long an agent's answer on which accounts it has connected is kept. */
+const CONNECTED_MS = 10_000;
 /** The Agent Client Protocol version the launcher speaks. */
 const ACP_VERSION = 1;
 
-/** One way to sign in, of several, as the setup screen shows it. */
+/** An account the agent has connected, by name only, and whether it is the one in use when the agent says so. */
+export interface ConnectedAccount {
+  label?: string;
+  active?: boolean;
+}
+
+/**
+ * One way to sign in, of several, as the setup screen shows it. `connected`: the accounts the agent has connected for
+ * it (empty when none); absent when that is not known.
+ */
 export interface SignInWay {
   id: string;
   label: string;
+  connected?: ConnectedAccount[];
 }
 
 /** Why a sign-in did not finish, as a code the web app has its own words for. */
@@ -59,6 +73,7 @@ export interface SignInAdapter {
   signInCommand?: () => Command;
   signInChoices?: readonly { id: string; label: string; command: () => Command }[];
   signInAcp?: () => Acp;
+  connectedAccounts?(): Promise<readonly { way: string; accounts: readonly ConnectedAccount[] }[] | undefined>;
   info(): Promise<{ installed: boolean; signedIn?: boolean; apiKey?: boolean; unavailable?: string }>;
 }
 /** The connector's way of running a program, with the environment it gives an agent. */
@@ -124,6 +139,8 @@ function waysOf(adapter: SignInAdapter): Way[] {
 /** The sign-ins the launcher runs for the setup screen, one per agent at a time. */
 export class AgentSignIns {
   private readonly states = new Map<string, Own>();
+  /** Each agent's last answer on its connected accounts, and when it was asked. */
+  private readonly connected = new Map<string, { at: number; answer: Promise<Map<string, ConnectedAccount[]> | undefined> }>();
   private readonly o: { root: string; env: NodeJS.ProcessEnv; platform: NodeJS.Platform; waitMs: number; source: () => Promise<SignInSource>; open: (url: string) => void };
 
   constructor(options: { root: string; env?: NodeJS.ProcessEnv; platform?: NodeJS.Platform; waitMs?: number; source?: () => Promise<SignInSource>; open?: (url: string) => void }) {
@@ -145,8 +162,25 @@ export class AgentSignIns {
     return { adapter, source };
   }
 
-  private view(id: string, ways: Way[], own: Own): SignInState {
-    const choices = ways.length > 1 ? { choices: ways.map((w) => ({ id: w.id, label: w.label })) } : {};
+  /** What the agent has connected for each way, asked again after a short while; undefined when it can't say. */
+  private connectedOf(id: string, adapter: SignInAdapter): Promise<Map<string, ConnectedAccount[]> | undefined> {
+    if (!adapter.connectedAccounts) return Promise.resolve(undefined);
+    const kept = this.connected.get(id);
+    if (kept && Date.now() - kept.at < CONNECTED_MS) return kept.answer;
+    const answer = adapter
+      .connectedAccounts()
+      .then((list) => (list ? new Map(list.map((w) => [w.way, w.accounts.map((a) => ({ ...(a.label ? { label: a.label } : {}), ...(typeof a.active === "boolean" ? { active: a.active } : {}) }))])) : undefined))
+      .catch(() => undefined);
+    this.connected.set(id, { at: Date.now(), answer });
+    return answer;
+  }
+
+  private view(id: string, ways: Way[], own: Own, connected?: Map<string, ConnectedAccount[]>): SignInState {
+    const choice = (w: Way): SignInWay => {
+      const accounts = connected?.get(w.id);
+      return { id: w.id, label: w.label, ...(accounts ? { connected: accounts } : {}) };
+    };
+    const choices = ways.length > 1 ? { choices: ways.map(choice) } : {};
     const browser = ways.length === 1 && ways[0]!.kind === "command" ? { lineOpensBrowser: true } : {};
     return { agent: id, system: this.o.platform, ...browser, ...choices, ...own } as SignInState;
   }
@@ -155,7 +189,10 @@ export class AgentSignIns {
     const { adapter } = await this.adapter(id);
     const ways = waysOf(adapter);
     if (!ways.length) return { agent: id, system: this.o.platform, state: "unsupported" };
-    return this.view(id, ways, this.states.get(id) ?? { state: "idle" });
+    const own = this.states.get(id) ?? { state: "idle" };
+    // Not asked while a sign-in waits for the browser: the page shows no ways then.
+    const connected = ways.length > 1 && own.state !== "waiting" ? await this.connectedOf(id, adapter) : undefined;
+    return this.view(id, ways, own, connected);
   }
 
   /**
@@ -170,9 +207,9 @@ export class AgentSignIns {
     if (now?.state === "waiting") return this.view(id, ways, now);
     const way = ways.length === 1 ? ways[0]! : ways.find((w) => w.id === choice);
     if (!way) throw new UnknownChoice(`Pick how to sign in to ${adapter.label}: ${ways.map((w) => w.label).join(", ")}.`);
-    const fail = (message: string, kind: SignInFailure): SignInState => {
+    const fail = async (message: string, kind: SignInFailure): Promise<SignInState> => {
       this.states.set(id, { state: "failed", message, kind });
-      return this.view(id, ways, { state: "failed", message, kind });
+      return this.view(id, ways, { state: "failed", message, kind }, ways.length > 1 ? await this.connectedOf(id, adapter) : undefined);
     };
     const info = await adapter.info();
     if (!info.installed) return fail(`${adapter.label} isn't installed on this computer yet.`, "not-installed");
@@ -200,6 +237,8 @@ export class AgentSignIns {
       if (ended) return;
       ended = true;
       clearTimeout(timer);
+      // What it has connected may have changed: asked again next time.
+      this.connected.delete(id);
       if (!ok) return void fail(message, kind);
       const after = await adapter.info().catch(() => undefined);
       if (after && after.signedIn === false && !after.apiKey) return void fail(`The sign-in finished, but ${adapter.label} still says it is not signed in.${terminal}`, "still-signed-out");

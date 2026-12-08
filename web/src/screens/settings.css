@@ -172,6 +172,9 @@ button.sx-back { font: inherit; font-weight: 600; font-size: 14px; padding: 0; b
 .pv-state small { color: var(--muted); font-size: 12.5px; }
 .pv-setup { margin-top: 10px; padding: 12px; border-radius: 12px; background: var(--accentSoft); display: flex; flex-direction: column; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 19px; color: var(--text); }
 .pv-setup p { margin: 0; }
+/* Accounts: the optional sign-ins of a ready agent (SignInStep.tsx), lead, buttons and code as in setup. */
+.pv-accounts .pv-d { margin: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.pv-accounts .fr-signin-ways { margin-top: 0; }
 .pv-tools { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
 .pv-filter { flex: 1; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 10px; box-shadow: 0 0 0 1px var(--border); color: var(--muted); }
 .pv-filter:focus-within { box-shadow: 0 0 0 1.5px var(--primary); }

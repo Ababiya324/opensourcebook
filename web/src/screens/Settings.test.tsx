@@ -193,6 +193,68 @@ test("a ready provider says how it answers when its adapter says, else that it i
   expect(section).not.toHaveTextContent("Signed in on your computer");
 });
 
+const opencode = { ...pi, id: "opencode", label: "OpenCode", added: true, state: "ready", headline: "Ready", signIn: "opencode auth login", models: [] };
+const ways = [{ id: "opencode", label: "OpenCode account" }, { id: "chatgpt", label: "ChatGPT" }, { id: "github-copilot", label: "GitHub Copilot" }];
+
+test("a ready provider the launcher can sign in to other accounts has an optional Accounts section, and a finished sign-in checks again fresh", async () => {
+  let step = 0;
+  const { calls } = renderApp("/settings?provider=opencode", {
+    "GET /v1/providers": listed(claude, opencode),
+    "GET /launcher/agents/:id/sign-in": () => (step++ === 0 ? { agent: "opencode", choices: ways, state: "idle" } : { agent: "opencode", choices: ways, state: "done" }),
+    "POST /launcher/agents/:id/sign-in": { agent: "opencode", choices: ways, state: "waiting", since: "2026-11-28T10:00:00.000Z", choice: "chatgpt" },
+  });
+  const section = await screen.findByRole("region", { name: "Providers" });
+  const accounts = await within(section).findByRole("region", { name: "Accounts" });
+  expect(accounts).toHaveTextContent("Signing in is optional: each account you sign in to adds its models to OpenCode.");
+  expect(within(accounts).getAllByRole("button").map((b) => b.textContent)).toEqual(["Sign in with OpenCode account", "Sign in with ChatGPT", "Sign in with GitHub Copilot"]);
+  expect(section).not.toHaveTextContent("Sign in once in a terminal");
+  await userEvent.click(within(accounts).getByRole("button", { name: "Sign in with ChatGPT" }));
+  expect(calls.filter((c) => c.method === "POST")).toMatchObject([{ path: "/launcher/agents/opencode/sign-in", body: { choice: "chatgpt" } }]);
+  await vi.waitFor(() => expect(calls.some((c) => c.method === "GET" && c.path === "/v1/providers" && c.query.get("fresh") === "1")).toBe(true), { timeout: 4000 });
+});
+
+test("a ready provider whose sign-in ended before is not checked again, nor shown how it ended, just for being shown", async () => {
+  for (const ended of [{ state: "done" }, { state: "failed", message: "The sign-in did not finish." }]) {
+    const { calls, unmount } = renderApp("/settings?provider=opencode", {
+      "GET /v1/providers": listed(opencode),
+      "GET /launcher/agents/:id/sign-in": { agent: "opencode", choices: ways, ...ended },
+    });
+    const accounts = await within(await screen.findByRole("region", { name: "Providers" })).findByRole("region", { name: "Accounts" });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(accounts).toHaveTextContent("Signing in is optional");
+    expect(within(accounts).queryByRole("status")).not.toBeInTheDocument();
+    expect(within(accounts).queryByRole("alert")).not.toBeInTheDocument();
+    expect(calls.some((c) => c.path === "/v1/providers" && c.query.get("fresh") === "1")).toBe(false);
+    unmount();
+  }
+});
+
+test("the Accounts section shows an account already connected, offers adding another quietly, and the others' Sign in buttons", async () => {
+  const known = [{ ...ways[0]!, connected: [{ label: "Personal" }] }, { ...ways[1]!, connected: [] }, ways[2]!];
+  const { calls } = renderApp("/settings?provider=opencode", {
+    "GET /v1/providers": listed(opencode),
+    "GET /launcher/agents/:id/sign-in": { agent: "opencode", choices: known, state: "idle" },
+    "POST /launcher/agents/:id/sign-in": { agent: "opencode", choices: known, state: "waiting", since: "2026-11-28T10:00:00.000Z", choice: "opencode" },
+  });
+  const accounts = await within(await screen.findByRole("region", { name: "Providers" })).findByRole("region", { name: "Accounts" });
+  expect(await within(accounts).findByRole("listitem")).toHaveTextContent(/OpenCode account.*Connected.*Personal/);
+  expect(within(accounts).getAllByRole("button").map((b) => b.textContent)).toEqual(["Add another account", "Sign in with ChatGPT", "Sign in with GitHub Copilot"]);
+  await userEvent.click(within(accounts).getByRole("button", { name: "Add another account with OpenCode account" }));
+  expect(calls.filter((c) => c.method === "POST")).toMatchObject([{ path: "/launcher/agents/opencode/sign-in", body: { choice: "opencode" } }]);
+});
+
+test("a ready provider with one way to sign in, or none the launcher can start, shows no Accounts section", async () => {
+  for (const answer of [{ agent: "opencode", state: "idle" }, { agent: "opencode", state: "unsupported" }, [404, { error: "not_found", message: "x" }]]) {
+    const { unmount } = renderApp("/settings?provider=opencode", { "GET /v1/providers": listed(opencode), "GET /launcher/agents/:id/sign-in": answer });
+    const section = await screen.findByRole("region", { name: "Providers" });
+    await within(section).findByRole("region", { name: "Models" });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(within(section).queryByRole("region", { name: "Accounts" })).not.toBeInTheDocument();
+    expect(section).not.toHaveTextContent("opencode auth login");
+    unmount();
+  }
+});
+
 test("full access: a switch, off and recommended, for an agent nothing holds, that saves; one quiet line for a held one", async () => {
   const vibe = { ...pi, id: "vibe", label: "Mistral Vibe", added: true, state: "ready", headline: "Ready", openSwitch: { on: false, limits: ["commands", "web", "sources"], keeps: ["tools", "folder"] } };
   const { calls } = renderApp("/settings?provider=vibe", {

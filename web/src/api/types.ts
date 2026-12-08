@@ -1343,13 +1343,23 @@ export type SignInFailure = "timeout" | "still-signed-out" | "not-installed" | "
  * `code`: what its sign-in said to enter on the sign-in page. `lineOpensBrowser`: its sign-in line, run in a terminal,
  * opens the browser. Nothing the sign-in program says is ever given.
  */
-export type AgentSignInState = { agent: string; system?: LauncherSystem; lineOpensBrowser?: boolean; choices?: { id: string; label: string }[] } & (
+export type AgentSignInState = { agent: string; system?: LauncherSystem; lineOpensBrowser?: boolean; choices?: SignInChoice[] } & (
   | { state: "idle" }
   | { state: "unsupported" }
   | { state: "waiting"; since: string; url?: string; code?: string; choice?: string }
   | { state: "done" }
   | { state: "failed"; message: string; kind?: SignInFailure }
 );
+
+/**
+ * One way to sign in, of several. `connected`: the accounts the agent has connected for it, by name only, and whether
+ * one is in use when the agent says so (empty when none); absent when the launcher does not know.
+ */
+export interface SignInChoice {
+  id: string;
+  label: string;
+  connected?: { label?: string; active?: boolean }[];
+}
 
 /** Why an install did not finish (cli/agent-install.ts). Absent from an older launcher, which gives only `message`. */
 export type InstallReason = "offline" | "permission" | "missing-tool" | "timeout" | "other";

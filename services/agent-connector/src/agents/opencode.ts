@@ -1,7 +1,8 @@
 /**
  * OpenCode (`opencode`), run headless (`opencode run --format json`) for one turn of Open Sourcebook's chat or a piece of work: the
  * unmodified program with the providers the person connected in it, or its own free models without an account. Open Sourcebook
- * only launches it and never reads, holds or passes on what it signs in with.
+ * only launches it and never reads, holds or passes on what it signs in with. It may ask OpenCode which accounts it has
+ * connected, by name only (`auth list`), to show them and not offer a sign-in that is already done.
  *
  * Boxed in: a private server of its own for the run (`--standalone`, not the shared background one, which has its own
  * settings), an empty directory, an agent of Open Sourcebook's own (`opensourcebook`) whose rules refuse every tool except Open Sourcebook's
@@ -58,7 +59,7 @@ import { MCP_SERVER } from "../names.ts";
 import { heardLimit } from "./limit.ts";
 import { marks } from "./marks.ts";
 import { agentEnv, allLines, firstLine, ownToolLine, Remembered, run, saidOf, stop, toolkitReads } from "./process.ts";
-import type { AgentAdapter, AgentEffort, AgentInfo, AgentModel, Problem, RunningTurn, SignInChoice, TurnEnd, TurnSpec } from "./types.ts";
+import type { AgentAdapter, AgentEffort, AgentInfo, AgentModel, ConnectedAccount, ConnectedWay, Problem, RunningTurn, SignInChoice, TurnEnd, TurnSpec } from "./types.ts";
 
 /** Kept here too for the tests that read it from OpenCode's adapter. */
 export { linksOut };
@@ -118,15 +119,23 @@ export function openCodeAdapter(options: OpenCodeOptions = {}): AgentAdapter {
       const version = await firstLine(bin, ["--version"]);
       if (version.missing || !version.text) return { installed: false };
       const models = await catalog.get(() => openCodeModels(bin));
-      // Whether it is signed in to a provider is in its credential list, which Open Sourcebook does not read; its free models
-      // answer without one, so it is not called signed out.
+      // Its free models answer without an account, so it is never called signed out; which accounts it has connected is
+      // asked apart, by name only (`connectedAccounts`).
       return { installed: true, version: version.text.replace(/^opencode\s+v?/i, ""), note: OPENCODE_NOTE, ...(models.length ? { models } : {}) };
     },
+    connectedAccounts: () => openCodeConnected(where()),
     run(spec: TurnSpec): RunningTurn {
       return runOpenCode(where(), spec, box ? { box } : {});
     },
   };
 }
+
+/** Each of its sign-ins: the way's id, its name on screen, and the integration and method `auth login` takes. */
+const OPENCODE_WAYS: readonly { id: string; label: string; integration: string; method: string; more?: string[] }[] = [
+  { id: "opencode", label: "OpenCode account (Zen and Go)", integration: "opencode", method: "device" },
+  { id: "chatgpt", label: "ChatGPT", integration: "openai", method: "chatgpt-browser" },
+  { id: "github-copilot", label: "GitHub Copilot", integration: "github-copilot", method: "device", more: ["--answer", "deploymentType=github.com"] },
+];
 
 /**
  * OpenCode's own sign-ins, as `opencode auth login <integration> --method <id>` takes them (2.4.1: its integrations and
@@ -137,16 +146,59 @@ export function openCodeAdapter(options: OpenCodeOptions = {}): AgentAdapter {
  * the terminal. `--standalone` leaves no background server of its own running after.
  */
 export function openCodeSignIns(where: () => string): SignInChoice[] {
-  const way = (id: string, label: string, integration: string, method: string, more: string[] = []): SignInChoice => ({
+  return OPENCODE_WAYS.map(({ id, label, integration, method, more = [] }) => ({
     id,
     label,
     command: () => ({ bin: where(), args: ["auth", "login", integration, "--method", method, ...more, "--standalone"], printsOnly: true }),
-  });
-  return [
-    way("opencode", "OpenCode account", "opencode", "device"),
-    way("chatgpt", "ChatGPT", "openai", "chatgpt-browser"),
-    way("github-copilot", "GitHub Copilot", "github-copilot", "device", ["--answer", "deploymentType=github.com"]),
-  ];
+  }));
+}
+
+/** How long `auth list` may take before its answer is called unknown. */
+const CONNECTED_MS = 15_000;
+
+/**
+ * Which accounts OpenCode has connected for each of its sign-ins, from its own list (`opencode auth list --format json
+ * --standalone`, 2.4.1). Only each integration's id and each connection's label (and `active`, should it ever say so)
+ * are read: never a connection's id, nor anything it signs in with (`auth export` is never run). Undefined when the
+ * list can't be had or has a shape not expected.
+ */
+export async function openCodeConnected(bin: string): Promise<ConnectedWay[] | undefined> {
+  try {
+    const { lines, code, missing } = await allLines(bin, ["auth", "list", "--format", "json", "--standalone"], {
+      timeoutMs: CONNECTED_MS,
+      env: agentEnv(process.env, { OPENCODE_DISABLE_AUTOUPDATE: "1", OPENCODE_DISABLE_PROJECT_CONFIG: "1", OPENCODE_DISABLE_CLAUDE_CODE: "1" }),
+      cwd: tmpdir(),
+    });
+    if (missing || code !== 0) return undefined;
+    return readOpenCodeConnected(lines.join("\n"));
+  } catch {
+    return undefined;
+  }
+}
+
+/** What `auth list --format json` printed, as each sign-in's accounts by label only; undefined for a shape not expected. */
+export function readOpenCodeConnected(text: string): ConnectedWay[] | undefined {
+  let list: unknown;
+  try {
+    list = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (!Array.isArray(list)) return undefined;
+  const byIntegration = new Map<string, ConnectedAccount[]>();
+  for (const item of list as unknown[]) {
+    if (typeof item !== "object" || item === null) return undefined;
+    const { id, connections } = item as { id?: unknown; connections?: unknown };
+    if (typeof id !== "string" || !Array.isArray(connections)) return undefined;
+    const accounts: ConnectedAccount[] = [];
+    for (const c of connections as unknown[]) {
+      if (typeof c !== "object" || c === null) return undefined;
+      const { label, active } = c as { label?: unknown; active?: unknown };
+      accounts.push({ ...(typeof label === "string" && label.trim() ? { label: label.trim() } : {}), ...(typeof active === "boolean" ? { active } : {}) });
+    }
+    byIntegration.set(id, [...(byIntegration.get(id) ?? []), ...accounts]);
+  }
+  return OPENCODE_WAYS.map((w) => ({ way: w.id, accounts: byIntegration.get(w.integration) ?? [] }));
 }
 
 /** What a caller adds to a turn of OpenCode: settings of its own for this run, and more of the environment. */

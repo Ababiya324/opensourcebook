@@ -111,9 +111,16 @@
 .fr-signin-code-box { padding: 6px 12px; border: 1px solid var(--accentBorder); border-radius: var(--r-8); background: var(--accentSoft); color: var(--text); font-family: var(--font-mono); font-size: 20px; line-height: 28px; font-weight: 700; letter-spacing: 0.08em; user-select: all; overflow-wrap: anywhere; }
 .fr-signin-page { color: var(--primaryText); font-size: var(--fs-label); line-height: var(--lh-label); font-weight: 600; text-decoration: none; }
 .fr-signin-page:hover { text-decoration: underline; }
+/* A way with an account connected already: its name, Connected and the account names, with adding another as a quiet link. */
+.fr-signin-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; align-self: stretch; min-width: 0; }
+.fr-signin-way { display: flex; align-items: center; flex-wrap: wrap; gap: 4px var(--space-8); min-width: 0; font-size: var(--fs-label); line-height: var(--lh-label); color: var(--text); }
+.fr-signin-way-name { font-weight: 600; overflow-wrap: anywhere; }
+.fr-signin-who { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px var(--space-8); min-width: 0; color: var(--mutedText); overflow-wrap: anywhere; }
+.fr-signin-inuse { margin-left: 6px; font-size: 11px; font-weight: 600; color: var(--primaryText); background: var(--primarySoft); border-radius: var(--r-pill); padding: 1px 7px; }
 
 @media (max-width: 640px) {
   .fr-signin-ways, .fr-signin-choices { align-self: stretch; align-items: stretch; }
   .fr-signin-choices { flex-direction: column; }
   .fr-signin-choices .obtn { min-height: 44px; justify-content: center; }
+  .fr-signin-way .link { min-height: 44px; }
 }
