@@ -91,7 +91,7 @@ test("latest files a version or os it does not know under other", async () => {
   assert.deepEqual(env.DB.rows("SELECT version, os, count FROM checks ORDER BY os"), [{ version: "other", os: "mac", count: 5 }, { version: "other", os: "other", count: 1 }]);
 });
 
-test("latest asks GitHub once an hour, and keeps the old answer when GitHub fails", async () => {
+test("latest asks GitHub once an hour, and keeps the old answer for a while when GitHub fails", async () => {
   const env = { DB: fakeDb(), CACHE: fakeCache() };
   const first = github();
   await handle(latest("?v=0.3.0&os=mac"), env, { fetchImpl: first.fetchImpl, now: NOW });
@@ -99,9 +99,59 @@ test("latest asks GitHub once an hour, and keeps the old answer when GitHub fail
   assert.equal(first.calls.length, 1);
   const down = github({}, 500);
   const res = await handle(latest("?v=0.3.0&os=mac"), env, { fetchImpl: down.fetchImpl, now: new Date(NOW.getTime() + 2 * 3600_000) });
-  assert.equal(down.calls.length, 1);
+  assert.deepEqual(down.calls, ["https://api.github.com/repos/Mikiyas-Meles-Assefa/opensourcebook/releases/latest", "https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/latest"]);
   assert.equal(res.status, 200);
   assert.equal((await res.json()).tag_name, "v0.3.1");
+});
+
+/** GitHub with its API refusing (as it does a Worker's shared address) and github.com redirecting to `tag`. */
+function apiRefused(tag, location = `https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/tag/${tag}`) {
+  const calls = [];
+  const fetchImpl = async (url, init = {}) => {
+    calls.push(url);
+    if (url.startsWith("https://api.github.com/")) return new Response('{"message":"API rate limit exceeded"}', { status: 403 });
+    assert.equal(init.redirect, "manual");
+    return new Response(null, { status: 302, headers: tag === undefined ? {} : { location } });
+  };
+  return { calls, fetchImpl };
+}
+
+test("latest reads the newest tag from github.com when the API refuses, instead of an old kept answer", async () => {
+  const env = { DB: fakeDb(), CACHE: fakeCache() };
+  await handle(latest(""), env, { fetchImpl: github({ ...GITHUB, tag_name: "v0.3.0" }).fetchImpl, now: NOW });
+  const later = new Date(NOW.getTime() + 2 * 3600_000);
+  const res = await handle(latest("?v=0.3.0&os=mac"), env, { fetchImpl: apiRefused("v0.3.1").fetchImpl, now: later });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.tag_name, "v0.3.1");
+  assert.equal(body.html_url, "https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/tag/v0.3.1");
+  assert.deepEqual(body.assets, []);
+  // Kept as fresh: the next request in the hour asks nobody.
+  const quiet = apiRefused("v0.3.1");
+  await handle(latest(""), env, { fetchImpl: quiet.fetchImpl, now: new Date(later.getTime() + 10 * 60_000) });
+  assert.equal(quiet.calls.length, 0);
+});
+
+test("latest keeps GitHub's full answer when github.com names the same tag", async () => {
+  const env = { DB: fakeDb(), CACHE: fakeCache() };
+  await handle(latest(""), env, { fetchImpl: github().fetchImpl, now: NOW });
+  const res = await handle(latest(""), env, { fetchImpl: apiRefused("v0.3.1").fetchImpl, now: new Date(NOW.getTime() + 5 * 3600_000) });
+  const body = await res.json();
+  assert.equal(body.body, GITHUB.body);
+  assert.equal(body.assets.length, 1);
+});
+
+test("latest gives up an old answer past a few hours when GitHub cannot be asked at all, so the app asks GitHub itself", async () => {
+  const env = { DB: fakeDb(), CACHE: fakeCache() };
+  await handle(latest(""), env, { fetchImpl: github().fetchImpl, now: NOW });
+  const down = github({}, 500).fetchImpl;
+  assert.equal((await handle(latest(""), env, { fetchImpl: down, now: new Date(NOW.getTime() + 2.5 * 3600_000) })).status, 200);
+  assert.equal((await handle(latest(""), env, { fetchImpl: down, now: new Date(NOW.getTime() + 3.5 * 3600_000) })).status, 502);
+  // A redirect that names no release tag is no answer either.
+  for (const location of ["https://github.com/login", "https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/tag/not-a-version"]) {
+    assert.equal((await handle(latest(""), env, { fetchImpl: apiRefused("x", location).fetchImpl, now: new Date(NOW.getTime() + 4 * 3600_000) })).status, 502, location);
+  }
+  assert.equal((await handle(latest(""), { DB: fakeDb(), CACHE: fakeCache() }, { fetchImpl: apiRefused(undefined).fetchImpl, now: NOW })).status, 502);
 });
 
 test("latest says so when there is no release, or GitHub fails with nothing cached", async () => {

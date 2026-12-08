@@ -13,6 +13,9 @@ export const OSES = ["mac", "windows", "linux"];
 export const EVENTS = ["video_made", "video_failed"];
 export const MAX_BODY = 2048;
 export const CACHE_SECONDS = 3600;
+/** How old a kept answer may be and still be given when GitHub cannot be asked at all. Past it the app is told
+ * the counter cannot say (502), so it asks GitHub itself instead of hearing about a release that may be gone by. */
+export const STALE_SECONDS = 3 * 3600;
 
 /**
  * A version as the app sends it: "0.3.1", "v0.3.1", "0.3.1-beta.2". Bounded to a real release's shape (a major under
@@ -117,26 +120,71 @@ export function slimRelease(answer) {
 /**
  * The newest release, from the cache when it is under an hour old, else from GitHub. A cache is anything with
  * get(key) -> string|null and put(key, string, {expirationTtl}) (a KV namespace, or a Map-backed stand-in in tests);
- * without one, GitHub is asked every time. When GitHub fails, an older cached copy is used if there is one.
+ * without one, GitHub is asked every time.
+ *
+ * GitHub's API limits requests without a token by address, and a Worker shares its addresses with many others, so
+ * the API often refuses. Then the newest tag is read from github.com's own /releases/latest redirect, which has no
+ * such limit: the kept answer is given (and kept fresh) when it is that tag, else a release made from the tag alone,
+ * which is all the app reads. Only when both fail is a kept answer given, and only while it is under STALE_SECONDS
+ * old, so a release that has been replaced is never given as the newest for long.
  */
 export async function latestRelease({ cache, fetchImpl = fetch, now = Date.now(), repo = REPO, token }) {
   const cached = cache ? await cache.get("latest") : null;
   const parsed = cached ? safeParse(cached) : undefined;
   if (parsed && now - parsed.at < CACHE_SECONDS * 1000) return parsed.release;
+  const keep = async (release) => {
+    // Kept a day, so a GitHub outage still has an answer for a while; fresh for an hour.
+    if (cache) await cache.put("latest", JSON.stringify({ at: now, release }), { expirationTtl: 86_400 });
+    return release;
+  };
   try {
     const headers = { accept: "application/vnd.github+json", "user-agent": "opensourcebook-counter" };
     if (token) headers.authorization = `Bearer ${token}`;
     const answer = await fetchImpl(`https://api.github.com/repos/${repo}/releases/latest`, { headers });
     if (answer.status === 404) return null;
-    if (!answer.ok) return parsed?.release ?? undefined;
-    const release = slimRelease(await answer.json());
-    if (!release) return parsed?.release ?? undefined;
-    // Kept a day, so a GitHub outage still has an answer; fresh for an hour.
-    if (cache) await cache.put("latest", JSON.stringify({ at: now, release }), { expirationTtl: 86_400 });
-    return release;
+    if (answer.ok) {
+      const release = slimRelease(await answer.json());
+      if (release) return keep(release);
+    }
   } catch {
-    return parsed?.release ?? undefined;
+    // Read the tag from github.com below.
   }
+  const tag = await latestTag({ fetchImpl, repo });
+  if (tag) return keep(parsed?.release?.tag_name === tag ? parsed.release : releaseOfTag(repo, tag));
+  if (parsed && now - parsed.at < STALE_SECONDS * 1000) return parsed.release;
+  return undefined;
+}
+
+/** The newest release's tag from github.com's /releases/latest redirect, or undefined when it does not say. */
+export async function latestTag({ fetchImpl = fetch, repo = REPO }) {
+  try {
+    const answer = await fetchImpl(`https://github.com/${repo}/releases/latest`, {
+      method: "HEAD",
+      redirect: "manual",
+      headers: { "user-agent": "opensourcebook-counter" },
+    });
+    const location = answer.headers.get("location") ?? "";
+    const match = /\/releases\/tag\/([^/?#]+)$/.exec(location);
+    const tag = match ? decodeURIComponent(match[1]) : "";
+    return /^v?\d+\.\d+\.\d+(-(alpha|beta|rc)\.\d+)?$/.test(tag) ? tag : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A release made from its tag alone, every address on the repository's own GitHub pages: what the app reads is the tag. */
+export function releaseOfTag(repo, tag) {
+  return {
+    tag_name: tag,
+    name: tag.replace(/^v/, ""),
+    body: null,
+    html_url: `https://github.com/${repo}/releases/tag/${tag}`,
+    tarball_url: `https://api.github.com/repos/${repo}/tarball/${tag}`,
+    published_at: null,
+    draft: false,
+    prerelease: false,
+    assets: [],
+  };
 }
 
 function safeParse(text) {

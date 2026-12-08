@@ -38,7 +38,7 @@ Answers `200` with GitHub's latest release, cut down to a few fields (the app us
 }
 ```
 
-`404 {"error":"no_release"}` when there is no release yet. `502 {"error":"github_unavailable"}` when GitHub fails and nothing is cached. GitHub is asked at most once an hour (kept in KV); when GitHub fails, the last answer (up to a day old) is used.
+`404 {"error":"no_release"}` when there is no release yet. `502 {"error":"github_unavailable"}` when GitHub cannot say and nothing recent is kept; the app then asks GitHub itself. GitHub is asked at most once an hour (kept in KV). Its API limits requests without a token by address, and a Worker shares its addresses, so it often refuses: then the newest tag is read from the `Location` of `github.com/<repo>/releases/latest`, which has no such limit, and the answer is the kept one when it is that tag, else one made from the tag (no notes, no assets: the app reads only `tag_name`). Only when both fail is a kept answer given, and only while it is under three hours old, so a release that has been replaced is never given as the newest for long. A `GITHUB_TOKEN` secret (`npx wrangler secret put GITHUB_TOKEN`, a fine-grained token with no permissions beyond public read) lifts the API's limit, so full answers come back.
 
 Counted: one row per `(day, version, os)`. A version or system it does not know is counted as `other`. A version is a real release's shape only: a major from 0 to 9, a minor and patch from 0 to 99, and an optional `-alpha.N`, `-beta.N` or `-rc.N` (N under 100). Past the day's cap of new rows (below), a check is still answered and counted under `other`.
 
