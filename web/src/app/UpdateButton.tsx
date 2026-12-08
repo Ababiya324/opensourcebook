@@ -4,7 +4,7 @@ import { errorText } from "../api/errors";
 import { OutlineButton, PrimaryButton } from "../design/Buttons";
 import { Icon } from "../design/Icon";
 import { useDismiss } from "../design/useDismiss";
-import { splitReason, updateShown, useUpdates } from "./updatesSource";
+import { splitReason, updateFailed, updateShown, useUpdates } from "./updatesSource";
 import "./updates.css";
 import { t } from "../strings";
 
@@ -15,13 +15,14 @@ import { t } from "../strings";
 export function UpdateButton({ className }: { className?: string }) {
   const { view } = useUpdates();
   const [open, setOpen] = useState(false);
-  if (!updateShown(view)) return null;
+  if (!updateShown(view) && !updateFailed(view)) return null;
   const updating = view?.state === "updating";
-  const label = updating ? t("updateDialog.updating") : t("updateDialog.available");
+  const failed = updateFailed(view);
+  const label = updating ? t("updateDialog.updating") : failed ? t("updateDialog.updateFailed") : t("updateDialog.available");
   return (
     <>
-      <button type="button" className={`upd-btn${updating ? " busy" : ""}${className ? ` ${className}` : ""}`} aria-haspopup="dialog" title={label} onClick={() => setOpen(true)}>
-        <span className={updating ? "upd-spin" : "upd-dot"} aria-hidden="true" />
+      <button type="button" className={`upd-btn${updating ? " busy" : failed ? " fail" : ""}${className ? ` ${className}` : ""}`} aria-haspopup="dialog" title={label} onClick={() => setOpen(true)}>
+        <span className={updating ? "upd-spin" : failed ? "upd-dot fail" : "upd-dot"} aria-hidden="true" />
         <span className="upd-label">{label}</span>
       </button>
       {open && <UpdateDialog onClose={() => setOpen(false)} />}
@@ -41,6 +42,7 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
   const failed = view?.run?.state === "failed" ? view.run : undefined;
   // A copy that cannot take the update as it is says why instead, with no way round it.
   const blocked = !updating && view && !view.canUpdate && view.blocked ? view.blocked : undefined;
+  const failedOnly = Boolean(failed && !latest && !updating && !blocked);
   const checking = asking || view?.state === "checking";
 
   async function go() {
@@ -79,23 +81,23 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
     <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={box} className="upd-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <div className="upd-h">
-          <span className={`upd-tile${blocked ? " warn" : ""}`} aria-hidden="true">
-            <Icon name={blocked ? "alert" : "sparkle"} />
+          <span className={`upd-tile${failed && !updating ? " fail" : blocked ? " warn" : ""}`} aria-hidden="true">
+            <Icon name={(failed && !updating) || blocked ? "alert" : "sparkle"} />
           </span>
           <div className="upd-ht">
-            <h2 id={titleId}>{dialogTitle(latest?.label, Boolean(blocked))}</h2>
+            <h2 id={titleId}>{dialogTitle(latest?.label, Boolean(blocked), failedOnly)}</h2>
             {view && <p className="upd-sub">{t("updateDialog.youHave", { version: view.current })}</p>}
           </div>
           <button type="button" className="ib" aria-label={t("updateDialog.close")} onClick={onClose}>
             <Icon name="x" />
           </button>
         </div>
-        {blocked ? (
+        {blocked || failedOnly ? (
           <>
-            <Reason text={blocked} />
+            {blocked && <Reason text={blocked} />}
             {alerts}
             <div className="upd-acts">
-              {latest?.link && (
+              {blocked && latest?.link && (
                 <a className="upd-link upd-grow" href={latest.link} target="_blank" rel="noreferrer">
                   {t("updateDialog.seeNew")}
                   <Icon name="share" />
@@ -167,7 +169,8 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-function dialogTitle(label: string | undefined, blocked: boolean): string {
+function dialogTitle(label: string | undefined, blocked: boolean, failedOnly: boolean): string {
+  if (failedOnly) return t("updateDialog.titleFailed");
   if (!label) return t("updateDialog.titleBare");
   return blocked ? t("updateDialog.titleBlocked", { label }) : t("updateDialog.titleOut", { label });
 }

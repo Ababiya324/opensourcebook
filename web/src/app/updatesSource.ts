@@ -76,6 +76,11 @@ export function updateShown(view: UpdateView | undefined): boolean {
   return Boolean(view?.latest) && (view?.state === "available" || view?.state === "updating" || view?.state === "checking");
 }
 
+/** The last "Update and restart" did not finish. */
+export function updateFailed(view: UpdateView | undefined): boolean {
+  return view?.state !== "updating" && view?.run?.state === "failed";
+}
+
 /**
  * A reason this copy cannot update, as a short title and the rest: its first sentence when that is short and more
  * follows, else all of it with no title.

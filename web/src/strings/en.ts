@@ -104,6 +104,7 @@ export const en = {
   updateDialog: {
     updating: "Updating…",
     available: "Update available",
+    updateFailed: "Update failed",
     failedWith: "The last update, {at}, did not finish: {message}",
     failed: "The last update, {at}, did not finish.",
     youHave: "You have {version}",
@@ -121,6 +122,7 @@ export const en = {
     starting: "Starting…",
     updateRestart: "Update and restart",
     titleBare: "Open Sourcebook",
+    titleFailed: "The last update did not finish",
     titleBlocked: "{label} is out, but this copy can't update itself",
     titleOut: "Open Sourcebook {label} is out",
   },
@@ -597,6 +599,7 @@ export const en = {
     blocked: "Blocked",
     notOnThisBrowser: "Not on this browser",
     updateAvailable: "Update available",
+    updateFailed: "Update failed",
   },
   // Delete project: the question asked before a project is deleted
   deleteProject: {

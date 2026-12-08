@@ -38,9 +38,13 @@ export function UpdatesProvider({ children, source, reload = () => window.locati
   const heard = useCallback((next: UpdateView) => {
     setView(next);
     setError(undefined);
-    if (startedFrom.current !== undefined && next.state !== "updating" && next.current !== startedFrom.current) {
-      startedFrom.current = undefined;
-      latest.current.reload();
+    if (startedFrom.current !== undefined && next.state !== "updating") {
+      if (next.current !== startedFrom.current) {
+        startedFrom.current = undefined;
+        latest.current.reload();
+      } else if (next.run?.state === "failed") {
+        startedFrom.current = undefined;
+      }
     }
   }, []);
 
@@ -62,14 +66,16 @@ export function UpdatesProvider({ children, source, reload = () => window.locati
   }, [from, heard]);
 
   const state = view?.state;
+  const failedAt = view?.run?.state === "failed" ? view.run.at : undefined;
   useEffect(() => {
     if (!from) return;
+    void failedAt;
     const busy = state === "checking" || state === "updating" || startedFrom.current !== undefined;
     // The desktop app says each change itself; asking is only for a page that is not told.
     if (from.onChange && !busy) return;
     const timer = setInterval(() => void ask(), busy ? QUICK_MS : NOW_AND_THEN_MS);
     return () => clearInterval(timer);
-  }, [from, state, ask]);
+  }, [from, state, failedAt, ask]);
 
   const check = useCallback(async () => {
     if (!from) return;

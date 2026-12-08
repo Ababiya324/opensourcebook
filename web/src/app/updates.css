@@ -4,7 +4,9 @@
 .upd-btn:hover { filter: brightness(.97); }
 .upd-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .upd-btn.busy { background: var(--fill); color: var(--mutedText); padding-left: var(--space-12); }
+.upd-btn.fail { background: var(--dangerSoft); color: var(--danger); }
 .upd-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--primary); flex: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 25%, var(--primarySoft)); }
+.upd-dot.fail { background: var(--danger); box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 25%, var(--dangerSoft)); }
 .upd-spin { width: 12px; height: 12px; flex: none; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--borderStrong); border-top-color: var(--primary); animation: upd-turn 900ms linear infinite; }
 @keyframes upd-turn { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .upd-spin { animation: none; } }
@@ -18,6 +20,7 @@
 .upd-tile { flex: none; width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; background: var(--primarySoft); color: var(--primaryText); }
 .upd-tile .ico { width: 20px; height: 20px; }
 .upd-tile.warn { background: var(--accentSoft); color: var(--accentText); }
+.upd-tile.fail { background: var(--dangerSoft); color: var(--danger); }
 .upd-sub { margin: 0; color: var(--mutedText); font-size: var(--fs-caption); line-height: var(--lh-caption); }
 .upd-new { display: flex; flex-direction: column; gap: 10px; }
 .upd-lbl { font-size: var(--fs-label); line-height: var(--lh-label); font-weight: 600; color: var(--muted); }

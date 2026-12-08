@@ -7,7 +7,7 @@ import { Icon } from "../design/Icon";
 import { THEME_CHOICES, useTheme } from "../design/theme";
 import { usable } from "../project/providers";
 import { reminderState } from "../app/reminders";
-import { updateShown, useUpdates } from "../app/updatesSource";
+import { updateFailed, updateShown, useUpdates } from "../app/updatesSource";
 import { AdvancedSettings } from "./settings/AdvancedSettings";
 import { AppearanceSettings } from "./settings/AppearanceSettings";
 import { BackupsSection } from "./settings/BackupsSection";
@@ -106,7 +106,13 @@ function PhoneIndex() {
     ...(phone.data ? { phone: { text: phone.data.on ? t("settings.listening") : t("settings.off") } } : {}),
     reminders: { text: { on: t("settings.on"), off: t("settings.off"), blocked: t("settings.blocked"), unsupported: t("settings.notOnThisBrowser") }[reminderState()] },
     appearance: { text: THEME_CHOICES.find((c) => c.value === theme)?.label ?? "" },
-    ...(updates.view ? { updates: { text: updateShown(updates.view) ? t("settings.updateAvailable") : updates.view.current } } : {}),
+    ...(updates.view
+      ? {
+          updates: updateFailed(updates.view)
+            ? { text: t("settings.updateFailed"), warn: true }
+            : { text: updateShown(updates.view) ? t("settings.updateAvailable") : updates.view.current },
+        }
+      : {}),
   };
   return (
     <div className="settings sxp">

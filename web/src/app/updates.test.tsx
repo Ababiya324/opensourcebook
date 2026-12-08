@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -117,11 +117,57 @@ describe("updates inside the app", () => {
       throw new ApiError(409, "cannot_update", "There is no newer version to update to. Check for updates first.");
     });
     show({ source: source(failed, { apply }) });
-    await userEvent.click(await within(topBar()).findByRole("button", { name: "Update available" }));
+    await userEvent.click(await within(topBar()).findByRole("button", { name: "Update failed" }));
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByRole("alert")).toHaveTextContent("did not finish: The download was cut off.");
     await userEvent.click(within(dialog).getByRole("button", { name: "Update and restart" }));
     expect(await within(dialog).findByText("There is no newer version to update to. Check for updates first.")).toBeInTheDocument();
+  });
+
+  it("a failed update with no newer version left shows Update failed and explains why without Update and restart", async () => {
+    const failedOnly: UpdateView = { ...current, run: { state: "failed", at: "2026-11-30T11:00:00.000Z", message: "Could not build the web app." } };
+    show({ source: source(failedOnly) });
+    await userEvent.click(await within(topBar()).findByRole("button", { name: "Update failed" }));
+    const dialog = screen.getByRole("dialog", { name: "The last update did not finish" });
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("did not finish: Could not build the web app.");
+    expect(within(dialog).getByRole("button", { name: "Check again" })).toBeInTheDocument();
+    expect(within(dialog).getAllByRole("button", { name: "Close" }).length).toBeGreaterThanOrEqual(1);
+    expect(within(dialog).queryByRole("button", { name: "Update and restart" })).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/Open Sourcebook closes while it updates/)).not.toBeInTheDocument();
+  });
+
+  it("when Update and restart fails without changing the version, it shows Update failed, does not reload, and stops fast polling", async () => {
+    vi.useFakeTimers();
+    let now: UpdateView = available;
+    const reload = vi.fn();
+    const view = vi.fn(async () => now);
+    const apply = vi.fn(async (): Promise<UpdateView> => (now = { ...available, state: "updating", canUpdate: false }));
+    show({ source: source(available, { view, apply }), reload });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    fireEvent.click(within(topBar()).getByRole("button", { name: "Update available" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Update and restart" }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(within(topBar()).getByRole("button", { name: "Updating…" })).toBeInTheDocument();
+
+    now = { ...current, run: { state: "failed", at: "2026-11-30T11:05:00.000Z", message: "The build failed." } };
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_000);
+    });
+
+    expect(reload).not.toHaveBeenCalled();
+    expect(within(topBar()).getByRole("button", { name: "Update failed" })).toBeInTheDocument();
+    const dialog = screen.getByRole("dialog", { name: "The last update did not finish" });
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("did not finish: The build failed.");
+
+    const callsAfterFailure = view.mock.calls.length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(view).toHaveBeenCalledTimes(callsAfterFailure);
   });
 
   it("once the update is done and the new version answers, the page loads again from it", async () => {

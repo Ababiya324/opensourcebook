@@ -105,6 +105,7 @@ export const fr: Translation = {
   updateDialog: {
     updating: "Mise à jour…",
     available: "Mise à jour disponible",
+    updateFailed: "Échec de la mise à jour",
     failedWith: "La dernière mise à jour, {at}, ne s’est pas terminée : {message}",
     failed: "La dernière mise à jour, {at}, ne s’est pas terminée.",
     youHave: "Vous avez la version {version}",
@@ -122,6 +123,7 @@ export const fr: Translation = {
     starting: "Démarrage…",
     updateRestart: "Mettre à jour et redémarrer",
     titleBare: "Open Sourcebook",
+    titleFailed: "La dernière mise à jour ne s’est pas terminée",
     titleBlocked: "{label} est disponible, mais cette copie ne peut pas se mettre à jour toute seule",
     titleOut: "Open Sourcebook {label} est disponible",
   },
@@ -598,6 +600,7 @@ export const fr: Translation = {
     blocked: "Bloqué",
     notOnThisBrowser: "Indisponible sur ce navigateur",
     updateAvailable: "Mise à jour disponible",
+    updateFailed: "Échec de la mise à jour",
   },
   // Delete project: the question asked before a project is deleted
   deleteProject: {

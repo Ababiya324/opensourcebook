@@ -499,9 +499,9 @@ export async function runJob(job: UpdateJob, deps: { step?: Step; env?: NodeJS.P
   const command = join(job.root, "cli", "opensourcebook.mjs");
   const running = deps.running ?? (() => findLauncher(job.home) !== undefined);
   const open = async () => (await step(process.execPath, [command, "open", "--json"], opening(env))).code === 0;
-  const failed = async (message: string) => {
+  const failed = async (message: string, options: { restart?: boolean } = {}) => {
     writeRun(job.home, { state: "failed", at: now(), message });
-    if (!running()) {
+    if (options.restart !== false && !running()) {
       const back = await step(process.execPath, [command, "start", "--background", "--json"], env);
       if (back.code === 0) await open();
     }
@@ -510,13 +510,28 @@ export async function runJob(job: UpdateJob, deps: { step?: Step; env?: NodeJS.P
 
   if (job.kind === "clone") {
     const r = await step(process.execPath, [command, "update", "--json"], env);
-    const answer = lastJson<{ ok?: boolean; updated?: boolean; restarted?: boolean; to?: string; error?: { message?: string } }>(r.out);
+    const answer = lastJson<{ ok?: boolean; updated?: boolean; restarted?: boolean; to?: string; message?: string; failed?: string[]; error?: { message?: string } }>(r.out);
     if (!answer || answer.ok !== true) return failed(answer?.error?.message ?? lastLine(r.err) ?? "The update gave no reason.");
+    if (r.code !== 0) {
+      const reason =
+        answer.message ??
+        answer.error?.message ??
+        (answer.failed?.length ? `Updated to ${answer.to ?? "the new version"}, but could not finish installing ${answer.failed.join(", ")}.` : undefined) ??
+        (answer.restarted === false ? `Updated to ${answer.to ?? "the new version"}, but Open Sourcebook did not start again. Start it with "opensourcebook start".` : undefined) ??
+        lastLine(r.err) ??
+        "The update did not finish.";
+      if (answer.restarted === true) {
+        const done = await failed(reason, { restart: false });
+        await open();
+        return done;
+      }
+      return failed(reason, { restart: answer.restarted !== false });
+    }
     clearRun(job.home);
     if (answer.updated !== true) return { ok: true, message: "Already up to date." };
     if (!answer.restarted) {
       const back = await step(process.execPath, [command, "start", "--background", "--json"], env);
-      if (back.code !== 0) return failed(`Updated to ${answer.to ?? "the new version"}, but Open Sourcebook did not start again. Start it with "opensourcebook start".`);
+      if (back.code !== 0) return failed(`Updated to ${answer.to ?? "the new version"}, but Open Sourcebook did not start again. Start it with "opensourcebook start".`, { restart: false });
     }
     await open();
     return { ok: true, message: `Updated to ${answer.to ?? "the new version"}.` };
@@ -530,7 +545,7 @@ export async function runJob(job: UpdateJob, deps: { step?: Step; env?: NodeJS.P
   clearRun(job.home);
   if (!running()) {
     const back = await step(process.execPath, [command, "start", "--background", "--json"], env);
-    if (back.code !== 0) return failed('Updated, but Open Sourcebook did not start again. Start it with "opensourcebook".');
+    if (back.code !== 0) return failed('Updated, but Open Sourcebook did not start again. Start it with "opensourcebook".', { restart: false });
   }
   await open();
   return { ok: true, message: "Updated." };

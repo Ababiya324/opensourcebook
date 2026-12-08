@@ -106,6 +106,7 @@ export const ptBR: Translation = {
   updateDialog: {
     updating: "Atualizando…",
     available: "Atualização disponível",
+    updateFailed: "Falha na atualização",
     failedWith: "A última atualização, {at}, não terminou: {message}",
     failed: "A última atualização, {at}, não terminou.",
     youHave: "Você tem a versão {version}",
@@ -123,6 +124,7 @@ export const ptBR: Translation = {
     starting: "Iniciando…",
     updateRestart: "Atualizar e reiniciar",
     titleBare: "Open Sourcebook",
+    titleFailed: "A última atualização não terminou",
     titleBlocked: "{label} foi lançada, mas esta cópia não consegue atualizar sozinha",
     titleOut: "Open Sourcebook {label} foi lançado",
   },
@@ -599,6 +601,7 @@ export const ptBR: Translation = {
     blocked: "Bloqueado",
     notOnThisBrowser: "Indisponível neste navegador",
     updateAvailable: "Atualização disponível",
+    updateFailed: "Falha na atualização",
   },
   // Delete project: the question asked before a project is deleted
   deleteProject: {

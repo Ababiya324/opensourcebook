@@ -352,6 +352,64 @@ test("Update and restart on a clone that refuses (its own changes): nothing is c
   assert.equal(run.message, "This copy has changes of its own.");
 });
 
+test("Update and restart on a clone when update exits 1 after restarting (unfinished install): records failure, opens the browser, and does not clear update.json", async () => {
+  const home = folder("job");
+  const message = 'Engine could not be installed; npm\'s own words are in /tmp/install-engine.log. "opensourcebook start" tries again.';
+  const { step, ran } = steps({
+    "update --json": { code: 1, out: { ok: true, updated: true, restarted: true, to: "ab12cd3 of 2026-12-01", failed: ["engine"], message } },
+  });
+  const done = await runJob({ kind: "clone", root: "/copy", home }, { step, env: {}, running: () => true });
+  assert.deepEqual(done, { ok: false, message });
+  assert.doesNotMatch(done.message, /^Updated to /);
+  assert.deepEqual(ran, ["update --json", "open --json"]);
+  assert.equal(existsSync(join(home, UPDATE_RUN_FILE)), true);
+  const run = JSON.parse(readFileSync(join(home, UPDATE_RUN_FILE), "utf8"));
+  assert.equal(run.state, "failed");
+  assert.equal(run.message, message);
+});
+
+test("Update and restart on a clone when update exits 1 because restart failed: records failure and does not retry start", async () => {
+  const home = folder("job");
+  const message = 'Open Sourcebook was running and was stopped, but did not start again (port 9500 is in use). Start it with "opensourcebook start".';
+  const { step, ran } = steps({
+    "update --json": { code: 1, out: { ok: true, updated: true, restarted: false, to: "ab12cd3 of 2026-12-01", message } },
+  });
+  const done = await runJob({ kind: "clone", root: "/copy", home }, { step, env: {}, running: () => false });
+  assert.deepEqual(done, { ok: false, message });
+  assert.deepEqual(ran, ["update --json"]);
+  const run = JSON.parse(readFileSync(join(home, UPDATE_RUN_FILE), "utf8"));
+  assert.equal(run.state, "failed");
+  assert.equal(run.message, message);
+});
+
+test("Update and restart on a clone when update exits 1 while already up to date (unfinished install): records failure and restarts if nothing runs", async () => {
+  const home = folder("job");
+  const message = "Engine could not be installed.";
+  const { step, ran } = steps({
+    "update --json": { code: 1, out: { ok: true, updated: false, message } },
+  });
+  const done = await runJob({ kind: "clone", root: "/copy", home }, { step, env: {}, running: () => false });
+  assert.deepEqual(done, { ok: false, message });
+  assert.deepEqual(ran, ["update --json", "start --background --json", "open --json"]);
+  const run = JSON.parse(readFileSync(join(home, UPDATE_RUN_FILE), "utf8"));
+  assert.equal(run.state, "failed");
+  assert.equal(run.message, message);
+});
+
+test("Update and restart on a clone when update exits 1 without a message: falls back to a plain failure notice", async () => {
+  const home = folder("job");
+  const { step, ran } = steps({
+    "update --json": { code: 1, out: { ok: true, updated: true, restarted: true, to: "ab12cd3" } },
+  });
+  const done = await runJob({ kind: "clone", root: "/copy", home }, { step, env: {}, running: () => true });
+  assert.equal(done.ok, false);
+  assert.equal(done.message, "The update did not finish.");
+  assert.deepEqual(ran, ["update --json", "open --json"]);
+  const run = JSON.parse(readFileSync(join(home, UPDATE_RUN_FILE), "utf8"));
+  assert.equal(run.state, "failed");
+  assert.equal(run.message, "The update did not finish.");
+});
+
 test("Update and restart on the one-line install: the install's own update, then the browser; when it fails with nothing running, Open Sourcebook starts again as it was", async () => {
   const { home } = installed();
   const own = `${join(home, "launcher", "bin", "opensourcebook.mjs")}`;

@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -18,6 +18,7 @@ import { recordInstall, type InstallEnd } from "../install.ts";
 import { stubNpm } from "./stub-npm.ts";
 import { processStart, writeRunning } from "../record.ts";
 import { NEWER_LINE, checkForNewer, ifKnown, logSize, newerFrom, newerSaidSince, parseChanges, safeUrl } from "../update.ts";
+import { UPDATE_RUN_FILE, writeRun } from "../updates.ts";
 
 const base = realpathSync(mkdtempSync(join(tmpdir(), "opensourcebook-update-")));
 after(() => rmSync(base, { recursive: true, force: true }));
@@ -276,6 +277,107 @@ test("a running Open Sourcebook is stopped before the files change and started a
   assert.equal(git(copy, "rev-parse", "HEAD"), tip);
   assert.equal(answer.data.restarted, true);
   assert.match(answer.text, /stopped and started again with the new version.*http:\/\/127\.0\.0\.1:9503/);
+});
+
+test("when an install, disk-full or restart does not finish, update exits 1, reports failed and message in JSON, and leaves update.json alone", async () => {
+  const { seed, copy } = setUp();
+  publish(seed);
+  const home = join(copy, ".opensourcebook");
+  const runFile = join(home, UPDATE_RUN_FILE);
+  writeRun(home, { state: "failed", at: "2026-12-01T00:00:00.000Z", message: "earlier" });
+  const answer = await runUpdate(ctxFor(copy), hooks({ engine: "failed" }));
+  assert.equal(answer.exit, 1);
+  assert.equal(answer.data.updated, true);
+  assert.deepEqual(answer.data.failed, ["engine"]);
+  assert.match(String(answer.data.message), /Engine could not be installed; npm's own words are in .*install-engine\.log/);
+  assert.equal(existsSync(runFile), true);
+  assert.equal(JSON.parse(readFileSync(runFile, "utf8")).message, "earlier");
+
+  const full = setUp();
+  publish(full.seed);
+  const fullHome = join(full.copy, ".opensourcebook");
+  const fullRunFile = join(fullHome, UPDATE_RUN_FILE);
+  writeRun(fullHome, { state: "failed", at: "2026-12-01T00:00:00.000Z", message: "earlier" });
+  const fullAnswer = await runUpdate(ctxFor(full.copy), hooks({ engine: "disk-full" }));
+  assert.equal(fullAnswer.exit, 1);
+  assert.equal(fullAnswer.data.updated, true);
+  assert.deepEqual(fullAnswer.data.failed, ["engine"]);
+  assert.match(String(fullAnswer.data.message), /^The disk is full.*could not finish installing Engine\./);
+  assert.equal(JSON.parse(readFileSync(fullRunFile, "utf8")).message, "earlier");
+
+  const second = setUp();
+  publish(second.seed);
+  const secondHome = join(second.copy, ".opensourcebook");
+  const secondRunFile = join(secondHome, UPDATE_RUN_FILE);
+  writeRunning(secondHome, { pid: process.pid, startedAt: processStart(process.pid), url: "http://127.0.0.1:9503", ports: { [PROGRAMS[0]!.id]: 9500, web: 9503 }, ready: true, children: [] });
+  writeRun(secondHome, { state: "failed", at: "2026-12-01T00:00:00.000Z", message: "earlier" });
+  const startFail = hooks();
+  startFail.start = async () => ({ ok: false, why: "port 9500 is in use" });
+  const stopped = await runUpdate(ctxFor(second.copy), startFail);
+  assert.equal(stopped.exit, 1);
+  assert.equal(stopped.data.updated, true);
+  assert.equal(stopped.data.restarted, false);
+  assert.equal(stopped.data.failed, undefined);
+  assert.match(String(stopped.data.message), /did not start again \(port 9500 is in use\)/);
+  assert.equal(existsSync(secondRunFile), true);
+  assert.equal(JSON.parse(readFileSync(secondRunFile, "utf8")).message, "earlier");
+});
+
+test("an already-up-to-date run finishing an earlier install that fails or hits disk-full exits 1 and reports failed and message in JSON", async () => {
+  const { seed, copy } = setUp();
+  publishWeb(seed);
+  await runUpdate(ctxFor(copy), hooks({ web: "failed" }));
+  const home = join(copy, ".opensourcebook");
+  const runFile = join(home, UPDATE_RUN_FILE);
+
+  writeRun(home, { state: "failed", at: "2026-12-01T00:00:00.000Z", message: "earlier" });
+  const again = await runUpdate(ctxFor(copy), hooks({ web: "failed" }));
+  assert.equal(again.exit, 1);
+  assert.equal(again.data.updated, false);
+  assert.deepEqual(again.data.failed, ["web"]);
+  assert.match(String(again.data.message), /Web app could not be installed; npm's own words are in .*install-web\.log/);
+  assert.equal(JSON.parse(readFileSync(runFile, "utf8")).message, "earlier");
+
+  const full = await runUpdate(ctxFor(copy), hooks({ web: "disk-full" }));
+  assert.equal(full.exit, 1);
+  assert.equal(full.data.updated, false);
+  assert.deepEqual(full.data.failed, ["web"]);
+  assert.match(String(full.data.message), /^The disk is full.*could not finish installing Web app\./);
+  assert.equal(JSON.parse(readFileSync(runFile, "utf8")).message, "earlier");
+});
+
+test("a clean update or already-up-to-date run clears a stale update.json, while --check and unfinished running copies leave it alone", async () => {
+  const { seed, copy } = setUp();
+  const home = join(copy, ".opensourcebook");
+  const runFile = join(home, UPDATE_RUN_FILE);
+  publish(seed);
+  writeRun(home, { state: "failed", at: "2026-12-01T00:00:00.000Z", message: "earlier" });
+
+  await runUpdate(ctxFor(copy, { check: true }), hooks());
+  assert.equal(existsSync(runFile), true, "--check with an update available leaves update.json alone");
+
+  const updated = await runUpdate(ctxFor(copy), hooks());
+  assert.equal(updated.exit, 0);
+  assert.equal(updated.data.failed, undefined);
+  assert.equal(updated.data.message, undefined);
+  assert.equal(existsSync(runFile), false, "a clean update clears update.json");
+
+  writeRun(home, { state: "failed", at: "2026-12-01T00:00:00.000Z", message: "stale" });
+  await runUpdate(ctxFor(copy, { check: true }), hooks());
+  assert.equal(existsSync(runFile), true, "--check when already up to date leaves update.json alone");
+
+  const current = await runUpdate(ctxFor(copy), hooks());
+  assert.equal(current.data.updated, false);
+  assert.equal(existsSync(runFile), false, "an already-up-to-date update clears update.json");
+
+  // While running with missing packages left from an earlier failure, an already-up-to-date check skips installs and keeps update.json.
+  publishWeb(seed);
+  await runUpdate(ctxFor(copy), hooks({ web: "failed" }));
+  writeRunning(home, { pid: process.pid, startedAt: processStart(process.pid), url: "http://127.0.0.1:9503", ports: { [PROGRAMS[0]!.id]: 9500, web: 9503 }, ready: true, children: [] });
+  writeRun(home, { state: "failed", at: "2026-12-01T00:00:00.000Z", message: "unfinished web" });
+  const runningUnfinished = await runUpdate(ctxFor(copy), hooks());
+  assert.equal(runningUnfinished.data.updated, false);
+  assert.equal(existsSync(runFile), true, "keeps update.json while packages remain missing on a running copy");
 });
 
 test("restartFlags keeps the usual ports when Open Sourcebook was on them", () => {
