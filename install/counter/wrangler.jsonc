@@ -17,14 +17,14 @@
       "binding": "DB",
       "database_name": "opensourcebook-counter",
       // From `npx wrangler d1 create opensourcebook-counter`.
-      "database_id": "REPLACE_WITH_D1_DATABASE_ID"
+      "database_id": "bd808187-1434-437b-ab88-2de77a702c6b"
     }
   ],
   "kv_namespaces": [
     {
       "binding": "CACHE",
       // From `npx wrangler kv namespace create opensourcebook-counter-cache`.
-      "id": "REPLACE_WITH_KV_NAMESPACE_ID"
+      "id": "67145bc61f8c4f28961f5a2ccf81d0bf"
     }
   ],
   "vars": {
