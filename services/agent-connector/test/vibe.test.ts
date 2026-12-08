@@ -88,7 +88,7 @@ test("what it says about itself: not installed, or its version and how it answer
   assert.deepEqual(await adapter.info(), { installed: false });
   assert.equal(adapter.signIn, "/nonexistent/vibe --setup");
   assert.equal(adapter.signInCommand, undefined, "its setup asks in a terminal");
-  assert.deepEqual(adapter.signInAcp!(), { bin: "/nonexistent/vibe-acp", args: [], methodId: "browser-auth" }, "its browser sign-in through its own protocol program, installed beside it");
+  assert.deepEqual(adapter.signInAcp!(), { bin: join("/nonexistent", "vibe-acp"), args: [], methodId: "browser-auth" }, "its browser sign-in through its own protocol program, installed beside it");
   assert.equal(adapter.maker, "mistral");
   assert.deepEqual(adapter.models!.map((m) => [m.id, m.tier]), [["mistral-medium-3.5", "balanced"], ["mistral-large-4-0", "strong"]]);
   assert.deepEqual(adapter.defaultModels, { chat: "mistral-medium-3.5" });

@@ -212,7 +212,7 @@ test("the sign-in button starts the agents' own sign-in where it finishes in the
   // Gemini CLI's and Mistral Vibe's go through their own Agent Client Protocol programs.
   const more = createDefaultAgents({ gemini: "/opt/gemini", vibe: "/opt/vibe" });
   assert.deepEqual(more.get("gemini")!.signInAcp!(), { bin: "/opt/gemini", args: ["--acp"], methodId: "oauth-personal" });
-  assert.deepEqual(more.get("vibe")!.signInAcp!(), { bin: "/opt/vibe-acp", args: [], methodId: "browser-auth" });
+  assert.deepEqual(more.get("vibe")!.signInAcp!(), { bin: join("/opt", "vibe-acp"), args: [], methodId: "browser-auth" });
   for (const other of ["antigravity", "qwen"]) {
     const a = agents.get(other)!;
     assert.equal(a.signInChoices ?? a.signInAcp, undefined, `${other} asks something in a terminal, so it keeps the terminal line`);
