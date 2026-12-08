@@ -4,12 +4,11 @@
  * up. Every way it stops says why, with the time, on the screen and in `.opensourcebook/logs/stops.log`, so an Open Sourcebook that stopped
  * explains itself afterwards.
  */
-import { spawn } from "node:child_process";
 import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { launchArgs } from "./build.ts";
 import { releasePorts } from "./ports.ts";
-import { askOwnWindow, OpenCodes, openAddress, OWN_WINDOW_ENV } from "./opener.ts";
+import { askOwnWindow, OpenCodes, openAddress, openInBrowser, OWN_WINDOW_ENV } from "./opener.ts";
 import { ApiKeys } from "./apikey.ts";
 import { setupChecker } from "./check.ts";
 import { BackupSchedule } from "./backups.ts";
@@ -46,19 +45,6 @@ export const RESTARTS: RestartPolicy = { max: 4, windowMs: 10 * 60_000, backoffM
 
 const pad = (s: string, n: number) => s + " ".repeat(Math.max(1, n - s.length));
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-function openInBrowser(target: string): boolean {
-  const [command, args] = process.platform === "darwin" ? ["open", [target]] : process.platform === "win32" ? ["cmd", ["/c", "start", "", target]] : ["xdg-open", [target]];
-  try {
-    const child = spawn(command as string, args as string[], { stdio: "ignore", detached: true, windowsHide: true });
-    child.on("error", () => undefined);
-    child.unref();
-    return true;
-  } catch {
-    // No browser to open; the address is printed anyway.
-    return false;
-  }
-}
 
 /** A word for how a process ended. */
 const howEnded = (code: number | null, signal: NodeJS.Signals | null) => (signal ? `signal ${signal}` : `exit code ${code}`);

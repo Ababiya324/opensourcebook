@@ -58,7 +58,7 @@ import { MCP_SERVER } from "../names.ts";
 import { heardLimit } from "./limit.ts";
 import { marks } from "./marks.ts";
 import { agentEnv, allLines, firstLine, ownToolLine, Remembered, run, saidOf, stop, toolkitReads } from "./process.ts";
-import type { AgentAdapter, AgentEffort, AgentInfo, AgentModel, Problem, RunningTurn, TurnEnd, TurnSpec } from "./types.ts";
+import type { AgentAdapter, AgentEffort, AgentInfo, AgentModel, Problem, RunningTurn, SignInChoice, TurnEnd, TurnSpec } from "./types.ts";
 
 /** Kept here too for the tests that read it from OpenCode's adapter. */
 export { linksOut };
@@ -100,6 +100,8 @@ export function openCodeAdapter(options: OpenCodeOptions = {}): AgentAdapter {
     label: "OpenCode",
     mark: marks.opencode,
     signIn: `${name} auth login`,
+    // Its sign-ins that finish in the browser with nothing typed back, one per account it can use (`auth login`, 2.4.1).
+    signInChoices: openCodeSignIns(where),
     // From its own install page.
     install: { command: "curl -fsSL https://opencode.ai/v2/install | bash", url: "https://opencode.ai/docs" },
     filesOnly: { note: OPENCODE_FILES },
@@ -124,6 +126,27 @@ export function openCodeAdapter(options: OpenCodeOptions = {}): AgentAdapter {
       return runOpenCode(where(), spec, box ? { box } : {});
     },
   };
+}
+
+/**
+ * OpenCode's own sign-ins, as `opencode auth login <integration> --method <id>` takes them (2.4.1: its integrations and
+ * their methods, read in the program). Without a terminal each prints its page's address (and, for a device sign-in,
+ * the code to enter on that page) and waits until the person has finished there; it opens no browser itself then, so
+ * the launcher does (`printsOnly`). Its method that wants a code pasted back, and its API key method, need a terminal
+ * and are not here. GitHub Copilot's asks which GitHub first, answered here as github.com; GitHub Enterprise stays in
+ * the terminal. `--standalone` leaves no background server of its own running after.
+ */
+export function openCodeSignIns(where: () => string): SignInChoice[] {
+  const way = (id: string, label: string, integration: string, method: string, more: string[] = []): SignInChoice => ({
+    id,
+    label,
+    command: () => ({ bin: where(), args: ["auth", "login", integration, "--method", method, ...more, "--standalone"], printsOnly: true }),
+  });
+  return [
+    way("opencode", "OpenCode account", "opencode", "device"),
+    way("chatgpt", "ChatGPT", "openai", "chatgpt-browser"),
+    way("github-copilot", "GitHub Copilot", "github-copilot", "device", ["--answer", "deploymentType=github.com"]),
+  ];
 }
 
 /** What a caller adds to a turn of OpenCode: settings of its own for this run, and more of the environment. */

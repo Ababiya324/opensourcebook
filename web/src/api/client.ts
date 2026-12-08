@@ -655,8 +655,9 @@ export class ApiClient {
   agentSignIn(id: string): Promise<AgentSignInState> {
     return this.request("GET", `/launcher/agents/${enc(id)}/sign-in`);
   }
-  startAgentSignIn(id: string): Promise<AgentSignInState> {
-    return this.request("POST", `/launcher/agents/${enc(id)}/sign-in`);
+  /** `choice`: the way picked, one of the state's `choices`, when the agent offers several. */
+  startAgentSignIn(id: string, choice?: string): Promise<AgentSignInState> {
+    return this.request("POST", `/launcher/agents/${enc(id)}/sign-in`, choice === undefined ? {} : { json: { choice } });
   }
 
   // Installing an agent with its own install line, after the person said yes: the launcher runs it (cli/agent-install.ts), through the proxy. Only this computer reaches it.

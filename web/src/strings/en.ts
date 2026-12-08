@@ -298,6 +298,13 @@ export const en = {
     didNotOpen: "The browser did not open?",
     openPage: "Open the sign-in page",
     signedIn: "Signed in. Checking…",
+    pick: "Pick the account {name} should use. Your browser opens to sign in.",
+    pickAgain: "Pick an account to try again.",
+    signInWith: "Sign in with {label}",
+    finishWithCode: "Enter the code below on the sign-in page; this page notices by itself.",
+    enterCode: "Your code for the sign-in page:",
+    codeLabel: "Sign-in code",
+    copyCode: "Copy the code",
   },
   // Setup and Settings > Providers: the Install button of an agent that is not on this computer
   installStep: {

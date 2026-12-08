@@ -1331,11 +1331,15 @@ export interface ApiKeyView {
 
 export type VoiceInstallState = { voice: string } & ({ state: "idle" } | { state: "installing"; since: string } | { state: "done" } | { state: "failed"; message: string });
 
-/** Signing in to an agent from the setup screen, as the launcher runs it (cli/signin.ts). `unsupported`: its sign-in needs a terminal. */
-export type AgentSignInState = { agent: string } & (
+/**
+ * Signing in to an agent from the setup screen, as the launcher runs it (cli/signin.ts). `unsupported`: its sign-in needs
+ * a terminal. `choices`: the ways to sign in when it offers several (one per account it can use), one of which is picked.
+ * `code`: what its sign-in said to enter on the sign-in page.
+ */
+export type AgentSignInState = { agent: string; choices?: { id: string; label: string }[] } & (
   | { state: "idle" }
   | { state: "unsupported" }
-  | { state: "waiting"; since: string; url?: string }
+  | { state: "waiting"; since: string; url?: string; code?: string; choice?: string }
   | { state: "done" }
   | { state: "failed"; message: string }
 );

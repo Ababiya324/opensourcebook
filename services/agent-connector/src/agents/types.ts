@@ -197,6 +197,30 @@ export function installForPlatform(install: AgentInstall, platform: NodeJS.Platf
     return command ? { command, url: install.url } : { url: install.url };
 }
 
+/**
+ * A program that starts an agent's own sign-in. `printsOnly` is set when, run without a terminal, it only prints the
+ * sign-in page's address and waits, so the launcher opens that page in the person's browser itself.
+ */
+export interface SignInCommand {
+  bin: string;
+  args: string[];
+  printsOnly?: boolean;
+}
+
+/** One way to sign in to an agent, of several: its id, its name on screen ("ChatGPT"), and the command that starts it. */
+export interface SignInChoice {
+  readonly id: string;
+  readonly label: string;
+  readonly command: () => SignInCommand;
+}
+
+/** An agent's Agent Client Protocol program, and the id of its sign-in method there. */
+export interface SignInAcp {
+  bin: string;
+  args: string[];
+  methodId: string;
+}
+
 export interface AgentAdapter {
   readonly id: string;
   /** The name on screen. */
@@ -238,7 +262,20 @@ export interface AgentAdapter {
    * agent whose sign-in finishes by itself in the person's browser, so nothing is typed back anywhere. Open Sourcebook
    * only starts it (the launcher's sign-in button); the sign-in is the agent's own and its login is never read.
    */
-  readonly signInCommand?: () => { bin: string; args: string[] };
+  readonly signInCommand?: () => SignInCommand;
+  /**
+   * The ways to sign in to it without a terminal when there are several and the person picks one (an agent that signs in
+   * to one of several accounts): each with its own id, its name on screen and the command for it, as `signInCommand`
+   * says. Only ways that finish in the browser with nothing typed back anywhere; the launcher shows one button for each.
+   */
+  readonly signInChoices?: readonly SignInChoice[];
+  /**
+   * How to sign in to it through its own Agent Client Protocol program: the program and arguments that start it, and the
+   * id of its own sign-in method there, one that opens the person's browser and answers once they have signed in. The
+   * launcher only asks it to sign in (`initialize`, then `authenticate`) and stops it after the answer; the agent keeps
+   * what it signed in with itself.
+   */
+  readonly signInAcp?: () => SignInAcp;
   /**
    * How to install it, from its own documentation: its install page, and the one-line command that page gives for
    * this kind of computer when it gives one. Shown in its "How to connect"; never run by the connector.

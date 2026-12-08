@@ -13,9 +13,10 @@ export interface Spawned {
 
 /**
  * Starts `bin` with `args`. `onLine` gets each line it writes to stdout; `onOutput` gets stdout as it comes, for a
- * question a CLI asks without ending the line.
+ * question a CLI asks without ending the line; `onErrLine` gets each line it writes to stderr. Its input is ended at
+ * once (after `stdin`, when given) unless `keepStdin` is set, for a program that is talked to while it runs.
  */
-export function run(bin: string, args: string[], options: { cwd?: string; stdin?: string; onLine?: (line: string) => void; onOutput?: (chunk: string) => void; env?: NodeJS.ProcessEnv }): Spawned {
+export function run(bin: string, args: string[], options: { cwd?: string; stdin?: string; keepStdin?: boolean; onLine?: (line: string) => void; onErrLine?: (line: string) => void; onOutput?: (chunk: string) => void; env?: NodeJS.ProcessEnv }): Spawned {
   const env = toolkitEnv(options.env ?? agentEnv());
   // On Windows an agent npm installed is a .cmd file, started here through the script it runs (command.ts).
   const command = commandFor(bin, args, env);
@@ -36,13 +37,24 @@ export function run(bin: string, args: string[], options: { cwd?: string; stdin?
     }
   });
   child.stderr?.setEncoding("utf8");
+  let errBuffer = "";
   child.stderr?.on("data", (chunk: string) => {
     // Kept short: only for telling a failure apart, never forwarded.
     if (stderr.length < 8_000) stderr += chunk;
+    if (!options.onErrLine) return;
+    errBuffer += chunk;
+    let newline = errBuffer.indexOf("\n");
+    while (newline >= 0) {
+      const line = errBuffer.slice(0, newline).trim();
+      errBuffer = errBuffer.slice(newline + 1);
+      if (line) options.onErrLine(line);
+      newline = errBuffer.indexOf("\n");
+    }
+    if (errBuffer.length > 64_000) errBuffer = "";
   });
   child.stdin?.on("error", () => undefined);
   if (options.stdin !== undefined) child.stdin?.end(options.stdin);
-  else child.stdin?.end();
+  else if (!options.keepStdin) child.stdin?.end();
   const exited = new Promise<{ code: number | null; stderr: string; missing: boolean }>((resolve) => {
     child.on("error", (error: NodeJS.ErrnoException) => {
       if (error.code === "ENOENT") missing = true;
@@ -50,6 +62,7 @@ export function run(bin: string, args: string[], options: { cwd?: string; stdin?
     });
     child.on("close", (code) => {
       if (buffer.trim()) options.onLine?.(buffer.trim());
+      if (errBuffer.trim()) options.onErrLine?.(errBuffer.trim());
       resolve({ code, stderr, missing });
     });
   });

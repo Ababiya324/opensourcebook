@@ -59,6 +59,48 @@ describe("signing in from the agent step", () => {
     expect(engine.calls.filter((c) => c.method === "POST")).toHaveLength(1);
   });
 
+  it("offers one button per account when the agent can use several, and starts only the one picked", async () => {
+    const choices = [{ id: "opencode", label: "OpenCode account" }, { id: "chatgpt", label: "ChatGPT" }];
+    const engine = open(
+      launcher([{ agent: "claude", choices, state: "idle" }, { agent: "claude", choices, state: "waiting", since, choice: "chatgpt" }], { agent: "claude", choices, state: "waiting", since, choice: "chatgpt" }),
+    );
+    expect(await screen.findByText("Pick the account Claude Code should use. Your browser opens to sign in.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign in with OpenCode account" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Sign in" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Sign in with ChatGPT" }));
+    const posts = engine.calls.filter((c) => c.method === "POST");
+    expect(posts).toHaveLength(1);
+    expect(posts[0]!.body).toEqual({ choice: "chatgpt" });
+    expect(await screen.findByRole("button", { name: "Waiting for your browser…" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /Sign in with/ })).not.toBeInTheDocument();
+  });
+
+  it("shows the ways again to try once more when the one picked failed", async () => {
+    const choices = [{ id: "opencode", label: "OpenCode account" }, { id: "chatgpt", label: "ChatGPT" }];
+    const failed: AgentSignInState = { agent: "claude", choices, state: "failed", message: "The sign-in did not finish. You can run `opencode auth login` in a terminal instead." };
+    open(launcher([failed]));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The sign-in did not finish.");
+    expect(screen.getByText("Pick an account to try again.")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /^Sign in with / })).toHaveLength(2);
+  });
+
+  it("shows a code to enter on the sign-in page large, with a Copy button and the page's link beside it", async () => {
+    const waiting: AgentSignInState = { agent: "claude", state: "waiting", since, url: "https://github.com/login/device", code: "WDJB-MJHT" };
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    open(launcher([{ agent: "claude", state: "idle" }, waiting], waiting));
+    await userEvent.click(await screen.findByRole("button", { name: "Sign in" }));
+    const group = await screen.findByRole("group", { name: "Sign-in code" });
+    expect(within(group).getByText("WDJB-MJHT")).toHaveClass("fr-signin-code-box");
+    expect(within(group).getByText("Your code for the sign-in page:")).toBeInTheDocument();
+    expect(screen.getByText("Enter the code below on the sign-in page; this page notices by itself.")).toBeInTheDocument();
+    const link = within(group).getByRole("link", { name: "Open the sign-in page" });
+    expect(link).toHaveAttribute("href", "https://github.com/login/device");
+    expect(screen.queryByText("The browser did not open?")).not.toBeInTheDocument();
+    await userEvent.click(within(group).getByRole("button", { name: "Copy the code" }));
+    expect(writeText).toHaveBeenCalledWith("WDJB-MJHT");
+  });
+
   it.each([
     ["an agent whose sign-in asks something in a terminal", [{ agent: "claude", state: "unsupported" } as AgentSignInState]],
     ["a web app run alone, with no launcher to ask", [[503, { error: "phone_unavailable", message: "No launcher." }] as [number, object]]],

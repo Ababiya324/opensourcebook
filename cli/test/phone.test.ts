@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { homeAddress, Phone, phoneChoice, rememberPhone } from "../phone.ts";
-import { UnknownAgent } from "../signin.ts";
+import { UnknownAgent, UnknownChoice } from "../signin.ts";
 import { NotConfirmed } from "../agent-install.ts";
 import { parseArgs } from "../main.ts";
 
@@ -164,10 +164,11 @@ test("signing in from the setup screen: the launcher says where it stands and st
       if (id === "nope") throw new UnknownAgent(`"nope" is not an agent Open Sourcebook knows.`);
       return id === "cursor" ? { agent: id, state: "unsupported" } : { agent: id, state: "idle" };
     },
-    start: async (id: string) => {
+    start: async (id: string, choice?: string) => {
       if (id === "nope") throw new UnknownAgent(`"nope" is not an agent Open Sourcebook knows.`);
       if (id === "cursor") return { agent: id, state: "unsupported" };
-      started.push(id);
+      if (id === "opencode" && choice !== "chatgpt") throw new UnknownChoice("Pick how to sign in to OpenCode: ChatGPT.");
+      started.push(choice ? `${id} ${choice}` : id);
       return { agent: id, state: "waiting", since: "2026-11-28T10:00:00.000Z" };
     },
   };
@@ -183,6 +184,11 @@ test("signing in from the setup screen: the launcher says where it stands and st
     assert.equal(go.status, 202);
     assert.equal(go.body.state, "waiting");
     assert.deepEqual(started, ["claude"]);
+    const picked = await call(port, "POST", "/launcher/agents/opencode/sign-in", ok, { choice: "chatgpt" });
+    assert.equal(picked.status, 202);
+    assert.deepEqual(started, ["claude", "opencode chatgpt"], "the way picked travels with the ask");
+    const unpicked = await call(port, "POST", "/launcher/agents/opencode/sign-in", ok);
+    assert.deepEqual([unpicked.status, unpicked.body.error], [400, "bad_choice"]);
     const none = await call(port, "POST", "/launcher/agents/cursor/sign-in", ok);
     assert.deepEqual([none.status, none.body.state], [200, "unsupported"]);
     const unknown = await call(port, "GET", "/launcher/agents/nope/sign-in", ok);

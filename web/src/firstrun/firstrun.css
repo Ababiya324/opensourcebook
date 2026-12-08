@@ -103,3 +103,17 @@
   .fr-chead { padding: 0 4px 10px; }
   .fr-detail { margin: 0 12px 12px 56px; }
 }
+
+/* Signing in (SignInStep.tsx): one button per way when an agent offers several, and a code to enter on the sign-in page. */
+.fr-signin-ways, .fr-signin-code { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 4px; min-width: 0; }
+.fr-signin-lead { font-size: var(--fs-label); line-height: var(--lh-label); color: var(--mutedText); }
+.fr-signin-code-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-8); min-width: 0; }
+.fr-signin-code-box { padding: 6px 12px; border: 1px solid var(--accentBorder); border-radius: var(--r-8); background: var(--accentSoft); color: var(--text); font-family: var(--font-mono); font-size: 20px; line-height: 28px; font-weight: 700; letter-spacing: 0.08em; user-select: all; overflow-wrap: anywhere; }
+.fr-signin-page { color: var(--primaryText); font-size: var(--fs-label); line-height: var(--lh-label); font-weight: 600; text-decoration: none; }
+.fr-signin-page:hover { text-decoration: underline; }
+
+@media (max-width: 640px) {
+  .fr-signin-ways, .fr-signin-choices { align-self: stretch; align-items: stretch; }
+  .fr-signin-choices { flex-direction: column; }
+  .fr-signin-choices .obtn { min-height: 44px; justify-content: center; }
+}

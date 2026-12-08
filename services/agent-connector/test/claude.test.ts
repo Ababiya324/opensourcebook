@@ -192,13 +192,31 @@ test("each agent's program is found by its own <ID>_BIN, and only a registered a
   assert.equal((createDefaultAgents({ claude: "/opt/claude" }).get("claude")!.signIn), "/opt/claude auth login");
 });
 
-test("the sign-in button starts the agents' own sign-in where it finishes in the browser by itself: Claude Code's, Codex's, Cursor's and Copilot's", () => {
+test("the sign-in button starts the agents' own sign-in where it finishes in the browser by itself: Claude Code's, Codex's, Cursor's, Copilot's, OpenCode's, Gemini CLI's and Mistral Vibe's", () => {
   const agents = createDefaultAgents({ claude: "/opt/claude", codex: "/opt/codex" });
   assert.deepEqual(agents.get("claude")!.signInCommand!(), { bin: "/opt/claude", args: ["auth", "login"] });
   assert.deepEqual(agents.get("codex")!.signInCommand!(), { bin: "/opt/codex", args: ["login"] });
   assert.deepEqual(agents.get("cursor")!.signInCommand!().args, ["login"]);
   assert.deepEqual(agents.get("copilot")!.signInCommand!().args, ["login"]);
-  for (const other of ["opencode", "antigravity", "gemini", "qwen", "vibe"]) assert.equal(agents.get(other)!.signInCommand, undefined, `${other} asks something in a terminal, so it keeps the terminal line`);
+  for (const other of ["opencode", "antigravity", "gemini", "qwen", "vibe"]) assert.equal(agents.get(other)!.signInCommand, undefined, `${other} has no one command that finishes in the browser by itself`);
+  // OpenCode's are several, one per account it can use, each only printing its page and waiting.
+  const opencode = createDefaultAgents({ opencode: "/opt/opencode" }).get("opencode")!;
+  assert.deepEqual(
+    opencode.signInChoices!.map((c) => [c.id, c.label, c.command()]),
+    [
+      ["opencode", "OpenCode account", { bin: "/opt/opencode", args: ["auth", "login", "opencode", "--method", "device", "--standalone"], printsOnly: true }],
+      ["chatgpt", "ChatGPT", { bin: "/opt/opencode", args: ["auth", "login", "openai", "--method", "chatgpt-browser", "--standalone"], printsOnly: true }],
+      ["github-copilot", "GitHub Copilot", { bin: "/opt/opencode", args: ["auth", "login", "github-copilot", "--method", "device", "--answer", "deploymentType=github.com", "--standalone"], printsOnly: true }],
+    ],
+  );
+  // Gemini CLI's and Mistral Vibe's go through their own Agent Client Protocol programs.
+  const more = createDefaultAgents({ gemini: "/opt/gemini", vibe: "/opt/vibe" });
+  assert.deepEqual(more.get("gemini")!.signInAcp!(), { bin: "/opt/gemini", args: ["--acp"], methodId: "oauth-personal" });
+  assert.deepEqual(more.get("vibe")!.signInAcp!(), { bin: "/opt/vibe-acp", args: [], methodId: "browser-auth" });
+  for (const other of ["antigravity", "qwen"]) {
+    const a = agents.get(other)!;
+    assert.equal(a.signInChoices ?? a.signInAcp, undefined, `${other} asks something in a terminal, so it keeps the terminal line`);
+  }
 });
 
 test("claudeAdapter tags its model tiers, effort weights, and high work effort", () => {

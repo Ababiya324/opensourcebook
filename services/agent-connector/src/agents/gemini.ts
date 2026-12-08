@@ -120,6 +120,10 @@ export function geminiAdapter(options: GeminiOptions = {}): AgentAdapter {
     replacesWorkPrompt: true,
     // Its first run in a terminal asks how to sign in (an API key, Vertex AI or a Google account).
     signIn: name,
+    // Its Google sign-in, through its own Agent Client Protocol program (0.72.0): there it asks no Y/n first, opens the
+    // browser itself and answers once the browser step is done (`authenticate` waits on its own sign-in), then keeps the
+    // login and the choice of it itself.
+    signInAcp: () => ({ bin: where(), args: ["--acp"], methodId: "oauth-personal" }),
     // From its own install page.
     install: { command: "npm install -g @google/gemini-cli", windowsCommand: "npm install -g @google/gemini-cli", url: "https://geminicli.com/docs/get-started/installation" },
     // Its own aliases (`--model`): `auto` lets it pick per request.

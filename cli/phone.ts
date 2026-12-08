@@ -20,7 +20,7 @@
  *   GET    /launcher/voices/:id               how installing a voice that runs here is going
  *   POST   /launcher/voices/:id/install       installs it
  *   GET    /launcher/agents/:id/sign-in       how signing in to an agent from the setup screen is going
- *   POST   /launcher/agents/:id/sign-in       starts the agent's own sign-in, which opens the browser
+ *   POST   /launcher/agents/:id/sign-in       starts the agent's own sign-in, which opens the browser; `{ choice }` picks one of its ways
  *   GET    /launcher/agents/:id/install       how installing an agent is going, its install line, and whether it is found now
  *   POST   /launcher/agents/:id/install       runs the agent's own install line, with the yes to it (cli/agent-install.ts)
  *   GET    /launcher/api-key                  the providers an API key can be for, which one is kept, and setting up what runs it (cli/apikey.ts)
@@ -52,7 +52,7 @@ import { openDoor, type Door } from "./door.ts";
 import type { OpenCodes, RunKeys } from "./opener.ts";
 import type { SetupRow } from "./check.ts";
 import { keepOf, MAX_KEEP, type BackupSchedule } from "./backups.ts";
-import { UnknownAgent, type AgentSignIns } from "./signin.ts";
+import { UnknownAgent, UnknownChoice, type AgentSignIns } from "./signin.ts";
 import { NotConfirmed, type AgentInstalls } from "./agent-install.ts";
 import { BadKey, type ApiKeys } from "./apikey.ts";
 import type { VoiceInstalls } from "./voice.ts";
@@ -329,10 +329,20 @@ export class Phone {
       const signIns = this.o.signIns;
       if (signin && signIns && (req.method === "GET" || req.method === "POST")) {
         try {
-          const answer = req.method === "GET" ? await signIns.state(signin[1]!) : await signIns.start(signin[1]!);
-          return reply(req.method === "POST" && answer.state === "waiting" ? 202 : 200, answer);
+          if (req.method === "GET") return reply(200, await signIns.state(signin[1]!));
+          // The way picked, when the agent offers several: `{ choice }`, one of the ids it offers.
+          let choice: string | undefined;
+          try {
+            const asked = (JSON.parse((await readSmall(req, 1024)) ?? "") as { choice?: unknown }).choice;
+            if (typeof asked === "string") choice = asked;
+          } catch {
+            // None picked.
+          }
+          const answer = await signIns.start(signin[1]!, choice);
+          return reply(answer.state === "waiting" ? 202 : 200, answer);
         } catch (error) {
           if (error instanceof UnknownAgent) return reply(404, { error: "not_found", message: error.message });
+          if (error instanceof UnknownChoice) return reply(400, { error: "bad_choice", message: error.message });
           throw error;
         }
       }

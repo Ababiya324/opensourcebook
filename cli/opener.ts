@@ -11,6 +11,7 @@
  * and runs out after a few minutes, so an address left in a browser's history or seen in a process list opens
  * nothing later. The keys are made new at each start and never written to disk.
  */
+import { spawn } from "node:child_process";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { writePrivate } from "./secrets.ts";
 
@@ -83,6 +84,23 @@ export function askOwnWindow(file: string, to: string, now: Date = new Date()): 
     writePrivate(file, `${JSON.stringify({ to, at: now.toISOString() })}\n`);
     return true;
   } catch {
+    return false;
+  }
+}
+
+/**
+ * Opens `target` in this computer's own browser; false when there is no way to. On Windows through the system's own
+ * handler for addresses, which takes the address whole (`cmd /c start` would cut it at its first `&`).
+ */
+export function openInBrowser(target: string): boolean {
+  const [command, args] = process.platform === "darwin" ? ["open", [target]] : process.platform === "win32" ? ["rundll32", ["url.dll,FileProtocolHandler", target]] : ["xdg-open", [target]];
+  try {
+    const child = spawn(command as string, args as string[], { stdio: "ignore", detached: true, windowsHide: true });
+    child.on("error", () => undefined);
+    child.unref();
+    return true;
+  } catch {
+    // No browser to open; the address is printed anyway.
     return false;
   }
 }

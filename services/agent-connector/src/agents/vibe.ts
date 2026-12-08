@@ -53,7 +53,7 @@
  */
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, extname, join } from "node:path";
 import type { Reach } from "../box.ts";
 import { heardLimit } from "./limit.ts";
 import { programOf } from "./locate.ts";
@@ -93,6 +93,11 @@ export const VIBE_OWN_TOOLS = [
 /** Its harness's way to MCP tools: its TypeScript runner and its tool search, approved so Open Sourcebook's tools can be called. */
 export const VIBE_RUNNER_TOOLS = ["run_typescript", "search_tool_functions"];
 
+/** Its Agent Client Protocol program: beside `vibe` where that was found, else looked for by its own name. */
+export function acpProgram(vibe: string): string {
+  return vibe.includes("/") || vibe.includes("\\") ? join(dirname(vibe), `vibe-acp${extname(vibe)}`) : programOf("vibe-acp");
+}
+
 export function vibeAdapter(options: VibeOptions = {}): AgentAdapter {
   const name = options.bin ?? "vibe";
   // Looked for again at each check and turn, also where it installs itself when that is not on the PATH (./locate.ts).
@@ -104,6 +109,10 @@ export function vibeAdapter(options: VibeOptions = {}): AgentAdapter {
     maker: "mistral",
     // Its own setup asks how to sign in (the browser or an API key) in a terminal.
     signIn: `${name} --setup`,
+    // Its browser sign-in, through its own Agent Client Protocol program (`vibe-acp`, installed beside it; 3.2.1): it
+    // opens the browser itself, answers once the person has signed in there, and keeps the key that makes itself. A
+    // setup whose provider has no browser sign-in does not offer the method, and the terminal line stays.
+    signInAcp: () => ({ bin: acpProgram(where()), args: [], methodId: "browser-auth" }),
     // From its own install page (its README): the install script, or uv on Windows.
     install: { command: "curl -LsSf https://mistral.ai/vibe/install.sh | bash", windowsCommand: "uv tool install --python 3.14 mistral-vibe", url: "https://github.com/mistralai/mistral-vibe#installation" },
     // Its two built-in models (`--model` takes the alias); with none named for work, its own default (Mistral Large 4).

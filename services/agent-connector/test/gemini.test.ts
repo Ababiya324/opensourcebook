@@ -87,7 +87,8 @@ test("what it says about itself: not installed, or its version and how it answer
   const adapter = geminiAdapter({ bin: "/nonexistent/gemini", platform: "linux" });
   assert.deepEqual(await adapter.info(), { installed: false });
   assert.equal(adapter.signIn, "/nonexistent/gemini");
-  assert.equal(adapter.signInCommand, undefined, "its sign-in asks in a terminal");
+  assert.equal(adapter.signInCommand, undefined, "its own sign-in command asks in a terminal");
+  assert.deepEqual(adapter.signInAcp!(), { bin: "/nonexistent/gemini", args: ["--acp"], methodId: "oauth-personal" }, "its Google sign-in through its own protocol program");
   assert.equal(adapter.maker, "google");
   assert.deepEqual(adapter.models!.map((m) => [m.id, m.tier]), [["auto", undefined], ["flash-lite", "fast"], ["flash", "balanced"], ["pro", "strong"]]);
   assert.deepEqual(adapter.defaultModels, { chat: "flash", work: "pro" });
