@@ -28,6 +28,20 @@
 :root {
   --osb-primary: #6C5CE7;
   --osb-dot: #FFB020;
+  /* One colour per agent on the comparison page's charts, in its order there: the app's own colours. */
+  --osb-agent-1: #6C5CE7;
+  --osb-agent-2: #2563EB;
+  --osb-agent-3: #0F766E;
+  --osb-agent-4: #15803D;
+  --osb-agent-5: #B45309;
+}
+
+.dark {
+  --osb-agent-1: #B7AEFF;
+  --osb-agent-2: #7AB4FF;
+  --osb-agent-3: #4FD1C5;
+  --osb-agent-4: #4ADE80;
+  --osb-agent-5: #FBBF24;
 }
 
 .dark {
@@ -73,4 +87,62 @@ html > body[data-scroll-locked] {
 /* Section headings in the sidebar, as the app labels a group: small, quiet capitals. */
 #nd-sidebar p:not([class*="text-fd-foreground"]) {
   letter-spacing: .04em;
+}
+
+/* Tables on a phone: each row stands as one block, its first cell as its name and every other cell under its
+   column's name (components/mdx.tsx puts each column's name on its cells), so nothing scrolls sideways. */
+@media (max-width: 639px) {
+  .osb-table { overflow: visible; }
+  .osb-table table,
+  .osb-table tbody,
+  .osb-table tr,
+  .osb-table td { display: block; width: auto; border: 0; background: none; border-radius: 0; }
+  .osb-table table { border-top: 1px solid var(--color-fd-border); border-collapse: separate; font-size: 0.9375rem; }
+  .osb-table thead { display: none; }
+  .osb-table tr { padding: 0.75rem 0; border-bottom: 1px solid var(--color-fd-border); }
+  .osb-table td { padding: 0.125rem 0; overflow-wrap: anywhere; }
+  .osb-table td:first-child { font-weight: 600; color: var(--color-fd-foreground); padding-bottom: 0.25rem; }
+  .osb-table td:not(:first-child)::before {
+    content: attr(data-label);
+    display: block;
+    margin-top: 0.375rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--color-fd-muted-foreground);
+  }
+  .osb-table td:not(:first-child)[data-label='']::before { display: none; }
+  .osb-table td[data-short] { display: inline-block; margin-right: 1.25rem; }
+  .osb-table td[data-short]::before { display: inline; margin-right: 0.375rem; }
+}
+
+/* A code block's copy button sits on its own strip at the right edge, so a long line ends under it cleanly
+   instead of showing on both sides of it. */
+figure.shiki > div.absolute {
+  top: 0;
+  right: 0;
+  bottom: 0;
+  padding: 0.5rem;
+  border-radius: 0;
+  backdrop-filter: none;
+  background: var(--color-fd-card);
+  box-shadow: -10px 0 10px -2px var(--color-fd-card);
+}
+
+/* Steps: a step's name when it is not a heading, and where it lives in the code, in small type under it. */
+.fd-step > .osb-step-name { font-weight: 600; color: var(--color-fd-foreground); margin: 0; padding-top: 0.3rem; }
+.fd-step > .osb-step-name + p { margin-top: 0.25rem; margin-bottom: 0; }
+.osb-step-where { font-size: 0.8125rem; color: var(--color-fd-muted-foreground); }
+.osb-step-where > p { margin-top: 0.5rem; margin-bottom: 0; }
+.fd-step:has(> .osb-step-name) { padding-bottom: 1.5rem; }
+
+/* In steps through the app, bold words are its buttons and screen names, drawn as the app draws a button. */
+.osb-app-steps strong {
+  font-weight: 600;
+  font-size: 0.925em;
+  padding: 0.0625rem 0.4375rem;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 0.375rem;
+  background: var(--color-fd-card);
+  box-shadow: 0 1px 0 var(--color-fd-border);
+  white-space: nowrap;
 }

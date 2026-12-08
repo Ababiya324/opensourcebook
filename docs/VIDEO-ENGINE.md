@@ -6,6 +6,7 @@ Your own agent does the writing and the design. Everything else, the building, t
 
 ## The steps
 
+<!-- steps: table -->
 | Step | What happens | Where |
 |---|---|---|
 | 1. The ask | The engine sends the title, the brief, the length, the style and the passages from your sources | `engine/src/engines/video/`, `POST /videos` |

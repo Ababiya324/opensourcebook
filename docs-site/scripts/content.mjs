@@ -5,7 +5,7 @@
 // the app offers; `node scripts/content.mjs --fix` writes that list into docs/guide/video.md.
 
 import { spawnSync } from 'node:child_process';
-import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, posix, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { branch, repository, sections } from '../pages.mjs';
@@ -109,27 +109,77 @@ export function writtenStylesBlock(markdown) {
   return markdown.slice(start, end + STYLES_END.length);
 }
 
-// A chart: <!-- chart: time, compare-models.json --> in a page, the data file beside it. On GitHub the comment shows
-// nothing and the page's table stands in; on the site it becomes a CompareChart (components/compare-chart.tsx) with the
-// file's finished runs, and the page is written as MDX for it.
-const CHART = /<!-- chart: (time|cost), ([\w.-]+\.json) -->/g;
+// The charts: <!-- charts: compare-models.json --> in a page, the data file beside it. On GitHub the comment shows
+// nothing and the table between <!-- table: on GitHub --> and <!-- /table --> stands in; on the site the comment
+// becomes CompareCharts (components/compare-chart.tsx) with the file's finished runs, the table is left out because
+// the charts show the same numbers, and the page is written as MDX for it.
+const CHARTS = /<!-- charts: ([\w.-]+\.json) -->/g;
+const GITHUB_TABLE = /<!-- table: on GitHub -->[\s\S]*?<!-- \/table -->\n?/g;
 
-/** Puts each chart's runs in place of its comment: { markdown, charts } (charts: how many). */
+/** A run's tokens, every kind the agent logged, in millions: fresh input, output, cache reads and cache writes. */
+export function tokensInMillions(run) {
+  const t = run.tokens ?? {};
+  return ((t.fresh ?? 0) + (t.output ?? 0) + (t.cacheRead ?? 0) + (t.cacheWrite ?? 0)) / 1e6;
+}
+
+/** Puts the charts' runs in place of their comment: { markdown, charts } (charts: how many). */
 export async function withCharts(markdown, from) {
-  const found = [...markdown.matchAll(CHART)];
+  const found = [...markdown.matchAll(CHARTS)];
   if (!found.length) return { markdown, charts: 0 };
-  let result = markdown;
-  for (const [comment, metric, file] of found) {
+  let result = markdown.replace(GITHUB_TABLE, '');
+  for (const [comment, file] of found) {
     const data = JSON.parse(await readFile(join(root, posix.dirname(from), file), 'utf8'));
-    const runs = data.runs.filter((r) => r.status === 'done').map((r) => ({
-      id: r.id, agent: r.agent, model: r.model, effort: r.effort, version: r.version, date: r.date, topic: r.topic,
-      style: r.style, videoSeconds: r.videoSeconds, makingMinutes: r.makingMinutes, apiCostUsd: r.apiCostUsd,
-      perVideoMinute: r.perVideoMinute, video: r.video,
-    }));
-    result = result.replace(comment, `<CompareChart metric="${metric}" runs={${JSON.stringify(runs)}} />`);
+    const runs = data.runs.filter((r) => r.status === 'done').map((r) => {
+      const tokensM = tokensInMillions(r);
+      return {
+        id: r.id, agent: r.agent, model: r.model, effort: r.effort, version: r.version, date: r.date, topic: r.topic,
+        style: r.style, videoSeconds: r.videoSeconds, makingMinutes: r.makingMinutes, apiCostUsd: r.apiCostUsd, tokensM,
+        perVideoMinute: { ...r.perVideoMinute, tokensM: tokensM / (r.videoSeconds / 60) }, video: r.video, file: r.file,
+      };
+    });
+    result = result.replace(comment, `<CompareCharts runs={${JSON.stringify(runs)}} />`);
   }
-  // MDX reads no HTML comments.
-  return { markdown: result.replace(/<!--[\s\S]*?-->\n?/g, ''), charts: found.length };
+  return { markdown: result, charts: found.length };
+}
+
+// Steps: the numbered steps of a guide, drawn as one line of numbered circles (Fumadocs' Steps).
+//   <!-- steps --> ... <!-- /steps -->      each "### 1. Name" between them is one step, down to the next.
+//   <!-- steps: app --> ... <!-- /steps -->  the same, and bold words in it are the app's own buttons and screen
+//                                           names, so the site draws them as the app draws them.
+//   <!-- steps: table --> before a table    each row is one step: its first cell "1. Name", its second cell what
+//                                           happens, and a third cell, if any, where it is, in small type under it.
+// GitHub shows the comments as nothing, so the headings or the table read as they are. The circles carry the
+// number, so the site drops the "1. " in front of a step's name.
+const STEPS = /<!-- steps(: app)? -->\n([\s\S]*?)<!-- \/steps -->\n?/g;
+const STEPS_TABLE = /<!-- steps: table -->\n+((?:\|.*\|\n?)+)/g;
+const NUMBERED = /^(\d+)\.\s+/;
+
+function cellsOf(row) {
+  return row.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+}
+
+/** Puts Steps in place of the steps comments: { markdown, steps } (steps: how many blocks). */
+export function withSteps(markdown) {
+  let steps = 0;
+  let result = markdown.replace(STEPS, (_, app, body) => {
+    steps++;
+    const parts = body.split(/^(?=### )/m).filter((p) => p.trim());
+    const items = parts.map((part) => {
+      const text = part.replace(/^### (.*)$/m, (_, name) => `### ${name.replace(NUMBERED, '')}`);
+      return `<Step>\n\n${text.trim()}\n\n</Step>`;
+    });
+    return `<Steps${app ? ' app' : ''}>\n\n${items.join('\n\n')}\n\n</Steps>\n\n`;
+  });
+  result = result.replace(STEPS_TABLE, (_, table) => {
+    steps++;
+    const rows = table.trim().split('\n').slice(2).map(cellsOf);
+    const items = rows.map(([name, what, where]) => [
+      '<Step>', '', `<p className="osb-step-name">${name.replace(NUMBERED, '')}</p>`, '', what,
+      ...(where ? ['', '<div className="osb-step-where">', '', where, '', '</div>'] : []), '', '</Step>',
+    ].join('\n'));
+    return `<Steps>\n\n${items.join('\n\n')}\n\n</Steps>\n\n`;
+  });
+  return { markdown: result, steps };
 }
 
 /** Splits off the first level-one heading: { title, body }. */
@@ -141,11 +191,13 @@ export function splitTitle(markdown) {
 
 /**
  * Rewrites the links in one file. A link to a file with a page becomes a link to that page; a link to any other
- * file or folder in the repository becomes its address on GitHub. Links inside code are left alone.
- * Returns { markdown, broken } where broken lists links to nothing.
+ * file or folder in the repository becomes its address on GitHub, and a picture is shown from beside the page.
+ * Links inside code are left alone. Returns { markdown, broken, pictures }: broken lists links to nothing, pictures
+ * the repository paths of the pictures to copy beside the page.
  */
 export async function rewriteLinks(markdown, from, pagesByFile) {
   const broken = [];
+  const pictures = [];
   const parts = markdown.split(/(```[\s\S]*?```|`[^`\n]*`)/);
   for (let i = 0; i < parts.length; i += 2) {
     const text = parts[i];
@@ -154,13 +206,26 @@ export async function rewriteLinks(markdown, from, pagesByFile) {
     let last = 0;
     for (const match of found) {
       const target = match[1];
-      result += text.slice(last, match.index) + '](' + (await rewriteTarget(target, from, pagesByFile, broken)) + ')';
+      const open = text.lastIndexOf('[', match.index);
+      const picture = text[open - 1] === '!' && PICTURE.test(target) && !/^[a-z][a-z0-9+.-]*:/i.test(target);
+      let to;
+      if (picture) {
+        const repoPath = posix.normalize(posix.join(posix.dirname(from), decodeURI(target)));
+        pictures.push(repoPath);
+        to = './' + posix.basename(repoPath);
+      } else {
+        to = await rewriteTarget(target, from, pagesByFile, broken);
+      }
+      result += text.slice(last, match.index) + '](' + to + ')';
       last = match.index + match[0].length;
     }
     parts[i] = result + text.slice(last);
   }
-  return { markdown: parts.join(''), broken };
+  return { markdown: parts.join(''), broken, pictures };
 }
+
+// A picture in the Markdown, ![words](architecture.svg), is copied beside its page so the site shows it in place.
+const PICTURE = /\.(svg|png|jpe?g|webp|gif)$/i;
 
 async function rewriteTarget(target, from, pagesByFile, broken) {
   if (/^[a-z][a-z0-9+.-]*:/i.test(target) || target.startsWith('#')) return target;
@@ -197,15 +262,22 @@ export async function buildPages() {
     const { title, body } = splitTitle(source);
     const linked = await rewriteLinks(body, page.from, pagesByFile);
     problems.push(...linked.broken.map((link) => `broken link in ${link}`));
-    const { markdown, charts } = await withCharts(linked.markdown, page.from);
+    for (const picture of linked.pictures) {
+      try { await stat(join(root, picture)); } catch { problems.push(`${page.from}: no picture at ${picture}`); }
+    }
+    const charted = await withCharts(linked.markdown, page.from);
+    const stepped = withSteps(charted.markdown);
+    const mdx = charted.charts + stepped.steps > 0;
+    // MDX reads no HTML comments.
+    const markdown = mdx ? stepped.markdown.replace(/<!--[\s\S]*?-->\n?/g, '') : stepped.markdown;
     const front = {
       title: page.title ?? title ?? page.slug,
       description: page.description,
       source: page.from,
     };
     const yaml = Object.entries(front).filter(([, v]) => v).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join('\n');
-    const file = charts ? page.file.replace(/\.md$/, '.mdx') : page.file;
-    built.push({ page, file, text: `---\n${yaml}\n---\n\n${markdown.trim()}\n` });
+    const file = mdx ? page.file.replace(/\.md$/, '.mdx') : page.file;
+    built.push({ page, file, text: `---\n${yaml}\n---\n\n${markdown.trim()}\n`, pictures: linked.pictures });
   }
   return { built, problems };
 }
@@ -243,9 +315,10 @@ async function main() {
     process.exit(1);
   }
   await rm(out, { recursive: true, force: true });
-  for (const { file, text } of built) {
+  for (const { file, text, pictures } of built) {
     await mkdir(dirname(join(out, file)), { recursive: true });
     await writeFile(join(out, file), text);
+    for (const picture of pictures) await copyFile(join(root, picture), join(out, dirname(file), posix.basename(picture)));
   }
   for (const [dir, meta] of Object.entries(metas())) {
     await mkdir(join(out, dir), { recursive: true });

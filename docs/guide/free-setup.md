@@ -17,6 +17,7 @@ How good a video is depends a lot on the model, and free models are usually weak
 
 ## Step by step
 
+<!-- steps: app -->
 ### 1. Install Open Sourcebook
 
 Download the desktop app and open it ([Download the desktop app](desktop-app.md)). The first start takes a few minutes. Then the setup opens.
@@ -52,6 +53,7 @@ You can also press **Skip for now** and set the voice later in Settings › Voic
 4. A sheet opens, already filled in. Press its button.
 
 A video takes a while, longer on free models. You can keep using the app while it is made. More: [Your first video](first-video.md).
+<!-- /steps -->
 
 ## Changing it later
 

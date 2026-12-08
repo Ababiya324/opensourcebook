@@ -7,12 +7,15 @@ How long a video takes and what it would cost depend on the agent, the model and
 - **Fastest on this version:** Claude Code with Sonnet 5.5 at medium, 3.3 minutes of making per minute of video. Codex with gpt-6.1-terra at low took 2.6, but that was on the previous version.
 - **Cheapest on this version:** OpenCode with DeepSeek V4.1 Flash, $0.21 per minute of video, but slow at 12.6 minutes. Quick and cheap together: Claude Code with Haiku 5.5 at low, 4.0 minutes and $0.31. Codex with gpt-6-luna at low was $0.05, but that was on the previous version.
 
-## Time and cost per 1 minute of video
+## Time, tokens and cost per 1 minute of video
 
 **Reviewer off.** Every video here was made in one turn of the making agent: it plans, draws, watches its own frames, fixes them and finishes. No fresh viewer watched the cut and no fix-up turn followed. Every number here is also what you get by default, because a new video has the reviewer off. Turning it on takes longer and costs more. How much more is not measured yet.
 
 "API equivalent" is an estimate: what the same tokens would cost at the provider's public API prices ([how](#how-it-was-measured)). On a plan you already pay for you are not charged this. It shows how much work the video was.
 
+<!-- charts: compare-models.json -->
+
+<!-- table: on GitHub -->
 | Agent | Model | Effort | Minutes of making per 1 min of video | API equivalent per 1 min of video | Video length | Topic |
 |---|---|---|---|---|---|---|
 | Claude Code | Haiku 5.5 | low | 4.0 | $0.31 | 1:39 | How a heat pump works |
@@ -38,20 +41,13 @@ How long a video takes and what it would cost depend on the agent, the model and
 | Cursor | Grok 4.7 | low | 15.9 | $2.74 | 1:53 | Dijkstra's shortest path |
 | Cursor | Grok 4.7 | medium | 10.4 | $2.21 | 2:03 | Dijkstra's shortest path |
 | Cursor | Grok 4.7 | high | could not finish | | | Dijkstra's shortest path |
+<!-- /table -->
 
 - Codex rows were made on the previous version of Open Sourcebook. Codex at the other efforts has no run yet.
 - DeepSeek V4.1 Flash at high was not run: on OpenCode it is the same as its default.
 - In Cursor the effort is part of the model's name. On OpenCode the effort is the model's variant, and "default" means none picked.
 - GitHub Copilot, Gemini CLI, Qwen Code and Mistral Vibe have no measured videos yet.
 - Share of a subscription is left out: it was not measured, and there is no solid public figure to estimate it from.
-
-## Charts
-
-Hover a bar to see that video's numbers. The table above has the same numbers.
-
-<!-- chart: time, compare-models.json -->
-
-<!-- chart: cost, compare-models.json -->
 
 ## The same topic at each effort
 
@@ -78,12 +74,18 @@ A way to make videos for free, with free models and the free voice, is in [Free 
 
 ## What we learned
 
-- **Start at low or medium.** The highest effort took about 2 to 4 times as long per minute of video: Haiku 5.5 went from 4.0 to 7.3 minutes, Sonnet 5.5 from 3.3 to 9.3, Gemini 4 Hydrogen from 4.5 to 17.0, Gemini 4 Neon from 10.8 to 23.3. It cost more too.
-- **More effort is not always slower.** Grok 4.7 at medium was quicker and cheaper than at low, and Sonnet 5.5 at medium beat low. With one video each, take that as a sign, not a rule.
-- **Cheap is not quick.** DeepSeek V4.1 Flash cost the least on this version and took the longest.
-- **Small models were quick.** Haiku 5.5 and Gemini 4 Hydrogen at low or medium made a minute of video in about 4 to 6 minutes.
-- **Big models cost the most.** Gemini 4 Neon, Opus 5.5 and Grok 4.7 cost about $1.60 to $3.90 per minute. Keep them for a video a smaller model got wrong.
-- **The agent checks its own work.** On Antigravity and OpenCode, where each step is recorded, a quarter to a half of the tokens (25% to 52%) came after the first cut, as the agent watched it and fixed it. That is its own check, not the reviewer.
+- **Higher effort is slower.** The highest effort took about 2 to 4 times as long per minute of video: Haiku 5.5 went from 4.0 to 7.3 minutes, Sonnet 5.5 from 3.3 to 9.3, Gemini 4 Hydrogen from 4.5 to 17.0, Gemini 4 Neon from 10.8 to 23.3.
+- **Higher effort makes better videos.** From watching the videos: at high effort the agent draws more of its own custom animation. At low effort it keeps the animation simple.
+- **Bigger models make better videos, and cost the most.** Gemini 4 Neon, Opus 5.5 and Grok 4.7 cost about $1.60 to $3.90 per minute.
+- **The agent checks its own work.**
+  - On Antigravity and OpenCode, where each step is recorded, 25% to 52% of the tokens came after the first cut.
+  - That is the agent watching its own cut and fixing it.
+  - It is its own check, not the reviewer.
+
+## Which to pick
+
+- **A video other people will watch:** a big model at high effort.
+- **For yourself, to understand material, or many videos where quality matters less:** a quick model at low effort, such as Haiku 5.5 or Sonnet 5.5 at low, or gpt-6-luna at low (made on the previous version).
 
 ## How it was measured
 

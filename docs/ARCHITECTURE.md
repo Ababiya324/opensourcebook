@@ -2,7 +2,7 @@
 
 How the parts of Open Sourcebook fit together. What each is built with: [Tech stack](TECH-STACK.md). Where each lives in the code: [Structure](STRUCTURE.md).
 
-The picture: [`architecture.svg`](architecture.svg).
+![How the parts of Open Sourcebook connect](architecture.svg)
 
 ## The parts
 
