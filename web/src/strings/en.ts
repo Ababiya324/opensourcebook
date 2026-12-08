@@ -1224,7 +1224,7 @@ export const en = {
     model: "Model",
     models: "Models",
     effort: "Effort",
-    kept: "Kept for this chat. New chats start from your default.",
+    kept: "Kept for this chat. A new chat starts on your default, or on the model you last picked if you have no default.",
     defaults: "Defaults in Settings",
   },
   // Chat reply: a teach-back, the person's explanation checked against the sources

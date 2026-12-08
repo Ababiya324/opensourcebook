@@ -22,6 +22,7 @@ Every agent you might have, or an API key, and the same tools for each. Nine age
 - Cursor and GitHub Copilot sign in from the app's Sign in button, and Antigravity shows whether it is signed in.
 - More agents take the effort you pick (OpenCode, an API key, Qwen Code, Gemini CLI, Mistral Vibe), model pickers show the models your account really has, and token counts are right for GitHub Copilot and Antigravity.
 - Chat and every maker run only through your agent; the engine's own model key setting is gone.
+- A new chat starts on the model and effort you last picked, unless you set a default for the chat in Settings.
 
 **Videos**
 

@@ -5,7 +5,7 @@
  *
  *   GET   /v1/providers[?fresh=1]     → 200 { connector, providers, picks? }
  *   PATCH /v1/providers/:id           → 200 { connector, providers, picks? }   (`open`: the person's switch for an agent nothing holds, kept by the connector)
- *   PUT   /v1/providers/picks/:scope  → 200 { ok: true, scope, pick }   save or clear a remembered agent/model/effort pick (or a reviewer's off)
+ *   PUT   /v1/providers/picks/:scope  → 200 { ok: true, scope, pick }   save or clear a remembered agent/model/effort pick (or a reviewer's off; "chat.last": the chat's last pick)
  *   PUT   /v1/providers/picks         → 200 { picks }                    several scopes at once ("Use one for all")
  *
  * Never a credential: signing in happens on the person's computer, with
@@ -107,14 +107,20 @@ export async function putProviderPicks(request: Request, deps: EngineDeps): Prom
   return json({ picks: await picksOf(deps, auth.ownerId) });
 }
 
-/** The scopes the registry derives (agent-fields.ts `pickScopes`). */
+/**
+ * The last agent, model and effort the person picked themselves in any chat. Never a default: a new chat starts on it
+ * only when no default for the chat ("chat") is set in Settings; the web app reads and keeps it.
+ */
+export const LAST_CHAT_PICK = "chat.last";
+
+/** The scopes the registry derives (agent-fields.ts `pickScopes`), and the chat's last pick. */
 function knownScopes(deps: EngineDeps): Set<string> {
   const scopes = pickScopes(deps.registry.views());
-  return new Set([...scopes.make, ...scopes.review]);
+  return new Set([...scopes.make, ...scopes.review, LAST_CHAT_PICK]);
 }
 
 function unknownScope(scopes: string[]): Response {
-  return errorResponse("unknown_scope", `No pick can be kept for ${scopes.join(", ")}: a scope is "chat", a format made by an agent, or "<format>.review" for a format with a reviewer`, 400);
+  return errorResponse("unknown_scope", `No pick can be kept for ${scopes.join(", ")}: a scope is "chat", "chat.last", a format made by an agent, or "<format>.review" for a format with a reviewer`, 400);
 }
 
 function readPatch(body: Record<string, unknown>, scope: string): AgentPickPatch {

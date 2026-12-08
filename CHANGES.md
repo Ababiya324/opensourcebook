@@ -6,6 +6,7 @@ The lines are kept under the day they landed and are never reordered, because an
 
 ## 2026-12-08
 
+- With no default for the chat set in Settings, a new chat starts on the agent, model and effort you last picked in a chat, and remembers it after a restart. A default you set still wins.
 - The sounds a video can use are new and free for any use, commercial use included.
 - A new video is no longer reviewed by a second look unless you turn it on (Settings › What makes what › Reviewed by, or the make sheet), so videos finish sooner.
 - A finished video that wasn't reviewed has "Review this video": a fresh viewer watches it, then its maker fixes what they found and anything you asked for. The video before the review stays beside the reviewed one, and you keep whichever you like.

@@ -19,6 +19,7 @@ import { loadNewChatTicks, saveNewChatTicks, tickedIds, usable } from "./ticks";
 import { ChatActionsContext, type ChatActions } from "./chat/actions";
 import { ChatMenu } from "./chat/ChatMenu";
 import { ChatPicker } from "./chat/ChatPicker";
+import { chatShownPick, LAST_CHAT_PICK, newChatStart, pickToKeep } from "./providers";
 import { Composer } from "./chat/Composer";
 import { PlanInChat } from "./chat/PlanInChat";
 import { pickerState } from "./chat/providerLoad";
@@ -170,11 +171,15 @@ export function ChatPanel({
   const [commands, setCommands] = useState<ChatCommand[]>([]);
   // Who can answer, from the one load every screen shares: loading, failed or the engine's answer.
   const { providers, status: load, retry: retryProviders } = useProviders();
-  const { refreshProviders } = useAppData();
+  const { refreshProviders, saveAgentPick } = useAppData();
   const [checking, setChecking] = useState(false);
   // Who answers a chat not made yet, and how hard it thinks; kept on the chat with its first message.
   const [newAnswerer, setNewAnswerer] = useState<string>();
   const [newEffort, setNewEffort] = useState<string>();
+  // Without a pick of its own, a new chat starts on the last one the person made in any chat, when no default is set.
+  const start = newChatStart(providers);
+  const newPick = newAnswerer ?? start.pick;
+  const newPickEffort = newEffort ?? (newAnswerer === undefined || newAnswerer === start.pick ? start.effort : undefined);
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState<{ busy?: boolean; error?: unknown }>();
   const [writing, setWriting] = useState(false);
@@ -437,10 +442,13 @@ export function ChatPanel({
         setShowing(made.id);
         onChat(made.id, false);
         saveNewChatTicks(project.id, undefined);
+        // The pick goes with this chat; the next new chat starts again from the default or the last pick.
+        setNewAnswerer(undefined);
+        setNewEffort(undefined);
       }
       const mentions = mentionsIn(trimmed, all);
-      const picked = retry?.answerer ?? (chatId ? undefined : newAnswerer);
-      const effort = retry ? retry.effort : chatId ? undefined : newEffort;
+      const picked = retry?.answerer ?? (chatId ? undefined : newPick);
+      const effort = retry ? retry.effort : chatId ? undefined : newPickEffort;
       tried = id;
       const r = await client.send(id, {
         text: trimmed,
@@ -502,11 +510,19 @@ export function ChatPanel({
 
   // Set when the person picks in the "who answers" picker, so closing it after the pick does not mark the message unsent.
   const whoPicked = { done: false };
-  const pickedAnswerer = current ? current.answerer : chatId ? undefined : newAnswerer;
-  const pickedEffort = current ? current.effort : chatId ? undefined : newEffort;
+  const pickedAnswerer = current ? current.answerer : chatId ? undefined : newPick;
+  const pickedEffort = current ? current.effort : chatId ? undefined : newPickEffort;
+
+  /** Keeps a pick the person made as the last one, for the next new chat; it never becomes the default. */
+  function keepLast(pick: string | undefined, effort: string | undefined) {
+    const kept = providers && pick ? pickToKeep(providers, pick, effort) : undefined;
+    if (kept) void saveAgentPick?.(LAST_CHAT_PICK, kept).catch(() => undefined);
+  }
 
   /** Picks who answers, or how hard it thinks: kept on the open chat at once, or on a new chat with its first message. */
   async function pickFor(patch: { answerer: string } | { effort: string }) {
+    if ("answerer" in patch) keepLast(patch.answerer, pickedEffort);
+    else keepLast(providers ? chatShownPick(providers, pickedAnswerer) : undefined, patch.effort);
     if (!current) {
       if ("answerer" in patch) setNewAnswerer(patch.answerer);
       else setNewEffort(patch.effort);
@@ -886,6 +902,7 @@ export function ChatPanel({
           onChange={(pick) => {
             if (!pick) return;
             whoPicked.done = true;
+            keepLast(pickIdOf(pick), pick.effort);
             const { text, answer, chatId: into } = askingWho;
             void send(text, answer, { chatId: into, answerer: pickIdOf(pick), ...(pick.effort ? { effort: pick.effort } : {}) });
           }}

@@ -1226,7 +1226,7 @@ export const ptBR: Translation = {
     model: "Modelo",
     models: "Modelos",
     effort: "Esforço",
-    kept: "Salvo para este chat. Novos chats começam com o seu padrão.",
+    kept: "Salvo para este chat. Um novo chat começa com o seu padrão, ou com o último modelo que você escolheu se não tiver um padrão.",
     defaults: "Padrões em Configurações",
   },
   // Chat reply: a teach-back, the person's explanation checked against the sources

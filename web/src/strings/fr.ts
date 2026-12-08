@@ -1225,7 +1225,7 @@ export const fr: Translation = {
     model: "Modèle",
     models: "Modèles",
     effort: "Effort",
-    kept: "Conservé pour cette conversation. Les nouvelles conversations partent de votre réglage par défaut.",
+    kept: "Conservé pour cette conversation. Une nouvelle conversation part de votre réglage par défaut, ou du dernier modèle choisi si vous n’en avez pas.",
     defaults: "Réglages par défaut dans les Réglages",
   },
   // Chat reply: a teach-back, the person's explanation checked against the sources

@@ -1745,7 +1745,10 @@ other than the configured one runs on its own default model.
   `{ agent?, model?, effort?, off? }` keyed by scope, omitted when empty;
   `PUT /v1/providers/picks/:scope` saves or updates a scope, and clearing
   every field with `null` deletes it. The scopes are those the formats
-  declare ("Makers and reviewers" below); any other is `400 unknown_scope`.
+  declare ("Makers and reviewers" below), and `chat.last`: the last agent,
+  model and effort the person picked in any chat. `chat.last` is never a
+  default; the web app starts a new chat on it only when no `chat` pick is
+  set. Any other scope is `400 unknown_scope`.
 - With no connector set up or an unreachable connector, `providers` is empty;
   remembered `picks` stay available.
 - `mark` is the provider's logo, from its adapter, and `makers` the

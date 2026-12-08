@@ -140,6 +140,39 @@ export function workGuidance(
   return t("providers.other");
 }
 
+/** Where the last agent, model and effort the person picked in any chat is kept (`agent_picks`). Never a default. */
+export const LAST_CHAT_PICK = "chat.last";
+
+/** A chat's pick and effort as the agent, model and effort they name, to keep as the last pick; undefined when the pick names no provider here. */
+export function pickToKeep(providers: Providers, pick: string, effort: string | undefined): { agent: string; model: string | null; effort: string | null } | undefined {
+  const c = shownChoice(providers.providers, pick, "chat");
+  if (!c || (c.pick !== pick && c.provider.pick !== pick)) return undefined;
+  const takes = effort && c.provider.efforts.some((e) => e.id === effort) ? effort : null;
+  // A provider picked with its own default model keeps no model: whatever it defaults to then.
+  return { agent: c.provider.id, model: c.provider.pick === pick ? null : (c.model?.id ?? null), effort: takes };
+}
+
+/** The pick the chat's picker shows for a chat: its own, else the default, else whoever the app falls back to. */
+export function chatShownPick(providers: Providers, picked: string | undefined): string | undefined {
+  return shownChoice(providers.providers.filter(onRail), picked ?? chatDefault(providers).pick, "chat")?.pick;
+}
+
+/**
+ * What a new chat starts on. With a default for the chat set in Settings, nothing here: the default answers, as in
+ * any chat that never picked. Without one, the last agent, model and effort the person picked in any chat, when
+ * that agent can answer now and still shows that model; else nothing, and the app picks as it always has.
+ */
+export function newChatStart(providers: Providers | undefined): { pick?: string; effort?: string } {
+  if (!providers || providers.picks?.chat?.agent) return {};
+  const last = providers.picks?.[LAST_CHAT_PICK];
+  const p = last?.agent ? providers.providers.find((x) => x.id === last.agent) : undefined;
+  if (!p || !usable(p)) return {};
+  const model = last!.model ? p.models.find((m) => m.id === last!.model) : undefined;
+  if (last!.model && !model?.shown) return {};
+  const effort = last!.effort && p.efforts.some((e) => e.id === last!.effort) ? last!.effort : undefined;
+  return { pick: model?.pick ?? p.pick, ...(effort ? { effort } : {}) };
+}
+
 /** The chat's default from Settings, as a provider pick: what a chat that never picked is answered by. */
 export function chatDefault(providers: Providers): { pick?: string; effort?: string } {
   const own = providers.picks?.chat;

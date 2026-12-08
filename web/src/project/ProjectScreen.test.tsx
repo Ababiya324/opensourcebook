@@ -1708,6 +1708,7 @@ test("a new chat's pick and effort go with its first message", async () => {
       "GET /v1/providers": providers,
       "POST /v1/projects/:id/chats": [201, { chat }],
       "POST /v1/chats/:id/messages": { chat: { ...chat, answerer: "agent:claude:opus", effort: "low", messageCount: 2 }, messages: [message(0, "user", "hi"), message(1, "assistant", "hello")] },
+      "PUT /v1/providers/picks/:scope": (req: FakeRequest) => ({ ok: true, scope: req.params.scope, pick: req.body }),
     }),
   );
   await userEvent.click(await screen.findByRole("button", { name: "Chat answers with Claude Code, Haiku, Medium. Change" }));
@@ -1716,6 +1717,49 @@ test("a new chat's pick and effort go with its first message", async () => {
   await userEvent.type(screen.getByLabelText("Message"), "hi{Enter}");
   expect(body(calls, "POST", "/v1/chats/c1/messages")).toMatchObject({ text: "hi", answerer: "agent:claude:opus", effort: "low" });
   expect(await screen.findByRole("button", { name: "Chat answers with Claude Code, Opus, Low. Change" })).toBeInTheDocument();
+  // Each pick the person made is kept as the last one, never as the default.
+  const kept = calls.filter((c) => c.method === "PUT" && c.path.startsWith("/v1/providers/picks/"));
+  expect(kept.map((c) => c.path)).toEqual(["/v1/providers/picks/chat.last", "/v1/providers/picks/chat.last"]);
+  expect(kept.at(-1)?.body).toEqual({ agent: "claude", model: "opus", effort: "low" });
+});
+
+/** A new chat with these remembered picks: what its chip says, and what its first message sends. */
+async function newChatWith(picks: Record<string, object>) {
+  const { calls } = renderApp(
+    "/projects/p1?chat=new",
+    routes(planView(), {
+      "GET /v1/providers": { ...providers, picks },
+      "POST /v1/projects/:id/chats": [201, { chat }],
+      "POST /v1/chats/:id/messages": { chat: { ...chat, messageCount: 2 }, messages: [message(0, "user", "hi"), message(1, "assistant", "hello")] },
+    }),
+  );
+  const chip = await screen.findByRole("button", { name: /^Chat answers with/ });
+  const label = chip.getAttribute("aria-label");
+  await userEvent.type(screen.getByLabelText("Message"), "hi{Enter}");
+  await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path === "/v1/chats/c1/messages")).toBe(true));
+  return { label, sent: body(calls, "POST", "/v1/chats/c1/messages") as Record<string, unknown> };
+}
+
+test("with no default for the chat, a new chat starts on the last model and effort the person picked", async () => {
+  const { label, sent } = await newChatWith({ "chat.last": { agent: "claude", model: "opus", effort: "low" } });
+  expect(label).toBe("Chat answers with Claude Code, Opus, Low. Change");
+  expect(sent).toMatchObject({ text: "hi", answerer: "agent:claude:opus", effort: "low" });
+});
+
+test("a default for the chat set in Settings wins over the last pick", async () => {
+  const { label, sent } = await newChatWith({ chat: { agent: "claude", model: "haiku" }, "chat.last": { agent: "claude", model: "opus", effort: "low" } });
+  expect(label).toBe("Chat answers with Claude Code, Haiku, Medium. Change");
+  expect(sent).not.toHaveProperty("answerer");
+  expect(sent).not.toHaveProperty("effort");
+});
+
+test("a last pick whose model is hidden now, or whose agent can't answer, is passed over for what the app picks today", async () => {
+  for (const last of [{ agent: "claude", model: "sonnet", effort: "low" }, { agent: "codex" }, { agent: "gone", model: "x" }]) {
+    const { label, sent } = await newChatWith({ "chat.last": last });
+    expect(label).toBe("Chat answers with Claude Code, Haiku, Medium. Change");
+    expect(sent).not.toHaveProperty("answerer");
+    cleanup();
+  }
 });
 
 test("above the chat box, a banner says when the agent can't be reached, and Check again asks the connector again", async () => {

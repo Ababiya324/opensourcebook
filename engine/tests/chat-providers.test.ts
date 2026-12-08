@@ -462,6 +462,11 @@ describe("who answers a chat", () => {
     expect((await call("/v1/providers/picks/plain", "PUT", { agent: "claude" })).body.error).toBe("unknown_scope");
     expect((await call("/v1/providers/picks/quiz.review", "PUT", { off: true })).body.error).toBe("unknown_scope");
     expect((await call("/v1/providers/picks/quiz", "PUT", { off: true })).status).toBe(400);
+    // The chat's last pick is kept beside the defaults, and never answers a chat by itself.
+    const last = await call("/v1/providers/picks/chat.last", "PUT", { agent: "codex", model: "gpt-6", effort: "high" });
+    expect(last.body).toMatchObject({ ok: true, scope: "chat.last", pick: { agent: "codex", model: "gpt-6", effort: "high" } });
+    expect((await call("/v1/providers/picks/chat.last", "PUT", { off: true })).status).toBe(400);
+    expect((await call("/v1/providers/picks/chat.last", "PUT", { agent: null, model: null, effort: null })).body.pick).toBeNull();
 
     const off = await call("/v1/providers/picks/video.review", "PUT", { off: true });
     expect(off.body).toMatchObject({ ok: true, scope: "video.review", pick: { scope: "video.review", off: true } });
