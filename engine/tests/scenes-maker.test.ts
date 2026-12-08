@@ -113,6 +113,21 @@ describe("scenes maker: making a video", () => {
     expect(plain.service.videos.get("job-1")!.body).not.toHaveProperty("skills");
   });
 
+  it("sends the person's own script only while Use my script is on and its box has words, and nothing of a script otherwise", async () => {
+    const script = "The sky is blue because blue light scatters most.\n\nAt sunset the reds remain.";
+    const on = setup({ settings: { style: "blueprint", minutes: 1, useScript: true, script: `  ${script}  ` } });
+    await runEngine(on.definition, on.ctx);
+    expect(on.service.videos.get("job-1")!.body.script).toBe(script);
+    for (const settings of [{ useScript: false, script }, { script }, { useScript: true, script: "   " }, {}]) {
+      const off = setup({ settings: { style: "blueprint", minutes: 1, ...settings } });
+      await runEngine(off.definition, off.ctx);
+      expect(off.service.videos.get("job-1")!.body).not.toHaveProperty("script");
+      forgetScenesStatus();
+    }
+    expect(on.definition.parseSettings({ useScript: "yes" }).ok).toBe(false);
+    expect(on.definition.parseSettings({ script: "x".repeat(30_001) }).ok).toBe(false);
+  });
+
   it("sends each source's address and the pictures kept from it, by their path on the engine, for the job folder", async () => {
     const t = setup({ settings: { style: "blueprint", minutes: 1 } });
     t.ctx.sources = [{ ...source, envelope: { ...source.envelope, kind: "pdf", originalURL: "https://example.org/sky.pdf", assets: [
@@ -354,6 +369,25 @@ describe("scenes maker: making a video", () => {
     expect(await resumedWith({ reviewer: "off" })).toEqual({ review: false });
   });
 
+  it("a stopped video goes on with the person's own script the item has now, and with none once Use my script is off", async () => {
+    const script = "The sky is blue because blue light scatters most.";
+    const resumedWith = async (now: Record<string, unknown>) => {
+      forgetScenesStatus();
+      const service = new FakeScenesService({ failWith: { code: "stopped", message: "Stopped." } });
+      const t = setup({ service });
+      await refreshScenesStatus(t.client);
+      t.ctx.node.settings = { minutes: 1, aspect: "portrait", style: "chalkboard", useScript: true, script } as VideoSettings;
+      await runEngine(t.definition, t.ctx).catch(() => undefined);
+      service.options.failWith = undefined;
+      t.ctx.node.settings = { minutes: 1, aspect: "portrait", style: "chalkboard", ...now } as VideoSettings;
+      await runEngine(t.definition, t.ctx, { blueprint: { maker: "scenes", made: { style: "auto" } } });
+      expect(service.videos.get("job-1")!.resumed).toBe(1);
+      return service.videos.get("job-1")!.resumeBody?.changes as Record<string, unknown>;
+    };
+    expect((await resumedWith({ useScript: true, script: `  ${script} Then the reds remain.  ` })).script).toBe(`${script} Then the reds remain.`);
+    expect(await resumedWith({ useScript: false, script })).not.toHaveProperty("script");
+  });
+
   it("a video whose voice cannot speak waits for the voice, offering to finish it without sound, and is carried on from its draft either way", async () => {
     const voiceDown = { code: "voiceDown", message: "The voice could not speak. What was made is kept.", voice: "credits" };
     const service = new FakeScenesService({ failWith: voiceDown, voiceCheck: { ok: false, trouble: "credits", message: "The ElevenLabs account is out of credits for this narration." } });
@@ -490,7 +524,9 @@ describe("scenes maker: what it says before Start, and its settings", () => {
     expect(choices.kind === "choice" ? choices.options.map((option) => option.value) : []).not.toContain("neon");
     // The descriptor built now carries them; a registry accepts it.
     const descriptor = new FormatRegistry().register(videoDefinitionFor(t.makers)).descriptor("video")!;
-    expect(descriptor.settings.map((field) => field.key)).toEqual(["minutes", "aspect", "style", "agent", "reviewer", "approveScenes", "scenePlan"]);
+    expect(descriptor.settings.map((field) => field.key)).toEqual(["minutes", "aspect", "style", "agent", "reviewer", "approveScenes", "scenePlan", "useScript", "script"]);
+    // The script box is shown, and read, only while Use my script is on.
+    expect(descriptor.settings.find((field) => field.key === "script")!.showWhen).toEqual({ key: "useScript", in: ["true"] });
     expect(descriptor.settings[2]!.showWhen).toBeUndefined();
     expect(t.definition.estimateCost({ settings: { minutes: 2, aspect: "portrait" }, sourceChars: 5000, sourceCount: 1 })).toEqual({
       usd: 0,
@@ -631,7 +667,7 @@ describe("scenes maker: routes and wiring", () => {
       expect(deps.registry.ready()).toContain("video");
       expect(deps.videoMakers!.list().map((maker) => maker.id)).toEqual(["scenes"]);
       expect(deps.videoMakers!.default()!.id).toBe("scenes");
-      expect(keys(deps)).toEqual(["minutes", "aspect", "agent", "reviewer", "approveScenes", "scenePlan"]);
+      expect(keys(deps)).toEqual(["minutes", "aspect", "agent", "reviewer", "approveScenes", "scenePlan", "useScript", "script"]);
     }
     const none = depsForEnv(env(leftOver))!;
     expect(none.videoMakers).toBeUndefined();

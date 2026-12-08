@@ -3,8 +3,11 @@ import { errorText } from "../../api/errors";
 import type { UpdateView } from "../../api/types";
 import { UpdateDialog } from "../../app/UpdateButton";
 import { updateShown, useUpdates } from "../../app/updatesSource";
+import { useApi } from "../../app/context";
+import { useLoad } from "../../app/useLoad";
 import { OutlineButton, PrimaryButton } from "../../design/Buttons";
 import { Icon } from "../../design/Icon";
+import { Switch } from "../../design/ui";
 import { SectionHead } from "./SectionHead";
 import { t } from "../../strings";
 
@@ -114,13 +117,76 @@ function Row({ tile, tone, title, children, acts }: { tile: ReactNode; tone?: "o
   );
 }
 
+/** Check for updates automatically: on unless turned off; off, Open Sourcebook asks nothing by itself (Check for updates still looks). */
+function AutoRow({ on, setAuto }: { on: boolean; setAuto: (on: boolean) => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  async function flip(next: boolean) {
+    setBusy(true);
+    try {
+      await setAuto(next);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="upd-row">
+      <div>
+        <b>{t("usageStats.autoCheck")}</b>
+        <p>{t("usageStats.autoCheckAbout")}</p>
+      </div>
+      <span className="upd-row-acts">
+        <Switch checked={on} disabled={busy} label={t("usageStats.autoCheck")} onChange={(next) => void flip(next)} />
+      </span>
+    </div>
+  );
+}
+
+/** Share usage statistics: the same answer as setup's question and the one-time card. Off or not answered, nothing is sent. */
+export function UsageRow() {
+  const client = useApi();
+  const setup = useLoad(() => client.setup(), [client]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>();
+  const share = setup.data?.usage?.share;
+  async function flip(next: boolean) {
+    setBusy(true);
+    setError(undefined);
+    try {
+      setup.set(await client.setUsageSharing(next));
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (!setup.data?.usage) return null;
+  return (
+    <div className="card upd-card">
+      <div className="upd-row">
+        <div>
+          <b>{t("usageStats.setting")}</b>
+          <p>{t("usageStats.body")}</p>
+          {error !== undefined && (
+            <p className="upd-alert" role="alert">
+              {errorText(error)}
+            </p>
+          )}
+        </div>
+        <span className="upd-row-acts">
+          <Switch checked={share === true} disabled={busy} label={t("usageStats.setting")} onChange={(next) => void flip(next)} />
+        </span>
+      </div>
+    </div>
+  );
+}
+
 /**
  * Settings › Updates: the version you have, Check for updates, and a newer one with what is new in it and Update and
  * restart. Open Sourcebook also looks by itself now and then and says so at the top right of every screen.
  */
 export function UpdatesSection() {
   const heading = useId();
-  const { view, error, here, check } = useUpdates();
+  const { view, error, here, check, setAuto } = useUpdates();
   const [opened, setOpened] = useState(false);
   const [asking, setAsking] = useState(false);
   // Only a clone, the one-line install and the desktop app look for a newer version; another copy says why it cannot.
@@ -178,7 +244,14 @@ export function UpdatesSection() {
             )}
           </>
         )}
+        {here && canLook && setAuto && typeof view.auto === "boolean" && (
+          <>
+            <div className="upd-rule" aria-hidden="true" />
+            <AutoRow on={view.auto} setAuto={setAuto} />
+          </>
+        )}
       </div>
+      <UsageRow />
       {opened && <UpdateDialog onClose={() => setOpened(false)} />}
     </section>
   );

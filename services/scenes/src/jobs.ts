@@ -12,10 +12,14 @@
  * a longer wait. Each job's folder also holds a note for the agent, its sources and what was read from them
  * (src/folder.ts, docs/JOB-FOLDER.md). Finished jobs stay a while, then are cleaned up: a job is kept while among the last
  * few or recent, never while being made. When the fresh viewer is on, a finished video is watched once by a blind viewer
- * turn and its maker gets one more turn with the viewer's notes (src/review.ts), never more than once a video.
+ * turn and its maker gets one more turn with the viewer's notes (src/review.ts), never more than once a video. A finished
+ * video that was not reviewed can be, once, on the person's ask (POST /videos/:id/review): a new job copied from it goes
+ * through that same round, with the person's own words for its maker, and the finished one is left as it is.
  */
 import { pagePrompts } from "./prompt-pages.ts";
 import { randomBytes, timingSafeEqual } from "node:crypto";
+import { cp } from "node:fs/promises";
+import { SCRIPT_MAX_CHARS, scriptMinWords, scriptWords } from "./own-script.ts";
 import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { readLimit, type AgentProblem, type Connector, type LimitReset } from "./connector.ts";
@@ -25,7 +29,7 @@ import { forVideo, instructionsFor, systemPrompt, turnPrompt } from "./prompt.ts
 import { writeSkills } from "./skills.ts";
 import { tokens } from "./knowledge.ts";
 import { emptyMaking, makingText, noteOwnTool, type Making } from "./making.ts";
-import { currentCut, makeCut, type Cut } from "./cut.ts";
+import { currentCut, cutKey, makeCut, type Cut } from "./cut.ts";
 import { changedBeats, keepBeforePolish, keepCut, polishText, readBeforePolish, restoreCut, reviewLines, VIEWER_INSTRUCTIONS, VIEWER_MINUTES, VIEWER_SYSTEM, viewerCall, viewerListing, viewerPrompt, reviewFromText, type Review, type ViewerSession } from "./review.ts";
 import { clock, reportText } from "./report.ts";
 import { speedBook } from "./speed.ts";
@@ -34,7 +38,9 @@ import type { Style } from "./styles.ts";
 import type { Toolbox } from "./toolbox/index.ts";
 import { normalizePictures } from "./toolbox/assets.ts";
 import { callTool, emptyDraft, listing, makingOf, pausesForApproval, renders, styleOf, unfinished, viewerReportOf, type Draft, type ToolAnswer, type ToolContext } from "./tools.ts";
-import { teachingPlanOn } from "./teaching-plan.ts";
+import { teachingPlanOn, unplanned, type PlanDraft } from "./teaching-plan.ts";
+import { featureEnabled } from "./features.ts";
+import { DESIGN_FROM_IDEA_PAGE } from "./skills.ts";
 import { silentVoice, voiceDownOf, voiceNow, type Voice, type VoiceSource, type VoiceTrouble } from "./voice.ts";
 
 export type State = "writing" | "voicing" | "rendering" | "done" | "failed" | "stopped";
@@ -71,6 +77,11 @@ export interface Result {
    * or the person), and the fresh viewer's own turn apart, with the pick it ran on.
    */
   timing: { makingSeconds: number; review?: { seconds: number; agent: string; model?: string; effort?: string } };
+  /**
+   * The fresh viewer's round on this video, when it had one: how it ended, and `asked` when the person asked for it
+   * after the video was finished. Absent: it was never reviewed.
+   */
+  review?: { state: string; asked?: true };
 }
 
 export interface JobRecord {
@@ -101,6 +112,15 @@ export interface JobRecord {
    * again, and their note in their own words. The video it came from is left as it was.
    */
   remake?: Remake;
+  /** A review the person asked for after the video was finished: the video it was copied from, and their words. */
+  reviewAsked?: { of: string; note?: string };
+  /** On a finished video the person asked to have reviewed: the id of the copy that is reviewed, so it is asked once. */
+  reviewedAs?: string;
+  /**
+   * The voice a reviewed copy speaks with: the one its video was made with, so nothing in it is voiced again in another
+   * by surprise ("silent" keeps a video made without sound silent, whatever voice is set up now).
+   */
+  voice?: string;
   /** Where the finished video was copied in the library, once it was (src/folder.ts). */
   library?: string;
   createdAt: string;
@@ -122,6 +142,15 @@ export interface RemakeAsk {
   agent?: string;
   model?: string;
   effort?: string;
+}
+
+/** What `reviewAfter` is asked: the new video's id, the person's words, and who reviews it when they named another. */
+export interface ReviewAsk {
+  id: string;
+  note?: string;
+  reviewAgent?: string;
+  reviewModel?: string;
+  reviewEffort?: string;
 }
 
 /** How often, and for how long, a running turn is checked on (`Connector.running`). */
@@ -212,8 +241,51 @@ const CUT_OFF = `This video was cut off ${MAX_RESUMES} times while it was being 
  */
 type TurnOutcome = { report: TurnReport } | { gone: "silent" | "ended" } | { idle: number };
 
-/** What one turn of writing came to. */
-type Written = "written" | "failed" | { gone: "silent" | "ended" };
+/** What one turn of writing came to; `push`: it ended itself before the video was built, and may be pushed once with these words. */
+type Written = "written" | "failed" | { gone: "silent" | "ended" } | { push: string };
+
+/** The last answer a maker's tool call got in a turn: which tool, about which beat, and whether it was refused, with its text. */
+export interface LastAnswer {
+  tool: string;
+  beat?: string;
+  isError: boolean;
+  text: string;
+}
+
+/** Why a pushed turn is a carry-on, said to the agent with what exists. */
+export const PUSHED = "your turn ended before the video was built";
+
+/**
+ * The one push an agent gets when its turn ended by itself before the video was built: the concrete step that is missing,
+ * read from what the run shows. A refusal it never answered first, in the refusal's own words; then the plan owed, the
+ * design page not opened, the beats missing or not building; and finish last.
+ */
+export function pushText(draft: Draft & PlanDraft, last?: LastAnswer): string {
+  const end = "Then carry on until every beat is written and builds, and call finish.";
+  if (last?.isError) {
+    const reasons = last.text
+      .split("\n")
+      .map((l) => l.trim().replace(/^- /, ""))
+      .filter((l) => l && !/^Not taken:?$/.test(l))
+      .join(" ");
+    const said = reasons.length > 600 ? `${reasons.slice(0, 600).replace(/\s+\S*$/, "")}…` : reasons;
+    const what = last.tool === "plan_video" ? "Your plan was" : last.tool === "plan_scene" ? "Your scene plan was" : last.tool === "write_beat" && last.beat ? `Beat ${last.beat} was` : `Your ${last.tool} call was`;
+    return `${what} refused: ${said}${/[.!?…]$/.test(said) ? "" : "."} Fix it and send it again. ${end}`;
+  }
+  const beats = draft.script?.scenes.length ?? 0;
+  if (teachingPlanOn() && !beats) {
+    if (!draft.videoPlan) return `No plan was accepted yet. Plan the whole video with plan_video, then each scene with plan_scene. ${end}`;
+    const owed = unplanned(draft);
+    if (owed.length) return `Still to plan with plan_scene: ${owed.map((n) => `scene ${n}`).join(", ")}. ${end}`;
+  }
+  if (featureEnabled("ideaDesign") && !beats && !draft.made?.designPage) {
+    const [skill, ...rest] = DESIGN_FROM_IDEA_PAGE.split("/");
+    return `Read the design page with read_skill ${skill} ${rest.join("/")}, then write the first beat with write_beat. ${end}`;
+  }
+  const missing = unfinished(draft);
+  if (missing.length) return `Still missing: ${missing.join(" ")} ${end}`;
+  return "Every beat builds. Call finish to hand the video over.";
+}
 
 interface Turn {
   id: string;
@@ -274,6 +346,8 @@ export class Jobs {
   private readonly pinned = new Map<string, Voice>();
   /** Per job: when the agent last called one of Open Sourcebook's tools, and how many of its calls are running now. */
   private readonly activity = new Map<string, { at: number; open: number }>();
+  /** The last answer each job's maker turn got, for the one push of a turn that ended before the video was built. */
+  private readonly lastAnswer = new Map<string, LastAnswer>();
   private readonly o: JobsOptions;
   private readonly log: (line: string) => void;
 
@@ -352,6 +426,11 @@ export class Jobs {
       }
       const wait = this.carryOn(job, `was ${job.state} when the service stopped`);
       if (wait === undefined) continue;
+      // A review the person asked for after the video was done is never written again: its round, or the video as it was.
+      if (job.reviewAsked && !polishing) {
+        void this.make(job, { delayMs: wait, ...this.carryReview(job, draft, "the service restarted while the viewer watched") });
+        continue;
+      }
       if (polishing) {
         void this.make(job, { delayMs: wait, polish: "the service restarted" });
         continue;
@@ -484,13 +563,125 @@ export class Jobs {
   }
 
   /**
+   * A review of a finished video that was never reviewed, on the person's ask: the finished job's folder and draft,
+   * its video too, are copied into a new job, so the finished one stays as it is; the copy goes through the fresh
+   * viewer's one round (a blind viewer, then one maker turn with the notes), whatever the review setting. The person's
+   * note goes to the maker's turn first, as theirs, and never to the viewer; with a note the maker's turn runs even
+   * when the viewer finds nothing. The viewer is the one named, else the agent, model and effort that made the video.
+   * Asked once a video: refused when it was reviewed when it was made, or a review of it was asked for already. The
+   * same new id again is the same review. The copy keeps how the video sounds: made without sound, it stays without; made
+   * in a voice, it speaks in that voice, and when another voice is set up now it is refused rather than voiced again.
+   * The folder is copied in the background, so a large video does not hold the service up.
+   */
+  reviewAfter(id: string, ask: ReviewAsk): { job?: JobRecord; refused?: { code: "not_done" | "draft_gone" | "already_reviewed" | "taken" | "voice_changed"; message: string } } {
+    const known = this.jobs.get(ask.id);
+    if (known) return known.reviewAsked?.of === id ? { job: known } : { refused: { code: "taken", message: `There is already a video with the id ${ask.id}.` } };
+    const old = this.jobs.get(id);
+    if (!old) return {};
+    if (old.state !== "done") return { job: old, refused: { code: "not_done", message: `Only a finished video can be reviewed; this one is ${old.state}.` } };
+    if (old.reviewedAs) return { job: old, refused: { code: "already_reviewed", message: "This video was already sent for review once. The reviewed one is kept beside it." } };
+    const from = this.folder(id);
+    let draft: Draft;
+    try {
+      draft = JSON.parse(readFileSync(join(from, "draft.json"), "utf8")) as Draft;
+      normalizePictures(draft.pictures);
+    } catch {
+      return { job: old, refused: { code: "draft_gone", message: "This video's draft is no longer on this computer, so it cannot be reviewed now." } };
+    }
+    if (draft.review) return { job: old, refused: { code: "already_reviewed", message: "This video was already reviewed when it was made." } };
+    if (!draft.script?.scenes.length || unfinished(draft).length) return { job: old, refused: { code: "draft_gone", message: "This video's draft is no longer whole on this computer, so it cannot be reviewed now." } };
+    // How the video sounds: without sound as the person chose, else the voice its cut speaks in.
+    const madeIn = old.withoutSound ? undefined : draft.cut?.voice;
+    const now = voiceNow(this.o.voice);
+    if (madeIn && madeIn.id !== "silent" && madeIn.id !== now.id) return { job: old, refused: { code: "voice_changed", message: `This video speaks in ${madeIn.label}, and another voice is set up now, so a review would say it again in a different voice. Set ${madeIn.label} up again in Settings, under Voice, to have it reviewed.` } };
+    const oldCut = draft.cut && currentCut(this.context(old)) ? draft.cut : undefined;
+    const to = this.folder(ask.id);
+    // Paths into the old folder (the voice's files) point into the copy.
+    const quoted = (path: string) => JSON.stringify(`${path}${sep}`).slice(1, -1);
+    const copy = JSON.parse(JSON.stringify(draft).split(quoted(from)).join(quoted(to))) as Draft;
+    delete copy.review;
+    copy.finished ??= {};
+    // The viewer: the one the person named, else whoever made the video, on what it was made with.
+    const made = old.agent ?? (old.request.agent ? { id: old.request.agent, model: old.request.model, effort: old.request.effort } : undefined);
+    const reviewer = ask.reviewAgent ? { reviewAgent: ask.reviewAgent, ...(ask.reviewModel ? { reviewModel: ask.reviewModel } : {}), ...(ask.reviewEffort ? { reviewEffort: ask.reviewEffort } : {}) } : made?.id ? { reviewAgent: made.id, ...(made.model ? { reviewModel: made.model } : {}), ...(made.effort ? { reviewEffort: made.effort } : {}) } : {};
+    const { review: _review, reviewAgent: _agent, reviewModel: _model, reviewEffort: _effort, ...rest } = old.request;
+    const request: VideoRequest = { ...rest, id: ask.id, review: true, ...reviewer, ...(old.request.style === "auto" && (draft.style ?? draft.script.style) ? { style: draft.style ?? draft.script.style! } : {}) };
+    const at = new Date().toISOString();
+    const note = ask.note?.trim().slice(0, 2_000);
+    const job: JobRecord = {
+      id: ask.id,
+      request,
+      state: "writing",
+      progress: 0.6,
+      step: "Getting a fresh viewer ready",
+      steps: [{ label: "Getting a fresh viewer ready", at }],
+      ...(old.style ? { style: old.style } : {}),
+      timings: { writingMs: 0, voiceMs: 0, buildMs: 0, renderMs: 0, toolCalls: 0, turns: 0 },
+      ...(old.agent ? { agent: old.agent } : {}),
+      ...(old.withoutSound ? { withoutSound: { ...old.withoutSound } } : {}),
+      ...(madeIn ? { voice: madeIn.id } : {}),
+      reviewAsked: { of: id, ...(note ? { note } : {}) },
+      createdAt: at,
+      updatedAt: at,
+    };
+    this.jobs.set(job.id, job);
+    this.drafts.set(job.id, copy);
+    // The finished video is the copy's cut as it stands: its file is copied as it was, so nothing is rendered again for the viewer.
+    if (oldCut && copy.cut) copy.cut.key = cutKey(this.context(job));
+    old.reviewedAs = job.id;
+    // The folder exists at once, so a stop while it is copied has somewhere to write.
+    mkdirSync(to, { recursive: true });
+    this.log(`job ${job.id}: a review of ${id}, asked for after it was done${note ? `, the person's note: ${note.slice(0, 200)}` : ", with no note"}${job.withoutSound ? ", without sound as the video was" : madeIn ? `, in its own voice ${madeIn.id}` : ""}`);
+    void this.copyForReview(job, old, from, to);
+    return { job };
+  }
+
+  /**
+   * Copies a finished video's folder for its review without holding the service up, then starts the review. Nothing is
+   * saved before the copy is whole, so a restart part-way leaves the finished video as it was and the review unasked.
+   */
+  private async copyForReview(job: JobRecord, old: JobRecord, from: string, to: string): Promise<void> {
+    // Everything the agent made and the video itself, but not the old video's own record, its sources or its refusals.
+    const left = new Set(["job.json", "job.json.tmp", "draft.json", "draft.json.tmp", "README.md", REFUSALS, "sources", "extracted", "review"]);
+    try {
+      await cp(from, to, { recursive: true, filter: (path) => !left.has(relative(from, path).split(sep)[0]!) });
+    } catch (e) {
+      // The finished video can be sent again: the failed copy says why.
+      if (old.reviewedAs === job.id) delete old.reviewedAs;
+      this.fail(job, { code: "error", message: "This video's files could not be copied for its review, so nothing was changed. Ask for the review again.", detail: (e as Error).message.slice(0, 500) });
+      return;
+    }
+    this.saveDraft(job.id, this.draft(job));
+    this.save(job);
+    this.save(old);
+    if (job.state === "stopped") return;
+    void this.make(job, { prepare: true, reviewAfter: true });
+  }
+
+  /**
+   * How a review asked for after the video was done goes on after a restart or a stop: its round from the start when
+   * none began, the maker's turn on the notes (by the caller) when it was polishing, and otherwise the video as it is
+   * handed over, a viewer cut off while it watched said so.
+   */
+  private carryReview(job: JobRecord, draft: Draft, why: string): { reviewAfter: true } | { produce: true } {
+    if (!draft.review) return { reviewAfter: true };
+    if (draft.review.state === "watching") {
+      draft.review = { ...draft.review, state: "failed", why };
+      this.saveDraft(job.id, draft);
+    }
+    return { produce: true };
+  }
+
+  /**
    * Carries a failed or stopped job on from its draft: a new turn told what exists when the writing was not finished,
    * else the voicing and render again. Asked for by the engine (after a usage limit, or its own restart), so it does
    * not count among the job's own carry-ons, which start afresh. `withoutSound`, after the voice could not speak: the
    * video is finished with no voice, its captions carrying the words, as a video with no voice key is made.
-   * `reviewer`, who watches the finished video fresh as the person has it now, replaces the request's.
+   * `reviewer`, who watches the finished video fresh as the person has it now, replaces the request's. `changes` is the
+   * request as the item has it now; its `script` is the person's own script, checked as the first time, and left out
+   * when they no longer use one.
    */
-  resume(id: string, o: { withoutSound?: boolean; approveScenes?: boolean; reviewer?: Reviewer; changes?: { title: string; brief: string; style: string; targetSeconds: number | null; scenePlan?: string } } = {}): { job?: JobRecord; refused?: string } {
+  resume(id: string, o: { withoutSound?: boolean; approveScenes?: boolean; reviewer?: Reviewer; changes?: { title: string; brief: string; style: string; targetSeconds: number | null; scenePlan?: string; script?: string } } = {}): { job?: JobRecord; refused?: string } {
     const job = this.jobs.get(id);
     if (!job) return {};
     if (job.state !== "failed" && job.state !== "stopped" && !(job.state === "done" && o.changes)) return { job, refused: `Only a video that failed or was stopped can be carried on; this one is ${job.state}.` };
@@ -502,15 +693,24 @@ export class Jobs {
     }
     if (job.awaitingApproval && !o.approveScenes) return { job, refused: "Approve the scene list before drawing." };
     let changedRequest = false;
-    if (o.changes) {
+    // A review asked for after the video was done reviews that video: a change to the request is never taken into it.
+    if (o.changes && !job.reviewAsked) {
       const changes = o.changes;
       if (changes.scenePlan !== undefined && (typeof changes.scenePlan !== "string" || changes.scenePlan.length > 12000)) return { job, refused: "Scene list notes must be text up to 12000 characters." };
       if (typeof changes.title !== "string" || !changes.title.trim() || changes.title.length > 200 || typeof changes.brief !== "string" || changes.brief.length > 20000 || typeof changes.style !== "string" || (changes.style !== "auto" && !this.o.styles().some((style) => style.id === changes.style)) || (changes.targetSeconds !== null && (typeof changes.targetSeconds !== "number" || !Number.isFinite(changes.targetSeconds) || changes.targetSeconds < 5 || changes.targetSeconds > 1800))) return { job, refused: "Send a title, brief, offered style and length from 5 to 1800 seconds, or no length." };
-      const changed = changes.scenePlan !== job.request.scenePlan || changes.title !== job.request.title || changes.brief !== job.request.brief || changes.style !== job.request.style || changes.targetSeconds !== (job.request.targetSeconds ?? null);
+      let script: string | undefined;
+      if (changes.script !== undefined && changes.script !== null) {
+        if (typeof changes.script !== "string") return { job, refused: "The script must be text, or left out." };
+        script = changes.script.trim() || undefined;
+        const fits = Math.min(SCRIPT_MAX_CHARS, job.request.limits.maxScenes * job.request.limits.narrationMaxChars);
+        if (script && script.length > fits) return { job, refused: `This script is ${script.length} characters; a video holds at most ${fits}.` };
+        if (script && scriptWords(script).length < scriptMinWords(job.request.limits)) return { job, refused: `This script is too short for a video. Write at least ${scriptMinWords(job.request.limits)} words.` };
+      }
+      const changed = script !== job.request.script || changes.scenePlan !== job.request.scenePlan || changes.title !== job.request.title || changes.brief !== job.request.brief || changes.style !== job.request.style || changes.targetSeconds !== (job.request.targetSeconds ?? null);
       if (changed) {
         changedRequest = true;
         const restyled = changes.style !== job.request.style;
-        job.request = { ...job.request, ...changes, scenePlan: changes.scenePlan, targetSeconds: changes.targetSeconds ?? undefined };
+        job.request = { ...job.request, ...changes, scenePlan: changes.scenePlan, script, targetSeconds: changes.targetSeconds ?? undefined };
         delete draft.finished;
         delete draft.cut;
         delete draft.review;
@@ -532,12 +732,13 @@ export class Jobs {
       this.saveDraft(job.id, draft);
     }
     if (job.state === "done" && !changedRequest) return { job, refused: "This video is already done." };
-    // Who watches it fresh is the person's choice as it stands now, not as it was when the video started.
-    if (o.reviewer) {
+    // Who watches it fresh is the person's choice as it stands now, not as it was when the video started; a review
+    // asked for once the video was done keeps the reviewer it was asked with.
+    if (o.reviewer && !job.reviewAsked) {
       const { review: _review, reviewAgent: _agent, reviewModel: _model, reviewEffort: _effort, ...rest } = job.request;
       job.request = { ...rest, ...o.reviewer };
     }
-    const why = changedRequest ? "the person changed the request, length or style; adapt the saved draft to the current request before finishing" : job.failure ? CUT_BECAUSE[job.failure.code] : undefined;
+    const why = changedRequest ? "the person changed the request, length, style or their script; adapt the saved draft to the current request before finishing" : job.failure ? CUT_BECAUSE[job.failure.code] : undefined;
     if (o.withoutSound && !job.withoutSound) {
       job.withoutSound = { because: draft.voiceDown?.message ?? "" };
     }
@@ -547,6 +748,19 @@ export class Jobs {
       this.saveDraft(job.id, draft);
     }
     const polishing = draft.review?.state === "polishing";
+    // A review asked for after the video was done goes on with its round, or hands over the video as it was.
+    if (job.reviewAsked && !polishing) {
+      const how = this.carryReview(job, draft, "it was stopped while the viewer watched");
+      job.state = "writing";
+      delete job.failure;
+      delete job.result;
+      job.resumes = 0;
+      this.stepTo(job, "Carrying on");
+      this.save(job);
+      this.log(`job ${id}: resumed, ${"reviewAfter" in how ? "its review from the start" : "to hand over the video"}`);
+      void this.make(job, how);
+      return { job };
+    }
     const produce = !polishing && !!draft.finished && !unfinished(draft).length;
     job.state = produce ? "voicing" : "writing";
     delete job.failure;
@@ -602,6 +816,7 @@ export class Jobs {
     job.timings.toolCalls += 1;
     const args = (b.arguments ?? {}) as Record<string, unknown>;
     const which = typeof args.scene === "string" ? args.scene : typeof args.beat === "string" ? args.beat : "";
+    this.lastAnswer.set(job.id, { tool: String(b.name ?? ""), ...(which ? { beat: which } : {}), isError: !!answer.isError, text: answer.text });
     // A refusal is logged with its reasons, so a run can be read back; finish's answer whole, since it is Open Sourcebook's record
     // of what was skipped; any other answer that was taken, by its first line.
     const said = answer.isError
@@ -664,9 +879,10 @@ export class Jobs {
    * Makes a video: the writing, then the voicing and render. `carry` (why the last turn was cut off, "" when not known)
    * makes the first turn a carry-on told what exists; `polish` resumes an interrupted polish turn directly without
    * re-running the viewer; `polishAbandoned` ends a polish that can no longer resume; `produce` skips the writing;
-   * `delayMs` waits first.
+   * `reviewAfter` runs the fresh viewer's round alone, on a finished video the person asked to have reviewed; `delayMs`
+   * waits first.
    */
-  private async make(job: JobRecord, o: { revise?: string[]; carry?: string; produce?: boolean; polish?: string; polishAbandoned?: string; delayMs?: number; prepare?: boolean }): Promise<void> {
+  private async make(job: JobRecord, o: { revise?: string[]; carry?: string; produce?: boolean; polish?: string; polishAbandoned?: string; delayMs?: number; prepare?: boolean; reviewAfter?: boolean }): Promise<void> {
     const abort = new AbortController();
     this.running.set(job.id, { abort });
     // The voice of this run: a change of voice while it is made reaches the next video, not this one.
@@ -678,6 +894,10 @@ export class Jobs {
       if (abort.signal.aborted) return;
       if (o.polish !== undefined || o.polishAbandoned !== undefined) {
         const ok = await this.polishRound(job, abort, o.polish, o.polishAbandoned);
+        if (!ok || abort.signal.aborted || job.state === "stopped") return;
+      } else if (o.reviewAfter) {
+        // A review asked for after the video was done: the round alone, never a writing turn first.
+        const ok = await this.reviewRound(job, abort);
         if (!ok || abort.signal.aborted || job.state === "stopped") return;
       } else if (!o.produce) {
         const written = await this.write(job, abort, o.revise, undefined, o.carry);
@@ -702,6 +922,7 @@ export class Jobs {
       // A stopped run can end after a resume started the next one: only its own entry goes.
       if (this.running.get(job.id)?.abort === abort) this.running.delete(job.id);
       if (this.pinned.get(job.id) === voice) this.pinned.delete(job.id);
+      if (!this.running.has(job.id)) this.lastAnswer.delete(job.id);
       // A job that ended makes room: old ones are cleaned up.
       if (!this.running.has(job.id)) this.cleanUp();
     }
@@ -732,10 +953,21 @@ export class Jobs {
    */
   private async write(job: JobRecord, abort: AbortController, revise?: string[], repair?: Record<string, string[]>, carry?: string): Promise<boolean> {
     let why = carry;
+    // One push a run: a turn that ended by itself before the video was built is told the missing step once, in a new
+    // turn that carries on from what exists. A second such end fails as it always did.
+    let pushed = false;
+    let push: string | undefined;
     for (;;) {
-      const written = await this.writeTurn(job, abort, revise, repair, why);
+      const written = await this.writeTurn(job, abort, revise, repair, why, undefined, { mayPush: !pushed, ...(push ? { push } : {}) });
+      push = undefined;
       if (written === "written") return true;
       if (written === "failed" || abort.signal.aborted || job.state === "stopped") return false;
+      if ("push" in written) {
+        pushed = true;
+        push = written.push;
+        why = PUSHED;
+        continue;
+      }
       const draft = this.draft(job);
       if (!draft.script && !draft.style) {
         if (written.gone === "silent") return this.fail(job, { code: "agentUnreachable", message: WORDS.agentUnreachable, detail: "the connector stopped answering during the turn" }), false;
@@ -762,7 +994,7 @@ export class Jobs {
   }
 
   /** One turn of the agent: written (every scene built), failed (the job failed or was stopped), or gone without an end. */
-  private async writeTurn(job: JobRecord, abort: AbortController, revise?: string[], repair?: Record<string, string[]>, carry?: string, polish?: string): Promise<Written> {
+  private async writeTurn(job: JobRecord, abort: AbortController, revise?: string[], repair?: Record<string, string[]>, carry?: string, polish?: string, nudge: { mayPush?: boolean; push?: string } = {}): Promise<Written> {
     let status = await this.o.connector.status(carry !== undefined, job.request.agent);
     // A carry-on waits a while for a connector that is starting again, and for this service's own address.
     if (carry !== undefined && !status.reachable && (await this.connectorBack(abort.signal))) status = await this.o.connector.status(true, job.request.agent);
@@ -792,9 +1024,10 @@ export class Jobs {
     const system = systemPrompt(work ? (status.access ?? "full") : undefined, job.request.skills ?? [], this.o.knowledge !== false ? { video, style, open: job.request.style === "auto" && !draft.style, bannedFolder: this.folder(job.id) } : undefined, !!beside);
     // A remake's ask goes with every writing turn of it (a carry-on too), never with a polish, a repair or a revise.
     const remake = job.remake && !polish && !repair && !revise ? { beat: job.remake.beat, ...(job.remake.note ? { note: job.remake.note } : {}), draft } : undefined;
-    const prompt = `${job.request.approveScenes && !draft.sceneListApproved ? (teachingPlanOn() ? "The person asked to approve the plan before drawing: plan the whole video with plan_video and each scene with plan_scene. Drawing waits for their approval.\n" : "The person asked to approve the scene list before drawing: plan the whole video, then call plan_scenes with the ordered scene list. Drawing waits for their approval.\n") : ""}${job.request.scenePlan ? `Scene list notes from the person: ${job.request.scenePlan}\n` : ""}` + turnPrompt(job.request, styles, problems, carry !== undefined ? { ...(carry ? { why: carry } : {}), draft } : undefined, polish, remake, !!beside);
+    const prompt = `${job.request.approveScenes && !draft.sceneListApproved ? (teachingPlanOn() ? "The person asked to approve the plan before drawing: plan the whole video with plan_video and each scene with plan_scene. Drawing waits for their approval.\n" : "The person asked to approve the scene list before drawing: plan the whole video, then call plan_scenes with the ordered scene list. Drawing waits for their approval.\n") : ""}${job.request.scenePlan ? `Scene list notes from the person: ${job.request.scenePlan}\n` : ""}` + turnPrompt(job.request, styles, problems, carry !== undefined ? { ...(carry ? { why: carry } : {}), draft } : undefined, polish, remake, !!beside) + (nudge.push ? `\n\n${nudge.push}` : "");
     this.log(`job ${job.id}: turn ${turnId} assembles a system prompt of about ${tokens(system)} tokens (${system.length} characters${this.o.knowledge !== false ? ", the skills' pages given whole" : ", the index of skills only"}) and a first message of about ${tokens(prompt)} tokens (${prompt.length} characters)`);
     const keepAgentPrompt = this.o.keepAgentPrompt ?? !status.replacesWorkPrompt;
+    this.lastAnswer.delete(job.id);
     const started = await this.o.connector.start({
       turnId,
       ...pagePrompts(this.folder(job.id), { systemPrompt: system, prompt }),
@@ -884,6 +1117,12 @@ export class Jobs {
       const said = typeof report.said === "string" && report.said.trim() ? report.said.trim().slice(0, 300) : undefined;
       return this.fail(job, { code: "agentError", message: agentErrorWords(said, askedModel, Boolean(job.request.model)), ...(said ? { said } : {}), detail: `the turn failed before any tool call${said ? `: ${said}` : ""}` }), "failed";
     }
+    // The agent ended its own turn before the video was built: once a run, it is pushed on with the step that is missing.
+    if (nudge.mayPush && report.outcome === "done") {
+      const push = pushText(draft as Draft & PlanDraft, this.lastAnswer.get(job.id));
+      this.log(`job ${job.id}: turn ${turnId} ended before the video was built; one push: ${push.slice(0, 300)}`);
+      return { push };
+    }
     if (!draft.script) return this.fail(job, { code: "scriptRefused", message: WORDS.scriptRefused, ...(report.text ? { detail: report.text.slice(0, 500) } : {}) }), "failed";
     const built = !unfinished(draft).length;
     return this.fail(job, { code: "error", message: built ? "Your agent's turn ended in an error before it finished the video. What it made is kept: carry on to pick it up." : "Your agent stopped before every scene of the video was built and checked. Try again.", detail: `${unfinished(draft).join(" ")} ${report.text ?? ""}`.slice(0, 500) }), "failed";
@@ -961,7 +1200,9 @@ export class Jobs {
     if (draft.review || draft.voiceDown || unfinished(draft).length) return true;
     // The writing is done: taken as finished, so a restart from here hands over this video rather than writing more.
     draft.finished ??= {};
-    draft.review = { round: 1, state: "watching", at: new Date().toISOString() };
+    // The person's own words, when they asked for this round after the video was done: for the maker, never the viewer.
+    const asked = job.reviewAsked?.note?.trim();
+    draft.review = { round: 1, state: "watching", at: new Date().toISOString(), ...(asked ? { asked } : {}) };
     this.saveDraft(job.id, draft);
     const record = draft.review;
     const end = (state: NonNullable<Draft["review"]>["state"], why?: string): true => {
@@ -1001,11 +1242,17 @@ export class Jobs {
     this.setProgress(job, 0.7);
     const seen = await this.viewerTurn(job, abort, ctx, cut, kept);
     if (abort.signal.aborted || job.state === "stopped") return false;
-    if (!seen.review) return end("failed", seen.why);
-    record.review = seen.review;
+    // With no answer from the viewer, or nothing in its way, the round ends here, unless the person asked for a fix.
+    if (!seen.review && !asked) return end("failed", seen.why);
+    if (seen.review) {
+      record.review = seen.review;
+      this.log(`job ${job.id}: fresh viewer on cut ${cut.number}${seen.review.via === "text" ? " (read from its words)" : ""}: ${reviewLines(seen.review).join(" | ").slice(0, 1500)}`);
+    } else {
+      record.why = seen.why ?? "the viewer gave no review";
+      this.log(`job ${job.id}: fresh viewer gave no review (${record.why}); the maker still hears the person's note`);
+    }
     if (seen.model) record.model = seen.model;
-    this.log(`job ${job.id}: fresh viewer on cut ${cut.number}${seen.review.via === "text" ? " (read from its words)" : ""}: ${reviewLines(seen.review).join(" | ").slice(0, 1500)}`);
-    if (!seen.review.faults.length) return end("noFaults");
+    if (!seen.review?.faults.length && !asked) return end("noFaults");
 
     // One polish turn: the maker hears the notes and changes what it agrees with. Keep the pre-polish draft on disk
     // before switching to "polishing", so a restart or resume can resend the notes or restore the first cut.
@@ -1056,7 +1303,7 @@ export class Jobs {
     }
 
     if (abandoned) return this.finishWithoutPolish(job, record, before, watchedCut, kept, abandoned);
-    if (!review) return this.finishWithoutPolish(job, record, before, watchedCut, kept, "polish could not resume: the viewer's notes are missing");
+    if (!review && !record.asked) return this.finishWithoutPolish(job, record, before, watchedCut, kept, "polish could not resume: the viewer's notes are missing");
     if (!draft.script?.scenes.length) return this.finishWithoutPolish(job, record, before, watchedCut, kept, "polish could not resume: the script is missing");
     if (!watchedCut) return this.finishWithoutPolish(job, record, before, watchedCut, kept, "polish could not resume: the watched cut is missing");
 
@@ -1069,7 +1316,7 @@ export class Jobs {
     let written: Written;
     for (;;) {
       const current = this.draft(job);
-      const notes = polishText(review, current, watchedCut, { folder });
+      const notes = polishText(review, current, watchedCut, { folder }, record.asked);
       written = await this.writeTurn(job, abort, undefined, undefined, why, notes);
       // Stopped by the person while it polished: stopped it stays (the state changes while the turn runs).
       if (abort.signal.aborted || (job.state as State) === "stopped") return false;
@@ -1079,7 +1326,7 @@ export class Jobs {
       if (written === "failed" && !cancelled) break;
       why = cancelled
         ? "your polish turn was cancelled"
-        : typeof written === "object" && written.gone === "silent"
+        : typeof written === "object" && "gone" in written && written.gone === "silent"
           ? "the agent connector stopped answering"
           : "your agent's turn ended";
       if (cancelled) {
@@ -1316,6 +1563,7 @@ export class Jobs {
 
   /** Marks a job done with its video: the script, where each beat is, the file and the voice it was made with. */
   private take(job: JobRecord, script: NonNullable<Draft["script"]>, passages: Map<string, VideoRequest["passages"][number]>, spans: { id: string; startMs: number; endMs: number }[], file: { bytes: number; durationMs: number }, voice: Result["voice"], cut?: number): void {
+    const reviewState = this.draft(job).review?.state;
     job.result = {
       title: script.title,
       idea: script.idea,
@@ -1329,6 +1577,7 @@ export class Jobs {
       // Which render the person got (the agent's cut, or one made after its turn), so the record says whether it was seen.
       making: (job.making = makingOf(this.draft(job), cut ?? "after")),
       timing: { makingSeconds: +((job.timings.writingMs + job.timings.voiceMs + job.timings.buildMs + job.timings.renderMs) / 1000).toFixed(1), ...(job.reviewed && job.reviewed.seconds > 0 ? { review: job.reviewed } : {}) },
+      ...(reviewState ? { review: { state: reviewState, ...(job.reviewAsked ? { asked: true as const } : {}) } } : {}),
     };
     this.log(`job ${job.id}: how it was made: ${makingText(job.making)}`);
     // How long a whole video takes here, for the next one's estimate: the making itself, never a wait for a limit.
@@ -1379,9 +1628,14 @@ export class Jobs {
     };
   }
 
-  /** The voice this job speaks with: the service's, or none when the person chose to finish it without sound. */
+  /**
+   * The voice this job speaks with: the service's; none when the person chose to finish it without sound, or when it is
+   * a reviewed copy of a video made without sound.
+   */
   private voiceOf(job: JobRecord): Voice {
-    return job.withoutSound ? silentVoice(withoutSoundNote(job.withoutSound.because)) : (this.pinned.get(job.id) ?? voiceNow(this.o.voice));
+    if (job.withoutSound) return silentVoice(withoutSoundNote(job.withoutSound.because));
+    if (job.voice === "silent") return silentVoice();
+    return this.pinned.get(job.id) ?? voiceNow(this.o.voice);
   }
 
   private draft(job: JobRecord): Draft {
@@ -1502,5 +1756,7 @@ export function view(job: JobRecord) {
     ...(job.result ? { result: job.result } : {}),
     ...(job.making && !job.result ? { making: job.making } : {}),
     ...(job.remake ? { remakeOf: { id: job.remake.of, beat: job.remake.beat } } : {}),
+    ...(job.reviewAsked ? { reviewOf: { id: job.reviewAsked.of } } : {}),
+    ...(job.reviewedAs ? { reviewedAs: job.reviewedAs } : {}),
   };
 }

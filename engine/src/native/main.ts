@@ -5,7 +5,7 @@
  *   node --experimental-strip-types src/native/main.ts --ip 127.0.0.1 --port 8787 --data <folder> [--env-file <file>]
  */
 /// <reference types="node" />
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { WorkerBindings } from "../types";
 import { loadEnvFile, flag } from "./env-file";
@@ -34,6 +34,10 @@ async function main(argv: string[] = process.argv.slice(2)): Promise<void> {
 
   const repoRoot = findRepoRoot();
   if (repoRoot && !process.env.OPENSOURCEBOOK_ROOT) process.env.OPENSOURCEBOOK_ROOT = repoRoot;
+  if (repoRoot && !process.env.OPENSOURCEBOOK_VERSION) {
+    const version = versionOf(repoRoot);
+    if (version) process.env.OPENSOURCEBOOK_VERSION = version;
+  }
 
   const wranglerV3 = resolveWranglerV3(dataDir);
   if (wranglerV3) {
@@ -88,6 +92,16 @@ function resolveWranglerV3(dataDir: string): string | undefined {
 }
 
 /** Copies string env vars the Worker reads; bindings are set separately. */
+/** The root package.json's version, or undefined. */
+function versionOf(root: string): string | undefined {
+  try {
+    const version = (JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { version?: unknown }).version;
+    return typeof version === "string" ? version : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function varsFromProcess(env: NodeJS.ProcessEnv): WorkerBindings {
   const out: WorkerBindings = {};
   for (const [key, value] of Object.entries(env)) {

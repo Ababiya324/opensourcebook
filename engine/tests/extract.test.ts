@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createSourceExtractor } from "../src/extract";
+import { REDDIT_TITLE_ONLY } from "../src/extract/ladders/social";
 import type { FetchLike } from "../src/types";
 
 function mockFetch(routes: Record<string, Response>): FetchLike {
@@ -264,6 +265,20 @@ describe("upload extraction", () => {
     expect(source.text).toContain("just setting up my twttr");
     expect(source.assets?.[0]?.url).toBe("https://pbs.twimg.com/media/example.jpg");
     expect(source.depthCap).toBe("tiny");
+  });
+
+  it("says plainly when Reddit refuses the post's text and only the title is read", async () => {
+    const url = "https://www.reddit.com/r/test/comments/abc/a_post/";
+    const fetchImpl = mockFetch({
+      [`https://www.reddit.com/oembed?url=${encodeURIComponent(url)}`]: new Response(JSON.stringify({ title: "A post title", author_name: "someone" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+      [`https://www.reddit.com/r/test/comments/abc/a_post.json?raw_json=1`]: new Response("blocked", { status: 403 }),
+    });
+    const source = await createSourceExtractor().extract({ sourceText: "", sourceURL: url, sourceKind: "social", fetchImpl });
+    expect(source.title).toBe("A post title");
+    expect(source.limitations).toContain(REDDIT_TITLE_ONLY);
   });
 
   it("identifies itself to the fxtwitter API with a User-Agent header", async () => {

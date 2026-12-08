@@ -206,7 +206,9 @@ test("a video is written by the agent through the tools, voiced and rendered; th
   // No voice, so no sound: the file carries no audio stream a player could wait on, and its captions carry the words.
   const streams = spawnSync("ffprobe", ["-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", "-"], { input: mp4, encoding: "utf8" }).stdout.trim().split(/[\s,]+/).filter(Boolean);
   assert.deepEqual(streams, ["video"]);
-  // The agent got the guide, the tools and a turn of its own.
+  // The agent got the guide, the tools and a turn of its own, and one turn only: a video made in one turn is never pushed.
+  assert.equal(s.connector.starts.length, 1);
+  assert.ok(!lines.some((l) => l.includes("one push")), lines.join("\n"));
   const start = s.connector.starts[0];
   assert.match(start.systemPrompt, /# Skills\n.*\n- make-a-video: /);
   assert.equal(start.keepAgentPrompt, true);
@@ -450,6 +452,41 @@ test("an agent that ends without a script fails as refused; an unreachable conne
   rmSync(dir, { recursive: true, force: true });
 });
 
+test("a turn that ends with its plan refused is pushed once with the refusal's words; a second stop fails as before", async () => {
+  const [, plan] = PLAN_CALLS[0]!;
+  const refused = { ...plan, scenes: [{ ...(plan.scenes as object[])[0], idea: "" }, (plan.scenes as object[])[1]] };
+  const s = await service(async (call) => {
+    await call("read_passages", { ids: ["p1"] });
+    const answer = await call("plan_video", refused);
+    assert.equal(answer.isError, true);
+  });
+  await s.api("/videos", { method: "POST", body: body("v-push") });
+  const failed = await s.until("v-push", ["failed", "done"]);
+  assert.equal(failed.failure.code, "scriptRefused");
+  assert.equal(s.connector.starts.length, 2);
+  assert.doesNotMatch(s.connector.starts[0].prompt, /refused/);
+  const pushed = s.connector.starts[1].prompt;
+  assert.match(pushed, /your turn was cut off \(your turn ended before the video was built\)/);
+  assert.match(pushed, /Your plan was refused: scene 1: idea is missing or empty\. Fix it and send it again\./);
+});
+
+test("a turn that ends with no plan is pushed once with the step that is missing, and the pushed turn makes the video", async () => {
+  let round = 0;
+  const s = await service(async (call, start) => {
+    round += 1;
+    if (round === 1) {
+      await call("read_passages", { ids: ["p1"] });
+      return;
+    }
+    assert.match(start.prompt, /No plan was accepted yet\. Plan the whole video with plan_video, then each scene with plan_scene\./);
+    return agent(call);
+  });
+  await s.api("/videos", { method: "POST", body: body("v-push2") });
+  const done = await s.until("v-push2", ["failed", "done"]);
+  assert.equal(done.state, "done", JSON.stringify(done.failure));
+  assert.equal(s.connector.starts.length, 2);
+});
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Carrying a video on: after this service restarts, after a dropped turn, and when the engine resumes it.
 
@@ -651,9 +688,11 @@ test("a gap between checks as long as a sleep is not counted: the turn's own end
   );
   await s.api("/videos", { method: "POST", body: body("slept") });
   const job = await s.until("slept", ["done", "failed"]);
-  // The end came and was taken (no script), rather than the turn being counted gone over the hour.
+  // The end came and was taken (no script), rather than the turn being counted gone over the hour: its one push says
+  // the turn ended before the video was built, never that the connector stopped answering, and the second end fails.
   assert.equal(job.failure.code, "scriptRefused");
-  assert.equal(s.connector.starts.length, 1);
+  assert.equal(s.connector.starts.length, 2);
+  assert.match(s.connector.starts[1].prompt, /\(your turn ended before the video was built\)/);
   assert.ok(!job.steps.some((x: any) => x.label === "Carrying on after a restart"));
 });
 

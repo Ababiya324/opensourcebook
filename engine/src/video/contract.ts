@@ -75,6 +75,11 @@ export interface VideoRender {
   scenes: Array<{ id: string; startMs: number; endMs: number }>;
   renderMs: number;
   madeAt: string;
+  /**
+   * The fresh viewer's round on this video, when it had one (DECISIONS #106): how it ended, and `asked` when the
+   * person asked for it once the video was finished. Absent: it was never reviewed.
+   */
+  review?: { state: string; asked?: boolean };
 }
 
 export interface VideoMadeBy {

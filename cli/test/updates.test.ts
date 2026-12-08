@@ -300,6 +300,25 @@ test("the quiet look in the background is off with OPENSOURCEBOOK_UPDATE_CHECK=0
   on.stop();
 });
 
+test("Check for updates automatically: on by default, kept in the state folder, and the look in the background skips while it is off", async (t) => {
+  const { copy, home } = clone();
+  const calls: string[][] = [];
+  const updates = new Updates({ root: copy, home, env: {}, step: checkSays({ ok: true, available: false }, calls), remoteHasNewer: async () => true });
+  assert.equal(updates.view().auto, true);
+  assert.equal(updates.setAuto(false).auto, false);
+  assert.equal(new Updates({ root: copy, home, env: {} }).view().auto, false);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  updates.watch();
+  t.mock.timers.tick(61_000);
+  await new Promise((r) => setImmediate(r));
+  assert.equal(calls.length, 0);
+  updates.setAuto(true);
+  t.mock.timers.tick(6 * 60 * 60_000);
+  await new Promise((r) => setImmediate(r));
+  assert.ok(calls.length > 0);
+  updates.stop();
+});
+
 /** A stand-in for the programs the process that updates runs, answering by the words it is given. */
 function steps(answers: Record<string, { code?: number; out?: unknown; err?: string }>) {
   const ran: string[] = [];
@@ -388,6 +407,12 @@ test("the launcher's routes: what this copy is, a look now, and Update and resta
     assert.equal(going.status, 202);
     assert.equal(going.body.state, "updating");
     assert.equal(launched.length, 1);
+    assert.equal(first.body.auto, true);
+    const off = await call(port, "POST", "/launcher/updates/auto/off");
+    assert.equal(off.status, 200);
+    assert.equal(off.body.auto, false);
+    assert.equal((await call(port, "GET", "/launcher/updates")).body.auto, false);
+    assert.equal((await call(port, "POST", "/launcher/updates/auto/on")).body.auto, true);
   } finally {
     await phone.stop();
   }

@@ -25,6 +25,7 @@ import { AddItem } from "./ItemForm";
 import { draftOf, itemKey, toPatch, type Draft } from "./itemDraft";
 import { usePlan } from "./PlanContext";
 import { PlanProvider } from "./PlanProvider";
+import { PlanVideos } from "./PlanVideos";
 import { allDefaults, itemMaker, itemStyle, itemTimeWords, leftToMake, makersByShape, phaseOf, pickWords, planTimeWords, statusWords, watchMinutes, type ItemMaker, type Phase } from "./panelModel";
 import { buildStages, conditionText, durationText, issueFix, newStageLevel, plannedLine, plannedLineByAgent, playLabel, splitIssues, timeLeft, withBranches, type Row, type StageGroup } from "./planModel";
 import { SceneList } from "./SceneList";
@@ -154,6 +155,7 @@ function PanelView({ onClose, onPlay }: { onClose: () => void; onPlay: (outputId
         <div className="plp-sub">
           <Summary phase={phase} makers={makers} onChangeAll={() => setOpen({ kind: "maker" })} />
           <CatchUp stages={stages} />
+          {phase !== "draft" && <PlanVideos planId={view.plan.id} made={view.items.filter((i) => i.outputId).length} />}
           {said && (
             <p className="plp-line" role="status">
               {said}

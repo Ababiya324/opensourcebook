@@ -32,11 +32,11 @@ Yes. Open Sourcebook is free and open source under MIT, with no paid tier and no
 
 ### Can I use it without a paid AI plan?
 
-Yes. Use OpenCode as your agent with its free models, and Kokoro as a free voice ([No paid plan? Use OpenCode](guide/cost.md#no-paid-plan-use-opencode)).
+Yes. In setup, pick **API key** and then **Free models to try (no key)**, and Kokoro as a free voice. Exactly what to click: [Free setup](guide/free-setup.md). OpenCode's own free models work too ([No paid plan? Use OpenCode](guide/cost.md#no-paid-plan-use-opencode)).
 
 ### Can I use OpenRouter?
 
-Yes, through OpenCode ([OpenRouter](guide/cost.md#openrouter)).
+Yes: pick **API key** in setup and choose OpenRouter, or connect it in OpenCode ([OpenRouter](guide/cost.md#openrouter)).
 
 ### Can I use an API key?
 
@@ -44,17 +44,25 @@ Yes. In Setup or Settings › Providers, pick API key, choose who it is from (Op
 
 ### How long does a video take, and how much of my plan does it use?
 
-Measured numbers are coming soon ([Time and cost per video](guide/cost.md#time-and-cost-per-video)).
+It depends a lot on the agent, the model and its effort. Measured minutes and cost per minute of video, for each: [Time and cost per video](guide/time-and-cost.md).
 
 ## Agents and models
 
 ### Which AI agents work?
 
-Claude Code, Codex, OpenCode, Cursor, Antigravity, GitHub Copilot, Gemini CLI, Qwen Code and Mistral Vibe ([Your agent and plan](guide/your-agent.md)). What has been run for real with each: [What works](LIMITS.md#supported-agents).
+Claude Code, Codex, OpenCode, Cursor, Antigravity, GitHub Copilot, Gemini CLI, Qwen Code and Mistral Vibe, or an API key pasted in the app ([Your agent and plan](guide/your-agent.md)). What has been run for real with each: [What works](LIMITS.md#supported-agents).
 
 ### Will Mistral Vibe, Gemini CLI or Qwen Code work?
 
-Yes, from 0.3.1. Qwen Code has been run for real; Gemini CLI and Mistral Vibe are connected but not yet run on a real model ([Your agent and plan](guide/your-agent.md)).
+Yes, from 0.3.1. Qwen Code has been run on a real provider; Gemini CLI and Mistral Vibe are connected but not yet run on a real model ([What works](LIMITS.md#supported-agents)).
+
+### My agent is not installed yet
+
+Press **Install** on its row in setup or Settings › Providers. It shows the exact line it will run, that agent's own installer, and runs it only when you say yes ([Connecting it](guide/your-agent.md#connecting-it)).
+
+### What is the Full access switch?
+
+An agent that nothing can hold to a video's folder on your computer gets a **Full access** switch, off until you turn it on. Off, it works with less. On, it can run commands anywhere on your computer as you, with nobody approving each one ([Full access, and the lock around it](guide/your-agent.md#full-access-and-the-lock-around-it)).
 
 ### Can I use a local model?
 
@@ -69,6 +77,10 @@ It runs your agent's own program, as you installed and signed in to it, and neve
 ### What leaves my computer?
 
 Your files and projects stay on your computer. Your agent sends what it reads to its own company as it works, and a few other things can go out, all listed in [Privacy](PRIVACY.md).
+
+### Does it send anything about how I use it?
+
+Only if you say yes. Setup asks once whether to share usage statistics. Only anonymous numbers: which features are used, and how many people use Open Sourcebook. The desktop app's update check sends only your version and system. Both can be turned off in Settings › Updates ([Privacy](PRIVACY.md)).
 
 ### Is it fully local or offline?
 
@@ -88,11 +100,11 @@ Add your sources, ask in the chat or press the video tile, and press the button 
 
 ### Can it keep my script word for word?
 
-Not as a setting yet. For now, add your script as the only source, ask for the narration word for word, and turn on Approve the scene list before drawing ([Video](guide/video.md#asking-for-one)). The agent can still change some words.
+Yes. On the video's sheet, turn on **Use my script** and paste your words. The video says them word for word, and your agent only splits them into scenes and draws them ([Video](guide/video.md#asking-for-one)).
 
 ### Can I have several chats on the same sources?
 
-Yes: click the chat's title and choose New chat. Copying a project into a new one is not there yet; a project made from a folder can be opened again as another project ([Sources](guide/sources.md)).
+Yes: click the chat's title and choose New chat. You can also duplicate a project from its menu, with the same sources and, if you tick it, its chats ([Sources](guide/sources.md#the-same-sources-in-another-project)).
 
 ### The video is too busy. Can I pick a calmer look?
 
@@ -102,8 +114,8 @@ Yes. Each of the four styles looks very different; pick one on the sheet ([The f
 
 ### Can I translate it into my language?
 
-Yes. Every word the app shows is in one English file; a new language is a copy of it with the words translated, and you do not need to code. The steps are in [Translating the app](TRANSLATING.md). Say which language you are taking on the [Translate the app](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/154) issue, so two people do not do the same one.
+Yes. French and Brazilian Portuguese are there already (Settings › Appearance › Language). Every word the app shows is in one English file; a new language is a copy of it with the words translated, and you do not need to code. The steps are in [Translating the app](TRANSLATING.md). Say which language you are taking on the [Translate the app](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/154) issue, so two people do not do the same one.
 
 ### Something broke, or I want a feature
 
-Open an issue on [GitHub](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues). A good bug report is the most useful thing you can give. To change it yourself: [`CONTRIBUTING.md`](../CONTRIBUTING.md).
+On an error, press **Report this**: it fills in a short report (no text from your sources) and opens it on GitHub for you to send. Or open an issue on [GitHub](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues). A good bug report is the most useful thing you can give. To change it yourself: [`CONTRIBUTING.md`](../CONTRIBUTING.md).

@@ -20,6 +20,7 @@ import { givenPages, knowledgeText, type Knowledge } from "./knowledge.ts";
 import { sceneProject } from "./scene.ts";
 import { allStyles, styleFile, type Style } from "./styles.ts";
 import type { Passage } from "./script.ts";
+import { scriptWords } from "./own-script.ts";
 import type { Draft } from "./tools.ts";
 
 /**
@@ -244,7 +245,10 @@ export function turnPrompt(request: VideoRequest, styles: Style[], revise?: stri
     extraSkills(request.skills ?? []).length
       ? `This project has packs on: knowledge for the kind of work the person is doing, among your skills like the others:\n${extraSkills(request.skills ?? []).map((s) => `- ${s.name}: ${s.description}`).join("\n")}`
       : "",
-    `Length: the person asked for about ${Math.round(request.targetSeconds ?? 60)} seconds of narration, about ${Math.round((request.targetSeconds ?? 60) * WORDS_PER_SECOND / 10) * 10} words at a voice's usual pace; each beat you write answers with the video's spoken length so far against it. Open Sourcebook takes ${request.limits.minScenes} to ${request.limits.maxScenes} scenes, at most ${request.limits.narrationMaxChars} characters of narration a scene.`,
+    request.script ? ownScriptText(request.script, request.limits.narrationMaxChars) : "",
+    request.script
+      ? `Length: the person's script sets it, ${scriptWords(request.script).length} words, about ${Math.round(scriptWords(request.script).length / WORDS_PER_SECOND)} seconds at a voice's usual pace. Open Sourcebook takes ${request.limits.minScenes} to ${request.limits.maxScenes} scenes, at most ${request.limits.narrationMaxChars} characters of narration a scene.`
+      : `Length: the person asked for about ${Math.round(request.targetSeconds ?? 60)} seconds of narration, about ${Math.round((request.targetSeconds ?? 60) * WORDS_PER_SECOND / 10) * 10} words at a voice's usual pace; each beat you write answers with the video's spoken length so far against it. Open Sourcebook takes ${request.limits.minScenes} to ${request.limits.maxScenes} scenes, at most ${request.limits.narrationMaxChars} characters of narration a scene.`,
     `Frame: ${request.frame.width} by ${request.frame.height}${request.frame.height > request.frame.width ? ", a phone held upright" : ""}.`,
     request.style === "auto"
       ? `Style: yours to pick, and no style is the default. Read what each looks like and suits, pick the one that fits this subject and its viewer best, and give its id as style in about_video. The styles:\n${styles.map((s) => `- ${s.id} (${s.label}): ${s.description}`).join("\n")}`
@@ -260,6 +264,17 @@ export function turnPrompt(request: VideoRequest, styles: Style[], revise?: stri
     );
   }
   return lines.filter(Boolean).join("\n\n");
+}
+
+/**
+ * What the agent knows when the person wrote the video's words themselves: the script, whole, and that it is split into
+ * beats, never rewritten. The pictures, the plan and the style stay the agent's.
+ */
+export function ownScriptText(script: string, narrationMaxChars: number): string {
+  return [
+    `The person wrote what this video says themselves: their script is below, and the video says it word for word. Your part is to split it into beats, in order, each beat's narration the next piece of it (at most ${narrationMaxChars} characters a beat), and to make the pictures that go with it. Its words, their punctuation and their order are the person's: a beat never changes, adds or drops a word. You may still put [pause N] between its words and mark key words. write_beat says at once where a beat's narration differs from the script, and finish checks that the beats together say all of it.`,
+    `The script:\n"""\n${script}\n"""`,
+  ].join("\n\n");
 }
 
 /** What Open Sourcebook's tools are, in one line; with `folder` the agent reads the sources itself, so read_passages is not among them. */

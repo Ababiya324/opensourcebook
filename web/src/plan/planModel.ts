@@ -275,9 +275,16 @@ export function visibleFields(format: FormatDescriptor | undefined, settings?: J
   return (format?.settings ?? []).filter((f) => !f.hidden && KNOWN_KINDS.has(f.kind) && (!settings || !f.showWhen || showing(format, settings, f.showWhen)));
 }
 
+/** Text that may run to pages (a script to paste) gets a tall box; a note, a short one. */
+export function longText(field: SettingField): boolean {
+  return field.kind === "text" && (field.maxLength ?? 0) > LONG_TEXT;
+}
+const LONG_TEXT = 2000;
+
+/** A choice's value, or a toggle's as "true" or "false", is one of `in`. */
 function showing(format: FormatDescriptor | undefined, settings: JsonObject, when: { key: string; in: string[] }): boolean {
   const value = fieldValue(format, settings, when.key);
-  return typeof value === "string" && when.in.includes(value);
+  return (typeof value === "string" || typeof value === "boolean") && when.in.includes(String(value));
 }
 
 /** "%" and other signs sit against the number; a word unit gets a space. */

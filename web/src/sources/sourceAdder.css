@@ -54,6 +54,9 @@
 .srow.adding .nm span, .srow.reading .nm span { color: var(--accentText); }
 .srow.done .nm span { color: var(--successText); }
 .srow.failed .nm span { color: var(--danger); }
+.srow.asking .dot { background: var(--accent); }
+.srow .nm span.ask, .srow .nm span.note { white-space: normal; overflow: visible; color: var(--text); }
+.srow-ask { flex: none; display: flex; gap: 6px; }
 
 .sadder.compact .sadder-drop { padding: 18px 14px; gap: 12px; }
 .sadder.compact .sadder-btns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }

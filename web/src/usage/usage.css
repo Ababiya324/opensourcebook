@@ -1,0 +1,8 @@
+/* "Share anonymous usage statistics?" (UsageQuestion.tsx): Share large, No thanks a small plain button under it, and the one-time card. */
+.us-answers { display: flex; flex-direction: column; align-items: center; gap: var(--space-8); }
+.us-answers .us-decline { color: var(--mutedText); font-weight: 500; padding: 4px 8px; }
+.us-answers .us-decline:disabled { opacity: .5; }
+.us-card { position: fixed; right: 20px; bottom: 20px; z-index: 40; width: min(380px, calc(100vw - 40px)); padding: 16px; border-radius: 16px; background: var(--surface); box-shadow: 0 0 0 1px rgb(var(--edge) / .12), 0 12px 32px rgb(0 0 0 / .14); display: flex; flex-direction: column; gap: var(--space-12); }
+.us-card h2 { margin: 0; font-size: 16px; line-height: 22px; }
+.us-card p { margin: 0; font-size: var(--fs-caption); line-height: 19px; color: var(--mutedText); }
+.fr-body .us-answers { padding-top: 2px; }

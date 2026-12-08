@@ -49,6 +49,7 @@ import { localToolsFromEnv } from "./local-tools";
 import { VideoMakersEngine, type VideoMaker, type VideoMakerRegistry } from "./engines/video/makers";
 import { refreshScenesStatus, ScenesClient } from "./engines/video/scenes/client";
 import { createScenesMaker } from "./engines/video/scenes/maker";
+import { UsageReporter, usageNamesFrom } from "./usage-stats";
 
 export interface EngineDeps {
   clientToken?: string;
@@ -163,7 +164,16 @@ export function depsForEnv(env: WorkerEnv): EngineDeps | undefined {
     },
   });
   deps.plans = plans;
-  deps.consumer = { onFinished: (job) => plans.onJobFinished(job), heartbeatMs: HEARTBEAT_MS };
+  // Usage statistics (usage-stats.ts): only on this computer, where the version is known, and only for those who chose Share.
+  const usage = env.OPENSOURCEBOOK_VERSION ? new UsageReporter({ repos, fetch: fetchImpl, version: env.OPENSOURCEBOOK_VERSION, platform: globalThis.process?.platform, known: usageNamesFrom({ agents: work, scenes }) }) : undefined;
+  deps.consumer = {
+    onFinished: async (job) => {
+      await plans.onJobFinished(job);
+      // Not waited on: a report never holds up or fails the job.
+      if (usage) void usage.onJobFinished(job);
+    },
+    heartbeatMs: HEARTBEAT_MS,
+  };
   if (work) deps.checkAgent = () => work.check();
   if (scenes) deps.checkVoice = () => scenes.voice();
   if (scenes) deps.scenes = scenes;

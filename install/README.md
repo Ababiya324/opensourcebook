@@ -25,7 +25,8 @@ This folder holds everything that makes those lines work. Nothing here is used b
 | `test/try.sh` | Tries the whole line for real in a throwaway home: installs from a local archive and a local package, checks that the four programs answer, runs the line again, and stops it. |
 | `test/site.test.mjs` | Checks the desktop download filenames against the packager, local asset links, unsigned instructions and install controls without a browser or deployment (`node --test install/test/site.test.mjs` from the repo root). |
 | `test/script.sh` | Tries `site/install` by itself against a stand-in package: which Node it picks, the checksum, the PATH line, the failure sentences. |
-| `../.github/workflows/install.yml` | Runs the package's tests, then the line on a bare Linux with no Node and no ffmpeg, and the Windows line in Windows PowerShell 5.1. |
+| `counter/` | The small server at `https://api.opensourcebook.app`: the app's update check (only the version and the system) and the usage statistics of those who chose Share. Its own README says what it keeps and how to deploy it; its tests run with `node --test install/counter/test/counter.test.mjs` from the repo root. |
+| `../.github/workflows/install.yml` | Runs the package's tests and the counter's, then the line on a bare Linux with no Node and no ffmpeg, and the Windows line in Windows PowerShell 5.1. |
 | `README.md` | This file. |
 
 ## How the install works

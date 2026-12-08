@@ -7,7 +7,7 @@ Open Sourcebook itself is free and open source under MIT. There is no paid tier,
 | Part | Free way | Paid way |
 |---|---|---|
 | Open Sourcebook | Always free | None |
-| The AI that makes things | [OpenCode's free models](#no-paid-plan-use-opencode) | The plan you already pay for (Claude, ChatGPT, Gemini, Cursor, GitHub Copilot), or [an API key through OpenCode](#use-an-api-key) |
+| The AI that makes things | [Free models to try, or OpenCode's free models](#no-paid-plan-use-opencode) | The plan you already pay for (Claude, ChatGPT, Gemini, Cursor, GitHub Copilot and more), or [an API key pasted in the app](#use-an-api-key) |
 | A voice for videos and audio | Kokoro, a free voice on your computer | An ElevenLabs or Speechify key ([A voice](../VOICE.md)) |
 
 On a plan you already pay for, Open Sourcebook adds no extra charge: the work counts against your plan's usage like anything else your agent does ([Your plan's limits](your-agent.md#your-plans-limits)).
@@ -16,11 +16,13 @@ On a plan you already pay for, Open Sourcebook adds no extra charge: the work co
 
 OpenCode is an agent that comes with free models you can use without an account. Install it, pick OpenCode as your agent in Open Sourcebook, and it can make everything, videos included. Pair it with Kokoro for a free voice.
 
-OpenCode has been run less with Open Sourcebook than Claude Code and Codex ([What works](../LIMITS.md#supported-agents)). How good a video is depends a lot on the model.
+You do not even need to install it: in Setup, the **API key** row has **Free models to try (no key)**, which runs them for you. Exactly what to click, with the free voice too: [Free setup](free-setup.md).
+
+OpenCode has been run less with Open Sourcebook than Claude Code and Codex, though it has made a full video ([What works](../LIMITS.md#supported-agents)). How good a video is depends a lot on the model.
 
 ## OpenRouter
 
-OpenRouter works through OpenCode. Connect OpenRouter inside OpenCode with your own OpenRouter key, then pick OpenCode as your agent in Open Sourcebook. The models you connect in OpenCode show in Open Sourcebook's model picker, and OpenCode makes everything, videos included.
+The simplest way: pick **API key** in Setup or Settings › Providers, choose OpenRouter and paste your key ([Use an API key](#use-an-api-key)). OpenRouter also works through an OpenCode of your own: connect OpenRouter inside OpenCode with your own OpenRouter key, then pick OpenCode as your agent in Open Sourcebook. The models you connect in OpenCode show in Open Sourcebook's model picker, and OpenCode makes everything, videos included.
 
 ## Use an API key
 
@@ -40,4 +42,4 @@ Running a model on your own computer is covered in [Your agent › Local models]
 
 ## Time and cost per video
 
-How long a video takes and how much of a plan it uses depend on the agent, the model, its effort and the video's length. Measured numbers for each are coming soon, on this page.
+How long a video takes and how much of a plan it uses depend on the agent, the model, its effort and the video's length. Measured numbers for each, and which to pick: [Time and cost per video](time-and-cost.md).

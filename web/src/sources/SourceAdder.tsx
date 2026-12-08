@@ -372,14 +372,25 @@ export function AddingList({ entries, onRemove, label = t("sourceAdder.adding") 
       <span className="sadder-lbl">{label}</span>
       <ul className="srows" aria-label={label}>
         {entries.map((e) => {
-          const { state, text } = e.status;
+          const { state, text, note, answer } = e.status;
           return (
             <li key={e.id} className={`srow ${state}`}>
               <span className="dot" aria-hidden="true" />
               <div className="nm">
                 <b>{e.label}</b>
-                <span>{state === "waiting" || !text ? e.kind : `${e.kind} · ${text}`}</span>
+                {state === "asking" ? <span className="ask" role="status">{text}</span> : <span>{state === "waiting" || !text ? e.kind : `${e.kind} · ${text}`}</span>}
+                {note && <span className="note">{note}</span>}
               </div>
+              {answer && (
+                <div className="srow-ask">
+                  <button type="button" className="btn soft" onClick={() => answer(true)}>
+                    {t("addQueue.useAnyway")}
+                  </button>
+                  <button type="button" className="btn ghost" onClick={() => answer(false)}>
+                    {t("addQueue.skip")}
+                  </button>
+                </div>
+              )}
               {onRemove && state === "waiting" && (
                 <button type="button" className="ib" aria-label={t("sourceAdder.removeEntry", { name: e.label })} onClick={() => onRemove(e.id)}>
                   <Icon name="x" />

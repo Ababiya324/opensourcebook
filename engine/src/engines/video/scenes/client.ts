@@ -19,6 +19,8 @@
  *   POST /videos/:id/revise         { problems }
  *   POST /videos/:id/resume         { withoutSound? }
  *   POST /videos/:id/remake-scene   { id, beat, note?, agent?, model?, effort? }   202 { id }: a new video copied from this one
+ *   POST /videos/:id/review         { id, note?, reviewAgent?, reviewModel?, reviewEffort? }   202 { id }: a copy of this
+ *                                   finished one, reviewed once (409 already_reviewed when it was)
  *   GET  /voice                     { ok, trouble?, message? }
  *   GET  /voice/setup               the voice as set up: service, voice, where from, the services
  *   PUT  /voice/setup               { service, voice? }
@@ -114,6 +116,8 @@ export interface ScenesResult {
   by: { maker: string; agent: string; model?: string; effort?: string; style: string };
   /** How long the making took on the service: the agent's turns, the voice and the drawing (never a wait), and the fresh viewer's own turn apart. */
   timing?: { makingSeconds: number; review?: { seconds: number; agent: string; model?: string; effort?: string } };
+  /** The fresh viewer's round on it, when it had one; `asked` when the person asked for it once the video was done. */
+  review?: { state: string; asked?: boolean };
 }
 
 export interface ScenesJob {
@@ -133,6 +137,19 @@ export interface ScenesJob {
   result?: ScenesResult;
   /** Whether what it was made from is still on the service (its draft), so one scene of it can be made again. Absent from an older service. */
   draft?: boolean;
+  /** On a finished video the person asked to have reviewed: the id of the copy that is reviewed. */
+  reviewedAs?: string;
+}
+
+/** A review of a finished video the person asked for, as a new video on the service copied from it. */
+export interface ScenesReviewAsk {
+  /** The new video's id. */
+  id: string;
+  /** The person's words about what to fix: for the maker's turn only. */
+  note?: string;
+  reviewAgent?: string;
+  reviewModel?: string;
+  reviewEffort?: string;
 }
 
 /** One scene of a finished video asked to be made again, as a new video on the service. */
@@ -200,6 +217,8 @@ export interface NewScenesVideo {
   style: string;
   approveScenes?: boolean;
   scenePlan?: string;
+  /** The person's own script, said word for word; left out, the agent writes the words. An older service ignores it. */
+  script?: string;
   agent?: string;
   model?: string;
   effort?: string;
@@ -338,7 +357,7 @@ export class ScenesClient {
    * the service will not (it no longer has the video, or it is an older
    * service without it).
    */
-  async resume(id: string, signal?: AbortSignal, options: { withoutSound?: boolean; approveScenes?: boolean; reviewer?: ScenesReviewer; changes?: { title: string; brief: string; style: string; targetSeconds: number | null; scenePlan?: string } } = {}): Promise<boolean> {
+  async resume(id: string, signal?: AbortSignal, options: { withoutSound?: boolean; approveScenes?: boolean; reviewer?: ScenesReviewer; changes?: { title: string; brief: string; style: string; targetSeconds: number | null; scenePlan?: string; script?: string } } = {}): Promise<boolean> {
     const response = await this.call("POST", `/videos/${encodeURIComponent(id)}/resume`, options, CALL_TIMEOUT_MS, signal);
     if (response.ok) return true;
     if (response.status === 409 || response.status === 404 || response.status === 405) return false;
@@ -417,6 +436,20 @@ export class ScenesClient {
     const body: unknown = await response.json().catch(() => undefined);
     const code = isRecord(body) ? (text(body.error) ?? "refused") : "refused";
     return { refused: (isRecord(body) ? text(body.message) : undefined) ?? (response.status === 404 ? "The scenes service no longer has this video." : `The scenes service would not make a scene again (HTTP ${response.status}).`), code: response.status === 404 && code === "not_found" ? "draft_gone" : code };
+  }
+
+  /**
+   * Starts a review of a finished video as a new video copied from it, so the finished one stays as it is. `refused`
+   * with the service's own words when it will not: it is not done, its draft is gone, it was reviewed already, or it
+   * is an older service without reviews afterwards.
+   */
+  async reviewAfter(id: string, ask: ScenesReviewAsk, signal?: AbortSignal): Promise<{ ok: true } | { refused: string; code: string }> {
+    const response = await this.call("POST", `/videos/${encodeURIComponent(id)}/review`, ask, CALL_TIMEOUT_MS, signal);
+    if (response.ok) return { ok: true };
+    if (response.status >= 500 || response.status === 401 || response.status === 403) throw await refused(response, "review a video");
+    const body: unknown = await response.json().catch(() => undefined);
+    const code = isRecord(body) ? (text(body.error) ?? "refused") : "refused";
+    return { refused: (isRecord(body) ? text(body.message) : undefined) ?? (response.status === 404 ? "The scenes service no longer has this video." : `The scenes service would not review this video (HTTP ${response.status}).`), code: response.status === 404 ? "draft_gone" : code };
   }
 
   /** Sends Open Sourcebook's problems back to the agent; false when the service will not take them for this video. */

@@ -750,10 +750,9 @@ export function readAntigravityLine(line: string, seen: AntigravityFacts, onOwnT
       const input = num("input_tokens");
       const cached = num("cache_read_tokens");
       const out = num("output_tokens");
-      if (input !== undefined) {
-        seen.tokensIn = input;
-        seen.inputTokens = Math.max(0, input - (cached ?? 0));
-      }
+      // Its `input_tokens` is the fresh input only; cache reads are counted apart, so the whole input is both.
+      if (input !== undefined) seen.inputTokens = input;
+      if (input !== undefined || cached !== undefined) seen.tokensIn = (input ?? 0) + (cached ?? 0);
       if (cached !== undefined) seen.cacheReadTokens = cached;
       if (out !== undefined) seen.tokensOut = out;
     }

@@ -198,6 +198,7 @@ export function claudeAdapter(options: ClaudeOptions = {}): AgentAdapter {
       const version = await firstLine(bin, ["--version"]);
       if (version.missing || !version.text) return { installed: false };
       const status = await signedIn(bin);
+      login.put(status);
       const onKey = status.signedIn === false && !!options.apiKey;
       return { installed: true, version: version.text.replace(/\s*\(Claude Code\)\s*$/, ""), ...status, ...(onKey ? { apiKey: true, note: CLAUDE_ON_KEY } : {}) };
     },

@@ -1,5 +1,6 @@
 import type { ApiClient } from "../api/client";
 import type { SourceDetail } from "../api/types";
+import { isApiError } from "../api/errors";
 import { t } from "../strings";
 
 export type SourcePayload =
@@ -38,12 +39,26 @@ export type EntryPayload =
   | { kind: "link"; url: string; via: "link" | "youtube" | "drive" }
   | { kind: "text"; text: string; title?: string };
 
-export type EntryState = "waiting" | "adding" | "reading" | "done" | "failed";
+export type EntryState = "waiting" | "adding" | "asking" | "reading" | "done" | "failed";
 
 /** Where one entry stands, in the words shown beside it. */
 export interface EntryStatus {
   state: EntryState;
   text?: string;
+  /** A line under it that needs the person's eye: only a little text could be read. */
+  note?: string;
+  /** While asking: the person's answer, true to add it anyway. */
+  answer?: (useAnyway: boolean) => void;
+}
+
+/** Asks the person a question about one entry; resolves true to add it anyway. */
+export type AskPerson = (question: string) => Promise<boolean>;
+
+/** The question for a link whose page came back as not found or with a server error; undefined for any other error. */
+export function pageQuestion(error: unknown): string | undefined {
+  if (isApiError(error, "page_not_found")) return t("addQueue.pageNotFound");
+  if (isApiError(error, "page_server_error")) return t("addQueue.pageServerError");
+  return undefined;
 }
 
 export interface QueueEntry {
@@ -65,8 +80,18 @@ export function addDriveLink(client: ApiClient, url: string, projectId?: string)
   return client.addSource({ url: url.trim(), ...(projectId ? { projectId } : {}) });
 }
 
-/** Adds one entry, saying "adding" while it goes up. A project's id puts it there, else it lands in the Inbox. */
-export async function addEntry(client: ApiClient, payload: EntryPayload, projectId?: string, onState?: (status: EntryStatus) => void): Promise<SourceDetail> {
+/**
+ * Adds one entry, saying "adding" while it goes up. A project's id puts it there, else it lands in the Inbox. A link
+ * whose page came back as not found or with a server error is asked about with `ask`: added anyway on yes, and on
+ * no not added (undefined). Without `ask`, that error is thrown.
+ */
+export async function addEntry(
+  client: ApiClient,
+  payload: EntryPayload,
+  projectId?: string,
+  onState?: (status: EntryStatus) => void,
+  ask?: AskPerson,
+): Promise<SourceDetail | undefined> {
   const place = projectId ? { projectId } : {};
   onState?.({ state: "adding" });
   let added: SourceDetail;
@@ -74,7 +99,18 @@ export async function addEntry(client: ApiClient, payload: EntryPayload, project
     const upload = await client.upload(payload.file, payload.file.name);
     added = await client.addSource({ uploadId: upload.id, ...place });
   } else if (payload.kind === "link") {
-    added = payload.via === "drive" ? await addDriveLink(client, payload.url, projectId) : await client.addSource({ url: payload.url.trim(), ...place });
+    try {
+      added = payload.via === "drive" ? await addDriveLink(client, payload.url, projectId) : await client.addSource({ url: payload.url.trim(), ...place });
+    } catch (error) {
+      const question = pageQuestion(error);
+      if (!question || !ask) throw error;
+      if (!(await ask(question))) {
+        onState?.({ state: "failed", text: t("addQueue.skipped") });
+        return undefined;
+      }
+      onState?.({ state: "adding" });
+      added = await client.addSource({ url: payload.url.trim(), ...place, useAnyway: true });
+    }
   } else {
     added = await client.addSource({ text: payload.text, ...(payload.title?.trim() ? { title: payload.title.trim() } : {}), ...place });
   }
@@ -85,6 +121,6 @@ export async function addEntry(client: ApiClient, payload: EntryPayload, project
 /** How an added source stands: read, being read, or not readable. */
 export function readStatus(a: SourceDetail): EntryStatus {
   if (a.extraction.status === "failed") return { state: "failed", text: t("addQueue.unreadable") };
-  if (a.extraction.status === "ready") return { state: "done", text: t("addQueue.read") };
+  if (a.extraction.status === "ready") return { state: "done", text: t("addQueue.read"), ...(a.extraction.titleOnly ? { note: t("addQueue.redditTitleOnly") } : a.extraction.littleText ? { note: t("addQueue.littleText") } : {}) };
   return { state: "reading", text: t("addQueue.reading") };
 }

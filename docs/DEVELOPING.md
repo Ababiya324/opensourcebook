@@ -13,7 +13,7 @@ A clone needs these, each checked with one command:
 - **Node 24**: `node --version`. Get it from [nodejs.org](https://nodejs.org).
 - **ffmpeg**, which videos need: `ffmpeg -version`. On a Mac with [Homebrew](https://brew.sh), `brew install ffmpeg`.
 - **An agent, signed in the normal way**: `claude --version`, or the same for another agent in [the table of agents](LIMITS.md#supported-agents).
-- **A Mac.** Linux is only partly tried and Windows is not tested yet; help is wanted.
+- **A Mac, Linux or Windows.** A Mac is tried the most; Windows has made a finished video on a real computer; Linux is partly tried. Help is wanted.
 
 What you meet on a Mac with no Node 24, ffmpeg, Homebrew or signed-in agent, in the words Open Sourcebook prints: [`docs/CLEAN-MAC.md`](CLEAN-MAC.md).
 

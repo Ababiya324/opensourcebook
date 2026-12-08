@@ -4,9 +4,13 @@
  *   GET /v1/outputs                 → 200 { outputs, nextCursor? }   the Library; ?project=none, ?type=, ?q=, paged
  *   GET /v1/projects/:id/outputs    → 200 { outputs, nextCursor? }   ?type=, paged
  *   GET /v1/plans/:id/outputs       → 200 { outputs }                 item run order, newest first per item
+ *   GET /v1/plans/:id/videos        → 200 { videos }                  its finished videos, for one zip (studio/plan-videos.ts)
+ *   GET /v1/plans/:id/videos/zip    → 200 the zip, named after the plan
  *   GET /v1/outputs/:id             → 200 { output }                  with payload, citations, prompt, settings, sources,
  *                                                                     remakesScene when one of its scenes can be made again,
- *                                                                     remakeOf when it is such a remake, and
+ *                                                                     remakeOf when it is such a remake,
+ *                                                                     reviewsAfter / reviewing / reviewPair for a
+ *                                                                     review once it was finished (routes/review.ts), and
  *                                                                     changedChunks (each such cite `changed`) when a
  *                                                                     passage it cites changed in its file since
  *   PUT /v1/outputs/:id/payload     → 200 { output }                  changed by hand, for a format that takes it (a guide)
@@ -19,12 +23,16 @@
  * schema version upgraded at read time (`FormatRegistry.served`).
  */
 import { authenticate, errorResponse, json, notFound, pageBody, pageParams, readJsonObject } from "../http";
+import { planVideos, writePlanVideos, type PlanVideos } from "../studio/plan-videos";
 import type { PlacedOutput } from "../studio/repositories";
+import type { Plan } from "../studio/repositories/plans";
+import type { WorkerExecutionContext } from "../types";
 import { isFormatId, type Citation } from "../studio/types";
 import type { EngineDeps } from "../wiring";
 import { ownedPlan } from "./plans";
 import { ownedProject } from "./projects";
 import { remakeOfJob } from "./remake";
+import { reviewFacts } from "./review";
 
 export async function listOutputs(request: Request, deps: EngineDeps): Promise<Response> {
   const auth = await authenticate(request, deps.clientToken);
@@ -47,6 +55,55 @@ export async function listPlanOutputs(request: Request, planId: string, deps: En
   return json({ outputs: (await deps.repos.outputs.listByPlan(planId)).map((output) => listedOutput(deps, deps.registry.served(output))) });
 }
 
+async function videosOf(plan: Plan, deps: EngineDeps): Promise<PlanVideos> {
+  const outputs = (await deps.repos.outputs.listByPlan(plan.id)).map((output) => deps.registry.served(output));
+  return planVideos(plan, await deps.repos.plans.listNodes(plan.id), outputs, deps.bucket);
+}
+
+/** Which of a plan's videos its zip holds, and how many are not finished, so the plan can say so before downloading. */
+export async function listPlanVideos(request: Request, planId: string, deps: EngineDeps): Promise<Response> {
+  const owned = await ownedPlan(request, planId, deps);
+  if ("response" in owned) return owned.response;
+  const videos = await videosOf(owned.plan, deps);
+  return json({
+    videos: {
+      fileName: videos.fileName,
+      total: videos.total,
+      notFinished: videos.notFinished,
+      included: videos.included.map(({ itemId, outputId, title, fileName }) => ({ itemId, outputId, title, fileName })),
+    },
+  });
+}
+
+/** Every finished video of a plan in one zip, streamed as it is written. */
+export async function downloadPlanVideos(request: Request, planId: string, deps: EngineDeps, ctx: WorkerExecutionContext): Promise<Response> {
+  const owned = await ownedPlan(request, planId, deps);
+  if ("response" in owned) return owned.response;
+  const bucket = deps.bucket;
+  if (!bucket) return errorResponse("files_unavailable", "This engine has no store for files, so it has no videos to download.", 503);
+  const videos = await videosOf(owned.plan, deps);
+  if (videos.included.length === 0) return errorResponse("no_finished_videos", "None of this plan's videos is finished yet.", 409);
+  const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+  const writer = writable.getWriter();
+  ctx.waitUntil(
+    writePlanVideos(bucket, videos, writer).catch(async (error: unknown) => {
+      console.error(`Plan videos: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
+      // The download ends broken rather than looking whole.
+      await writer.abort(error).catch(() => undefined);
+    }),
+  );
+  const ascii = videos.fileName.replace(/[^\x20-\x7e]|["\\]/g, "_");
+  return new Response(readable, {
+    headers: {
+      "content-type": "application/zip",
+      "content-disposition": `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(videos.fileName)}`,
+      "cache-control": "no-store",
+      "x-videos-included": String(videos.included.length),
+      "x-videos-total": String(videos.total),
+    },
+  });
+}
+
 export async function getOutput(request: Request, id: string, deps: EngineDeps): Promise<Response> {
   const auth = await authenticate(request, deps.clientToken);
   if ("response" in auth) return auth.response;
@@ -59,12 +116,14 @@ export async function getOutput(request: Request, id: string, deps: EngineDeps):
   const remakesScene = (deps.registry.get(served.type)?.remakeScene?.scenes(served.payload).length ?? 0) > 0;
   const full = fullOutput(deps, served);
   const changed = await changedCites(deps, served.citations);
+  const reviewed = await reviewFacts(deps, { ...served, ownerId: output.ownerId });
   return json({
     output: {
       ...full,
       ...(changed.size > 0 ? { citations: served.citations.map((cite) => (cite.chunkId && changed.has(cite.chunkId) ? { ...cite, changed: true } : cite)), changedChunks: [...changed] } : {}),
       ...(remakesScene ? { remakesScene: true } : {}),
       ...(remade ? { remakeOf: { outputId: remade.outputId, scene: remade.scene } } : {}),
+      ...reviewed,
     },
   });
 }

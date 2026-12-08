@@ -1,0 +1,17 @@
+/* Review this video, over a finished video being watched: a quiet pill under the top bar, and its small sheet. */
+.rvafter { position: absolute; z-index: 6; top: 64px; right: 12px; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; max-width: calc(100% - 24px); padding: 6px; border: 1px solid var(--border); border-radius: var(--r-12); background: var(--surface); color: var(--text); box-shadow: 0 6px 24px rgb(15 23 42 / .28); font-size: var(--fs-caption); line-height: var(--lh-caption); }
+.rvafter > span, .rvafter > b { padding: 0 6px; }
+.rvafter > b { font-weight: 600; }
+.rvafter .rverr, .rvsheet .rverr { flex-basis: 100%; color: var(--danger); }
+
+.rvsheet { position: absolute; z-index: 7; left: 12px; right: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--border); border-radius: var(--r-12); background: var(--surface); color: var(--text); box-shadow: 0 10px 32px rgb(15 23 42 / .34); }
+.rvsheet .rvtitle { font-size: 15px; line-height: 20px; font-weight: 600; }
+.rvsheet .rvabout { margin: 0; color: var(--mutedText); font-size: 13px; line-height: 18px; }
+.rvsheet label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 18px; font-weight: 600; }
+.rvsheet label small { color: var(--mutedText); font-weight: 400; }
+.rvsheet textarea { resize: none; min-height: 44px; padding: 6px 10px; border: 1px solid var(--borderStrong); border-radius: 10px; background: none; color: var(--text); font: inherit; font-size: 14px; line-height: 20px; font-weight: 400; }
+.rvsheet textarea:focus { outline: 0; border-color: var(--primary); }
+.rvsheet textarea::placeholder { color: var(--mutedText); }
+.rvsheet .rvwho { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; font-size: 13px; line-height: 18px; }
+.rvsheet .rvwho > span { color: var(--mutedText); }
+.rvsheet .rvrow { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }

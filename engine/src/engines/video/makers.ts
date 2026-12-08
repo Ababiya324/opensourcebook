@@ -62,6 +62,8 @@ export interface VideoMaker<Blueprint = unknown> {
   readonly usesAgent?: boolean;
   /** Can pause with a scene list for the person before drawing. */
   readonly scenePlanning?: boolean;
+  /** Can say the person's own script word for word, its agent splitting it into scenes without changing a word. */
+  readonly ownScript?: boolean;
   readonly engine: OutputEngine<VideoSettings, Blueprint, Video>;
   readonly maxRepairRounds: number;
   /** Its styles, read each time a descriptor is built; empty when it has none. */
@@ -93,6 +95,14 @@ export interface VideoMaker<Blueprint = unknown> {
    */
   remakesScene?: {
     check(input: { scene: string; madeBy?: string; kept: Record<string, JsonValue>; signal?: AbortSignal }): Promise<string | undefined>;
+  };
+  /**
+   * When it can review a video it made once it is finished, as a new video beside it (its engine reads
+   * `EngineContext.reviewOf`): why that video cannot be reviewed now, asked before a job starts, or undefined when it
+   * can. Absent: it cannot.
+   */
+  reviewsAfter?: {
+    check(input: { madeBy?: string; kept: Record<string, JsonValue>; signal?: AbortSignal }): Promise<string | undefined>;
   };
   /**
    * When it makes a video in a folder on this computer: opens a job's folder in the file manager, from the job's id and

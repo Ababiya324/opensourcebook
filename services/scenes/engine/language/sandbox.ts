@@ -96,10 +96,15 @@ const prelude = (input: ProgramInput, limits: Limits) => `(function () {
     }
   };
   const TAU = Math.PI * 2;
-  const arc = (cx, cy, r, a0, a1, n) => { const c = n || 48, out = []; for (let i = 0; i <= c; i++) { const a = a0 + (a1 - a0) * i / c; out.push(cx + Math.cos(a) * r, cy + Math.sin(a) * r); } return out; };
-  const circle = (cx, cy, r, n) => arc(cx, cy, r, 0, TAU, n);
-  const rect = (x, y, w, h) => [x, y, x + w, y, x + w, y + h, x, y + h, x, y];
-  const polygon = (cx, cy, r, sides, turn) => { const out = []; for (let i = 0; i <= sides; i++) { const a = (turn || 0) - Math.PI / 2 + TAU * i / sides; out.push(cx + Math.cos(a) * r, cy + Math.sin(a) * r); } return out; };
+  // The shape helpers give points and draw nothing, so an id or a settings object given to one is a part that would
+  // never appear: refused with the form that draws it.
+  const pointsOnly = (name, form, closed, args) => {
+    if (typeof args[0] === "string" || args.some((a) => a !== null && typeof a === "object" && !Array.isArray(a))) throw new TypeError(name + '() gives a list of points and draws nothing by itself, so it takes numbers, not an id or settings: write path("id", { points: ' + form + (closed ? ', closed: true, fill: "accent"' : ', stroke: "ink", strokeWidth: 6') + ' })');
+  };
+  const arc = (cx, cy, r, a0, a1, n) => { pointsOnly("arc", "arc(cx, cy, r, from, to)", false, [cx, cy, r, a0, a1, n]); const c = n || 48, out = []; for (let i = 0; i <= c; i++) { const a = a0 + (a1 - a0) * i / c; out.push(cx + Math.cos(a) * r, cy + Math.sin(a) * r); } return out; };
+  const circle = (cx, cy, r, n) => { pointsOnly("circle", "circle(cx, cy, r)", true, [cx, cy, r, n]); return arc(cx, cy, r, 0, TAU, n); };
+  const rect = (x, y, w, h) => { pointsOnly("rect", "rect(x, y, w, h)", true, [x, y, w, h]); return [x, y, x + w, y, x + w, y + h, x, y + h, x, y]; };
+  const polygon = (cx, cy, r, sides, turn) => { pointsOnly("polygon", "polygon(cx, cy, r, sides)", true, [cx, cy, r, sides, turn]); const out = []; for (let i = 0; i <= sides; i++) { const a = (turn || 0) - Math.PI / 2 + TAU * i / sides; out.push(cx + Math.cos(a) * r, cy + Math.sin(a) * r); } return out; };
   const curve = (from, to, fn, n) => { const c = n || 64, out = []; for (let i = 0; i <= c; i++) { const x = from + (to - from) * i / c; out.push(x, fn(x)); } return out; };
   const lerp = (a, b, t) => a + (b - a) * t;
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));

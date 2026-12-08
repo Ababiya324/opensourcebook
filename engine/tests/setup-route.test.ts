@@ -34,7 +34,20 @@ describe("first-time setup", () => {
   it("counts the providers added and on, and of those the ready ones, and is not done at first", async () => {
     const t = setup();
     await t.call("/v1/providers/cursor", "PATCH", { enabled: false });
-    expect(await t.call("/v1/setup")).toEqual({ status: 200, body: { done: false, providers: { connected: 2, ready: 1 }, voice: { set: false, skipped: false } } });
+    expect(await t.call("/v1/setup")).toEqual({ status: 200, body: { done: false, providers: { connected: 2, ready: 1 }, voice: { set: false, skipped: false }, usage: { share: null } } });
+  });
+
+  it("keeps the answer to Share usage statistics?, with a random id only while it is Share", async () => {
+    const t = setup();
+    const owner = await ownerIdForToken(CLIENT_TOKEN);
+    expect((await t.call("/v1/setup")).body.usage).toEqual({ share: null });
+    expect((await t.call("/v1/setup", "PUT", { usage: { share: true } })).body.usage).toEqual({ share: true });
+    expect(await t.engine.deps.repos.ownerSettings.get(owner, "usage.install")).toMatch(/^[0-9a-f]{32}$/);
+    expect((await t.call("/v1/setup", "PUT", { usage: { share: false } })).body.usage).toEqual({ share: false });
+    expect(await t.engine.deps.repos.ownerSettings.get(owner, "usage.install")).toBeUndefined();
+    for (const body of [{ usage: true }, { usage: {} }, { usage: { share: "yes" } }, { usage: { share: null } }]) {
+      expect((await t.call("/v1/setup", "PUT", body)).status).toBe(400);
+    }
   });
 
   it("keeps done until it is changed back", async () => {

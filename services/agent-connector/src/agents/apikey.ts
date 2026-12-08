@@ -154,7 +154,7 @@ export function apiKeyAdapter(options: ApiKeyOptions = {}): AgentAdapter {
   const bin = () => options.bin ?? (home ? openCodeBin(home) : "opencode");
   const box = options.box === undefined ? boxForPlatform() : (options.box ?? undefined);
   // The model list, asked again when the key changes, and at most every five minutes.
-  const catalog = new Remembered<{ models: AgentModel[]; names: Map<string, string> }>(5 * 60_000);
+  const catalog = new Remembered<{ models: AgentModel[]; names: Map<string, string> }>(5 * 60_000, list => list.models.length > 0);
   let catalogFor = "";
   const models = async (saved: SavedKey) => {
     const tag = createHash("sha256").update(`${saved.provider}\n${saved.key ?? ""}`).digest("hex");
@@ -166,8 +166,6 @@ export function apiKeyAdapter(options: ApiKeyOptions = {}): AgentAdapter {
       const { lines, code } = await openCodeModelLines(bin(), { ...keyEnv(home!, saved), OPENCODE_CONFIG_CONTENT: JSON.stringify(keyConfig(saved)) });
       return code === 0 ? readKeyModels(lines, saved.provider) : { models: [], names: new Map<string, string>() };
     });
-    // A list that came back empty (its catalog still loading, no network) is asked for again next time.
-    if (list.models.length === 0) catalog.clear();
     return list;
   };
   return {

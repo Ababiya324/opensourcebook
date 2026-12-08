@@ -39,11 +39,13 @@ If it does not open and a terminal shows a message about FUSE, install your syst
 
 ## What happens next
 
-Open Sourcebook opens on a short setup: connect [your agent](your-agent.md), pick [a voice](../VOICE.md) or skip it for now, and try it. Then make [your first video](first-video.md).
+Open Sourcebook opens on a short setup: connect [your agent](your-agent.md) (or install it from there, or paste an API key), pick [a voice](../VOICE.md) or skip it for now, say whether to share usage statistics, and try it. Then make [your first video](first-video.md).
 
 ## Updates
 
-The app checks for a new version by itself. When one is ready, an **Update available** button appears at the top right; press it and choose **Update and restart**. Your projects and settings are kept.
+The app checks for a new version by itself, now and then while it is open. It asks Open Sourcebook's own small server, sending only the version you have and your system, and asks GitHub when that server does not answer. When one is ready, an **Update available** button appears at the top right; press it and choose **Update and restart**. Your projects and settings are kept.
+
+Settings › Updates has **Check for updates automatically** to turn that off (the **Check for updates** button still works), and **Share usage statistics**, which setup asks about once. What each sends: [Privacy](../PRIVACY.md).
 
 ## Where your things are kept
 

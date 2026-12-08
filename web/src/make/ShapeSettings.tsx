@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 import type { FormatDescriptor, Json, JsonObject, SettingField } from "../api/types";
 import { AutoCustom } from "../design/AutoCustom";
 import { Segmented } from "../design/ui";
-import { fieldValue, setField, visibleFields } from "../plan/planModel";
+import { fieldValue, longText, setField, visibleFields } from "../plan/planModel";
 import { StyleRow } from "./StyleRow";
 import { t } from "../strings";
 import "./sheet.css";
@@ -153,7 +153,7 @@ export function ShapeField({ format, field, value, onChange }: { format: FormatD
       control = <Segmented label={field.label} options={[{ value: "off", label: t("makeShapeSettings.off") }, { value: "on", label: t("makeShapeSettings.on") }]} value={value === true ? "on" : "off"} onChange={(v) => onChange(v === "on")} />;
       break;
     case "text":
-      control = <textarea className="ipt" rows={2} aria-labelledby={labelId} maxLength={field.maxLength} value={typeof value === "string" ? value : ""} onChange={(e) => onChange(e.target.value || undefined)} />;
+      control = <textarea className="ipt" rows={longText(field) ? 8 : 2} aria-labelledby={labelId} maxLength={field.maxLength} value={typeof value === "string" ? value : ""} onChange={(e) => onChange(e.target.value || undefined)} />;
       break;
     case "textList": {
       const list = Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];

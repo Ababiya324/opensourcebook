@@ -1,5 +1,6 @@
 /** What `POST /videos` asks for, read and checked. */
 import { readLimits, type Limits, type Passage } from "./script.ts";
+import { SCRIPT_MAX_CHARS, scriptMinWords, scriptWords } from "./own-script.ts";
 
 export interface VideoRequest {
   id: string;
@@ -11,6 +12,11 @@ export interface VideoRequest {
   style: string;
   approveScenes?: boolean;
   scenePlan?: string;
+  /**
+   * The person's own script, when they gave one: the video says it word for word, split into beats by the agent
+   * (src/own-script.ts). Left out: the agent writes the narration, as always.
+   */
+  script?: string;
   /** Which agent, model, and effort write and build this video; omitted picks use defaults. */
   agent?: string;
   model?: string;
@@ -244,6 +250,23 @@ export function readRequest(body: unknown, styles: string[]): { request: VideoRe
   if ((reviewModel || reviewEffort) && !reviewAgent) problems.push("reviewModel, reviewEffort: only with reviewAgent, the agent they were picked for.");
   if (b.approveScenes !== undefined && typeof b.approveScenes !== "boolean") problems.push("approveScenes: true or false.");
   if (b.scenePlan !== undefined && (typeof b.scenePlan !== "string" || b.scenePlan.length > 12000)) problems.push("scenePlan: text up to 12000 characters.");
+  const limits = readLimits(b.limits);
+  const script = readScript(b.script, limits, problems);
   if (problems.length) return { problems };
-  return { request: { id, title, brief, ...(b.approveScenes === true ? { approveScenes: true } : {}), ...(typeof b.scenePlan === "string" ? { scenePlan: b.scenePlan } : {}), assumes, frame: { width, height }, ...(target !== undefined ? { targetSeconds: target } : {}), style, ...(agent ? { agent } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}), passages, ...(sources.length ? { sources } : {}), ...(library ? { library } : {}), limits: readLimits(b.limits), ...(skills.length ? { skills } : {}), ...(review !== undefined ? { review } : {}), ...(reviewAgent ? { reviewAgent } : {}), ...(reviewModel ? { reviewModel } : {}), ...(reviewEffort ? { reviewEffort } : {}), ...(faster ? { faster } : {}) } };
+  return { request: { id, title, brief, ...(b.approveScenes === true ? { approveScenes: true } : {}), ...(typeof b.scenePlan === "string" ? { scenePlan: b.scenePlan } : {}), ...(script ? { script } : {}), assumes, frame: { width, height }, ...(target !== undefined ? { targetSeconds: target } : {}), style, ...(agent ? { agent } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}), passages, ...(sources.length ? { sources } : {}), ...(library ? { library } : {}), limits, ...(skills.length ? { skills } : {}), ...(review !== undefined ? { review } : {}), ...(reviewAgent ? { reviewAgent } : {}), ...(reviewModel ? { reviewModel } : {}), ...(reviewEffort ? { reviewEffort } : {}), ...(faster ? { faster } : {}) } };
+}
+
+/** The person's script, when one is sent: text that fits the video's scenes and fills its fewest; empty or left out is none. */
+function readScript(raw: unknown, limits: Limits, problems: string[]): string | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (typeof raw !== "string") {
+    problems.push("script: text, or leave it out.");
+    return undefined;
+  }
+  const script = raw.trim();
+  if (!script) return undefined;
+  const fits = Math.min(SCRIPT_MAX_CHARS, limits.maxScenes * limits.narrationMaxChars);
+  if (script.length > fits) problems.push(`script: ${script.length} characters; a video holds at most ${fits}.`);
+  else if (scriptWords(script).length < scriptMinWords(limits)) problems.push(`This script is too short for a video. Write at least ${scriptMinWords(limits)} words.`);
+  return script;
 }

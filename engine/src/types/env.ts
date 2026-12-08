@@ -10,6 +10,8 @@ export type WorkerBindings = WorkerEnv & { [oldName: `RE_${string}`]: unknown };
 
 export interface WorkerEnv {
   OPENSOURCEBOOK_CLIENT_TOKEN?: string;
+  /** This copy's version ("0.3.1"), set by the engine on this computer from the root package.json; usage statistics need it (usage-stats.ts). */
+  OPENSOURCEBOOK_VERSION?: string;
   OPENSOURCEBOOK_BYTE_QUEUE?: Queue;
   /** The queue heavy items are made from, one after another (`jobs/lanes.ts`); unbound, they go on OPENSOURCEBOOK_BYTE_QUEUE. */
   OPENSOURCEBOOK_HEAVY_QUEUE?: Queue;

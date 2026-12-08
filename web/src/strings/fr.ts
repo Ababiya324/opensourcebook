@@ -187,7 +187,7 @@ export const fr: Translation = {
     done: " (terminé)",
     home: "Accueil d’Open Sourcebook",
     loadWhat: "la configuration",
-    stepOf: "Étape {n} sur 3",
+    stepOf: "Étape {n} sur {total}",
   },
   // First-time setup, step 1: connect a coding agent
   // The box for an API key, in Setup and in Settings › Providers
@@ -977,8 +977,6 @@ export const fr: Translation = {
     reviewedByCell: "Relu par, {name}",
     none: "Aucun",
     addOne: "en ajouter un",
-    sameAsMaker: "Le même que le créateur",
-    changeIt: "le modifier",
     whyTimeBody: "Elle vient des éléments que vous avez créés sur cet ordinateur avec le même agent, le même modèle et le même effort, et, pour les formes qui ont une durée, la même durée. Choisissez un autre modèle ou un autre effort et la durée change avec. Un choix qui n’a jamais été exécuté affiche « pas encore de durée » au lieu d’une estimation.",
     needsVoice: "Nécessite une voix",
     madeWithoutAgent: "Créé sans agent",
@@ -988,7 +986,6 @@ export const fr: Translation = {
     madeByNotPicked: "Créé par : non choisi",
     reviewedByNone: "Relu par : personne",
     reviewedByNamed: "Relu par {title}",
-    reviewedBySame: "Relu par le même que le créateur",
     voiceNamed: "Voix : {title}",
     voiceNotSetUp: "Voix : non configurée",
     usuallyTakes: "Dure en général {time}.",
@@ -2139,7 +2136,6 @@ export const fr: Translation = {
     pickWho: "Choisissez qui le crée",
     forLength: "pour {length}",
     reviewedBy: "Relu par",
-    makersPick: "le choix propre du créateur",
     noReviewer: "Aucun · ajoutez-en un si vous voulez un second regard",
     inAll: "Au total",
     inAllTime: "Au total : {time}",

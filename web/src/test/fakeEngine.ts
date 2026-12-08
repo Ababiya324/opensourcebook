@@ -174,7 +174,7 @@ export const sampleVoices = [
   { id: "v2", label: "Bright", sample: false },
 ] satisfies VoiceOption[];
 
-export const sampleSetup = { done: false, providers: { connected: 2, ready: 2 }, voice: { set: true, skipped: false } } satisfies SetupState;
+export const sampleSetup = { done: false, providers: { connected: 2, ready: 2 }, voice: { set: true, skipped: false }, usage: { share: false } } satisfies SetupState;
 
 export const sampleUploadTypes = {
   maxBytes: 25 * 1024 * 1024,
@@ -265,8 +265,13 @@ export const redesignRoutes: Record<string, Handler> = {
   "GET /v1/voice/services/:service/voices": { voices: sampleVoices },
   "GET /v1/setup": sampleSetup,
   "PUT /v1/setup": (req: FakeRequest) => {
-    const sent = req.body as { done?: boolean; voice?: { skipped: boolean } };
-    return { ...sampleSetup, ...(sent.done !== undefined ? { done: sent.done } : {}), ...(sent.voice ? { voice: { ...sampleSetup.voice, skipped: sent.voice.skipped } } : {}) };
+    const sent = req.body as { done?: boolean; voice?: { skipped: boolean }; usage?: { share: boolean } };
+    return {
+      ...sampleSetup,
+      ...(sent.done !== undefined ? { done: sent.done } : {}),
+      ...(sent.voice ? { voice: { ...sampleSetup.voice, skipped: sent.voice.skipped } } : {}),
+      ...(sent.usage ? { usage: { share: sent.usage.share } } : {}),
+    };
   },
   "GET /v1/drawing": { faster: false },
   "PUT /v1/drawing": (req: FakeRequest) => ({ faster: (req.body as { faster: boolean }).faster }),

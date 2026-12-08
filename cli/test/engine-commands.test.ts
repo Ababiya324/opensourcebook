@@ -76,6 +76,30 @@ test("source add uploads a file with its name and type, then adds it to the proj
   }
 });
 
+test("source add: a link whose page is gone is not added, says how to add it anyway, and --use-anyway adds it", async () => {
+  const fake = await fakeEngine({
+    "POST /v1/sources": (c) =>
+      (c.body as { useAnyway?: boolean }).useAnyway === true
+        ? [201, { source: { id: "s7", kind: "link", title: "Gone page" }, extraction: { status: "ready" }, chunkCount: 1 }]
+        : [409, { error: "page_not_found", message: "That page says it does not exist (404). Use it anyway?", pageStatus: 404 }],
+  });
+  try {
+    const asked = await fake.command(["source", "add", "https://example.com/gone", "--project", "p1", "--json"]);
+    assert.equal(asked.code, 1);
+    const error = asked.json().error as { code: string; message: string };
+    assert.equal(error.code, "page_not_found");
+    assert.match(error.message, /^That page says it does not exist \(404\)\. Use it anyway\? Nothing was added\. To add it anyway, run the same command with --use-anyway\.$/);
+    assert.deepEqual(fake.calls.at(-1)!.body, { url: "https://example.com/gone", projectId: "p1" });
+    const plain = await fake.command(["source", "add", "https://example.com/gone", "--project", "p1"]);
+    assert.match(plain.err + plain.out, /--use-anyway/);
+    const added = await fake.command(["source", "add", "https://example.com/gone", "--project", "p1", "--use-anyway", "--json"]);
+    assert.equal(added.code, 0, added.out + added.err);
+    assert.deepEqual(fake.calls.at(-1)!.body, { url: "https://example.com/gone", projectId: "p1", useAnyway: true });
+  } finally {
+    await fake.close();
+  }
+});
+
 test("source show, read and search work from the source's text, paragraph by paragraph", async () => {
   const text = "# Title\n\nFirst paragraph about magma cooling.\n\nSecond paragraph about layers of sediment.";
   const fake = await fakeEngine({

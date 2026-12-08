@@ -72,6 +72,16 @@ test("write_beat takes beats one at a time, and the video so far says how it sit
   assert.equal(long.draft.short, "The notes say only what a lever is and what it does.");
 });
 
+test("write_beat keeps no stray * of a key word's mark split across beats, and takes a whole mark as the word", async () => {
+  const own = { ...ctx, draft: openedDraft() };
+  const said = script.scenes[0]!.narration;
+  const [first, ...rest] = said.split(" ");
+  // The mark opened at the end of the beat before is closed here: one * with no partner, and one whole mark.
+  const taken = await callTool("write_beat", beat(0, { narration: `${first}* *${rest[0]}* ${rest.slice(1).join(" ")}` }), own);
+  assert.equal(taken.isError, undefined, taken.text);
+  assert.equal(own.draft.script!.scenes[0]!.narration, said);
+});
+
 test("write_beat answers a pointer at the passages while the agent writes, takes the subject's own words, and refuses a beat past the most scenes", async () => {
   const own = { ...ctx, draft: openedDraft() };
   const leak = await callTool("write_beat", beat(0, { narration: "As passage p1 says, a lever is a stiff bar that turns on one fixed point." }), own);

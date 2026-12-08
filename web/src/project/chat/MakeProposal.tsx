@@ -6,6 +6,7 @@ import { rowPick } from "../../make/madeBy";
 import { agentField, turnKindOf } from "../../make/makerKey";
 import { pickWords } from "../../plan/panelModel";
 import type { PieceProps } from "../pieces";
+import { CopiedCard } from "../pieceViews";
 import { useChatActions } from "./actions";
 import { proposalLine } from "./commands";
 import { t } from "../../strings";
@@ -22,6 +23,8 @@ export function MakePieceView({ piece, message, index }: PieceProps<MakePiece>) 
   const { providers } = useAppData();
   const format = findFormat(formats, piece.format);
   const shape = format?.singular ?? format?.label ?? piece.format;
+  // Copied with a duplicated project: what it made or remakes stayed with the original, so it is a record only.
+  if (piece.copied === true) return <CopiedCard made={piece.state === "made"} />;
   if (piece.state === "made" && piece.planId) return <>{chat?.madeCard(piece.planId) ?? null}</>;
   if (piece.state === "closed")
     return (

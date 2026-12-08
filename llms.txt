@@ -1,6 +1,6 @@
 # Open Sourcebook
 
-> An open-source app that turns a person's own sources (PDFs, notes, slides, links) into short drawn explainer videos, guides, audio, mind maps, flashcards, quizzes and cited answers, to help them understand what they have to read and explain it to others: for study, research or work (an exam, a stack of papers, a new colleague to bring up to speed, a manual to turn into something people will watch). It runs on the person's own computer and the making is done by the coding agent they already have, on the plan they already pay for: Claude Code on a Claude plan, Codex on a ChatGPT plan, Antigravity on a Google (Gemini) plan, Cursor, GitHub Copilot or OpenCode. Every cite is checked word for word against the source. Licence: MIT.
+> An open-source app that turns a person's own sources (PDFs, notes, slides, links) into short drawn explainer videos, guides, audio, mind maps, flashcards, quizzes and cited answers, to help them understand what they have to read and explain it to others: for study, research or work (an exam, a stack of papers, a new colleague to bring up to speed, a manual to turn into something people will watch). It runs on the person's own computer and the making is done by the coding agent they already have, on the plan they already pay for: Claude Code on a Claude plan, Codex on a ChatGPT plan, Antigravity on a Google (Gemini) plan, Cursor, GitHub Copilot, OpenCode, Gemini CLI, Qwen Code or Mistral Vibe, or an API key pasted in the app. Every cite is checked word for word against the source. Licence: MIT.
 
 Website: https://opensourcebook.app
 Repository: https://github.com/Mikiyas-Meles-Assefa/opensourcebook
@@ -9,9 +9,11 @@ Repository: https://github.com/Mikiyas-Meles-Assefa/opensourcebook
 
 - Made and used on a Mac. The Windows and Linux desktop apps are in beta: built, installed, started and stopped automatically on each release, but few people have used them yet.
 - Videos come in four styles: Whiteboard, Blueprint, Flat illustrated and Documentary. Sources can be almost anything: PDFs and Office files, web pages, YouTube, podcasts and feeds, papers by DOI or arXiv id, GitHub repos, email, exported notes and chats, scans and photos of notes, or a folder kept in sync (docs/RELEASES.md).
-- Six agents are supported: Claude Code, Codex, OpenCode, Cursor, Antigravity and GitHub Copilot. It is used most with Claude Code and Codex (docs/LIMITS.md).
+- Nine agents are supported: Claude Code, Codex, OpenCode, Cursor, Antigravity, GitHub Copilot, Gemini CLI, Qwen Code and Mistral Vibe. It is used most with Claude Code and Codex (docs/LIMITS.md). An agent not yet installed can be installed from the app's setup. Each works in a video's own folder, held there by its own lock where it has one; where nothing can hold it, a Full access switch, off by default, gives it everything (docs/guide/your-agent.md).
 - The person's files and projects stay on their computer. Their agent still sends what it reads to its own provider (docs/PRIVACY.md).
-- No API key is needed on a plan. A key works too, through OpenCode: a provider connected in OpenCode runs everything (docs/guide/cost.md).
+- No API key is needed on a plan. A key works too: pasted in the app (OpenRouter, DeepSeek, OpenAI, Anthropic and more), or free models with no key, and it runs everything (docs/guide/cost.md).
+- A video can say the person's own script word for word (Use my script). A plan's videos download as one zip, and a project can be duplicated.
+- The app's words are in English, French and Brazilian Portuguese (docs/TRANSLATING.md). Usage statistics are sent only if the person says yes (docs/PRIVACY.md).
 - A video's sound and audio need a voice: a key for a voice service, or Kokoro, a free voice installed on the computer with 28 voices, Heart by default (docs/VOICE.md).
 
 ## Install
@@ -20,7 +22,7 @@ Repository: https://github.com/Mikiyas-Meles-Assefa/opensourcebook
 - Windows (PowerShell): `irm https://opensourcebook.app/install.ps1 | iex`
 - With Node 24 already installed: `npx opensourcebook` does the same as the lines above.
 - To change the code: clone the repository and run `npm start` (needs Node 24 and ffmpeg; docs/DEVELOPING.md).
-- Needed besides: one coding agent, installed and signed in the normal way.
+- Needed besides: one coding agent, installed and signed in the normal way, or an API key pasted in the app.
 
 ## Commands
 

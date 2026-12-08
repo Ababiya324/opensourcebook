@@ -2,6 +2,7 @@ import { useState } from "react";
 import { NavLink, Outlet, useLocation, useSearchParams } from "react-router";
 import { Icon } from "../design/Icon";
 import { isPhone } from "../feed/phone";
+import { UsageCard } from "../usage/UsageCard";
 import { PhoneDialog } from "./PhoneDialog";
 import { TopBar } from "./TopBar";
 import "./shell.css";
@@ -54,6 +55,7 @@ export function Shell() {
         </NavLink>
       </footer>
       {phoning && <PhoneDialog onClose={() => setPhoning(false)} />}
+      <UsageCard />
     </div>
   );
 }

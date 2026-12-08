@@ -10,6 +10,7 @@ import { Logo } from "../design/ui";
 import { firstStep } from "./rules";
 import { ProvidersStep } from "./ProvidersStep";
 import { SetupCheck } from "./SetupCheck";
+import { ShareStep } from "./ShareStep";
 import { TryStep } from "./TryStep";
 import { VoiceStep } from "./VoiceStep";
 import "./firstrun.css";
@@ -18,6 +19,7 @@ import { t } from "../strings";
 const STEPS = [
   { id: "providers", label: "firstRun.stepProviders" },
   { id: "voice", label: "firstRun.stepVoice" },
+  { id: "share", label: "usageStats.step" },
   { id: "try", label: "firstRun.stepTry" },
 ] as const;
 type StepId = (typeof STEPS)[number]["id"];
@@ -40,7 +42,7 @@ function Stepper({ at }: { at: number }) {
 }
 
 /**
- * First-time setup at `/welcome/:step`: providers, voice, try it. What the
+ * First-time setup at `/welcome/:step`: providers, voice, share usage statistics, try it. What the
  * engine says is set decides the first step; the address says the rest, so
  * a refresh stays where it is. Nothing is kept here that the engine does not
  * keep (`GET /v1/setup`).
@@ -78,7 +80,7 @@ export function FirstRun() {
         </Link>
         <span className="fr-right">
           <UpdateButton />
-          <span className="fr-of">{t("firstRun.stepOf", { n: at + 1 })}</span>
+          <span className="fr-of">{t("firstRun.stepOf", { n: at + 1, total: STEPS.length })}</span>
         </span>
       </header>
       <main className="fr-main">
@@ -86,8 +88,9 @@ export function FirstRun() {
           <Stepper at={at} />
           {known.id === "providers" && <SetupCheck again={checks} />}
           {known.id === "providers" && <ProvidersStep onConnected={setConnected} onChecked={() => setChecks((n) => n + 1)} onNext={() => go("voice")} />}
-          {known.id === "voice" && <VoiceStep onBack={() => go("providers")} onNext={() => go("try")} />}
-          {known.id === "try" && <TryStep onBack={() => go("voice")} />}
+          {known.id === "voice" && <VoiceStep onBack={() => go("providers")} onNext={() => go("share")} />}
+          {known.id === "share" && <ShareStep onBack={() => go("voice")} onNext={() => go("try")} />}
+          {known.id === "try" && <TryStep onBack={() => go("share")} />}
         </div>
       </main>
     </div>

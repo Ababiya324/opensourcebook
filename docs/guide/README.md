@@ -2,7 +2,7 @@
 
 Open Sourcebook turns what you have to read into things that help you understand it and explain it: a short drawn video, flashcards, a quiz, audio, a guide to keep, and answers with cites.
 
-You add your own sources (PDFs, notes, slides, papers, links, a folder on your computer) to a project. You ask for something in plain words, such as "a two-minute video on chapter 7" or "quiz me on these slides". The AI you already have does the making, on the plan you already pay for: Claude, ChatGPT, Gemini, Cursor, GitHub Copilot or OpenCode. Every cite is checked word for word against your source, and opens the passage it came from.
+You add your own sources (PDFs, notes, slides, papers, links, a folder on your computer) to a project. You ask for something in plain words, such as "a two-minute video on chapter 7" or "quiz me on these slides". The AI you already have does the making, on the plan you already pay for: Claude, ChatGPT, Gemini, Cursor, GitHub Copilot, Qwen, Mistral and more, or an API key you paste in. Every cite is checked word for word against your source, and opens the passage it came from.
 
 It is free and open source, and it runs on your own computer. Your files and projects stay there. The AI you use still sends what it reads to its own company as it works, as it does whenever you use it ([What leaves your computer](../PRIVACY.md)).
 

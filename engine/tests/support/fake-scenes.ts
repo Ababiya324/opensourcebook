@@ -64,6 +64,10 @@ interface Video {
   withoutSound?: boolean;
   /** A remake of one beat of another video, copied from it. */
   remake?: { of: string; beat: string; note?: string };
+  /** A review of another finished video, copied from it, as the person asked for it. */
+  reviewOf?: { of: string; body: Record<string, unknown> };
+  /** On a finished video sent for review: the copy's id. */
+  reviewedAs?: string;
 }
 
 /** A small valid mp4 header is not needed by the tests; any bytes stand in for the file. */
@@ -140,7 +144,7 @@ export class FakeScenesService {
       }
       return json({ id }, 202);
     }
-    const video = /^\/videos\/([^/]+)(?:\/(file|stop|revise|resume|remake-scene|show-files))?$/.exec(path);
+    const video = /^\/videos\/([^/]+)(?:\/(file|stop|revise|resume|remake-scene|review|show-files))?$/.exec(path);
     if (!video) return json({ ok: false }, 404);
     const job = this.videos.get(decodeURIComponent(video[1]!));
     if (!job) return json({ ok: false, error: "no such video" }, 404);
@@ -177,6 +181,16 @@ export class FakeScenesService {
       const pick = typeof body?.agent === "string" ? { agent: body.agent, ...(typeof body.model === "string" ? { model: body.model } : {}), ...(typeof body.effort === "string" ? { effort: body.effort } : {}) } : {};
       const { agent: _a, model: _m, effort: _e, ...rest } = job.body;
       this.videos.set(id, { id, body: { ...(typeof body?.agent === "string" ? rest : job.body), ...pick, id }, at: 0, state: "writing", steps: [step("Making one scene again")], revised: [], stopped: false, resumed: 0, style: job.style, remake: { of: job.id, beat, ...(typeof body?.note === "string" ? { note: body.note } : {}) } });
+      return json({ id }, 202);
+    }
+    if (method === "POST" && video[2] === "review") {
+      const id = String(body?.id);
+      if (this.videos.get(id)?.reviewOf?.of === job.id) return json({ id }, 202);
+      if (job.state !== "done") return json({ error: "not_done", message: `Only a finished video can be reviewed; this one is ${job.state}.` }, 409);
+      if (job.reviewedAs || job.body.review === true || job.reviewOf) return json({ error: "already_reviewed", message: "This video was already reviewed." }, 409);
+      if (this.options.draftGone) return json({ error: "draft_gone", message: "This video's draft is no longer on this computer." }, 409);
+      job.reviewedAs = id;
+      this.videos.set(id, { id, body: { ...job.body, id }, at: 0, state: "writing", steps: [step("Getting a fresh viewer ready")], revised: [], stopped: false, resumed: 0, style: job.style, reviewOf: { of: job.id, body: body ?? {} } });
       return json({ id }, 202);
     }
     if (method === "POST" && video[2] === "revise") {
@@ -302,6 +316,8 @@ export class FakeScenesService {
       ...(done ? { result: this.result(job) } : {}),
       draft: !this.options.draftGone,
       ...(job.remake ? { remakeOf: { id: job.remake.of, beat: job.remake.beat } } : {}),
+      ...(job.reviewOf ? { reviewOf: { id: job.reviewOf.of } } : {}),
+      ...(job.reviewedAs ? { reviewedAs: job.reviewedAs } : {}),
     };
   }
 
@@ -315,7 +331,7 @@ export class FakeScenesService {
         id: `s${at + 1}`,
         durationMs: 6000,
         // The beat a remake made again says so; the others are as they were.
-        narration: `${this.options.narrations?.[at] ?? words.slice(0, Math.min(12, words.length)).join(" ")}${job.remake?.beat === `s${at + 1}` ? " Made again." : ""}`,
+        narration: `${this.options.narrations?.[at] ?? words.slice(0, Math.min(12, words.length)).join(" ")}${job.remake?.beat === `s${at + 1}` ? " Made again." : ""}${job.reviewOf && at === 0 ? " Reviewed." : ""}`,
         onScreenText: [`Part ${at + 1}`],
         visual: `A chalk drawing that shows part ${at + 1} of the idea, labelled in plain words.`,
         cites: [{ passageId: passage.id, sourceId: passage.sourceId, quote }],
@@ -339,8 +355,10 @@ export class FakeScenesService {
       // As the real service sums it: the making, and the fresh viewer's own turn apart when it watched.
       timing: {
         makingSeconds: 300 + 60 * job.revised.length,
-        ...(job.body.review !== false ? { review: { seconds: 45, agent: typeof job.body.reviewAgent === "string" ? job.body.reviewAgent : typeof job.body.agent === "string" ? job.body.agent : (this.options.agent?.id ?? "claude"), ...(typeof job.body.reviewModel === "string" ? { model: job.body.reviewModel } : {}), ...(typeof job.body.reviewEffort === "string" ? { effort: job.body.reviewEffort } : {}) } } : {}),
+        ...(job.body.review !== false || job.reviewOf ? { review: { seconds: 45, agent: typeof job.body.reviewAgent === "string" ? job.body.reviewAgent : typeof job.body.agent === "string" ? job.body.agent : (this.options.agent?.id ?? "claude"), ...(typeof job.body.reviewModel === "string" ? { model: job.body.reviewModel } : {}), ...(typeof job.body.reviewEffort === "string" ? { effort: job.body.reviewEffort } : {}) } } : {}),
       },
+      // Its review round: one asked for once it was done, or one while it was made when the request asked for it.
+      ...(job.reviewOf ? { review: { state: "polished", asked: true } } : job.body.review === true ? { review: { state: "noFaults" } } : {}),
     };
   }
 }

@@ -4,7 +4,7 @@ import { Ctx } from "../app/context";
 import { previewUrl } from "../player/media";
 import { ModelPicker } from "../project/ModelPicker";
 import { onRail, shownChoice, shownEffort, workGuidance } from "../project/providers";
-import { fieldValue, setField, specialValue, visibleFields } from "./planModel";
+import { fieldValue, longText, setField, specialValue, visibleFields } from "./planModel";
 import { t } from "../strings";
 
 /** A format's settings drawn from its descriptor; nothing here knows a format. */
@@ -145,7 +145,9 @@ function Field({
       control = <input id={id} {...named} type="checkbox" disabled={disabled} checked={value === true} onChange={(e) => onChange(e.target.checked)} />;
       break;
     case "text":
-      control = (
+      control = longText(field) ? (
+        <textarea id={id} {...named} rows={8} disabled={disabled} maxLength={field.maxLength} value={typeof value === "string" ? value : ""} onChange={(e) => onChange(e.target.value || undefined)} />
+      ) : (
         <input id={id} {...named} disabled={disabled} maxLength={field.maxLength} value={typeof value === "string" ? value : ""} onChange={(e) => onChange(e.target.value || undefined)} />
       );
       break;

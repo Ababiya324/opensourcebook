@@ -125,7 +125,7 @@ function MakerDialogs({ makers }: { makers: ReturnType<typeof useMakers> }) {
       scope={row.scope}
       role="reviewer"
       allowNone
-      value={review.kind === "off" ? null : review.kind === "own" ? review.pick : (pickOf(providers, row.scope) ?? null)}
+      value={review.kind === "own" ? review.pick : null}
       note={t("makersSettings.reviewerNote")}
       confirmLabel={t("makersSettings.useThis")}
       onClose={close}
@@ -306,13 +306,8 @@ export function MakersSettings() {
                             <b>{t("makersSettings.none")}</b>
                             <span>{t("makersSettings.addOne")}</span>
                           </span>
-                        ) : review.kind === "own" ? (
-                          <Who pick={review.pick} turnKind={turnKindOf(row.format, "reviewer")} />
                         ) : (
-                          <span className="mw-two">
-                            <b>{t("makersSettings.sameAsMaker")}</b>
-                            <span>{t("makersSettings.changeIt")}</span>
-                          </span>
+                          <Who pick={review.pick} turnKind={turnKindOf(row.format, "reviewer")} />
                         )}
                       </button>
                     ) : (
@@ -437,7 +432,7 @@ function RowSheet({ makers, row }: { makers: ReturnType<typeof useMakers>; row: 
         {hasReviewer(row) && (
           <PickRow
             {...(review.kind === "own" ? { mark: markOf(review.pick) } : {})}
-            title={review.kind === "off" ? t("makersSettings.reviewedByNone") : review.kind === "own" ? t("makersSettings.reviewedByNamed", { title: pickWords(list, review.pick, turnKindOf(row.format, "reviewer")).title }) : t("makersSettings.reviewedBySame")}
+            title={review.kind === "off" ? t("makersSettings.reviewedByNone") : t("makersSettings.reviewedByNamed", { title: pickWords(list, review.pick, turnKindOf(row.format, "reviewer")).title })}
             {...(review.kind === "own" ? { sub: pickWords(list, review.pick, turnKindOf(row.format, "reviewer")).sub } : {})}
             {...(canPick ? { onClick: () => setOpen({ kind: "reviewer", row }) } : {})}
           />

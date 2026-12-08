@@ -24,6 +24,10 @@ Give the stages days ("quiz me on this by Friday", or a day set by hand) and the
 
 A plan can use what you did: a quiz's score can decide whether the next item is a recap or moves on. An item can also ask you before it runs.
 
+## Getting the videos
+
+A plan with videos in it has a **Download all videos** button: every finished video in the plan, in one zip named after the plan, each under its own title. It says how many were included and how many are not finished yet.
+
 ## How long it takes
 
 Each item is real work for your agent, so a big plan takes a while. You can use Open Sourcebook while it works, and stop one item while the rest goes on.

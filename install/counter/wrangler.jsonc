@@ -1,0 +1,33 @@
+// The counter at api.opensourcebook.app: update checks and usage counts (README.md in this folder).
+// Deploy with `npx wrangler deploy` from this folder after the one-time setup in the README.
+// Logs are off on purpose: nothing about a request, its address included, is kept.
+{
+  "$schema": "https://unpkg.com/wrangler@4.167.0/config-schema.json",
+  "name": "opensourcebook-counter",
+  "compatibility_date": "2026-11-24",
+  "main": "./worker.js",
+  "routes": [
+    { "pattern": "api.opensourcebook.app", "custom_domain": true }
+  ],
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": false, "logs": { "enabled": false, "invocation_logs": false } },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "opensourcebook-counter",
+      // From `npx wrangler d1 create opensourcebook-counter`.
+      "database_id": "REPLACE_WITH_D1_DATABASE_ID"
+    }
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "CACHE",
+      // From `npx wrangler kv namespace create opensourcebook-counter-cache`.
+      "id": "REPLACE_WITH_KV_NAMESPACE_ID"
+    }
+  ],
+  "vars": {
+    "REPO": "Mikiyas-Meles-Assefa/opensourcebook"
+  }
+}

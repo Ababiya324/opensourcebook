@@ -10,6 +10,7 @@ import { dirname, join } from "node:path";
 import { app, BrowserWindow, dialog, ipcMain, Notification, shell } from "electron";
 import { failure, openingTo, reopenRequest, runLauncher, runningCopy } from "./launcher.ts";
 import { appDataRoot, carried as carriedIn, layout, APP_NAME } from "./paths.ts";
+import { autoCheckOn, setAutoCheck } from "../../cli/update-settings.ts";
 import { prepare } from "./prepare.ts";
 import { resolvePath } from "./shell-path.ts";
 import { checkAndDownload, compareVersions, desktopView, findLatest, pendingUpdate, readJson, type Installed, type Look, type Release } from "./update.ts";
@@ -163,7 +164,8 @@ function notify(title: string, body?: string): void {
 
 /*
  * Updates inside the app. The window's Settings and its Update available button ask here (preload.cts), and are told
- * of each change. A look runs 20 seconds after the window shows Open Sourcebook and every six hours; a newer release is
+ * of each change. A look runs 20 seconds after the window shows Open Sourcebook and every six hours, while "Check for
+ * updates automatically" is on (it asks the counter with only the version and the system, else GitHub); a newer release is
  * downloaded into `updates/` as soon as it is found, so "Update and restart" only has to quit and open again: the next
  * start puts it in place before the programs start (prepare.ts), and quitting stops them first.
  */
@@ -174,7 +176,7 @@ let watching = false;
 const told = new Set<string>();
 const SIX_HOURS = 6 * 60 * 60_000;
 
-const updateView = () => desktopView(readJson<Installed>(at.installed), look);
+const updateView = () => desktopView(readJson<Installed>(at.installed), look, autoCheckOn(at.state));
 
 function tellUpdates(): void {
   if (window && !window.isDestroyed() && webOrigin && window.webContents.getURL().startsWith(webOrigin)) window.webContents.send("updates", updateView());
@@ -209,7 +211,7 @@ function checkUpdates(quiet: boolean): Promise<void> {
   looking ??= (async () => {
     if (look.state !== "updating") look = { ...look, state: "checking" };
     tellUpdates();
-    const found = await findLatest(repo);
+    const found = await findLatest(repo, fetch, 15_000, process.platform, process.arch, readJson<Installed>(at.installed)?.version);
     const checkedAt = new Date().toISOString();
     const installed = readJson<Installed>(at.installed);
     if (found.failed) {
@@ -247,8 +249,12 @@ async function applyUpdate(): Promise<void> {
 function watchForUpdates(): void {
   if (watching) return;
   watching = true;
-  setTimeout(() => void checkUpdates(true), 20_000);
-  setInterval(() => void checkUpdates(true), SIX_HOURS);
+  // Read at each turn, so switching it in Settings takes effect without a restart.
+  const quietLook = () => {
+    if (autoCheckOn(at.state)) void checkUpdates(true);
+  };
+  setTimeout(quietLook, 20_000);
+  setInterval(quietLook, SIX_HOURS);
 }
 
 function createWindow(): void {
@@ -296,6 +302,12 @@ else {
   ipcMain.handle("updates-check", async (event) => {
     if (!fromWeb(event)) return undefined;
     void checkUpdates(false);
+    return updateView();
+  });
+  ipcMain.handle("updates-auto", (event, on: unknown) => {
+    if (!fromWeb(event) || typeof on !== "boolean") return undefined;
+    setAutoCheck(at.state, on);
+    tellUpdates();
     return updateView();
   });
   ipcMain.handle("updates-apply", (event) => {

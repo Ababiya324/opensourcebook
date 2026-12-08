@@ -149,6 +149,16 @@ function pdfjsFiles(): Plugin {
 
 const native = process.env.OPENSOURCEBOOK_WEB_NATIVE === "1";
 
+/** Open Sourcebook's version, from the package.json at the top of the repo; empty when it cannot be read. */
+function appVersion(): string {
+  try {
+    const version: unknown = JSON.parse(readFileSync(join(import.meta.dirname, "..", "package.json"), "utf8")).version;
+    return typeof version === "string" ? version : "";
+  } catch {
+    return "";
+  }
+}
+
 // Local starts use the native /api proxy (OPENSOURCEBOOK_WEB_NATIVE=1). A Cloudflare deploy still opts into the
 // Workers plugin by leaving that unset (or setting OPENSOURCEBOOK_WEB_CLOUDFLARE=1).
 export default defineConfig(({ mode, command, isPreview }) => {
@@ -165,6 +175,8 @@ export default defineConfig(({ mode, command, isPreview }) => {
       ...(nonce ? [devSecurityHeaders(nonce)] : []),
     ],
     ...(nonce ? { html: { cspNonce: nonce } } : {}),
+    // The version a "Report this" names (src/app/report.ts): Open Sourcebook's own, from the repo's package.json.
+    define: { "import.meta.env.VITE_OSB_VERSION": JSON.stringify(appVersion()) },
     // Home reads the finished example projects in the repo's examples/ folder (src/screens/examples.ts).
     server: { fs: { allow: [".", "../examples"] } },
     test: {

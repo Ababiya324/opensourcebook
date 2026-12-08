@@ -9,7 +9,7 @@ import { EXAMPLES, exampleCounts, openExample } from "../screens/examples";
 import { t, type StringKey } from "../strings";
 
 /**
- * Step 3: the way into the app, a project of the person's own or the example.
+ * The last step: the way into the app, a project of the person's own or the example.
  * Choosing one marks setup done, so the steps are not shown again.
  */
 export function TryStep({ onBack }: { onBack: () => void }) {

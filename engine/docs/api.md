@@ -524,6 +524,7 @@ keeps why a failed call failed (`error`: `timeout`, `http`, `network` or
 | `POST /v1/projects/:id/archive` | none | `200 { project }` | `404` |
 | `POST /v1/projects/:id/unarchive` | none | `200 { project }` | `404` |
 | `DELETE /v1/projects/:id` | | `200 { projectId, deleted: { chats, plans, outputs, sources } }` | `404`, `409 project_busy` |
+| `POST /v1/projects/:id/duplicate` | `{ chats? = false }` or none | `201 { project, copied: { sources, chats } }` | `400 invalid_request`, `404` |
 
 - `title` is 1 to 200 characters after trimming. `icon` and `category` are
   text up to 100 characters; `colorHex` an integer 0 to 0xFFFFFF; `settings`
@@ -540,6 +541,15 @@ keeps why a failed call failed (`error`: `timeout`, `http`, `network` or
   `DELETE` counts `deleted`: every chat and plan, every output made in it
   (archived ones too), and its sources not removed. Without `?counts=1`
   there is no `counts`.
+- **Duplicating a project** (Dec 2026; `src/studio/duplicate.ts`): a new
+  project named `<title> (copy)` with the same sources, each its own row,
+  and an uploaded file its own copy, so changing or deleting either project
+  leaves the other as it was (what was read from a source is kept once by
+  its content and shared, as for the same file added twice). The copy is
+  not linked to the original's folder. With `chats: true` its chats come
+  too, with their messages and agent steps, every id in them pointing at
+  the copy's own sources; a reply that showed a plan still shows the
+  original's. Plans and what was made stay with the original.
 - **A project as one file** (Nov 17, 2026; `src/studio/bundle.ts`):
   `GET /v1/projects/:id/export` answers `200 { bundle }`, and
   `POST /v1/projects/import` takes `{ bundle, example? }` and answers
@@ -578,6 +588,15 @@ keeps why a failed call failed (`error`: `timeout`, `http`, `network` or
   are left out.
 - Adding a source is the existing `POST /v1/sources` (README); with a
   `projectId` it goes into that project, without one into the Inbox.
+- A link whose server answers 404 or 410, or 500 to 599, is not saved at once:
+  `POST /v1/sources` answers `409 { error: "page_not_found" |
+  "page_server_error", message, pageStatus }`, where `message` is the question
+  to ask and `pageStatus` the HTTP status. Only the status decides. Send the
+  same body again with `useAnyway: true` to save it as any other link. A link
+  that could not be asked is added as usual.
+- `extraction.littleText` is `true` when only a little text could be read from
+  a link (a page built by scripts, most often), and `extraction.titleOnly` is
+  `true` when Reddit gave only a post's title; paste the text instead.
 - Filing moves a source into a project, or back to the Inbox with `null`. It
   is idempotent. Items and outputs that use the source keep pointing at it.
 - A source keeps up to 1,000,000 characters of text, whether read from a link
@@ -1097,6 +1116,60 @@ of the video is kept, and the old one stays (and plays) until the new one is rea
   made again. Make the whole video again instead."), or the scenes service
   is not running. A remake job that finds the draft gone after all fails
   with the failure code `draft_gone`.
+
+### Reviewing a finished video (Dec 2026)
+
+A finished video that was not reviewed when it was made can be, once, on the person's ask: a fresh viewer watches it
+blind, then its maker gets one turn with the notes, as in the review round a video can have while it is made. The
+video as it was stays beside the reviewed one, so the person can compare them and keep either.
+
+| Route | Request | Response | Errors |
+|---|---|---|---|
+| `POST /v1/outputs/:id/review` | `{ note?: string (≤ 2,000), agent?: string, model?: string, effort?: string }`; optional `Idempotency-Key` header | `202 { job: { id, status, stage, progress }, reviewOf: { outputId } }` | `404` unknown output; `409 already_reviewed`; `409 being_made`; `409 cannot_review { message }`; `400 invalid_request` |
+| `POST /v1/outputs/:id/keep` | none | `200 { output: { id }, archived }` | `404` unknown output; `409 not_a_pair` |
+
+- Only a format that declares it can take it (`FormatDefinition.reviewAfter`; today video), and only for a made
+  output whose maker can (a drawn scenes video) and that was not reviewed when it was made (`render.review` absent).
+  `GET /v1/outputs/:id` says `"reviewsAfter": true` on such an output while no review of it was asked for.
+- Once an output: a second ask is refused with `409 already_reviewed`, as is an ask on the reviewed output itself
+  and on one reviewed when it was made. A review that was stopped before it made anything does not count. A review
+  that failed is tried again as any job is (`POST /v1/jobs/:id/retry`).
+- `note` is the person's own words about what they want fixed. It goes to the maker's turn first, marked as theirs
+  and to be fixed, and the viewer's notes follow it; the viewer never sees it and watches blind. With a note, the
+  maker's turn runs even when the viewer finds nothing in its way or cannot answer. With no note and nothing found,
+  the video is handed over as it was.
+- With no `agent`, the reviewer is the agent, model and effort the video was made with (`render.maker.agent`),
+  `model` or `effort` given replacing that one; with `agent`, that agent with only the `model` and `effort` given.
+  The maker's turn always runs on the pick the video was made with.
+- It starts an ordinary job of the output's format on the output's own item, with `input.reviewOf: { outputId,
+  note?, reviewer?, madeBy?, kept? }`. On the scenes service it is a copy of the finished video
+  (`POST /videos/:id/review`), so the finished one is never touched: whatever goes wrong in the review, the copy
+  hands over the video as it was, and the original stays as it is.
+- The job writes a new output on that item; the item shows it (a done tick that named the one before names it),
+  and the one before is **kept**, not archived. Its `render.review` is `{ state, asked: true }`. The review's time
+  is its own: usage is logged per turn as for any video (the viewer's turn under `video-review`, the maker's turn
+  under the video), and it is not kept as a making time (`make_times`).
+- `GET /v1/outputs/:id` says, on the one before and on the reviewed one, `reviewPair: { before, after }` while both
+  are kept, and on the one before `reviewing: <job>` while its review is queued, running, waiting or failed.
+- `POST /v1/outputs/:id/keep`, on either of a pair, keeps that one: the other is archived as outputs are, and the
+  item shows the one kept.
+
+### A plan's videos in one zip (Dec 2026; #147)
+
+`GET /v1/plans/:id/videos` answers `200 { videos: { fileName, total,
+notFinished, included: [{ itemId, outputId, title, fileName }] } }`: which
+of the plan's videos its zip holds. `total` counts the plan's ticked video
+items that were not skipped; each gives its newest finished video (a render
+that is not a scene list, whose file is still kept), and `notFinished` is
+the rest. `fileName` is the plan's title as a file name (`<title>.zip`);
+each video's is its title (`<title>.mp4`), with what a file system refuses
+taken out, and ` (2)`, ` (3)` added to a title that repeats.
+
+`GET /v1/plans/:id/videos/zip` streams that zip (entries stored, as a
+backup's are) with `content-disposition: attachment` under the plan's name,
+and `x-videos-included` and `x-videos-total`. `409 no_finished_videos` when
+none is finished, `503 files_unavailable` with no store for files, `404`
+for a plan that is not yours.
 
 ### Assets
 
@@ -1695,15 +1768,25 @@ made for that turn and stored only as a hash (`agent_turns`, migration
 | Route | Request | Response | Errors |
 |---|---|---|---|
 | `GET /v1/setup` | | `200 SetupState` | |
-| `PUT /v1/setup` | `{ done?: boolean, voice?: { skipped: boolean } }` | `200 SetupState` | `400 invalid_request` |
+| `PUT /v1/setup` | `{ done?: boolean, voice?: { skipped: boolean }, usage?: { share: boolean } }` | `200 SetupState` | `400 invalid_request` |
 
 ```ts
 interface SetupState {
   done: boolean;                                    // set by the last step, or "Skip" on it
   providers: { connected: number; ready: number };  // added and on / of those, ready
   voice: { set: boolean; skipped: boolean };        // a voice service is chosen / the person skipped the voice step
+  usage: { share: boolean | null };                 // "Share usage statistics?": Share, No thanks, or not answered yet
 }
 ```
+
+- `usage.share` is the answer to "Share usage statistics?" (setup's step,
+  the one-time card for a copy set up before it, and the switch in
+  Settings): kept as `usage.share`; Share also makes a random id
+  (`usage.install`, 32 hex digits) and No thanks drops it. While it is not
+  `true`, nothing is sent. When it is, each video made or failed sends one
+  report to `https://api.opensourcebook.app/v1/usage` (`install/counter`)
+  with only `install, event, agent, model, style, seconds, errorCode?,
+  version, os`; a send that fails is dropped (`src/usage-stats.ts`).
 
 - The app walks the person through three steps: providers, voice, try it.
   Only `done` and `voice.skipped` are kept (`owner_settings`, migration 0021,
@@ -2369,6 +2452,15 @@ with `awaitingApproval: true` and `sceneList` until
 also send `changes: { title, brief, style, targetSeconds, scenePlan? }`;
 `targetSeconds: null` clears the length. Invalid changes are refused before
 approval or draft changes. Unchanged resumes use the saved work as before.
+
+A maker that can say the person's own words (`ownScript`) offers `useScript`
+(a toggle, "Use my script") and `script` (text up to 30,000 characters, shown
+only while `useScript` is on). With both, the engine sends `script` on
+`POST /videos`; the scenes service gives the agent the script whole, and its
+`write_beat` refuses narration that is not the script's next piece word for
+word (punctuation and capitals kept, spaces and line breaks free), and its
+`finish` refuses until the beats say all of it. Without a script nothing
+changes. A resume keeps the script the video started with.
 
 ## Papers, code and podcasts (Nov 30, 2026)
 

@@ -60,8 +60,11 @@ export function useAddQueue(client: ApiClient, projectId?: string) {
     async (target: string | undefined = projectId, only?: QueueEntry[]): Promise<SourceDetail[]> => {
       const added: SourceDetail[] = [];
       for (const entry of only ?? live.current.filter((e) => e.status.state === "waiting")) {
+        // Asked in the entry's own row; the person's answer goes on from there.
+        const ask = (question: string) => new Promise<boolean>((resolve) => setStatus(entry.id, { state: "asking", text: question, answer: resolve }));
         try {
-          added.push(await addEntry(client, entry.payload, target, (s) => setStatus(entry.id, s)));
+          const one = await addEntry(client, entry.payload, target, (s) => setStatus(entry.id, s), ask);
+          if (one) added.push(one);
         } catch (err) {
           setStatus(entry.id, { state: "failed", text: err instanceof Error ? err.message : t("addQueue.notAdded") });
           throw err;

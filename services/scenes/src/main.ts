@@ -19,6 +19,7 @@ import { VoiceSetup } from "./voice-setup.ts";
 import { toolboxFromEnv } from "./toolbox/index.ts";
 import { boxTools } from "./toolbox/tools.ts";
 import { knowledgeFromEnv } from "./knowledge.ts";
+import { reviewFromEnv } from "./review-env.ts";
 
 const envFile = join(import.meta.dirname, "..", ".env");
 if (existsSync(envFile)) {
@@ -64,15 +65,8 @@ const connector = new Connector({
 });
 allStyles();
 let base = "";
-// A fresh viewer watches each finished video once and its maker gets one round on the notes (src/review.ts); on by
-// default, SCENES_REVIEW=off (or 0) turns it off, and a request's own `review` wins. Its model and effort are the video's
-// unless SCENES_REVIEW_MODEL / SCENES_REVIEW_EFFORT name others.
-const reviewRaw = env.SCENES_REVIEW?.trim();
-const review = {
-  on: !reviewRaw || !/^(off|0|false|no)$/i.test(reviewRaw),
-  ...(env.SCENES_REVIEW_MODEL?.trim() ? { model: env.SCENES_REVIEW_MODEL.trim() } : {}),
-  ...(env.SCENES_REVIEW_EFFORT?.trim() ? { effort: env.SCENES_REVIEW_EFFORT.trim() } : {}),
-};
+// The fresh viewer (src/review.ts): off by default, one place for that (review-env.ts); a request's own `review` wins.
+const review = reviewFromEnv(env);
 const keepRaw = env.SCENES_KEEP_AGENT_PROMPT?.trim();
 const keepAgentPrompt = keepRaw ? (/^(1|true|yes)$/i.test(keepRaw) ? true : /^(0|false|no)$/i.test(keepRaw) ? false : undefined) : undefined;
 const jobs = new Jobs({

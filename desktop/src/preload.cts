@@ -21,6 +21,7 @@ if (location.protocol === "file:") {
       view: (): Promise<unknown> => ipcRenderer.invoke("updates"),
       check: (): Promise<unknown> => ipcRenderer.invoke("updates-check"),
       apply: (): Promise<unknown> => ipcRenderer.invoke("updates-apply"),
+      setAuto: (on: boolean): Promise<unknown> => ipcRenderer.invoke("updates-auto", on),
       onChange: (listener: (view: unknown) => void): (() => void) => {
         const heard = (_event: unknown, view: unknown) => listener(view);
         ipcRenderer.on("updates", heard);

@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
-import { Link, useLocation, useSearchParams } from "react-router";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import type { OutputSummary, PlanView, Project, ProjectPicture } from "../api/types";
 import { useApi, useFormats } from "../app/context";
 import { ErrorNotice, LoadState } from "../app/Status";
@@ -10,6 +10,7 @@ import { PrimaryButton } from "../design/Buttons";
 import { Empty } from "../design/ui";
 import { RowMenu } from "../design/RowMenu";
 import { DeleteProject } from "./DeleteProject";
+import { DuplicateProject } from "./DuplicateProject";
 import { NewProjectDialog } from "./NewProjectDialog";
 import { ExampleCard, ProjectCardFace, ProjectCardFooter } from "./StartHere";
 import { EXAMPLES } from "./examples";
@@ -159,13 +160,15 @@ export function Home() {
   );
 }
 
-/** A project card: picture with tags, name, and fixed counts footer; its menu renames, archives or deletes it. */
+/** A project card: picture with tags, name, and fixed counts footer; its menu renames, duplicates, archives or deletes it. */
 function ProjectCard({ summary, onChange, onDeleted }: { summary: ProjectSummary; onChange: () => void; onDeleted: (said: string | undefined) => void }) {
   const client = useApi();
   const formats = useFormats();
   const { project, best, pictures, firstKind, sourceCount, madeCount, plans } = summary;
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [duplicating, setDuplicating] = useState(false);
+  const navigate = useNavigate();
   const [title, setTitle] = useState(project.title);
   const [error, setError] = useState<unknown>();
 
@@ -243,11 +246,13 @@ function ProjectCard({ summary, onChange, onDeleted }: { summary: ProjectSummary
         name={project.title}
         items={[
           { label: t("home.rename"), run: () => setRenaming(true) },
+          { label: t("duplicateProject.menu"), run: () => setDuplicating(true) },
           { label: t("home.archive"), note: t("home.keepsEverything"), run: () => void act(() => client.archiveProject(project.id)) },
           { label: t("home.deleteMenu"), danger: true, run: () => (onDeleted(undefined), setDeleting(true)) },
         ]}
       />
       <ErrorNotice error={error} />
+      {duplicating && <DuplicateProject project={project} onCancel={() => setDuplicating(false)} onDone={(made) => navigate(`/projects/${made.project.id}`)} />}
       {deleting && (
         <DeleteProject
           project={project}

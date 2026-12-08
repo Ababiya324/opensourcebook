@@ -38,8 +38,8 @@ export function MadeByBox({ format, settings, onChange }: MadeByBoxProps) {
 
   const maker = rowPick(format, settings, "maker", providers?.picks);
   const reviewer = hasReviewer ? rowPick(format, settings, "reviewer", providers?.picks) : undefined;
-  // A reviewer left open with no default of its own reviews with the maker's pick, as the engine does.
-  const reviewerUses = reviewer && reviewer.from === "none" ? maker.pick : (reviewer?.pick ?? null);
+  // A reviewer left open with no default of its own is off, as the engine has it.
+  const reviewerUses = reviewer?.pick ?? null;
 
   const makerTimes = useMakeTimes(hasMaker ? format.id : undefined);
   const reviewTimes = useMakeTimes(hasReviewer ? `${format.id}.review` : undefined);
@@ -126,7 +126,7 @@ export function MadeByBox({ format, settings, onChange }: MadeByBoxProps) {
           title={t("makeMadeBy.reviewedBy")}
           sub={
             reviewerUses
-              ? [reviewRow.provider?.label, reviewRow.sub, reviewer.from === "none" ? t("makeMadeBy.makersPick") : undefined].filter(Boolean).join(" · ")
+              ? [reviewRow.provider?.label, reviewRow.sub].filter(Boolean).join(" · ")
               : t("makeMadeBy.noReviewer")
           }
           time={reviewerUses ? reviewRow.words?.text : undefined}

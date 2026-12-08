@@ -10,6 +10,7 @@ import { Switch } from "../design/ui";
 import { aToZ } from "../make/makerKey";
 import { said, tone } from "../project/providers";
 import { KeyForm } from "../firstrun/KeyForm";
+import { InstallStep } from "../firstrun/InstallStep";
 import { SectionHead } from "./settings/SectionHead";
 import { useNarrow } from "./settings/useNarrow";
 import { t } from "../strings";
@@ -192,18 +193,28 @@ function Setup({ provider: p, checking, onCheck }: { provider: Provider; checkin
         <ol className="pv-how" aria-label={t("providersSettings.howToConnect", { label: p.label })}>
           {install && (
             <li>
-              {install.command ? t("providersSettings.installIt") : t("providersSettings.installItFrom")}
               {install.command ? (
-                <Command text={install.command} />
+                // An Install button that runs its own install line, after a yes; the line to copy where there is none.
+                <InstallStep
+                  p={p}
+                  onInstalled={onCheck}
+                  fallback={
+                    <>
+                      {t("providersSettings.installIt")}
+                      <Command text={install.command} />
+                      <a href={install.url} target="_blank" rel="noreferrer">
+                        {t("providersSettings.itsInstallPageCap")}
+                      </a>
+                    </>
+                  }
+                />
               ) : (
-                <a href={install.url} target="_blank" rel="noreferrer">
-                  {t("providersSettings.itsInstallPage")}
-                </a>
-              )}
-              {install.command && (
-                <a href={install.url} target="_blank" rel="noreferrer">
-                  {t("providersSettings.itsInstallPageCap")}
-                </a>
+                <>
+                  {t("providersSettings.installItFrom")}
+                  <a href={install.url} target="_blank" rel="noreferrer">
+                    {t("providersSettings.itsInstallPage")}
+                  </a>
+                </>
               )}
             </li>
           )}

@@ -1,6 +1,6 @@
 # Your agent and plan
 
-Open Sourcebook does not have an AI of its own. The making is done by the AI you already use, on the plan you already pay for. It needs that AI's coding agent, installed and signed in the normal way. Open Sourcebook starts it on your computer and gives it the work.
+Open Sourcebook does not have an AI of its own. The making is done by the AI you already use, on the plan you already pay for. It needs that AI's coding agent, installed and signed in the normal way, or an API key you paste in. Open Sourcebook starts it on your computer and gives it the work.
 
 ## Which agent goes with your plan
 
@@ -15,16 +15,21 @@ Open Sourcebook does not have an AI of its own. The making is done by the AI you
 | A Gemini API key, Vertex AI or Code Assist | Gemini CLI | ✓ | ✓ | ✓ |
 | Qwen, a coding plan or an API key | Qwen Code | ✓ | ✓ | ✓ |
 | Mistral | Mistral Vibe | ✓ | ✓ | ✓ |
+| No plan, or you'd rather pay per use | Nothing: pick **API key** and paste one, or use the free models | ✓ | ✓ | ✓ |
 
-All nine are supported. Claude Code and Codex are the ones used most; the others have been run less ([What works](../LIMITS.md#supported-agents)). If one fails for you, that is a bug worth reporting.
+All nine agents, and an API key, are supported. Claude Code and Codex are the ones used most; the others have been run less ([What works](../LIMITS.md#supported-agents)). If one fails for you, that is a bug worth reporting.
 
 ## More agents
 
-Gemini CLI, Qwen Code and Mistral Vibe were added in 0.3.1. Want another one? Ask on [GitHub Issues](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues).
+Gemini CLI, Qwen Code, Mistral Vibe and the API key were added in 0.3.1. Want another one? Ask on [GitHub Issues](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues).
 
 ## Connecting it
 
-The first-time setup has a Providers step. It shows which agents are on your computer, whether each is signed in, and a Sign in button for those that are not. You can change this later in Settings › Providers.
+The first-time setup has a Providers step. It shows which agents are on your computer and whether each is signed in. You can change this later in Settings › Providers.
+
+- **Install.** An agent that is not on your computer has an **Install** button. It shows the exact line it will run (that agent's own installer, from its makers) and runs it only when you say yes. If it fails, it says what went wrong and gives you the line to run yourself. On Windows, Codex, Antigravity, Cursor and OpenCode have no such line, so setup points you to their own install page instead.
+- **Sign in.** Claude Code, Codex, Cursor and GitHub Copilot have a **Sign in** button that opens your browser to sign in as usual; the page notices by itself. The others are signed in the way their own program says, once. Antigravity shows whether it is signed in.
+- **API key.** Pick **API key**, choose who the key is from (OpenRouter, DeepSeek, OpenAI, Anthropic, Google Gemini, Mistral, Groq or xAI) and paste it, or pick **Free models to try (no key)**. The first time, Open Sourcebook sets up what runs it in its own folder, in a minute or two ([Use an API key](cost.md#use-an-api-key)).
 
 If you have several agents ready, Open Sourcebook asks which one to use rather than picking for you.
 
@@ -58,7 +63,7 @@ This has not been tried with Open Sourcebook yet. A small local model may manage
 
 ## No plan? A key works too
 
-No API key is needed when your agent is signed in on a plan. A key of your own, or no plan and no key at all, works through OpenCode: [Free, and what it costs](cost.md).
+No API key is needed when your agent is signed in on a plan. A key of your own, or no plan and no key at all, works with **API key** in setup, or through an OpenCode you set up yourself: [Free, and what it costs](cost.md).
 
 ## Your plan's limits
 

@@ -19,6 +19,7 @@ import { rememberOpen, rememberedOpen, useThreadCounts } from "../thread/useThre
 import { useNarrow } from "../thread/useNarrow";
 import { useRemakeWatch } from "../thread/remake";
 import { RemakeReady } from "../thread/RemakeReady";
+import { ReviewAfter } from "./ReviewAfter";
 import { t } from "../strings";
 
 /**
@@ -392,6 +393,7 @@ function Screen({
         }) ?? <p className="none">{t("studioPlayer.noPlayer")}</p>)
       )}
       {o && active && <RemakeReady key={o.id} output={o} onPlay={onPlayNew ?? go} />}
+      {o && active && <ReviewAfter key={`review-${o.id}`} output={o} onPlay={onPlayNew ?? go} onPlanChange={onPlanChange} />}
     </div>
   );
 }

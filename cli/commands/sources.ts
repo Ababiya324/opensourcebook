@@ -2,7 +2,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, extname, resolve } from "node:path";
 import { connect, projectOf, type Engine } from "./connect.ts";
-import { PROJECT_FLAG, Problem, flagString, type Ctx, type Group } from "./table.ts";
+import { PROJECT_FLAG, Problem, flagOn, flagString, type Ctx, type Group } from "./table.ts";
 import { clip, plural, table } from "./util.ts";
 
 export interface Source {
@@ -53,8 +53,25 @@ function contentTypeOf(file: string, bytes: Uint8Array): string | undefined {
 
 const isLink = (s: string) => /^https?:\/\//i.test(s);
 
+/** What the engine asks about a link whose server said the page is gone or broken; the add is answered with --use-anyway. */
+const ASKS = new Set(["page_not_found", "page_server_error"]);
+
+/** Adds one link or upload; when the engine asks whether to use a broken page anyway, says how to answer. */
+async function addAsking(engine: Engine, json: Record<string, unknown>, anyway: boolean): Promise<SourceView> {
+  try {
+    return await engine.call<SourceView>("POST", "/v1/sources", { json: { ...json, ...(anyway ? { useAnyway: true } : {}) } });
+  } catch (error) {
+    if (error instanceof Problem && ASKS.has(error.code)) {
+      const asked = error.message.replace(/\s*$/, "");
+      throw new Problem(error.code, `${asked}${/[.!?]$/.test(asked) ? "" : "."} Nothing was added. To add it anyway, run the same command with --use-anyway.`);
+    }
+    throw error;
+  }
+}
+
 async function addOne(engine: Engine, projectId: string, what: string, ctx: Ctx, title?: string): Promise<SourceView> {
-  if (isLink(what)) return engine.call<SourceView>("POST", "/v1/sources", { json: { url: what, projectId, ...(title ? { title } : {}) } });
+  const anyway = flagOn(ctx, "use-anyway");
+  if (isLink(what)) return addAsking(engine, { url: what, projectId, ...(title ? { title } : {}) }, anyway);
   const file = resolve(ctx.cwd, what);
   if (!existsSync(file) || !statSync(file).isFile()) {
     throw new Problem("file_not_found", `"${what}" is not a file here (${ctx.cwd}) or a link starting with http. To add words you have, use --text "<words>" or pipe them into "opensourcebook source add -".`);
@@ -64,7 +81,7 @@ async function addOne(engine: Engine, projectId: string, what: string, ctx: Ctx,
   if (!type) throw new Problem("unsupported_file", `Open Sourcebook can't read ${basename(file)}: it is not a PDF, a document, text, a picture or a recording.`);
   ctx.progress(`Reading ${basename(file)}`);
   const { upload } = await engine.call<{ upload: { id: string } }>("POST", "/v1/uploads", { body: bytes, headers: { "content-type": type, "x-upload-filename": basename(file) } });
-  return engine.call<SourceView>("POST", "/v1/sources", { json: { uploadId: upload.id, projectId, ...(title ? { title } : {}) } });
+  return addAsking(engine, { uploadId: upload.id, projectId, ...(title ? { title } : {}) }, anyway);
 }
 
 async function readStdin(): Promise<string> {
@@ -151,9 +168,9 @@ export const sources: Group = {
       action: "add",
       summary: "add files or links to the project (or pasted words with --text, or - to read them from stdin)",
       args: [{ name: "what", help: "files or links; - reads words from stdin", many: true, optional: true }],
-      flags: [PROJECT_FLAG, { name: "text", value: "words", help: "add these words as a source" }, { name: "title", value: "title", help: "your name for it (one source only)" }],
+      flags: [PROJECT_FLAG, { name: "text", value: "words", help: "add these words as a source" }, { name: "title", value: "title", help: "your name for it (one source only)" }, { name: "use-anyway", help: "add a link even when its page says it is gone or broken (404 or a server error)" }],
       shape: "{ sources: [{ source: Source, chunkCount: number }] }  (Source: { id, title, kind, status: \"pending\"|\"extracting\"|\"ready\"|\"failed\", errorMessage?, accessLevel? })",
-      more: "Each is read while you wait. A source that could not be read says why in its errorMessage.",
+      more: "Each is read while you wait. A source that could not be read says why in its errorMessage. A link whose page says it is gone or broken is not added (error page_not_found or page_server_error); add it with --use-anyway if you want it all the same.",
       async run(ctx) {
         const engine = connect(ctx);
         const projectId = projectOf(ctx);

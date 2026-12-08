@@ -37,6 +37,8 @@ export interface Layout {
   reopen: string;
   /** What the running launcher says about itself, whichever copy started it (the app, or a clone sharing this folder). */
   running: string;
+  /** The launcher's state folder, shared with the app: "Check for updates automatically" is kept here (cli/update-settings.ts). */
+  state: string;
 }
 
 export function layout(root: string): Layout {
@@ -50,6 +52,7 @@ export function layout(root: string): Layout {
     log: join(root, "desktop.log"),
     reopen: join(root, "reopen.json"),
     running: join(root, IN_APP_DATA.state, "running.json"),
+    state: join(root, IN_APP_DATA.state),
   };
 }
 

@@ -203,7 +203,26 @@ export interface EngineContext<Settings = unknown> {
    * maker kept on that job (`EngineOutput.keep`). Absent: the item is made as usual.
    */
   remakeOf?: SceneRemakeOf;
+  /**
+   * A review of a made output the person asked for once it was finished (`FormatDefinition.reviewAfter`): the output,
+   * their words for its maker, who reviews it when they named another, and how to find what made it. Absent: the item
+   * is made as usual.
+   */
+  reviewOf?: ReviewAfterOf;
   services: EngineServices;
+}
+
+/** What a review job is asked (`EngineContext.reviewOf`, the job's `input.reviewOf`). */
+export interface ReviewAfterOf {
+  outputId: string;
+  /** The person's words about what they want fixed, for the maker's turn only. */
+  note?: string;
+  /** Who reviews it when the person named another; absent: who made it, on what it was made with. */
+  reviewer?: { agent: string; model?: string; effort?: string };
+  /** The job that made the output. */
+  madeBy?: string;
+  /** What its maker kept on that job once the output was written. */
+  kept?: Record<string, JsonValue>;
 }
 
 /** What a remake job is asked (`EngineContext.remakeOf`, the job's `input.remakeOf`). */
@@ -590,6 +609,11 @@ export interface FormatDefinition<Settings = unknown, Blueprint = unknown, Paylo
    */
   remakeScene?: SceneRemake<Payload>;
   /**
+   * A review of a made output the person asks for once it is finished, as a new output beside it
+   * (`POST /v1/outputs/:id/review`). Absent: the format offers none, and the route refuses it.
+   */
+  reviewAfter?: ReviewAfter<Payload>;
+  /**
    * The folder on this computer a job of this format works in, opened in the file manager for the person
    * (`POST /v1/jobs/:id/files/show`). Absent: its jobs have no such folder, and the app offers none.
    */
@@ -615,6 +639,16 @@ export interface SceneRemake<Payload = unknown> {
    * this computer, or the maker is not running), asked before anything starts; undefined when it can.
    */
   check(input: { payload: Payload; scene: string; madeBy?: string; kept: Record<string, JsonValue>; signal?: AbortSignal }): Promise<string | undefined>;
+}
+
+/** How a format reviews a made output after it is finished (`FormatDefinition.reviewAfter`). */
+export interface ReviewAfter<Payload = unknown> {
+  /** Whether this made output can be reviewed: its maker can, and it was not reviewed when it was made. */
+  can(payload: Payload): boolean;
+  /** Who made it (agent, model and effort): its reviewer unless the person names another. */
+  madeWith?(payload: Payload): { agent: string; model?: string; effort?: string } | undefined;
+  /** Why it cannot be reviewed now, in a sentence with what to do, asked before anything starts; undefined when it can. */
+  check(input: { payload: Payload; madeBy?: string; kept: Record<string, JsonValue>; signal?: AbortSignal }): Promise<string | undefined>;
 }
 
 /** What `FormatDefinition.edit` answers. */

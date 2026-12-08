@@ -13,6 +13,8 @@ import type {
   ProviderPatch,
   RemakeInput,
   RemakeStarted,
+  ReviewInput,
+  ReviewStarted,
   Providers,
   VideoMaker,
   AddSourceInput,
@@ -35,6 +37,8 @@ import type {
   ItemPatch,
   Output,
   OutputSummary,
+  PlanVideos,
+  ProjectDuplicated,
   Page,
   PageQuery,
   Plan,
@@ -63,6 +67,7 @@ import type {
   VoiceSetup,
   VoiceServiceView,
   VoiceOption,
+  AgentInstallState,
   AgentSignInState,
   ApiKeyView,
   SetupCheck,
@@ -203,6 +208,10 @@ export class ApiClient {
   }
   async updateProject(id: string, patch: ProjectInput): Promise<Project> {
     return (await this.request<{ project: Project }>("PATCH", `/v1/projects/${enc(id)}`, { json: patch })).project;
+  }
+  /** A new project, "<title> (copy)", with its own copy of every source; with `chats`, its chats too. */
+  duplicateProject(id: string, chats: boolean): Promise<ProjectDuplicated> {
+    return this.request("POST", `/v1/projects/${enc(id)}/duplicate`, { json: { chats } });
   }
   async archiveProject(id: string): Promise<Project> {
     return (await this.request<{ project: Project }>("POST", `/v1/projects/${enc(id)}/archive`)).project;
@@ -479,6 +488,10 @@ export class ApiClient {
   skipVoice(): Promise<SetupState> {
     return this.request("PUT", "/v1/setup", { json: { voice: { skipped: true } } });
   }
+  /** "Share usage statistics?": Share or No thanks, in setup, the one-time card or Settings. */
+  setUsageSharing(share: boolean): Promise<SetupState> {
+    return this.request("PUT", "/v1/setup", { json: { usage: { share } } });
+  }
   // Drawing a video
   drawing(): Promise<DrawingSettings> {
     return this.request("GET", "/v1/drawing");
@@ -539,12 +552,32 @@ export class ApiClient {
   async planOutputs(planId: string): Promise<OutputSummary[]> {
     return (await this.request<{ outputs: OutputSummary[] }>("GET", `/v1/plans/${enc(planId)}/outputs`)).outputs;
   }
+  /** Which of a plan's videos its zip holds, and how many are not finished. */
+  async planVideos(planId: string): Promise<PlanVideos> {
+    return (await this.request<{ videos: PlanVideos }>("GET", `/v1/plans/${enc(planId)}/videos`)).videos;
+  }
+  /** Where the browser downloads every finished video of a plan, in one zip. */
+  planVideosUrl(planId: string): string {
+    return `${this.baseUrl}/v1/plans/${enc(planId)}/videos/zip`;
+  }
   async getOutput(id: string): Promise<Output> {
     return (await this.request<{ output: Output }>("GET", `/v1/outputs/${enc(id)}`)).output;
   }
   /** Makes one scene of a made thing again, with the person's note; the old one stays until the new one is written. */
   remakeScene(outputId: string, scene: string, input: RemakeInput = {}): Promise<RemakeStarted> {
     return this.request("POST", `/v1/outputs/${enc(outputId)}/scenes/${enc(scene)}/remake`, { json: input });
+  }
+  /** Reviews a finished thing once, with the person's note for its maker; the one before stays beside the reviewed one. */
+  reviewOutput(outputId: string, input: ReviewInput = {}): Promise<ReviewStarted> {
+    return this.request("POST", `/v1/outputs/${enc(outputId)}/review`, { json: input });
+  }
+  /** Keeps one of a reviewed pair, the one before or the one after; the other is put away. */
+  keepReviewed(outputId: string): Promise<{ output: { id: string }; archived: string }> {
+    return this.request("POST", `/v1/outputs/${enc(outputId)}/keep`);
+  }
+  /** Tries a job that failed again (a review of a finished thing). */
+  retryJob(id: string): Promise<{ job: { id: string; status: string } }> {
+    return this.request("POST", `/v1/jobs/${enc(id)}/retry`);
   }
   /** Opens the folder a job works in, in this computer's file manager (a video's job folder); refused on a paired phone. */
   showJobFiles(id: string): Promise<{ shown: true }> {
@@ -605,6 +638,10 @@ export class ApiClient {
   applyUpdate(): Promise<UpdateView> {
     return this.request("POST", "/launcher/updates/apply");
   }
+  /** Check for updates automatically, on or off. */
+  setAutoUpdates(on: boolean): Promise<UpdateView> {
+    return this.request("POST", `/launcher/updates/auto/${on ? "on" : "off"}`);
+  }
 
   // A voice that runs on this computer, installed by the launcher (cli/voice.ts), through the proxy. Only this computer reaches it.
   installVoice(id: string): Promise<VoiceInstallState> {
@@ -620,6 +657,15 @@ export class ApiClient {
   }
   startAgentSignIn(id: string): Promise<AgentSignInState> {
     return this.request("POST", `/launcher/agents/${enc(id)}/sign-in`);
+  }
+
+  // Installing an agent with its own install line, after the person said yes: the launcher runs it (cli/agent-install.ts), through the proxy. Only this computer reaches it.
+  agentInstall(id: string): Promise<AgentInstallState> {
+    return this.request("GET", `/launcher/agents/${enc(id)}/install`);
+  }
+  /** `command` is the exact line the person was shown and said yes to; the launcher runs nothing without it. */
+  startAgentInstall(id: string, command: string): Promise<AgentInstallState> {
+    return this.request("POST", `/launcher/agents/${enc(id)}/install`, { json: { confirm: true, command } });
   }
 
   // An API key pasted into the app, kept by the launcher (cli/apikey.ts), through the proxy. Only this computer reaches it; the key is never sent back.

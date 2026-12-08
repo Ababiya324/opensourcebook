@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { allPages, buildPages, docsFiles, gitIgnored, metas, offeredStyles, root, splitTitle, rewriteLinks, writtenStylesBlock } from '../scripts/content.mjs';
+import { allPages, buildPages, docsFiles, gitIgnored, metas, offeredStyles, root, splitTitle, rewriteLinks, withCharts, writtenStylesBlock } from '../scripts/content.mjs';
 
 test('every Markdown file in docs/ has exactly one page, and every page reads a file there', async () => {
   const files = await docsFiles();
@@ -74,4 +74,20 @@ test('gitIgnored marks ignored local paths without hiding tracked docs', async (
   const ignored = await gitIgnored(['docs/USING.md', 'docs/inspo/local-note.md']);
   assert.equal(ignored.has('docs/inspo/local-note.md'), true);
   assert.equal(ignored.has('docs/USING.md'), false);
+});
+
+test('the comparison page draws its charts from its data file, and its table shows the same numbers', async () => {
+  const from = 'docs/guide/time-and-cost.md';
+  const markdown = await readFile(join(root, from), 'utf8');
+  const data = JSON.parse(await readFile(join(root, 'docs', 'guide', 'compare-models.json'), 'utf8'));
+  const { markdown: mdx, charts } = await withCharts(markdown, from);
+  assert.equal(charts, 2);
+  assert.doesNotMatch(mdx, /<!--/);
+  assert.match(mdx, /<CompareChart metric="time" runs=\{\[/);
+  for (const r of data.runs.filter((run) => run.status === 'done')) {
+    const row = `| ${r.model} | ${r.effort} | ${r.perVideoMinute.makingMinutes.toFixed(1)} | $${r.perVideoMinute.apiCostUsd.toFixed(2)} |`;
+    assert.ok(markdown.includes(row), `${r.id}: the table has ${row}`);
+  }
+  const { built } = await buildPages();
+  assert.ok(built.find((b) => b.page.from === from).file.endsWith('.mdx'));
 });

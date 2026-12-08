@@ -6,6 +6,7 @@ import { ErrorNotice, LoadState } from "../app/Status";
 import { useLoad } from "../app/useLoad";
 import { useLiveSources } from "./useLiveSources";
 import { DeleteProject } from "../screens/DeleteProject";
+import { DuplicateProject } from "../screens/DuplicateProject";
 import { Icon } from "../design/Icon";
 import { Logo } from "../design/ui";
 import { useDismiss } from "../design/useDismiss";
@@ -250,6 +251,7 @@ function TopBar({ project, onChange, outside, onOpenPlan }: { project: Project; 
   const [menu, setMenu] = useState<"projects" | "project" | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [duplicating, setDuplicating] = useState(false);
   const navigate = useNavigate();
   const [title, setTitle] = useState(project.title);
   const [error, setError] = useState<unknown>();
@@ -340,6 +342,9 @@ function TopBar({ project, onChange, outside, onOpenPlan }: { project: Project; 
             <button className="mi" type="button" onClick={() => { setRenaming(true); setMenu(null); }}>
               {t("projectScreen.rename")}
             </button>
+            <button className="mi" type="button" onClick={() => (setMenu(null), setDuplicating(true))}>
+              {t("duplicateProject.menu")}
+            </button>
             {project.archivedAt ? (
               <button className="mi" type="button" onClick={() => act(() => client.unarchiveProject(project.id))}>
                 {t("projectScreen.restore")}
@@ -374,6 +379,16 @@ function TopBar({ project, onChange, outside, onOpenPlan }: { project: Project; 
           </div>
         )}
       </span>
+      {duplicating && (
+        <DuplicateProject
+          project={project}
+          onCancel={() => setDuplicating(false)}
+          onDone={(made) => {
+            setDuplicating(false);
+            navigate(`/projects/${made.project.id}`);
+          }}
+        />
+      )}
       {deleting && (
         <DeleteProject
           project={project}

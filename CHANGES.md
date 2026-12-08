@@ -4,6 +4,41 @@ The newest first. `opensourcebook update` prints the lines here that your copy d
 
 The lines are kept under the day they landed and are never reordered, because an update compares them. Each version's notes, grouped and in short, are in [`docs/RELEASES.md`](docs/RELEASES.md): **0.3.0** (2026-12-01) is everything from 2026-12-01 down to the 0.2.0 lines of 2026-11-28.
 
+## 2026-12-08
+
+- A new video is no longer reviewed by a second look unless you turn it on (Settings › What makes what › Reviewed by, or the make sheet), so videos finish sooner.
+- A finished video that wasn't reviewed has "Review this video": a fresh viewer watches it, then its maker fixes what they found and anything you asked for. The video before the review stays beside the reviewed one, and you keep whichever you like.
+- In-app updates now download only from Open Sourcebook's own GitHub releases, and usage statistics send an agent, model or style only when it is a built-in one (anything else is sent as "other").
+- In a copied project's chats, plans and things made in the original show as a plain note and can no longer change the original.
+- A scene the agent draws with a lifted shadow, dashes, a clip or a tint is no longer refused.
+- "Use my script" no longer refuses a scene over curly or straight quotes, "…" or "...", spacing around dashes or unusual spaces, and a script too short for a video is turned down at once with how many words it needs.
+- A stopped video goes on with your script as it is now, and without it once Use my script is off. A stray `*` no longer shows up in a video's words or captions.
+- Asking for a review of a finished video keeps how it sounds: one made without sound stays silent, and one made in a voice that is no longer set up is not spoken again in another voice. Stopping a review takes you back to Review this video, and the reviewer you pick shows by name.
+- Installing an agent from the app runs only with your yes to the exact line shown, an install that takes too long is fully stopped, and the Install button can't start the same install twice.
+- `opensourcebook source add --use-anyway` adds a link whose page says it is gone or broken, and a link you already saved is no longer questioned when its page has since gone.
+- The model list no longer re-checks your agent on every ask after a failure, and signing out of Claude Code or Codex shows at once.
+- French setup counts its steps right.
+
+## 2026-12-07
+
+- A link whose page came back as not found or with a server error now asks "Use it anyway?" before it is added, and a page where only a little text could be read says so when you add it.
+- When a Reddit post link is added and Reddit only lets us read its title, the app now says so and suggests pasting the post's text instead.
+- When your agent stops before the video is drawn, Open Sourcebook tells it once what is missing (like a plan it has to fix) and lets it carry on, instead of failing straight away.
+- A drawing the agent writes with a setting the video can't show, or a circle or arc given a name, is now turned back with the right way to write it, and the agent sees a note when words may be hard to read on the colour behind them.
+- Antigravity's usage now shows its real fresh input tokens instead of 0 when most of the prompt came from cache.
+- Models no longer vanish from the picker when the list can't be loaded for a moment; the last list stays and it tries again.
+- An agent that isn't on your computer yet has an Install button in setup and in Settings › Providers: it shows the exact line it will run, runs that agent's own installer once you say yes, and if it fails it says what went wrong and the line you can run yourself.
+- When making a video, turn on Use my script and paste your own words: the video says them word for word, and your agent only splits them into scenes and draws them.
+- A plan can download all its finished videos at once, as one zip named after the plan with each video under its own title, and it says how many were included and how many are not finished yet.
+- A project can be duplicated from its menu into "<name> (copy)" with the same sources, and its chats too if you tick "Also copy the chats"; the original stays as it was.
+- Open Sourcebook now speaks Brazilian Portuguese, thanks to @MrN3wbi3.
+- Open Sourcebook can now be shown in French, thanks to @devrajbando.
+- Every error has a "Report this" button that shows the short report first (app version, system, agent and error code, nothing from your sources) and opens it as a new GitHub issue in your browser for you to send.
+- Open Sourcebook now asks once whether to share usage statistics. Only anonymous numbers: which features are used, and how many people use Open Sourcebook. Settings › Updates has switches for that and for checking for updates automatically.
+- The desktop app looks for a newer version through Open Sourcebook's own small server, sending only the version and the system, and goes to GitHub as before when that server does not answer.
+- The docs now have measured time and cost per minute of video for each agent and model, a free setup with exactly what to click, a page on what leaves your computer, and pages on how Open Sourcebook is built, with a picture of how the parts connect.
+- The time and cost page is now Compare models: a short answer first, one table of every agent, model and effort, two charts you can hover, the same topic at each effort to watch side by side, and what we learned.
+
 ## 2026-12-06
 
 - An agent with no lock on your computer (Mistral Vibe everywhere; OpenCode, an API key, Gemini CLI and Qwen Code off a Mac; most agents on Windows) now has a Full access switch, in setup and in Settings › Providers. It is off until you turn it on; on, the agent works in a video's folder with its own commands, files and web, like the others, with nothing holding it there. Settings shows "Runs inside its own lock" for an agent that has one.

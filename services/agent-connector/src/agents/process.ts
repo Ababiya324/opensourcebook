@@ -105,25 +105,71 @@ export function agentEnv(env: NodeJS.ProcessEnv = process.env, extra: NodeJS.Pro
   return { ...Object.fromEntries(Object.entries(env).filter(([key]) => !isOwnSetting(key))), ...extra };
 }
 
-/** A value that is asked for again only once it is older than `ms`. */
+/** How long a miss (a failed load, or a value turned down) waits before the first ask again; it doubles up to `ms`. */
+const FIRST_WAIT_MS = 30_000;
+
+/**
+ * A value that is asked for again only once it is older than `ms`. An empty list, a value `good` turns down, or a failed
+ * load is not remembered as good: the last good value stays if there is one, otherwise that miss is the answer (the
+ * same value, or the same error) until it is asked again, 30 seconds after the first miss and twice as long after each
+ * one more, up to `ms`. Asks at the same time share one load.
+ */
 export class Remembered<T> {
   private value?: { at: number; value: T };
+  private miss?: { at: number; wait: number; answer: { value: T } | { error: unknown } };
+  private loading?: Promise<T>;
   private readonly ms: number;
+  private readonly good: (value: T) => boolean;
+  private readonly firstWait: number;
 
-  constructor(ms: number) {
+  constructor(ms: number, good: (value: T) => boolean = value => !Array.isArray(value) || value.length > 0, firstWait = FIRST_WAIT_MS) {
     this.ms = ms;
+    this.good = good;
+    this.firstWait = Math.min(firstWait, ms);
   }
 
   async get(load: () => Promise<T>): Promise<T> {
-    if (this.value && Date.now() - this.value.at < this.ms) return this.value.value;
-    const value = await load();
-    this.value = { at: Date.now(), value };
-    return value;
+    const now = Date.now();
+    if (this.value && now - this.value.at < this.ms) return this.value.value;
+    if (this.miss && now - this.miss.at < this.miss.wait) {
+      if (this.value) return this.value.value;
+      if ("error" in this.miss.answer) throw this.miss.answer.error;
+      return this.miss.answer.value;
+    }
+    this.loading ??= this.load(load).finally(() => (this.loading = undefined));
+    return this.loading;
   }
 
-  /** Forgets the value, so the next `get` asks again. */
+  private async load(load: () => Promise<T>): Promise<T> {
+    const missed = (answer: { value: T } | { error: unknown }) => {
+      this.miss = { at: Date.now(), wait: this.miss ? Math.min(this.miss.wait * 2, this.ms) : this.firstWait, answer };
+    };
+    let value: T;
+    try {
+      value = await load();
+    } catch (error) {
+      missed({ error });
+      if (this.value) return this.value.value;
+      throw error;
+    }
+    if (this.good(value)) {
+      this.put(value);
+      return value;
+    }
+    missed({ value });
+    return this.value ? this.value.value : value;
+  }
+
+  /** Remembers `value` as fresh, as when a live check just read it (a sign-out seen by the status check, say). */
+  put(value: T): void {
+    this.value = { at: Date.now(), value };
+    this.miss = undefined;
+  }
+
+  /** Forgets the value and any miss, so the next `get` asks again. */
   clear(): void {
     this.value = undefined;
+    this.miss = undefined;
   }
 }
 

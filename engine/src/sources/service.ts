@@ -21,6 +21,7 @@ import { normalizeURL } from "../extract/html";
 import { inferKind, isTextFile } from "../extract/kinds";
 import { addressOf, readerFileKind, readerKind } from "../extract/readers";
 import { MAX_SOURCE_CHARS, textEnvelope } from "../extract/context";
+import { pageWarningFor, type PageWarning } from "../extract/page-status";
 import { isHTTPURL, sha256Hex } from "../net";
 import type { StudioRepositories } from "../studio/repositories";
 import type { Source, SourceExtraction, SourceOrigin } from "../studio/repositories/sources";
@@ -87,6 +88,8 @@ export interface ExtractedSource {
 /** What the service needs of `SourceExtractor`. */
 export interface Extractor {
   extract(request: ExtractionRequest): Promise<SourceEnvelope>;
+  /** The status a link's server answers with; undefined when it could not be asked. Without it, no link is checked. */
+  pageStatus?(url: string): Promise<number | undefined>;
 }
 
 export interface SourceServiceOptions {
@@ -126,6 +129,16 @@ export class SourceService {
   async projectFor(ownerId: string, projectId: string): Promise<string | undefined> {
     const project = await this.repos.projects.get(projectId);
     return project && project.ownerId === ownerId ? project.id : undefined;
+  }
+
+  /**
+   * Whether a link is worth asking about before it is added: its server answered not found (404, 410) or with a
+   * server error (5xx). Only that status decides; a working page, or one that could not be asked, gives none.
+   */
+  async pageWarning(input: AddSourceInput): Promise<PageWarning | undefined> {
+    if (!input.url?.trim() || input.uploadId?.trim() || !this.options.extractor.pageStatus) return undefined;
+    const { url } = await this.resolve(input);
+    return url ? pageWarningFor(await this.options.extractor.pageStatus(url)) : undefined;
   }
 
   /** Expand a supported export into ordinary uploaded sources, each with its own file and exact reading. */

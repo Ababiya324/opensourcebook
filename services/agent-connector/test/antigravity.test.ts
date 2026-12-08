@@ -61,7 +61,7 @@ const TURN = [
   JSON.stringify({ event: "step_update", step_update: { conversation_id: "c1", step_index: 2, state: "DONE", step_type: "tool", tool_name: "call_mcp_tool", tool_info: { name: "call_mcp_tool", parameters: { ServerName: "opensourcebook", ToolName: "reply" }, output: "Sent." } } }),
   JSON.stringify({ event: "step_update", step_update: { conversation_id: "c1", step_index: 3, state: "ACTIVE", step_type: "agent_response", text_delta: "Done" } }),
   JSON.stringify({ event: "step_update", step_update: { conversation_id: "c1", step_index: 3, state: "DONE", step_type: "agent_response", text_delta: "." } }),
-  JSON.stringify({ event: "result", result: { conversation_id: "c1", status: "SUCCESS", response: "Done.", duration_seconds: 2, num_turns: 1, usage: { input_tokens: 10302, output_tokens: 582, thinking_tokens: 551, cache_read_tokens: 8113, total_tokens: 10884 } } }),
+  JSON.stringify({ event: "result", result: { conversation_id: "c1", status: "SUCCESS", response: "Done.", duration_seconds: 2, num_turns: 1, usage: { input_tokens: 2189, output_tokens: 582, thinking_tokens: 551, cache_read_tokens: 8113, total_tokens: 10884 } } }),
 ];
 const ENDED = { ok: true, text: "Done.", model: "gemini-3.8-flash-medium", tokensIn: 10302, inputTokens: 2189, tokensOut: 582, cacheReadTokens: 8113 };
 
@@ -525,6 +525,10 @@ test("its JSON events: the words since its last tool step or its result's respon
   for (const line of ["Loading…", ...TURN]) readAntigravityLine(line, seen);
   assert.deepEqual(seen, { model: "gemini-3.8-flash-medium", text: "Done.", status: "SUCCESS", tokensIn: 10302, inputTokens: 2189, tokensOut: 582, cacheReadTokens: 8113, conversationId: "c1" });
   // Without a response its words since the last tool step are its last.
+  const split: Parameters<typeof readAntigravityLine>[1] = {};
+  readAntigravityLine(JSON.stringify({ event: "result", result: { usage: { input_tokens: 1200, cache_read_tokens: 5000, output_tokens: 7 } } }), split);
+  assert.deepEqual(split, { tokensIn: 6200, inputTokens: 1200, tokensOut: 7, cacheReadTokens: 5000 });
+
   const deltas: Parameters<typeof readAntigravityLine>[1] = {};
   for (const line of TURN.slice(0, -1)) readAntigravityLine(line, deltas);
   assert.equal(deltas.text, "Done.");

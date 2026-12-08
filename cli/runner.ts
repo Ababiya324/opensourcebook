@@ -19,6 +19,7 @@ import { LocalFiles } from "./local-files.ts";
 import { LocalReadingTools } from "./local-tools.ts";
 import { AgentSignIns } from "./signin.ts";
 import { VoiceInstalls } from "./voice.ts";
+import { AgentInstalls } from "./agent-install.ts";
 import { Phone, phoneChoice, rememberPhone } from "./phone.ts";
 import { FRONT, PROGRAMS, startOrder, url, type Program, type Wiring } from "./programs.ts";
 import { clearStopRequest, processStart, removeRunning, stamp, stopAskedOf, writeRunning, STOPS_LOG, type ChildRecord } from "./record.ts";
@@ -266,7 +267,7 @@ export async function run(w: Wiring, options: RunOptions, programs: Program[] = 
   const apiKeys = new ApiKeys({ root: w.root, home: w.home });
   void apiKeys.start().catch(() => undefined);
   if (w.ports.phone && w.ports["phone-control"] && w.ports.web) {
-    phone = new Phone({ home: w.home, webPort: w.ports.web, doorPort: w.ports.phone, controlPort: w.ports["phone-control"], token: w.secrets.PHONE_TOKEN, say, ansi, openCodes, voices: new VoiceInstalls({ root: w.root, home: w.home }), check: setupChecker(w.root), signIns: new AgentSignIns({ root: w.root }), apiKeys, ...(backups ? { backups } : {}), updates, reopen, ...(w.keys ? { keys: w.keys } : {}) });
+    phone = new Phone({ home: w.home, webPort: w.ports.web, doorPort: w.ports.phone, controlPort: w.ports["phone-control"], token: w.secrets.PHONE_TOKEN, say, ansi, openCodes, voices: new VoiceInstalls({ root: w.root, home: w.home }), check: setupChecker(w.root), signIns: new AgentSignIns({ root: w.root }), installs: new AgentInstalls({ root: w.root, home: w.home }), apiKeys, ...(backups ? { backups } : {}), updates, reopen, ...(w.keys ? { keys: w.keys } : {}) });
     try {
       await phone.start(options.phone ?? phoneChoice(w.home));
     } catch (error) {

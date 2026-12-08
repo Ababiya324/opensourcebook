@@ -96,6 +96,11 @@ export interface ReviewRecord {
   why?: string;
   /** The model the viewer ran on, when its agent said. */
   model?: string;
+  /**
+   * The person's own words, when they asked for this round after the video was finished ("Review this video"): what
+   * they want fixed. It goes to the maker's polish turn first, as theirs, and never to the viewer, who watches blind.
+   */
+  asked?: string;
   /** After polish: the beats the maker changed, added or removed, whether it changed the sound, and the cut it rendered last. */
   changed?: string[];
   soundChanged?: boolean;
@@ -506,8 +511,10 @@ export function reviewBannedDefaults(
  * What the maker hears in its polish turn: a viewer watched its finished video, and what it said, as a viewer's notes
  * it weighs for itself; then any cheap defaults spotted in the scenes or added from the review (when `bannedDefaults`
  * is on); then its beats as they stand, words and sources and the sound, so it can change only what it agrees with.
+ * `asked`: the person's own words when they asked for the round after the video was finished. They come first, marked
+ * as the person's and to be fixed; the viewer's notes, when there are any, follow.
  */
-export function polishText(review: Review, draft: Draft, cut: Cut, options?: ReviewDefaultsOptions): string {
+export function polishText(review: Review | undefined, draft: Draft, cut: Cut, options?: ReviewDefaultsOptions, asked?: string): string {
   const checked = reviewBannedDefaults(draft, review, options, cut.number);
   const bannedBlocks: string[] = [];
   if (checked.matches.length) {
@@ -518,8 +525,8 @@ export function polishText(review: Review, draft: Draft, cut: Cut, options?: Rev
   }
   const newlySpotted = checked.added.length
     ? checked.added.map((a) => `- ${a.pattern}`)
-    : featureEnabled("bannedDefaults", options?.flags, options?.env) && review.cheapDefaults?.length
-      ? review.cheapDefaults.map((c) => `- ${c}`)
+    : featureEnabled("bannedDefaults", options?.flags, options?.env) && review?.cheapDefaults?.length
+      ? review!.cheapDefaults!.map((c) => `- ${c}`)
       : [];
   if (newlySpotted.length) {
     bannedBlocks.push(
@@ -527,11 +534,16 @@ export function polishText(review: Review, draft: Draft, cut: Cut, options?: Rev
       `Added from this review so the next pass avoids them:\n${newlySpotted.join("\n")}`,
     );
   }
+  const person = asked?.trim();
   return [
-    `You made this video and finished it. A viewer then watched cut ${cut.number} once, fresh: it saw only what a person sees (the frames at phone size, the words with their times, the measured numbers), never your script, scenes or passages. Its notes are below. They are one viewer's notes, for you to weigh: where you agree a change would make the video clearer for the person, make it; where you judge the video right as it is, leave it. Keep what worked. This is the one round of notes on this video.`,
-    "Change only what you choose to, with write_beat and only the fields that change (your beats are in this video's draft as they stand below), then render, watch what you changed, and call finish. If you change nothing, call finish and the person gets the cut they would have had.",
-    "# The viewer's notes",
-    ...reviewLines(review),
+    review
+      ? `You made this video and finished it. A viewer then watched cut ${cut.number} once, fresh: it saw only what a person sees (the frames at phone size, the words with their times, the measured numbers), never your script, scenes or passages. Its notes are below. They are one viewer's notes, for you to weigh: where you agree a change would make the video clearer for the person, make it; where you judge the video right as it is, leave it. Keep what worked. This is the one round of notes on this video.`
+      : `You made this video and finished it. The person it is for watched cut ${cut.number} and asked for a change; no viewer's notes came back this time. This is the one round of notes on this video.`,
+    person
+      ? "Fix what the person asked first. Change only what you choose to beyond that, with write_beat and only the fields that change (your beats are in this video's draft as they stand below), then render, watch what you changed, and call finish."
+      : "Change only what you choose to, with write_beat and only the fields that change (your beats are in this video's draft as they stand below), then render, watch what you changed, and call finish. If you change nothing, call finish and the person gets the cut they would have had.",
+    ...(person ? ["# What the person asked to fix", `This comes from the person this video is for, in their own words, not from a viewer. It must be fixed:\n${person}`] : []),
+    ...(review ? ["# The viewer's notes", ...reviewLines(review)] : []),
     ...bannedBlocks,
     "# Your video as it stands",
     `Cut ${cut.number}: ${(cut.durationMs / 1000).toFixed(1)} s with the end card. The viewer's times are the cut's; each beat below says where it is in it.`,

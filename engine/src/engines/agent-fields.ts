@@ -136,7 +136,7 @@ export async function workPickFor(ctx: EngineContext<AgentSettings>): Promise<Tu
 
 /**
  * The reviewer as the item has it: "off", "auto" (left to the scope's
- * default: today the maker's own pick), or its concrete pick.
+ * default: off), or its concrete pick.
  */
 export function reviewerPickOf(settings: ReviewerSettings): "off" | "auto" | TurnPick {
   if (settings.reviewer === REVIEW_OFF) return "off";

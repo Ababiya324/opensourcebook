@@ -13,6 +13,9 @@ interface SocialOEmbedResponse {
   author_name?: string;
 }
 
+/** A Reddit post link whose text Reddit would not give: only its title was read. */
+export const REDDIT_TITLE_ONLY = "Reddit only lets us read the title of this post, so only the title was read.";
+
 const TWITTER_HOST_PATTERN = /(^|\.)(x|twitter)\.com$/i;
 
 /** Reddit's public JSON view (append .json to any post/sub URL). */
@@ -213,7 +216,9 @@ export async function extractSocial(
       },
       accessLevel: hasSuppliedText ? "partial" : "metadata",
       depthCap: hasSuppliedText && sourceText.length >= 600 ? "light" : "tiny",
-      ...gaps.add("Only this post's title and description could be read.", "Only publicly exposed metadata and supplied text are included").fields(),
+      ...(isRedditURL(sourceURL) && !description ? gaps.add(REDDIT_TITLE_ONLY, "Reddit refused the post's text view, so only the title was read") : gaps)
+        .add("Only this post's title and description could be read.", "Only publicly exposed metadata and supplied text are included")
+        .fields(),
       fetchedAt: now(),
     };
   }

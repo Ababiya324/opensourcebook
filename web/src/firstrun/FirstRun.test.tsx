@@ -216,8 +216,10 @@ describe("step 2: voice", () => {
     expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
     const calls = routes.calls;
     await userEvent.click(screen.getByRole("button", { name: "Skip for now" }));
-    expect(await screen.findByRole("heading", { name: "You're set up" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Share anonymous usage statistics?" })).toBeInTheDocument();
     expect(calls.find((c) => c.method === "PUT" && c.path === "/v1/setup")?.body).toEqual({ voice: { skipped: true } });
+    await userEvent.click(screen.getByRole("button", { name: "No thanks" }));
+    expect(await screen.findByRole("heading", { name: "You're set up" })).toBeInTheDocument();
     expect(await screen.findByText(/no voice yet/)).toBeInTheDocument();
   });
 
@@ -233,7 +235,50 @@ describe("step 2: voice", () => {
   });
 });
 
-describe("step 3: try it", () => {
+describe("step 3: share usage statistics", () => {
+  const asked = setupOf({ providers: { connected: 1, ready: 1 }, voice: { set: true, skipped: false }, usage: { share: null } });
+
+  it("is a step still to do until it is answered, and a person is brought back to it", () => {
+    expect(needsSetup(asked)).toBe(true);
+    expect(firstStep(asked)).toBe("share");
+    expect(needsSetup({ ...asked, usage: { share: false } })).toBe(false);
+    // An engine that does not ask yet is not held at a step it cannot answer.
+    const older: SetupState = { done: asked.done, providers: asked.providers, voice: asked.voice };
+    expect(needsSetup(older)).toBe(false);
+  });
+
+  it("asks with Share large and No thanks a small plain button under it, neither chosen", async () => {
+    renderApp("/welcome/share", engineWith(asked));
+    expect(await screen.findByRole("heading", { name: "Share anonymous usage statistics?" })).toBeInTheDocument();
+    expect(screen.getByText("Only anonymous numbers: which features are used, and how many people use Open Sourcebook.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "See exactly what is sent" })).toHaveAttribute("href", expect.stringContaining("/docs/privacy#"));
+    const share = screen.getByRole("button", { name: "Share" });
+    const no = screen.getByRole("button", { name: "No thanks" });
+    // Share is the one large button and No thanks a small plain one, but neither is chosen: neither is focused or
+    // pressed, and there is no Next to go on without one.
+    expect(share.className).toContain("pbtn");
+    expect(no.className).toContain("link");
+    expect(share.compareDocumentPosition(no) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(share).not.toHaveFocus();
+    expect(no).not.toHaveFocus();
+    expect(share).not.toHaveAttribute("aria-pressed");
+    expect(screen.queryByRole("button", { name: "Next" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Skip/ })).not.toBeInTheDocument();
+    expect(screen.getByText("Step 3 of 4")).toBeInTheDocument();
+    expect(document.body.textContent?.toLowerCase()).not.toContain("help improve");
+  });
+
+  for (const [name, share] of [["Share", true], ["No thanks", false]] as const) {
+    it(`${name} keeps the answer and moves on`, async () => {
+      const { calls } = renderApp("/welcome/share", engineWith(asked));
+      await userEvent.click(await screen.findByRole("button", { name }));
+      expect(await screen.findByRole("heading", { name: "You're set up" })).toBeInTheDocument();
+      expect(calls.find((c) => c.method === "PUT" && c.path === "/v1/setup")?.body).toEqual({ usage: { share } });
+    });
+  }
+});
+
+describe("step 4: try it", () => {
   const ready = setupOf({ providers: { connected: 2, ready: 2 }, voice: { set: false, skipped: false } });
 
   it("sums up what is set from what the engine says", () => {

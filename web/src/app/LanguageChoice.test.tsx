@@ -15,8 +15,8 @@ describe("LanguageChoice", () => {
     delete LANGUAGES.test;
   });
 
-    it("is not shown while English is the only language", () => {
-    // Real translations (fr, ...) are registered in LANGUAGES; hide them for this test.
+  it("is not shown while English is the only language", () => {
+    // Real translations (fr, pt-BR, ...) are registered in LANGUAGES; hide them for this test.
     const others = Object.entries(LANGUAGES).filter(([code]) => code !== "en");
     for (const [code] of others) delete LANGUAGES[code];
     try {

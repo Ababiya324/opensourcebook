@@ -8,6 +8,7 @@ import { Icon } from "../design/Icon";
 import { ProviderMark } from "../design/ProviderMark";
 import { byName, isConnected } from "./rules";
 import { KeyForm } from "./KeyForm";
+import { InstallStep } from "./InstallStep";
 import { SignInStep } from "./SignInStep";
 import { AgentAccess } from "../screens/AgentAccess";
 import { t } from "../strings";
@@ -56,22 +57,22 @@ function Status({ p }: { p: Provider }): ReactNode {
 function HowTo({ p, onCheck, checking, checked }: { p: Provider; onCheck: () => void; checking: boolean; checked: boolean }) {
   const steps: ReactNode[] = [];
   if (p.state !== "signedOut") {
-    steps.push(
-      p.install?.command ? (
-        <>
-          {t("providersStep.installCommand")} <code>{p.install.command}</code>
-        </>
-      ) : p.install?.url ? (
-        <>
-          {t("providersStep.installFrom")}{" "}
-          <a href={p.install.url} target="_blank" rel="noreferrer">
-            {t("providersStep.ownPage")}
-          </a>
-        </>
-      ) : (
-        <>{t("providersStep.installHere")}</>
-      ),
+    const asBefore = p.install?.command ? (
+      <>
+        {t("providersStep.installCommand")} <code>{p.install.command}</code>
+      </>
+    ) : p.install?.url ? (
+      <>
+        {t("providersStep.installFrom")}{" "}
+        <a href={p.install.url} target="_blank" rel="noreferrer">
+          {t("providersStep.ownPage")}
+        </a>
+      </>
+    ) : (
+      <>{t("providersStep.installHere")}</>
     );
+    // Not found: an Install button that runs its own install line, after a yes; the line or page as before where there is none.
+    steps.push(p.state === "missing" && p.install?.command ? <InstallStep p={p} fallback={asBefore} onInstalled={onCheck} /> : asBefore);
   }
   if (p.signIn || p.state === "signedOut") steps.push(<SignInStep p={p} onSignedIn={onCheck} />);
   steps.push(<>{t("providersStep.comeBack")}</>);

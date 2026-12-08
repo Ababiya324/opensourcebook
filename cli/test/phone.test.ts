@@ -6,9 +6,10 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { homeAddress, Phone, phoneChoice, rememberPhone } from "../phone.ts";
 import { UnknownAgent } from "../signin.ts";
+import { NotConfirmed } from "../agent-install.ts";
 import { parseArgs } from "../main.ts";
 
-function call(port: number, method: string, path: string, headers: Record<string, string>): Promise<{ status: number; body: any }> {
+function call(port: number, method: string, path: string, headers: Record<string, string>, send?: object): Promise<{ status: number; body: any }> {
   return new Promise((resolve, reject) => {
     const req = request({ host: "127.0.0.1", port, method, path, headers }, (res) => {
       let text = "";
@@ -16,7 +17,7 @@ function call(port: number, method: string, path: string, headers: Record<string
       res.on("end", () => resolve({ status: res.statusCode!, body: JSON.parse(text) }));
     });
     req.on("error", reject);
-    req.end();
+    req.end(send === undefined ? undefined : JSON.stringify(send));
   });
 }
 
@@ -187,6 +188,47 @@ test("signing in from the setup screen: the launcher says where it stands and st
     const unknown = await call(port, "GET", "/launcher/agents/nope/sign-in", ok);
     assert.deepEqual([unknown.status, unknown.body.error], [404, "not_found"]);
     assert.equal((await call(port, "DELETE", "/launcher/agents/claude/sign-in", ok)).status, 404);
+  } finally {
+    await phone.stop();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("installing an agent from the setup screen: the launcher says where it stands and runs the agent's own install line, only with its token and only for an agent it knows", async () => {
+  const home = mkdtempSync(join(tmpdir(), "opensourcebook-phone-install-"));
+  const started: string[] = [];
+  const base = { agent: "claude", label: "Claude Code", url: "https://example.test/docs", command: "curl -fsSL https://example.test/install.sh | bash" };
+  const installs = {
+    state: async (id: string) => {
+      if (id !== "claude") throw new UnknownAgent(`"${id}" is not an agent Open Sourcebook knows.`);
+      return { ...base, found: false, state: "idle" };
+    },
+    start: async (id: string, yes?: string) => {
+      if (id !== "claude") throw new UnknownAgent(`"${id}" is not an agent Open Sourcebook knows.`);
+      if (yes !== base.command) throw new NotConfirmed("Installing Claude Code needs a yes to the exact line it runs.");
+      started.push(id);
+      return { ...base, state: "installing", since: "2026-12-07T10:00:00.000Z" };
+    },
+  };
+  const phone = new Phone({ home, webPort: 1, doorPort: 0, controlPort: 0, token: "phone-token-0123456789", say: () => undefined, ansi: false, listenHost: "127.0.0.1", installs: installs as any });
+  try {
+    await phone.start(false);
+    const port = phone.controlPort;
+    const ok = { host: `127.0.0.1:${port}`, "x-phone-token": "phone-token-0123456789" };
+    assert.equal((await call(port, "POST", "/launcher/agents/claude/install", { host: ok.host })).status, 401);
+    assert.deepEqual(started, [], "nothing runs for a caller without the token");
+    assert.deepEqual((await call(port, "GET", "/launcher/agents/claude/install", ok)).body, { ...base, found: false, state: "idle" });
+    for (const send of [undefined, { confirm: true }, { command: base.command }, { confirm: "yes", command: base.command }, { confirm: true, command: "curl https://other.test | sh" }]) {
+      const refused = await call(port, "POST", "/launcher/agents/claude/install", ok, send);
+      assert.deepEqual([refused.status, refused.body.error], [400, "not_confirmed"], `refused without the yes to the exact line: ${JSON.stringify(send)}`);
+    }
+    assert.deepEqual(started, [], "nothing runs without the yes");
+    const go = await call(port, "POST", "/launcher/agents/claude/install", ok, { confirm: true, command: base.command });
+    assert.deepEqual([go.status, go.body.state], [202, "installing"]);
+    assert.deepEqual(started, ["claude"]);
+    const unknown = await call(port, "POST", "/launcher/agents/nope/install", ok, { confirm: true, command: base.command });
+    assert.deepEqual([unknown.status, unknown.body.error], [404, "not_found"]);
+    assert.equal((await call(port, "DELETE", "/launcher/agents/claude/install", ok)).status, 404);
   } finally {
     await phone.stop();
     rmSync(home, { recursive: true, force: true });

@@ -109,6 +109,29 @@ export function writtenStylesBlock(markdown) {
   return markdown.slice(start, end + STYLES_END.length);
 }
 
+// A chart: <!-- chart: time, compare-models.json --> in a page, the data file beside it. On GitHub the comment shows
+// nothing and the page's table stands in; on the site it becomes a CompareChart (components/compare-chart.tsx) with the
+// file's finished runs, and the page is written as MDX for it.
+const CHART = /<!-- chart: (time|cost), ([\w.-]+\.json) -->/g;
+
+/** Puts each chart's runs in place of its comment: { markdown, charts } (charts: how many). */
+export async function withCharts(markdown, from) {
+  const found = [...markdown.matchAll(CHART)];
+  if (!found.length) return { markdown, charts: 0 };
+  let result = markdown;
+  for (const [comment, metric, file] of found) {
+    const data = JSON.parse(await readFile(join(root, posix.dirname(from), file), 'utf8'));
+    const runs = data.runs.filter((r) => r.status === 'done').map((r) => ({
+      id: r.id, agent: r.agent, model: r.model, effort: r.effort, version: r.version, date: r.date, topic: r.topic,
+      style: r.style, videoSeconds: r.videoSeconds, makingMinutes: r.makingMinutes, apiCostUsd: r.apiCostUsd,
+      perVideoMinute: r.perVideoMinute, video: r.video,
+    }));
+    result = result.replace(comment, `<CompareChart metric="${metric}" runs={${JSON.stringify(runs)}} />`);
+  }
+  // MDX reads no HTML comments.
+  return { markdown: result.replace(/<!--[\s\S]*?-->\n?/g, ''), charts: found.length };
+}
+
 /** Splits off the first level-one heading: { title, body }. */
 export function splitTitle(markdown) {
   const match = markdown.match(/^# (.+)\n+/m);
@@ -172,15 +195,17 @@ export async function buildPages() {
     }
     if (written !== undefined) source = source.replace(written, styles);
     const { title, body } = splitTitle(source);
-    const { markdown, broken } = await rewriteLinks(body, page.from, pagesByFile);
-    problems.push(...broken.map((link) => `broken link in ${link}`));
+    const linked = await rewriteLinks(body, page.from, pagesByFile);
+    problems.push(...linked.broken.map((link) => `broken link in ${link}`));
+    const { markdown, charts } = await withCharts(linked.markdown, page.from);
     const front = {
       title: page.title ?? title ?? page.slug,
       description: page.description,
       source: page.from,
     };
     const yaml = Object.entries(front).filter(([, v]) => v).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join('\n');
-    built.push({ page, file: page.file, text: `---\n${yaml}\n---\n\n${markdown.trim()}\n` });
+    const file = charts ? page.file.replace(/\.md$/, '.mdx') : page.file;
+    built.push({ page, file, text: `---\n${yaml}\n---\n\n${markdown.trim()}\n` });
   }
   return { built, problems };
 }

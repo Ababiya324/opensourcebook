@@ -212,6 +212,9 @@ export interface SourceExtraction {
   title?: string;
   text?: string;
   limitations?: string[];
+  /** Only a little text could be read from this link (a page built by scripts, most often). */
+  littleText?: boolean;
+  titleOnly?: boolean;
   /** Real files the engine kept for a source read from a link; absent from an engine that keeps none. */
   files?: SourceFile[];
   /** Pictures, sounds and videos kept from the source (a podcast episode's audio); absent when none were. */
@@ -265,6 +268,8 @@ export interface AddSourceInput {
   projectId?: string;
   kind?: string;
   title?: string;
+  /** Save a link whose page came back as not found or with a server error, once the person said to use it anyway. */
+  useAnyway?: boolean;
 }
 
 export interface Upload {
@@ -507,6 +512,20 @@ export interface RemakeInput {
   effort?: string;
 }
 
+/** `POST /v1/outputs/:id/review`: the person's note for the maker, and another reviewer when they picked one. */
+export interface ReviewInput {
+  note?: string;
+  agent?: string;
+  model?: string;
+  effort?: string;
+}
+
+/** What a review answers: its job, and which output it reviews. */
+export interface ReviewStarted {
+  job: { id: string; status: string; stage: string; progress: number };
+  reviewOf: { outputId: string };
+}
+
 /** What a remake answers: its job, and which output and scene it makes again. */
 export interface RemakeStarted {
   job: { id: string; status: string; stage: string; progress: number };
@@ -570,6 +589,12 @@ export interface DoneInput {
 }
 
 /** `DELETE /v1/projects/:id`: how many of each went with it. */
+/** `POST /v1/projects/:id/duplicate`: the new project, and how many sources and chats it was given. */
+export interface ProjectDuplicated {
+  project: Project;
+  copied: { sources: number; chats: number };
+}
+
 export interface ProjectDeleted {
   projectId: string;
   deleted: ProjectCounts;
@@ -590,6 +615,16 @@ export interface ChatDeleted {
 }
 
 // Outputs
+
+/** A plan's finished videos, for one zip (engine/docs/api.md, "A plan's videos in one zip"). */
+export interface PlanVideos {
+  /** What the zip is saved as. */
+  fileName: string;
+  /** The plan's videos to be made. */
+  total: number;
+  notFinished: number;
+  included: Array<{ itemId: string; outputId: string; title: string; fileName: string }>;
+}
 
 export interface OutputSummary {
   id: string;
@@ -654,6 +689,12 @@ export interface Output extends OutputSummary {
   remakesScene?: boolean;
   /** It is a remake of one scene of that output. */
   remakeOf?: { outputId: string; scene: string };
+  /** It is finished and was never reviewed, and can be, once (`POST /v1/outputs/:id/review`). */
+  reviewsAfter?: boolean;
+  /** Its review, while it is under way or after it failed. */
+  reviewing?: ItemJob;
+  /** The one before the review and the one after, while both are kept: this is one of them. */
+  reviewPair?: { before: string; after: string };
   /** Passages it cites that changed in their file since (a linked folder's file read again). */
   changedChunks?: string[];
 }
@@ -1216,6 +1257,8 @@ export interface SetupState {
   providers: { connected: number; ready: number };
   /** A voice service is chosen; the person skipped the voice step (kept, so setup does not ask again). */
   voice: { set: boolean; skipped: boolean };
+  /** "Share usage statistics?": Share (true), No thanks (false), or not answered yet (null; nothing is sent). Absent from an older engine. */
+  usage?: { share: boolean | null };
 }
 
 // Drawing a video (GET /v1/drawing)
@@ -1297,6 +1340,18 @@ export type AgentSignInState = { agent: string } & (
   | { state: "failed"; message: string }
 );
 
+/**
+ * Installing an agent from setup or Settings, as the launcher runs it (cli/agent-install.ts): its own install line for
+ * this system (`command`), its install page, and whether it is found now. `unsupported`: this system has no line.
+ */
+export type AgentInstallState = { agent: string; label: string; url?: string; command?: string; found?: boolean } & (
+  | { state: "unsupported" }
+  | { state: "idle" }
+  | { state: "installing"; since: string }
+  | { state: "done" }
+  | { state: "failed"; message: string }
+);
+
 /** One thing this computer needs, as the launcher reports it for first-time setup (cli/check.ts). */
 export interface SetupRow {
   id: "node" | "ffmpeg" | "agent" | "signin" | "voice" | (string & {});
@@ -1362,6 +1417,8 @@ export interface UpdateView {
   blocked?: string;
   /** The last "Update and restart", when it did not finish. */
   run?: { state: "running" | "failed"; at: string; message?: string };
+  /** "Check for updates automatically": whether the look in the background runs. Absent from an older copy. */
+  auto?: boolean;
 }
 
 export interface PhoneStatus {

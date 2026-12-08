@@ -2,11 +2,64 @@
 
 Each version of Open Sourcebook, newest first, with the notes its release page carries. `CHANGES.md` is the other list: the one `opensourcebook update` prints, one line at a time, to a person whose copy is behind. This page is for people deciding whether to try Open Sourcebook, and for anyone linking to a version.
 
-A version is the `version` in the root `package.json`. Tag it as `v` and that number (`v0.3.0`) on the commit the notes describe, and publish a GitHub release for the tag with these notes: publishing it starts `.github/workflows/desktop-release.yml`, which builds the Mac, Windows and Linux apps and attaches them. Until 1.0, a new middle number (0.3.0) is a version with new things to make or do, and a new last number (0.3.1) is fixes only.
+A version is the `version` in the root `package.json`. Tag it as `v` and that number (`v0.3.0`) on the commit the notes describe, and publish a GitHub release for the tag with these notes: publishing it starts `.github/workflows/desktop-release.yml`, which builds the Mac, Windows and Linux apps and attaches them. Until 1.0, a new middle number (0.3.0) is a version with new things to make or do, and a new last number (0.3.1) is small: mostly fixes and a few new things.
 
 ## Unreleased
 
-Nothing yet. What lands on main after 0.3.0 goes here, one line each, and moves into the next version's notes when it is tagged.
+Nothing yet. What lands on main after 0.3.1 goes here, one line each, and moves into the next version's notes when it is tagged.
+
+## 0.3.1
+
+Every agent you might have, or an API key, and the same tools for each. Nine agents can make videos now, each in a video's own folder with its own shell, files and web where something holds it there, and a pasted API key works with no agent at all. The app can be translated, and speaks French and Brazilian Portuguese. It is the CHANGES lines from 2026-12-03 to 2026-12-08.
+
+**Agents**
+
+- Three more agents: Gemini CLI, Qwen Code and Mistral Vibe, on the sign-in or key you set up in each.
+- An API key instead of an agent: in Setup or Settings › Providers pick **API key**, choose who it is from (OpenRouter, DeepSeek, OpenAI, Anthropic and more) and paste it, or pick free models with no key. Open Sourcebook sets up the rest by itself.
+- Every agent now gets what Claude Code and Codex get when it makes a video: its own shell, files and web in the video's folder, held there by its own lock, or by Open Sourcebook's for OpenCode and an API key on a Mac.
+- Where nothing can hold an agent on your computer, it has a **Full access** switch in setup and Settings › Providers. It is off until you turn it on. Settings says "Runs inside its own lock" for an agent that has one. Which agent has a lock on which system: [Your agent](guide/your-agent.md#full-access-and-the-lock-around-it).
+- An agent that is not on your computer yet has an **Install** button: it shows the exact line it will run, runs that agent's own installer once you say yes, and says what went wrong if it fails.
+- Cursor and GitHub Copilot sign in from the app's Sign in button, and Antigravity shows whether it is signed in.
+- More agents take the effort you pick (OpenCode, an API key, Qwen Code, Gemini CLI, Mistral Vibe), model pickers show the models your account really has, and token counts are right for GitHub Copilot and Antigravity.
+- Chat and every maker run only through your agent; the engine's own model key setting is gone.
+
+**Videos**
+
+- The reviewer is off by default, so a new video finishes sooner. Turn it on in Settings › What makes what › Reviewed by, or on the make sheet.
+- **Review this video** on a finished video that was not reviewed, once: a fresh viewer watches it, then its maker fixes what they found and anything your note asks for (only the maker reads the note). The video from before stays beside the reviewed one, and you keep either.
+- **Use my script**: paste your own words and the video says them word for word. Your agent only splits them into scenes and draws them.
+- When your agent stops before the video is drawn, Open Sourcebook tells it once what is missing and lets it carry on.
+- A video no longer stalls after one scene is changed, a drawing where the captions go is sent back with the fix, and the engine's refusals say the fix that works. Every refusal is kept in the video's folder (`refusals.log`).
+- A video with many passages no longer drops the ones past the old limit.
+
+**Projects and plans**
+
+- Duplicate a project from its menu, with the same sources and, if you tick it, its chats.
+- Download all of a plan's finished videos at once, as one zip named after the plan.
+- A plan of one thing made from the chat shows as the thing it made.
+
+**Sources**
+
+- A web page keeps its figures and pictures. Large PDFs, spreadsheets and uploads (up to 512 MB) are read further.
+- A link whose page is not found asks "Use it anyway?", a page with little readable text says so, a blocked page is no longer saved as if it were read, and a Reddit post that only gives its title suggests pasting the text.
+
+**The app**
+
+- Every word the app shows is in one file, so it can be translated ([how](TRANSLATING.md)). Settings › Appearance › Language picks one. Brazilian Portuguese was the first, then French.
+- Every error has a **Report this** button: it shows the short report first (version, system, agent and error code, nothing from your sources) and opens it as a GitHub issue for you to send.
+- Open Sourcebook asks once whether to share usage statistics. Only anonymous numbers: which features are used, and how many people use Open Sourcebook. Settings › Updates has switches for that and for checking for updates automatically. The update check asks Open Sourcebook's own small server with only the version and the system ([Privacy](PRIVACY.md)).
+- The engine and the web app run as plain Node programs on your computer, so starting needs less.
+
+**Docs**
+
+- Measured time and cost per minute of video for each agent and model, a free setup with what to click, how cite-checking works, how it works, questions people ask, and what leaves your computer.
+
+**What is rough**
+
+- GitHub Copilot, Gemini CLI, Qwen Code and Mistral Vibe have not made a measured video yet. Gemini CLI and Mistral Vibe have not run on a real model ([What works](LIMITS.md#supported-agents)).
+- An agent turned to Full access runs commands anywhere on your computer as you, with nobody approving each one.
+
+Thanks to @MrN3wbi3 for Brazilian Portuguese, @devrajbando for French (#174), @Beehtrix for the blocked page, Open a folder and page title fixes (#135, #136, #137), and liyusha7 for the arrow keys on a video and plan status tests (#138, #139).
 
 ## 0.3.0 (2026-12-01)
 

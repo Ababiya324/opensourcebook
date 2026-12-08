@@ -16,14 +16,16 @@
  *   POST /v1/plans/:id/items/:itemId/stop     stop one item; the rest of the plan goes on
  *   POST /v1/sources           GET|PATCH|DELETE /v1/sources/:id   POST /v1/sources/:id/retry
  *   Studio API (docs/api.md):
- *   POST|GET /v1/projects      GET|PATCH|DELETE /v1/projects/:id   POST /v1/projects/:id/(archive|unarchive)
+ *   POST|GET /v1/projects      GET|PATCH|DELETE /v1/projects/:id   POST /v1/projects/:id/(archive|unarchive|duplicate)
  *   GET /v1/projects/:id/sources   GET /v1/projects/:id/pictures   GET /v1/inbox   POST /v1/sources/:id/file   GET /v1/sources/:id/file (its own uploaded file)
  *   POST /v1/projects/:id/make   POST /v1/projects/:id/make/settle   (one thing at once, no chat)
  *   GET|POST /v1/projects/:id/plans   GET|PATCH|DELETE /v1/plans/:id   PUT /v1/plans/:id/stages/:level
  *   POST /v1/plans/:id/items   PATCH|DELETE /v1/plans/:id/items/:itemId   POST /v1/plans/:id/reorder
  *   POST|DELETE /v1/plans/:id/edges   POST /v1/plans/:id/(approve|start|cancel|resume)   POST /v1/plans/:id/maker
  *   GET /v1/outputs   GET /v1/outputs/:id   GET /v1/(projects|plans)/:id/(outputs|usage)
+ *   GET /v1/plans/:id/videos   GET /v1/plans/:id/videos/zip   (a plan's finished videos, in one zip)
  *   POST /v1/outputs/:id/scenes/:scene/remake   (one scene of a made thing made again, as a new output)
+ *   POST /v1/outputs/:id/review   POST /v1/outputs/:id/keep   (a finished thing reviewed once, as a new output beside it)
  *   GET|POST /v1/projects/:id/chats   GET|PATCH|DELETE /v1/chats/:id   POST /v1/chats/:id/messages
  *   GET /v1/chats/:id/usage   GET /v1/skills   POST /v1/chats/:id/stop   GET /v1/agent
  *   POST /v1/chats/:id/messages/:messageId/pieces/:piece/close   (a make sheet's Cancel)
@@ -77,8 +79,9 @@ import {
   updateItem,
   updatePlan,
 } from "./routes/plan-edits";
-import { editOutput, getOutput, listOutputs, listPlanOutputs, listProjectOutputs, planUsage, projectUsage } from "./routes/outputs";
+import { downloadPlanVideos, editOutput, getOutput, listOutputs, listPlanOutputs, listPlanVideos, listProjectOutputs, planUsage, projectUsage } from "./routes/outputs";
 import { remakeScene } from "./routes/remake";
+import { keepReviewed, reviewAfter } from "./routes/review";
 import { makeInProject } from "./routes/make";
 import { answerItem, changePlanMaker, getPlanProgress, keepProgress, tickItem } from "./routes/plans";
 import { createUpload, getAsset, uploadTypes } from "./routes/media";
@@ -86,6 +89,7 @@ import {
   archiveProject,
   createProject,
   deleteProject,
+  duplicateProject,
   exportProjectBundle,
   fileSource,
   getProject,
@@ -197,7 +201,7 @@ async function route(request: Request, deps: EngineDeps | undefined, ctx: Worker
   if (path === "/v1/library" && method === "PUT") return setLibrary(request, deps);
   const making = /^\/v1\/projects\/([^/]+)\/make(\/settle)?$/.exec(path);
   if (making && method === "POST") return makeInProject(request, decodeURIComponent(making[1]!), deps, Boolean(making[2]));
-  const project = /^\/v1\/projects\/([^/]+)(?:\/(archive|unarchive|sources|pictures|plans|outputs|usage|chats|export))?$/.exec(path);
+  const project = /^\/v1\/projects\/([^/]+)(?:\/(archive|unarchive|sources|pictures|plans|outputs|usage|chats|export|duplicate))?$/.exec(path);
   if (project) {
     const id = decodeURIComponent(project[1]);
     if (!project[2] && method === "GET") return getProject(request, id, deps);
@@ -209,12 +213,18 @@ async function route(request: Request, deps: EngineDeps | undefined, ctx: Worker
     if (project[2] === "plans" && method === "POST") return createPlan(request, id, deps);
     if (project[2] === "outputs" && method === "GET") return listProjectOutputs(request, id, deps);
     if (project[2] === "export" && method === "GET") return exportProjectBundle(request, id, deps);
+    if (project[2] === "duplicate" && method === "POST") return duplicateProject(request, id, deps);
     if (project[2] === "usage" && method === "GET") return projectUsage(request, id, deps);
     if (project[2] === "chats" && method === "GET") return listChats(request, id, deps);
     if (project[2] === "chats" && method === "POST") return createChat(request, id, deps);
     if ((project[2] === "archive" || project[2] === "unarchive") && method === "POST") return archiveProject(request, id, project[2] === "archive", deps);
   }
 
+  const planVideos = /^\/v1\/plans\/([^/]+)\/videos(\/zip)?$/.exec(path);
+  if (method === "GET" && planVideos) {
+    const id = decodeURIComponent(planVideos[1]!);
+    return planVideos[2] ? downloadPlanVideos(request, id, deps, ctx) : listPlanVideos(request, id, deps);
+  }
   const planMaker = /^\/v1\/plans\/([^/]+)\/maker$/.exec(path);
   if (method === "POST" && planMaker) return changePlanMaker(request, decodeURIComponent(planMaker[1]!), deps);
   const plan = /^\/v1\/plans\/([^/]+)(?:\/(progress|items|reorder|edges|approve|start|cancel|resume|outputs|usage))?$/.exec(path);
@@ -312,6 +322,8 @@ async function route(request: Request, deps: EngineDeps | undefined, ctx: Worker
   if (method === "PUT" && edited) return editOutput(request, decodeURIComponent(edited[1]), deps);
   const remade = /^\/v1\/outputs\/([^/]+)\/scenes\/([^/]+)\/remake$/.exec(path);
   if (method === "POST" && remade) return remakeScene(request, decodeURIComponent(remade[1]!), decodeURIComponent(remade[2]!), deps, ctx);
+  const reviewed = /^\/v1\/outputs\/([^/]+)\/(review|keep)$/.exec(path);
+  if (method === "POST" && reviewed) return reviewed[2] === "review" ? reviewAfter(request, decodeURIComponent(reviewed[1]!), deps, ctx) : keepReviewed(request, decodeURIComponent(reviewed[1]!), deps);
 
   if (method === "POST" && path === "/v1/jobs") return createJob(request, deps, ctx);
   const files = /^\/v1\/jobs\/([^/]+)\/files\/show$/.exec(path);

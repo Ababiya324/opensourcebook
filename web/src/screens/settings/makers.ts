@@ -46,14 +46,14 @@ export function pickOf(providers: Providers | undefined, scope: string): MakerPi
   return { agent: p.agent, ...(p.model ? { model: p.model } : {}), ...(p.effort ? { effort: p.effort } : {}) };
 }
 
-/** Who reviews a shape: off, its own pick, or (nothing kept) the shape's default, on with the maker's pick. */
-export type Review = { kind: "off" } | { kind: "own"; pick: MakerPick } | { kind: "auto" };
+/** Who reviews a shape: its own pick, or off (also when nothing is kept: a reviewer is off unless one is picked). */
+export type Review = { kind: "off" } | { kind: "own"; pick: MakerPick };
 
 export function reviewOf(providers: Providers | undefined, scope: string): Review {
   const kept = providers?.picks?.[`${scope}.review`];
   if (kept?.off) return { kind: "off" };
   const pick = pickOf(providers, `${scope}.review`);
-  return pick ? { kind: "own", pick } : { kind: "auto" };
+  return pick ? { kind: "own", pick } : { kind: "off" };
 }
 
 /** The words of a picked agent, model and effort: its model's name, and "Agent · effort" under it. */
@@ -131,7 +131,7 @@ export function rowTime(row: MakerRow, providers: Providers | undefined, times: 
   if (!hasReviewer(row)) return timeWords(made);
   const review = reviewOf(providers, row.scope);
   if (review.kind === "off") return timeWords(made);
-  const reviewed = result(`${row.scope}.review`, review.kind === "own" ? review.pick : maker, "reviewer");
+  const reviewed = result(`${row.scope}.review`, review.pick, "reviewer");
   const total = totalWords([made, reviewed]);
   // A total has no "from your last N" of its own: the maker's runs say it.
   const own = timeWords(made);

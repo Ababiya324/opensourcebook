@@ -1,0 +1,7 @@
+/* The Install button of an agent that is not on this computer (InstallStep.tsx), in setup and in Settings. */
+.fr-install { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--space-8); }
+.fr-install .obtn { padding: 4px 12px; }
+.fr-install-more { display: block; margin-top: 4px; }
+.fr-install-ask { display: block; }
+.fr-install-ask code { word-break: break-all; }
+.fr-install-ask .fr-install { display: flex; margin-top: 4px; }

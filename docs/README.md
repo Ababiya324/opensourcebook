@@ -10,8 +10,10 @@ Every page, grouped. The same pages, with search, are at [opensourcebook.app/doc
 | [How it works](guide/how-it-works.md) | Your agent does the making; what runs on your computer |
 | [Download the desktop app](guide/desktop-app.md) | Mac, Windows and Linux, and the warning on first open |
 | [The one-line install](INSTALL.md) | Installing by pasting one line, and API keys |
-| [Your agent and plan](guide/your-agent.md) | Which agents work, local models, who makes what |
+| [Free setup](guide/free-setup.md) | A free AI and a free voice, and exactly what to click |
+| [Your agent and plan](guide/your-agent.md) | Which agents work, an API key, installing and signing in, Full access, local models, who makes what |
 | [Free, and what it costs](guide/cost.md) | Free ways to run it, OpenRouter, API keys, time per video |
+| [Time and cost per video](guide/time-and-cost.md) | Measured time and cost per minute of video, and which model to pick |
 | [Your first video](guide/first-video.md) | From your sources to a video, in four steps |
 
 ## Using it
@@ -45,6 +47,6 @@ Every page, grouped. The same pages, with search, are at [opensourcebook.app/doc
 
 ## For developers
 
-[Working from a clone](DEVELOPING.md) · [A Mac with nothing on it](CLEAN-MAC.md) · [Structure](STRUCTURE.md) · [Extending](EXTENDING.md) · [Decisions](DECISIONS.md) · [Glossary](GLOSSARY.md) · [The job folder](JOB-FOLDER.md) · [Prompt transport](PROMPT-TRANSPORT.md)
+[Working from a clone](DEVELOPING.md) · [A Mac with nothing on it](CLEAN-MAC.md) · [Architecture](ARCHITECTURE.md) · [Tech stack](TECH-STACK.md) · [The video engine](VIDEO-ENGINE.md) · [Structure](STRUCTURE.md) · [Extending](EXTENDING.md) · [Decisions](DECISIONS.md) · [Glossary](GLOSSARY.md) · [Translating the app](TRANSLATING.md) · [The job folder](JOB-FOLDER.md) · [Prompt transport](PROMPT-TRANSPORT.md)
 
 Also in the repository root: [`CONTRIBUTING.md`](../CONTRIBUTING.md), [`SECURITY.md`](../SECURITY.md) and [`CHANGES.md`](../CHANGES.md).

@@ -9,6 +9,7 @@
  *   POST  /v1/projects/:id/archive      → 200 { project }
  *   POST  /v1/projects/:id/unarchive    → 200 { project }
  *   DELETE /v1/projects/:id             → 200 { projectId, deleted: { chats, plans, outputs, sources } }
+ *   POST  /v1/projects/:id/duplicate    → 201 { project, copied: { sources, chats } }   { chats?: boolean } (studio/duplicate.ts)
  *   GET   /v1/projects/:id/sources      → 200 { sources, nextCursor? }    paged, oldest first
  *   GET   /v1/projects/:id/pictures     → 200 { pictures }                 the pictures its sources kept, previews first
  *   GET   /v1/inbox                     → 200 { sources, nextCursor? }    paged, newest first
@@ -23,6 +24,7 @@ import type { ArchivedFilter, ListedSource, Project, ProjectPatch } from "../stu
 import { STALE_TURN_MS } from "../chat/service";
 import { deleteProject as deleteProjectAndContents, projectContents } from "../studio/removal";
 import { BundleError, exportProject, importProject } from "../studio/bundle";
+import { duplicateProject as copyProject } from "../studio/duplicate";
 import type { EngineDeps } from "../wiring";
 import { linksChanged } from "./folders";
 import { listedSourceView } from "./sources";
@@ -86,6 +88,25 @@ export async function updateProject(request: Request, id: string, deps: EngineDe
   if ("response" in fields) return fields.response;
   const project = await deps.repos.projects.update(id, fields.value);
   return json({ project: projectView(project!) });
+}
+
+/**
+ * A new project with the same sources, named "<title> (copy)" (`POST /v1/projects/:id/duplicate`; studio/duplicate.ts).
+ * `{ chats: true }` copies its chats too; without it, or with an empty body, the copy has none.
+ */
+export async function duplicateProject(request: Request, id: string, deps: EngineDeps): Promise<Response> {
+  const owned = await ownedProject(request, id, deps);
+  if ("response" in owned) return owned.response;
+  let chats = false;
+  if ((await request.clone().text()).trim()) {
+    const read = await readJsonObject(request);
+    if ("response" in read) return read.response;
+    if (read.body.chats !== undefined && typeof read.body.chats !== "boolean") return errorResponse("invalid_request", "chats must be true or false", 400);
+    chats = read.body.chats === true;
+  }
+  const copied = await copyProject({ repos: deps.repos, ...(deps.bucket ? { bucket: deps.bucket } : {}) }, id, { chats });
+  const project = await deps.repos.projects.get(copied.projectId);
+  return json({ project: projectView(project!), copied: { sources: copied.sources, chats: copied.chats } }, 201);
 }
 
 export async function archiveProject(request: Request, id: string, archive: boolean, deps: EngineDeps): Promise<Response> {

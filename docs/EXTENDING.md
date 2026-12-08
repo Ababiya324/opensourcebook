@@ -10,7 +10,7 @@ A style is the look of a video: colours, fonts, motion, and what it suits.
 2. Fonts: each family a style names must have a folder in `services/scenes/fonts/` with the font files, their licence and a `font.json`. Only the SIL Open Font License or Apache 2.0. Steps are in `services/scenes/fonts/README.md`.
 3. Run `cd services/scenes && npm test`. It checks that every style's fonts resolve.
 
-The style is listed, described to the agent and offered in the app by being there.
+The style is listed, described to the agent and offered in the app by being there, unless its file says `"offered": false`. Today four are offered (Whiteboard, Blueprint, Flat illustrated and Documentary); the other ten are kept that way until each has a world of its own.
 
 ## Add a piece
 

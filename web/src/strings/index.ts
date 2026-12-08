@@ -8,6 +8,7 @@
 import { useSyncExternalStore } from "react";
 import { en } from "./en";
 import { fr } from "./fr";
+import { ptBR } from "./pt-BR";
 
 type English = typeof en;
 type Section = keyof English;
@@ -19,6 +20,7 @@ export type Translation = { [S in Section]?: { [K in keyof English[S]]?: string 
 export const LANGUAGES: Record<string, { name: string; strings: Translation }> = {
   en: { name: "English", strings: en },
   fr: { name: "Français", strings: fr },
+  "pt-BR": { name: "Português (Brasil)", strings: ptBR },
 };
 
 /** A key into the strings, `"<section>.<name>"`, checked against the English file. */

@@ -21,7 +21,7 @@ import type { Scene, Theme } from "../engine/core/types.ts";
 import { parse } from "../engine/language/syntax.ts";
 import { inventory, keptAt, measureLayout, readOf, wordsOnScreen, type Rect, type Thing } from "../pipeline/lib/look.ts";
 import { kitKinds, plainMoments, renderStills } from "../pipeline/stages/scene.ts";
-import { measureCraftFrame } from "./craft-rules.ts";
+import { measureCraftFrame, wordsOnColor, wordsOnColorNotes } from "./craft-rules.ts";
 import { featureEnabled, type FeatureEnv, type FeatureFlags } from "./features.ts";
 import { forStills, jpegBase64, sceneJob, type Built, type SceneContext } from "./scene.ts";
 
@@ -332,7 +332,8 @@ function wordsOnPictures(things: Thing[], scene: Scene): string[] {
 
 /**
  * One line of what the engine measures in a frame: how full the frame is above the captions and its lower half, and
- * any words cut by the edge, too small for a phone, on top of other words, on a picture, crossed by a line, a picture
+ * any words cut by the edge, too small for a phone, on top of other words, on a picture, crossed by a line, in a colour
+ * that may not read on what is right behind them or across the edge between two fills, a picture
  * hidden under a shape, a mostly empty or dimmed frame. The measurements the build and the viewer report already use.
  */
 export function measuredAt(scene: Scene, frame: number, theme: Theme, beat: string): string {
@@ -346,6 +347,7 @@ export function measuredAt(scene: Scene, frame: number, theme: Theme, beat: stri
     ...wordsOnPictures(things, scene),
     ...found.map((f) => f.note),
     ...(crossed.length ? [`a line crosses words: ${crossed.slice(0, 2).join("; ")}`] : []),
+    ...wordsOnColorNotes(wordsOnColor(scene, frame, theme)),
   ];
   return `${facts.join("; ")}.`;
 }

@@ -12,11 +12,13 @@ export interface UpdatesSource {
   view: () => Promise<UpdateView>;
   check: () => Promise<UpdateView>;
   apply: () => Promise<UpdateView>;
+  /** Check for updates automatically, on or off; absent where the source cannot keep it. */
+  setAuto?: (on: boolean) => Promise<UpdateView>;
   /** Told of each change as it happens, when the source can say (the desktop app). */
   onChange?: (listener: (view: UpdateView) => void) => () => void;
 }
 
-type Bridge = { view?: unknown; check?: unknown; apply?: unknown; onChange?: unknown };
+type Bridge = { view?: unknown; check?: unknown; apply?: unknown; setAuto?: unknown; onChange?: unknown };
 
 /** The desktop app's own updates, when the page is open in it; absent in a browser. */
 export function desktopUpdates(): UpdatesSource | undefined {
@@ -31,13 +33,22 @@ export function desktopUpdates(): UpdatesSource | undefined {
     view: call(u.view),
     check: call(u.check),
     apply: call(u.apply),
+    ...(typeof u.setAuto === "function"
+      ? {
+          setAuto: async (on: boolean) => {
+            const view = (await (u.setAuto as (on: boolean) => Promise<unknown>)(on)) as UpdateView | undefined;
+            if (!view) throw new Error(t("updates.noAnswer"));
+            return view;
+          },
+        }
+      : {}),
     ...(typeof u.onChange === "function" ? { onChange: u.onChange as NonNullable<UpdatesSource["onChange"]> } : {}),
   };
 }
 
 /** The launcher's updates, through the proxy. */
 export function launcherUpdates(client: ApiClient): UpdatesSource {
-  return { view: () => client.updates(), check: () => client.checkUpdates(), apply: () => client.applyUpdate() };
+  return { view: () => client.updates(), check: () => client.checkUpdates(), apply: () => client.applyUpdate(), setAuto: (on) => client.setAutoUpdates(on) };
 }
 
 export interface Updates {
@@ -49,6 +60,8 @@ export interface Updates {
   here: boolean;
   check: () => Promise<void>;
   apply: () => Promise<void>;
+  /** Check for updates automatically, on or off; undefined where it cannot be set. */
+  setAuto?: (on: boolean) => Promise<void>;
 }
 
 const NONE: Updates = { here: false, check: async () => undefined, apply: async () => undefined };

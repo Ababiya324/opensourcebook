@@ -6,6 +6,7 @@ import { evaluate } from "../engine/core/evaluate.ts";
 import { apply, local, mul, IDENTITY, type Mat } from "../engine/motion/matrix.ts";
 import { polyline } from "../engine/motion/geometry.ts";
 import { inventory, type Rect } from "../pipeline/lib/look.ts";
+import { contrast } from "../engine/style/color.ts";
 
 export type CraftIssue = { rule: "stroke" | "label-crossing" | "subject" | "size-tiers" | "signature" | "world-line-weight" | "world-fullness" | "world-title-ratio" | "world-accent" | "world-words" | "world-anchor"; beat: string; at: number; ids: string[]; value: number; limit: number; severity: "warning" | "error"; blocking: boolean; text: string };
 /** What the style's world measures on one frame; present only when the video's style has a world and worlds are on. */
@@ -216,4 +217,125 @@ export function measureCraftVideo(scenes: { id: string; scene: Scene; offset: nu
     }
   }
   return { metrics, signatureUses, issues, blocking: issues.some((i) => i.blocking) };
+}
+
+/** Words whose colour does not read on what is under them, or that sit across the edge between two fills. */
+export type WordsOnColor = { text: string; id: string; kind: "low" | "edge"; color: string; backs: string[]; ratio?: number };
+/** The least contrast between words and what is right behind them: WCAG's floor for large text, which every word here is. */
+export const WORDS_CONTRAST = 3;
+
+/**
+ * What is right behind each line of words on one frame, from the scene's own geometry: the topmost solid fill (or broad
+ * band of line) under each of a grid of points inside the words' box, else the page. Words whose own colour reads below
+ * 3 to 1 on a fill that holds at least a fifth of them, and words split between two fills that differ, are named. Words
+ * or a fill still arriving or fading, a picture or a paint the code cannot read under the words, and a low contrast the
+ * words' rim already reads against, are left alone: this is a note for the writer to weigh, never a refusal.
+ */
+export function wordsOnColor(scene: Scene, frame: number, theme: Theme): WordsOnColor[] {
+  const hex = (v: unknown): string | undefined => {
+    const c = hexOf(typeof v === "string" ? theme.colors[v] ?? v : undefined);
+    return /^#[\da-f]{6}$/.test(c) ? c : undefined;
+  };
+  const things = inventory(scene, frame);
+  // Each path as the frame draws it: its outline as a closed ring when solidly filled, its line when it is a broad band.
+  const shapes = new Map<string, { ring?: [number, number][]; line?: [number, number][]; width?: number; fill?: string; stroke?: string; unknown?: boolean }>();
+  const rims = new Map<string, unknown>();
+  const walk = (nodes: Resolved[], parent: Mat, opacity: number) => {
+    for (const node of nodes) {
+      const p = node.props;
+      const m = mul(parent, local({ x: n(p.x), y: n(p.y), rotate: n(p.rotate), skew: n(p.skew), scaleX: n(p.scaleX, 1), scaleY: n(p.scaleY, 1) }));
+      const o = opacity * n(p.opacity, 1);
+      if (node.kind === "text" && p.halo !== 0) rims.set(node.id, p.on);
+      // A typeset symbol is writing drawn as a shape, not a surface words sit on.
+      if (node.kind === "path" && !p.glyph && Array.isArray(p.points) && p.points.length >= 4) {
+        const pts = polyline(p.points, !!p.smooth).map((point) => apply(m, point));
+        const scale = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
+        const painted = typeof p.fill === "string" && p.fill !== "none" && p.fill !== "transparent";
+        const showing = o * n(p.fillOpacity, 1) * n(p.drawn, 1);
+        const solidFill = painted && showing > 0.05;
+        const band = typeof p.stroke === "string" && p.stroke !== "none" && p.stroke !== "transparent" && o * n(p.strokeOpacity, 1) >= 0.85 && n(p.drawn, 1) >= 0.95;
+        // A clip or a matte changes what shows, and a fill still fading or drawing in mixes with what is under it, so
+        // what is behind words there is not judged from the outline.
+        const unknown = p.clip !== undefined || p.mask !== undefined || (solidFill && showing < 0.95);
+        shapes.set(node.id, { ...(solidFill && pts.length >= 3 ? { ring: pts, fill: hex(p.fill) ?? "?" } : {}), ...(band ? { line: pts, width: n(p.strokeWidth, 6) * scale, stroke: hex(p.stroke) ?? "?" } : {}), ...(unknown ? { unknown } : {}) });
+      }
+      walk(node.children, m, o);
+    }
+  };
+  walk(evaluate(scene, frame), IDENTITY, 1);
+  const inside = (ring: [number, number][], x: number, y: number) => {
+    let hit = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [xi, yi] = ring[i]!, [xj, yj] = ring[j]!;
+      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi || 1e-9) + xi) hit = !hit;
+    }
+    return hit;
+  };
+  const near = (line: [number, number][], x: number, y: number, r: number) => line.slice(1).some((b, i) => {
+    const a = line[i]!;
+    const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+    const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy) <= r;
+  });
+  // A moving backdrop has no one colour, so words straight on it are not judged.
+  const page = scene.backdrop ? undefined : hex(scene.background);
+  const name = (c: string) => Object.entries(theme.colors).find(([, v]) => hexOf(v) === c)?.[0] ?? c;
+  const halo = theme.style?.type.halo ?? 0;
+  const out: WordsOnColor[] = [];
+  for (const t of things) {
+    if (t.kind !== "text" || t.opacity < 0.95 || !(t.text ?? "").trim()) continue;
+    const color = hex(t.color ?? "ink");
+    if (!color) continue;
+    const size = t.size ?? 0;
+    const under = things.filter((s) => s.order < t.order && s.kind !== "text" && s.box.x0 < t.box.x1 && s.box.x1 > t.box.x0 && s.box.y0 < t.box.y1 && s.box.y1 > t.box.y0).reverse();
+    // The body of the letters: the box in from its ends and its top and bottom, where the glyphs are.
+    const [w, h] = [t.box.x1 - t.box.x0, t.box.y1 - t.box.y0];
+    const backs: string[] = [];
+    let unread = false;
+    for (let i = 0; i < 5 && !unread; i++) for (let j = 0; j < 3 && !unread; j++) {
+      const [x, y] = [t.box.x0 + w * (0.1 + 0.2 * i), t.box.y0 + h * (0.3 + 0.2 * j)];
+      let back: string | undefined;
+      for (const s of under) {
+        if (x < s.box.x0 || x > s.box.x1 || y < s.box.y0 || y > s.box.y1) continue;
+        if (s.kind === "image") { unread = true; break; }
+        const g = shapes.get(s.id);
+        if (!g) continue;
+        if (g.line && g.width! >= size * 0.4 && near(g.line, x, y, g.width! / 2)) back = g.stroke;
+        else if (g.ring && inside(g.ring, x, y)) back = g.fill;
+        else continue;
+        if (g.unknown) unread = true;
+        break;
+      }
+      back ??= page;
+      if (!back || back === "?") unread = true;
+      else backs.push(back);
+    }
+    if (unread || !backs.length) continue;
+    const share = new Map<string, number>();
+    for (const b of backs) share.set(b, (share.get(b) ?? 0) + 1 / backs.length);
+    const main = [...share].filter(([, s]) => s >= 0.2).map(([b]) => b);
+    // Words with a rim of the colour they were set on read on any fill, as long as they read on that rim.
+    // The rim is the colour the words were set on, else the page, and a glowing style draws its light instead (paintText).
+    const on = rims.has(t.id) ? hex(rims.get(t.id)) ?? page : undefined;
+    const rimmed = halo > 0 && !(theme.style?.type.glow) && !!on && contrast(color, on) >= WORDS_CONTRAST;
+    const low = main.filter((b) => contrast(color, b) < WORDS_CONTRAST);
+    if (low.length && !rimmed) {
+      const worst = low.reduce((a, b) => (contrast(color, b) < contrast(color, a) ? b : a));
+      out.push({ text: t.text!, id: t.id, kind: "low", color: name(color), backs: [name(worst)], ratio: Math.round(contrast(color, worst) * 10) / 10 });
+    }
+    const split = main.filter((b, k) => main.slice(0, k).every((a) => contrast(a, b) >= 1.3));
+    if (split.length >= 2) out.push({ text: t.text!, id: t.id, kind: "edge", color: name(color), backs: split.map(name) });
+  }
+  return out;
+}
+
+/** The notes of `wordsOnColor` in plain words, for what is measured on a frame. */
+export function wordsOnColorNotes(found: WordsOnColor[]): string[] {
+  const q = (s: string) => `"${s.slice(0, 30)}"`;
+  const low = found.filter((f) => f.kind === "low");
+  const edge = found.filter((f) => f.kind === "edge");
+  return [
+    ...(low.length ? [`words that may not read on what is right behind them (large words need ${WORDS_CONTRAST} to 1): ${low.slice(0, 3).map((f) => `${q(f.text)} is ${f.color} on ${f.backs[0]}, ${f.ratio!.toFixed(1)} to 1`).join("; ")}`] : []),
+    ...(edge.length ? [`words across the edge between two fills: ${edge.slice(0, 3).map((f) => `${q(f.text)}, partly on ${f.backs.join(" and partly on ")}`).join("; ")}`] : []),
+  ];
 }

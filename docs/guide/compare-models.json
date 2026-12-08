@@ -1,0 +1,711 @@
+{
+  "about": "The numbers behind docs/guide/time-and-cost.md and its two charts. One video per row, the reviewer off. perVideoMinute is per 1 minute of finished video. apiCostUsd is an estimate: every kind of token at the public API price listed in prices. video is the link to watch it (null: not online); file is the local file name.",
+  "measured": {
+    "dates": "2026-12-06 to 2026-12-07",
+    "thisVersion": "commit a7286a9 (after 0.3.0, before 0.3.1)",
+    "previousVersion": "commit 33606c0 (after 0.3.0, the Codex rows only)",
+    "reviewer": "off: one turn of the making agent, no fresh viewer, no fix-up turn",
+    "request": "a portrait video with narration and captions from one web source, length left to fit the material, ElevenLabs voice"
+  },
+  "prices": [
+    {
+      "provider": "Anthropic",
+      "note": "Claude Code's own reported cost for each run (fresh input, output, cache reads, cache writes)",
+      "page": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "read": "2026-12-08"
+    },
+    {
+      "provider": "OpenAI",
+      "perMillion": {
+        "gpt-6.2-sol": {
+          "in": 2,
+          "cached": 0.1,
+          "out": 10
+        },
+        "gpt-6.1-terra": {
+          "in": 1,
+          "cached": 0.05,
+          "out": 5
+        },
+        "gpt-6-luna": {
+          "in": 0.1,
+          "cached": 0.01,
+          "out": 0.5
+        }
+      },
+      "page": "https://developers.openai.com/api/docs/pricing",
+      "read": "2026-12-08"
+    },
+    {
+      "provider": "Google",
+      "perMillion": {
+        "Gemini 4 Neon": {
+          "in": 3,
+          "cached": 0.15,
+          "out": 15
+        },
+        "Gemini 4 Hydrogen": {
+          "in": 1.5,
+          "cached": 0.075,
+          "out": 7.5
+        }
+      },
+      "page": "https://aistudio.google.com/docs/pricing",
+      "read": "2026-12-08"
+    },
+    {
+      "provider": "xAI",
+      "perMillion": {
+        "Grok 4.7": {
+          "in": 2,
+          "cached": 0.5,
+          "out": 6
+        }
+      },
+      "page": "https://docs.grok.com/docs/models",
+      "read": "2026-12-08"
+    },
+    {
+      "provider": "DeepSeek",
+      "perMillion": {
+        "DeepSeek V4.1 Flash": {
+          "in": 0.3,
+          "cached": 0.006,
+          "out": 1.2
+        }
+      },
+      "page": "https://api-docs.deepseek.com/quick_start/pricing",
+      "read": "2026-12-08"
+    }
+  ],
+  "sideBySide": [
+    {
+      "title": "Claude Code, Haiku 5.5: How a heat pump works",
+      "runs": [
+        "claude-code-haiku-5.5-low",
+        "claude-code-haiku-5.5-medium",
+        "claude-code-haiku-5.5-high"
+      ]
+    },
+    {
+      "title": "Claude Code, Sonnet 5.5: Fall of the Western Roman Empire",
+      "runs": [
+        "claude-code-sonnet-5.5-low",
+        "claude-code-sonnet-5.5-medium",
+        "claude-code-sonnet-5.5-high"
+      ]
+    },
+    {
+      "title": "Cursor, Grok 4.7: Dijkstra's algorithm",
+      "runs": [
+        "cursor-grok-4.7-low",
+        "cursor-grok-4.7-medium",
+        "cursor-grok-4.7-high"
+      ]
+    },
+    {
+      "title": "OpenCode, DeepSeek V4.1 Flash: Dijkstra's algorithm",
+      "runs": [
+        "opencode-deepseek-v4.1-flash-low",
+        "opencode-deepseek-v4.1-flash-default",
+        "opencode-deepseek-v4.1-flash-max"
+      ]
+    }
+  ],
+  "runs": [
+    {
+      "id": "claude-code-haiku-5.5-low",
+      "agent": "Claude Code",
+      "model": "Haiku 5.5",
+      "effort": "low",
+      "status": "done",
+      "version": "this version",
+      "date": "2026-12-06",
+      "topic": "How a heat pump works",
+      "style": "blueprint",
+      "videoSeconds": 99,
+      "makingMinutes": 6.5,
+      "apiCostUsd": 0.51,
+      "perVideoMinute": {
+        "makingMinutes": 4,
+        "apiCostUsd": 0.31
+      },
+      "tokens": {
+        "fresh": 54,
+        "output": 42618,
+        "cacheRead": 4849575,
+        "cacheWrite": 157374
+      },
+      "file": "R2-heatpump-blueprint-claude-haiku-low.mp4",
+      "video": null
+    },
+    {
+      "id": "claude-code-haiku-5.5-medium",
+      "agent": "Claude Code",
+      "model": "Haiku 5.5",
+      "effort": "medium",
+      "status": "done",
+      "version": "this version",
+      "date": "2026-12-06",
+      "topic": "How a heat pump works",
+      "style": "blueprint",
+      "videoSeconds": 104,
+      "makingMinutes": 7.1,
+      "apiCostUsd": 0.71,
+      "perVideoMinute": {
+        "makingMinutes": 4.1,
+        "apiCostUsd": 0.41
+      },
+      "tokens": {
+        "fresh": 68,
+        "output": 49897,
+        "cacheRead": 7105836,
+        "cacheWrite": 226015
+      },
+      "file": "R2-heatpump-blueprint-claude-haiku-medium.mp4",
+      "video": null
+    },
+    {
+      "id": "claude-code-haiku-5.5-high",
+      "agent": "Claude Code",
+      "model": "Haiku 5.5",
+      "effort": "high (its default)",
+      "status": "done",
+      "version": "this version",
+      "date": "2026-12-06",
+      "topic": "How a heat pump works",
+      "style": "blueprint",
+      "videoSeconds": 93,
+      "makingMinutes": 11.3,
+      "apiCostUsd": 1.12,
+      "perVideoMinute": {
+        "makingMinutes": 7.3,
+        "apiCostUsd": 0.72
+      },
+      "tokens": {
+        "fresh": 90,
+        "output": 104035,
+        "cacheRead": 8779167,
+        "cacheWrite": 375626
+      },
+      "file": "R2-heatpump-blueprint-claude-haiku-default.mp4",
+      "video": null
+    },
+    {
+      "id": "claude-code-sonnet-5.5-low",
+      "agent": "Claude Code",
+      "model": "Sonnet 5.5",
+      "effort": "low",
+      "status": "done",
+      "version": "this version",
+      "date": "2026-12-06",
+      "topic": "Fall of the Western Roman Empire",
+      "style": "documentary",
+      "videoSeconds": 146,
+      "makingMinutes": 8.9,
+      "apiCostUsd": 2.28,
+      "perVideoMinute": {
+        "makingMinutes": 3.7,
+        "apiCostUsd": 0.94
+      },
+      "tokens": {
+        "fresh": 83,
+        "output": 35305,
+        "cacheRead": 8217583,
+        "cacheWrite": 277191
+      },
+      "file": "R2-rome-documentary-claude-sonnet-low.mp4",
+      "video": null
+    },
+    {
+      "id": "claude-code-sonnet-5.5-medium",
+      "agent": "Claude Code",
+      "model": "Sonnet 5.5",
+      "effort": "medium",
+      "status": "done",
+      "version": "this version",
+      "date": "2026-12-06",
+      "topic": "Fall of the Western Roman Empire",
+      "style": "documentary",
+      "videoSeconds": 163,
+      "makingMinutes": 9.1,
+      "apiCostUsd": 1.59,
+      "perVideoMinute": {
+        "makingMinutes": 3.3,
+        "apiCostUsd": 0.59
+      },
+      "tokens": {
+        "fresh": 70,
+        "output": 28330,
+        "cacheRead": 6655067,
+        "cacheWrite": 161231
+      },
+      "file": "R2-rome-documentary-claude-sonnet-medium.mp4",
+      "video": null
+    },
+    {
+      "id": "claude-code-sonnet-5.5-high",
+      "agent": "Claude Code",
+      "model": "Sonnet 5.5",
+      "effort": "high (its default)",
+      "status": "done",
+      "version": "this version",
+      "date": "2026-12-06",
+      "topic": "Fall of the Western Roman Empire",
+      "style": "documentary",
+      "videoSeconds": 214,
+      "makingMinutes": 33.1,
+      "apiCostUsd": 4.19,
+      "perVideoMinute": {
+        "makingMinutes": 9.3,
+        "apiCostUsd": 1.18
+      },
+      "tokens": {
+        "fresh": 156,
+        "output": 82722,
+        "cacheRead": 16457021,
+        "cacheWrite": 399204
+      },
+      "file": "R2-rome-documentary-claude-sonnet-default.mp4",
+      "video": null
+    },
+    {
+      "id": "claude-code-opus-5.5-low",
+      "agent": "Claude Code",
+      "model": "Opus 5.5",
+      "effort": "low",
+      "status": "done",
+      "version": "this version",
+      "date": "2026-12-06",
+      "topic": "Fourier transform",
+      "style": "whiteboard",
+      "videoSeconds": 195,
+      "makingMinutes": 23.7,
+      "apiCostUsd": 8.67,
+      "perVideoMinute": {
+        "makingMinutes": 7.3,
+        "apiCostUsd": 2.67
+      },
+      "tokens": {
+        "fresh": 135,
+        "output": 113606,
+        "cacheRead": 15300925,
+        "cacheWrite": 398063
+      },
+      "file": "R2-fourier-whiteboard-claude-opus-low.mp4",
+      "video": null
+    },
+    {
+      "id": "codex-gpt-6.2-sol-low",
+      "agent": "Codex",
+      "model": "gpt-6.2-sol",
+      "effort": "low",
+      "status": "done",
+      "version": "previous version",
+      "date": "2026-12-06",
+      "topic": "Attention Is All You Need",
+      "style": "whiteboard",
+      "videoSeconds": 131,
+      "makingMinutes": 10,
+      "apiCostUsd": 1.26,
+      "perVideoMinute": {
+        "makingMinutes": 4.6,
+        "apiCostUsd": 0.58
+      },
+      "tokens": {
+        "fresh": 231287,
+        "output": 12881,
+        "cacheRead": 6712448,
+        "cacheWrite": 0
+      },
+      "file": "R-attention-whiteboard-codex-gpt-6.2-sol-low.mp4",
+      "video": null
+    },
+    {
+      "id": "codex-gpt-6.1-terra-low",
+      "agent": "Codex",
+      "model": "gpt-6.1-terra",
+      "effort": "low",
+      "status": "done",
+      "version": "previous version",
+      "date": "2026-12-06",
+      "topic": "Compound interest",
+      "style": "flat",
+      "videoSeconds": 85,
+      "makingMinutes": 3.7,
+      "apiCostUsd": 0.24,
+      "perVideoMinute": {
+        "makingMinutes": 2.6,
+        "apiCostUsd": 0.17
+      },
+      "tokens": {
+        "fresh": 110409,
+        "output": 4033,
+        "cacheRead": 2234240,
+        "cacheWrite": 0
+      },
+      "file": "R-interest-flat-codex-gpt-6.1-terra-low.mp4",
+      "video": null
+    },
+    {
+      "id": "codex-gpt-6-luna-low",
+      "agent": "Codex",
+      "model": "gpt-6-luna",
+      "effort": "low",
+      "status": "done",
+      "version": "previous version",
+      "date": "2026-12-06",
+      "topic": "Attention Is All You Need",
+      "style": "flat",
+      "videoSeconds": 127,
+      "makingMinutes": 10.3,
+      "apiCostUsd": 0.1,
+      "perVideoMinute": {
+        "makingMinutes": 4.9,
+        "apiCostUsd": 0.05
+      },
+      "tokens": {
+        "fresh": 171053,
+        "output": 20025,
+        "cacheRead": 7087232,
+        "cacheWrite": 0
+      },
+      "file": "R-attention-flat-codex-gpt-6-luna-low.mp4",
+      "video": null
+    },
+    {
+      "id": "codex-gpt-6.1-terra-medium",
+      "agent": "Codex",
+      "model": "gpt-6.1-terra",
+      "effort": "medium",
+      "status": "done",
+      "version": "previous version",
+      "date": "2026-12-06",
+      "topic": "Bretton Woods",
+      "style": "documentary",
+      "videoSeconds": 75,
+      "makingMinutes": 6.2,
+      "apiCostUsd": 0.28,
+      "perVideoMinute": {
+        "makingMinutes": 5,
+        "apiCostUsd": 0.23
+      },
+      "tokens": {
+        "fresh": 111177,
+        "output": 5716,
+        "cacheRead": 2894848,
+        "cacheWrite": 0
+      },
+      "file": "R-bretton-documentary-codex-gpt-6.1-terra-medium.mp4",
+      "video": null
+    },
+    {
+      "id": "antigravity-gemini-4-hydrogen-low",
+      "agent": "Antigravity",
+      "model": "Gemini 4 Hydrogen",
+      "effort": "low",
+      "status": "done",
+      "version": "this version",
+      "date": "2026-12-07",
+      "topic": "Compound interest",
+      "style": "flat",
+      "videoSeconds": 74,
+      "makingMinutes": 5.5,
+      "apiCostUsd": 0.82,
+      "perVideoMinute": {
+        "makingMinutes": 4.5,
+        "apiCostUsd": 0.66
+      },
+      "tokens": {
+        "fresh": 269545,
+        "output": 28871,
+        "cacheRead": 2659546,
+        "cacheWrite": 0
+      },
+      "file": "R2-interest-flat-antigravity-gemini-4-hydrogen-low-low.mp4",
+      "video": null
+    },
+    {
+      "id": "antigravity-gemini-4-neon-low",
+      "agent": "Antigravity",
+      "model": "Gemini 4 Neon",
+      "effort": "low",
+      "status": "done",
+      "version": "this version",
+      "date": "2026-12-06",
+      "topic": "Plate tectonics",
+      "style": "flat",
+      "videoSeconds": 67,
+      "makingMinutes": 12.1,
+      "apiCostUsd": 1.82,
+      "perVideoMinute": {
+        "makingMinutes": 10.8,
+        "apiCostUsd": 1.63
+      },
+      "tokens": {
+        "fresh": 250209,
+        "output": 45362,
+        "cacheRead": 2606963,
+        "cacheWrite": 0
+      },
+      "file": "R2-tectonics-flat-antigravity-gemini-4-neon-low-low.mp4",
+      "video": null
+    },
+    {
+      "id": "antigravity-gemini-4-hydrogen-medium",
+      "agent": "Antigravity",
+      "model": "Gemini 4 Hydrogen",
+      "effort": "medium",
+      "status": "done",
+      "version": "this version",
+      "date": "2026-12-06",
+      "topic": "Dijkstra's shortest path",
+      "style": "flat",
+      "videoSeconds": 111,
+      "makingMinutes": 10.7,
+      "apiCostUsd": 1.21,
+      "perVideoMinute": {
+        "makingMinutes": 5.8,
+        "apiCostUsd": 0.66
+      },
+      "tokens": {
+        "fresh": 258840,
+        "output": 38321,
+        "cacheRead": 7184334,
+        "cacheWrite": 0
+      },
+      "file": "R2-dijkstra-flat-antigravity-gemini-4-hydrogen-medium-medium.mp4",
+      "video": null
+    },
+    {
+      "id": "antigravity-gemini-4-neon-medium",
+      "agent": "Antigravity",
+      "model": "Gemini 4 Neon",
+      "effort": "medium",
+      "status": "done",
+      "version": "this version",
+      "date": "2026-12-06",
+      "topic": "How CRISPR-Cas9 works",
+      "style": "flat",
+      "videoSeconds": 79,
+      "makingMinutes": 18.7,
+      "apiCostUsd": 3.14,
+      "perVideoMinute": {
+        "makingMinutes": 14.1,
+        "apiCostUsd": 2.37
+      },
+      "tokens": {
+        "fresh": 278999,
+        "output": 89656,
+        "cacheRead": 6374551,
+        "cacheWrite": 0
+      },
+      "file": "R2-crispr-flat-antigravity-gemini-4-neon-medium-medium.mp4",
+      "video": null
+    },
+    {
+      "id": "antigravity-gemini-4-hydrogen-high",
+      "agent": "Antigravity",
+      "model": "Gemini 4 Hydrogen",
+      "effort": "high",
+      "status": "done",
+      "version": "this version",
+      "date": "2026-12-06",
+      "topic": "How a heat pump works",
+      "style": "blueprint",
+      "videoSeconds": 125,
+      "makingMinutes": 35.5,
+      "apiCostUsd": 5.04,
+      "perVideoMinute": {
+        "makingMinutes": 17,
+        "apiCostUsd": 2.42
+      },
+      "tokens": {
+        "fresh": 587554,
+        "output": 303723,
+        "cacheRead": 25082706,
+        "cacheWrite": 0
+      },
+      "file": "R2-heatpump-blueprint-antigravity-gemini-4-hydrogen-high-high.mp4",
+      "video": null
+    },
+    {
+      "id": "antigravity-gemini-4-neon-high",
+      "agent": "Antigravity",
+      "model": "Gemini 4 Neon",
+      "effort": "high",
+      "status": "done",
+      "version": "this version",
+      "date": "2026-12-06",
+      "topic": "Bretton Woods",
+      "style": "documentary",
+      "videoSeconds": 81,
+      "makingMinutes": 31.5,
+      "apiCostUsd": 5.21,
+      "perVideoMinute": {
+        "makingMinutes": 23.3,
+        "apiCostUsd": 3.85
+      },
+      "tokens": {
+        "fresh": 618362,
+        "output": 83610,
+        "cacheRead": 13980186,
+        "cacheWrite": 0
+      },
+      "file": "R2-bretton-documentary-antigravity-gemini-4-neon-high-high.mp4",
+      "video": null
+    },
+    {
+      "id": "opencode-deepseek-v4.1-flash-default",
+      "agent": "OpenCode",
+      "model": "DeepSeek V4.1 Flash",
+      "effort": "default",
+      "status": "done",
+      "version": "this version",
+      "date": "2026-12-06",
+      "topic": "Dijkstra's shortest path",
+      "style": "whiteboard",
+      "videoSeconds": 158,
+      "makingMinutes": 33.2,
+      "apiCostUsd": 0.57,
+      "perVideoMinute": {
+        "makingMinutes": 12.6,
+        "apiCostUsd": 0.21
+      },
+      "tokens": {
+        "fresh": 494364,
+        "output": 208014,
+        "cacheRead": 27848448,
+        "cacheWrite": 0
+      },
+      "file": "R2-dijkstra-whiteboard-opencode-opencode-go-deepseek-v4.1-flash-default.mp4",
+      "video": null
+    },
+    {
+      "id": "opencode-deepseek-v4.1-flash-low",
+      "agent": "OpenCode",
+      "model": "DeepSeek V4.1 Flash",
+      "effort": "low",
+      "status": "done",
+      "version": "this version",
+      "date": "2026-12-06",
+      "topic": "Dijkstra's shortest path",
+      "style": "whiteboard",
+      "videoSeconds": 142,
+      "makingMinutes": 54.4,
+      "apiCostUsd": 0.52,
+      "perVideoMinute": {
+        "makingMinutes": 23,
+        "apiCostUsd": 0.22
+      },
+      "tokens": {
+        "fresh": 486527,
+        "output": 192326,
+        "cacheRead": 23125120,
+        "cacheWrite": 0
+      },
+      "file": "R2-dijkstra-whiteboard-opencode-opencode-go-deepseek-v4.1-flash-low.mp4",
+      "video": null
+    },
+    {
+      "id": "opencode-deepseek-v4.1-flash-high",
+      "agent": "OpenCode",
+      "model": "DeepSeek V4.1 Flash",
+      "effort": "high",
+      "status": "not run",
+      "version": "this version",
+      "note": "The same as its default, so it was not run again."
+    },
+    {
+      "id": "opencode-deepseek-v4.1-flash-max",
+      "agent": "OpenCode",
+      "model": "DeepSeek V4.1 Flash",
+      "effort": "max",
+      "status": "done",
+      "version": "this version",
+      "date": "2026-12-06",
+      "topic": "Dijkstra's shortest path",
+      "style": "whiteboard",
+      "videoSeconds": 126,
+      "makingMinutes": 52.7,
+      "apiCostUsd": 0.6,
+      "perVideoMinute": {
+        "makingMinutes": 25,
+        "apiCostUsd": 0.28
+      },
+      "tokens": {
+        "fresh": 541012,
+        "output": 204745,
+        "cacheRead": 31974400,
+        "cacheWrite": 0
+      },
+      "file": "R2-dijkstra-whiteboard-opencode-opencode-go-deepseek-v4.1-flash-max.mp4",
+      "video": null
+    },
+    {
+      "id": "cursor-grok-4.7-low",
+      "agent": "Cursor",
+      "model": "Grok 4.7",
+      "effort": "low",
+      "status": "done",
+      "version": "this version",
+      "date": "2026-12-06",
+      "topic": "Dijkstra's shortest path",
+      "style": "flat",
+      "videoSeconds": 113,
+      "makingMinutes": 29.9,
+      "apiCostUsd": 5.15,
+      "perVideoMinute": {
+        "makingMinutes": 15.9,
+        "apiCostUsd": 2.74
+      },
+      "tokens": {
+        "fresh": 360406,
+        "output": 71456,
+        "cacheRead": 8002304,
+        "cacheWrite": 0
+      },
+      "file": "R2-dijkstra-flat-cursor-grok-4.7-low-default.mp4",
+      "video": null
+    },
+    {
+      "id": "cursor-grok-4.7-medium",
+      "agent": "Cursor",
+      "model": "Grok 4.7",
+      "effort": "medium",
+      "status": "done",
+      "version": "this version",
+      "date": "2026-12-07",
+      "topic": "Dijkstra's shortest path",
+      "style": "flat",
+      "videoSeconds": 123,
+      "makingMinutes": 21.2,
+      "apiCostUsd": 4.52,
+      "perVideoMinute": {
+        "makingMinutes": 10.4,
+        "apiCostUsd": 2.21
+      },
+      "tokens": {
+        "fresh": 568096,
+        "output": 101798,
+        "cacheRead": 5539968,
+        "cacheWrite": 0
+      },
+      "file": "R2-dijkstra-flat-cursor-grok-4.7-medium-default.mp4",
+      "video": null
+    },
+    {
+      "id": "cursor-grok-4.7-high",
+      "agent": "Cursor",
+      "model": "Grok 4.7",
+      "effort": "high",
+      "status": "could not finish",
+      "version": "this version",
+      "date": "2026-12-07",
+      "topic": "Dijkstra's shortest path",
+      "style": "flat",
+      "note": "Not done after 60 minutes, so it was stopped.",
+      "makingMinutes": 60.1
+    }
+  ]
+}

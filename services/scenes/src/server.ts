@@ -19,6 +19,9 @@
  *   POST /videos/:id/revise         a new writing round with Open Sourcebook's checker's problems
  *   POST /videos/:id/remake-scene   { id, beat, note?, agent?, model?, effort? }: a new video, copied from this finished
  *                                   one, with that beat made again as the person asks   → 202 { id }, 409 { error, message }
+ *   POST /videos/:id/review         { id, note?, reviewAgent?, reviewModel?, reviewEffort? }: a new video, copied from this
+ *                                   finished one that was never reviewed, sent through the fresh viewer's round once,
+ *                                   the note for its maker only   → 202 { id }, 409 { error, message } (already_reviewed, …)
  *   POST /videos/:id/show-files     opens the video's job folder in this computer's file manager   → 200 { folder }
  *   POST /videos/:id/resume         carry a failed or stopped video on from its draft   → 200 the job, 409 { error }
  *                                   { withoutSound: true }: finished with no voice, after the voice could not speak
@@ -142,7 +145,7 @@ export function createScenesServer(o: ServerOptions): Server {
       const job = o.jobs.create(read.request);
       return send(response, 202, { id: job.id });
     }
-    const video = /^\/videos\/([^/]+)(?:\/(file|stop|revise|resume|remake-scene|show-files))?$/.exec(path);
+    const video = /^\/videos\/([^/]+)(?:\/(file|stop|revise|resume|remake-scene|review|show-files))?$/.exec(path);
     if (video) {
       const id = decodeURIComponent(video[1]!);
       const what = video[2];
@@ -163,6 +166,20 @@ export function createScenesServer(o: ServerOptions): Server {
         if (problems.length) return send(response, 400, { error: "bad_request", problems });
         const r = o.jobs.remakeScene(id, { id: newId, beat, ...(str(body?.note) ? { note: str(body?.note)! } : {}), ...(str(body?.agent) ? { agent: str(body?.agent)! } : {}), ...(str(body?.model) ? { model: str(body?.model)! } : {}), ...(str(body?.effort) ? { effort: str(body?.effort)! } : {}) });
         if (r.refused) return send(response, r.refused.code === "no_beat" ? 404 : 409, { error: r.refused.code, message: r.refused.message });
+        if (!r.job) return send(response, 404, { error: "not_found" });
+        return send(response, 202, { id: r.job.id });
+      }
+      if (what === "review" && request.method === "POST") {
+        const body = (await readJson(request)) as Record<string, unknown> | undefined;
+        const str = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : undefined);
+        const problems: string[] = [];
+        const newId = str(body?.id) ?? "";
+        if (!/^[A-Za-z0-9_-]{1,100}$/.test(newId)) problems.push("id: the new video's id, letters, digits, - and _, up to 100.");
+        if (body?.note !== undefined && (typeof body.note !== "string" || body.note.length > 2000)) problems.push("note: the person's words, as text up to 2000 characters.");
+        if ((str(body?.reviewModel) || str(body?.reviewEffort)) && !str(body?.reviewAgent)) problems.push("reviewModel and reviewEffort go with a reviewAgent.");
+        if (problems.length) return send(response, 400, { error: "bad_request", problems });
+        const r = o.jobs.reviewAfter(id, { id: newId, ...(str(body?.note) ? { note: str(body?.note)! } : {}), ...(str(body?.reviewAgent) ? { reviewAgent: str(body?.reviewAgent)! } : {}), ...(str(body?.reviewModel) ? { reviewModel: str(body?.reviewModel)! } : {}), ...(str(body?.reviewEffort) ? { reviewEffort: str(body?.reviewEffort)! } : {}) });
+        if (r.refused) return send(response, 409, { error: r.refused.code, message: r.refused.message });
         if (!r.job) return send(response, 404, { error: "not_found" });
         return send(response, 202, { id: r.job.id });
       }

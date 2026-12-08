@@ -95,6 +95,22 @@ export function UpdatesProvider({ children, source, reload = () => window.locati
     }
   }, [from, heard]);
 
-  const value = useMemo<Updates>(() => ({ ...(view ? { view } : {}), ...(error !== undefined ? { error } : {}), here: Boolean(from), check, apply }), [view, error, from, check, apply]);
+  const setAuto = useCallback(
+    async (on: boolean) => {
+      if (!from?.setAuto) return;
+      setError(undefined);
+      try {
+        heard(await from.setAuto(on));
+      } catch (e) {
+        setError(e);
+      }
+    },
+    [from, heard],
+  );
+
+  const value = useMemo<Updates>(
+    () => ({ ...(view ? { view } : {}), ...(error !== undefined ? { error } : {}), here: Boolean(from), check, apply, ...(from?.setAuto ? { setAuto } : {}) }),
+    [view, error, from, check, apply, setAuto],
+  );
   return <UpdatesCtx.Provider value={value}>{children}</UpdatesCtx.Provider>;
 }

@@ -200,6 +200,8 @@ export function CodePieceView({ piece }: PieceProps<CodePiece>) {
 
 /** What a change did to a plan, and the plan card when this is the newest piece about it. */
 export function PlanPieceView({ piece, planCard }: PieceProps<PlanPiece>) {
+  // A card copied with a duplicated project: the plan stayed with the original, so it is a record, with nothing to press.
+  if (piece.copied === true) return <CopiedCard made={piece.made !== undefined} />;
   return (
     <>
       {!piece.made && piece.changes && piece.changes.length > 0 && (
@@ -211,6 +213,15 @@ export function PlanPieceView({ piece, planCard }: PieceProps<PlanPiece>) {
       )}
       {planCard(piece)}
     </>
+  );
+}
+
+/** A plan or thing made that stayed with the original project, in a chat copied from it (engine studio/duplicate.ts). */
+export function CopiedCard({ made }: { made: boolean }) {
+  return (
+    <p className="mkp closed" role="note">
+      <span>{made ? t("copiedCard.made") : t("copiedCard.plan")}</span>
+    </p>
   );
 }
 

@@ -1,6 +1,6 @@
 # Open Sourcebook scenes service
 
-The engine that makes Open Sourcebook's drawn explainer videos. The person's own coding agent writes a script and every scene in a small scene language, looks at frames of what it drew, renders the real video with its voice and watches it; then a fresh viewer, a second turn that cannot read the script or the scenes and only watches the finished video, gives notes for one round of polish. The result is a 1080 by 1920 mp4 with captions, and with narration, music and effects when a voice is set. Open Sourcebook pays for no model: the agent runs on the person's own plan, and everything else is code on their computer, except a hosted voice and the picture and web-search tools, which call their services on the person's own key when one is set.
+The engine that makes Open Sourcebook's drawn explainer videos. The person's own coding agent writes a script and every scene in a small scene language, looks at frames of what it drew, renders the real video with its voice and watches it; then, when it is turned on (off by default), a fresh viewer, a second turn that cannot read the script or the scenes and only watches the finished video, gives notes for one round of polish. The result is a 1080 by 1920 mp4 with captions, and with narration, music and effects when a voice is set. Open Sourcebook pays for no model: the agent runs on the person's own plan, and everything else is code on their computer, except a hosted voice and the picture and web-search tools, which call their services on the person's own key when one is set.
 
 It listens on `127.0.0.1` only and runs the agent through the agent connector on this computer (`services/agent-connector`).
 
@@ -9,7 +9,7 @@ It listens on `127.0.0.1` only and runs the agent through the agent connector on
 - **Skills** (`skills/`): knowledge to read, never rules. `make-a-video` (what a video needs, how the tools fit together, the scene language's guide, a cookbook of worked scenes), `teaching` (how to explain so a person follows) and `media` (the voice and its pauses, pictures, the sound kit).
 - **Tools**: `read_passages`, `read_skill`, `about_video`, `write_beat`, `look`, `render`, `watch`, `viewer_report`, `sound`, `find_piece`, `save_piece` and `finish`, plus a toolbox for pictures and the web (`web_search`, `open_page`, `find_images`, `generate_image`, `cut_out`, `read_pdf`, `video_frames` and others) where this computer can run it.
 - **Pieces** (`pieces/`): a shelf of 50 ready-made things to put on screen and drive with a few settings and the spoken words, such as a number line, a timeline, a map, a sort or a graph. One folder each.
-- **Styles** (`styles/`): the look of a video, one file each: its palette, fonts, line, fills, page, motion and captions. Twelve of the fourteen are offered; **Sketchnote** and **Terminal** are kept in the repo and not offered yet, until every piece draws cleanly in them.
+- **Styles** (`styles/`): the look of a video, one file each: its palette, fonts, line, fills, page, motion and captions. Four of the fourteen are offered: **Whiteboard**, **Blueprint**, **Flat illustrated** and **Documentary**, each rebuilt as a whole world. The other ten say `"offered": false`: they stay in the repo and still draw a video that names them, but are not offered until each has a world of its own.
 
 ## How a video is made
 
@@ -17,7 +17,7 @@ It listens on `127.0.0.1` only and runs the agent through the agent connector on
 2. **The agent writes.** One turn of the person's agent, with the skills and tools above. It writes each beat (its narration, its cites and its scene), and every quote is checked word for word against the passages.
 3. **It looks.** Each beat is built at once on the times of its spoken words, and the agent looks at stills of it as often as it wants. There is no clock, no count of looks and no enforced order.
 4. **It renders and watches.** `render` makes the real video; `watch` and `viewer_report` show the agent what a person on a phone would see and notice.
-5. **A fresh viewer reviews.** A second, blind turn watches the finished video and names what worked and what did not. The maker gets one polish turn and weighs the notes for itself. Nothing is scored or blocked.
+5. **A fresh viewer reviews (off unless turned on).** A second, blind turn watches the finished video and names what worked and what did not. The maker gets one polish turn and weighs the notes for itself. Nothing is scored or blocked.
 6. **The video is handed over.** `GET /videos/:id` says how it stands, and `GET /videos/:id/file` is the mp4.
 
 A job and its draft are kept on disk, so a video that was stopped by a restart or by the agent's plan reaching its limit is carried on from what exists. Each step in full: [`REFERENCE.md`](REFERENCE.md).

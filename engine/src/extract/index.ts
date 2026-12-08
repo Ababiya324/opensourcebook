@@ -4,7 +4,7 @@
  * Every ladder ends in an honest envelope; nothing throws into the pipeline.
  */
 import type { AssetStore } from "../assets";
-import type { ExtractionRequest, SourceEnvelope, SourceKind } from "../types";
+import type { ExtractionRequest, FetchLike, SourceEnvelope, SourceKind } from "../types";
 import {
   capSourceText,
   defaultFetch,
@@ -25,6 +25,7 @@ import { extractSocial } from "./ladders/social";
 import { extractUpload } from "./ladders/upload";
 import { extractWeb } from "./ladders/web";
 import { extractYouTube, extractYouTubeNonVideo } from "./ladders/youtube";
+import { pageStatus } from "./page-status";
 
 export type { ExtractionOptions } from "./context";
 export type { ModuleExtraction } from "./module";
@@ -32,6 +33,7 @@ export { ReadingGaps } from "./limits";
 export { withPlainLimitations } from "./stored-limitations";
 export { addressOf, readerKind, READERS } from "./readers";
 export { fetchYouTubeOEmbed, type YouTubeOEmbedResponse } from "./ladders/youtube";
+export { PAGE_NOT_FOUND, PAGE_SERVER_ERROR, pageWarningFor, type PageWarning } from "./page-status";
 
 export class SourceExtractor {
   private readonly options: ResolvedExtractionOptions;
@@ -52,6 +54,12 @@ export class SourceExtractor {
     // Pasted text is kept whole, as it always was; what a ladder read is cut here, once, and says so.
     if (!request.uploadBytes && !normalizeURL(request.sourceURL)) return envelope;
     return capSourceText(envelope, this.options.maxTextChars, this.options.readTextChars);
+  }
+
+  /** The status a link's server answers with, through the same checked fetch as a reading; undefined when it could not be asked. */
+  async pageStatus(url: string, fetchImpl?: FetchLike): Promise<number | undefined> {
+    const address = normalizeURL(url);
+    return address ? pageStatus(address, fetchImpl ?? defaultFetch, this.options.timeoutMs) : undefined;
   }
 
   private async read(request: ExtractionRequest): Promise<SourceEnvelope> {

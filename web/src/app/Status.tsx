@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { errorText, isApiError, isUnreachable } from "../api/errors";
 import { Icon } from "../design/Icon";
 import { t } from "../strings";
+import { ReportThis } from "./ReportThis";
 
 /** How often a screen that could not reach Open Sourcebook asks again by itself. */
 const RECONNECT_MS = 10_000;
@@ -128,6 +129,7 @@ export function ErrorNotice({ error }: { error: unknown }) {
             ))}
           </ul>
         )}
+        <ReportThis error={error} />
       </div>
     </div>
   );

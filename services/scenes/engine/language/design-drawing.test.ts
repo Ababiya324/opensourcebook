@@ -215,3 +215,22 @@ test("the renderer gives a part that names a role the design's glow level and si
   assert.equal(p.glow, undefined, "with a design the light is the style's own, not a plain glow");
   assert.equal(roleProps(theme, "pointer", "path", {}).strokeWidth, theme.design.elements.pointer.width * theme.design.roles.pointer.stroke!);
 });
+
+test("a label on an accent-filled box shows in the color asked for in every style, whether filled at once or later", async () => {
+  const { readdirSync } = await import("node:fs");
+  const styles = readdirSync("styles").filter((f) => f.endsWith(".json")).map((f) => f.replace(/\.json$/, ""));
+  const line = (text: string, fill: string) => `box sA "${text}" w=178 h=130 fill=${fill} stroke=none color=paper size=50`;
+  for (const style of styles) {
+    const { s, theme } = await ok(style, `@0\nrow d\n  box sA "A: ∞" w=178 h=130 size=50\n  box sB "B: ∞" w=178 h=130 fill=paper stroke=ink strokeWidth=6 color=ink size=50\n@4 keep\n${line("A: 0", "accent")}\n`);
+    for (const f of [200, 400]) {
+      const tree = evaluate(s, f);
+      const label = find(tree, "sA.label"), shape = find(tree, "sA.shape");
+      assert.ok(label && shape, `${style}: the box and its label are drawn at frame ${f}`);
+      assert.equal(hex(theme, label.props.color), theme.colors.paper, `${style}: the label is paper at frame ${f}`);
+      assert.equal(Number(label.props.opacity ?? 1), 1, `${style}: the label is not faded at frame ${f}`);
+      const sA = find(tree, "sA")!;
+      assert.ok(sA.children.indexOf(label) > sA.children.indexOf(shape), `${style}: the label is drawn over its box`);
+    }
+    assert.equal(hex(theme, find(evaluate(s, 200), "sA.shape")!.props.fill), theme.colors.accent, `${style}: the box is accent once filled`);
+  }
+});

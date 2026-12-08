@@ -26,7 +26,7 @@
  */
 import { packSkills } from "../../../chat/agent/work-skills";
 import { buildPassages, type Passage } from "../../../sources/passages";
-import type { Citation, CostEstimate, EngineContext, EngineOutput, JsonValue, MakeTiming, NodeSource, OutputEngine, SceneRemakeOf, SourceLocator, ValidationReport } from "../../../studio/types";
+import type { Citation, CostEstimate, EngineContext, EngineOutput, JsonValue, MakeTiming, NodeSource, OutputEngine, ReviewAfterOf, SceneRemakeOf, SourceLocator, ValidationReport } from "../../../studio/types";
 import { agentErrorFailure, JobFailure } from "../../../jobs/lifecycle";
 import { JobWait, type WaitChoice } from "../../../jobs/waits";
 import type { JobFailureCode } from "../../../jobs/failure-words";
@@ -34,7 +34,7 @@ import { ASPECTS, VIDEO_LIMITS, VIDEO_SCHEMA_VERSION, type Scene, type SceneCite
 import { PipelineError } from "../../retry";
 import type { VideoSettings } from "../definition";
 import { workPickFor } from "../../agent-fields";
-import { parseVideoAgent } from "../definition";
+import { ownScriptOf, parseVideoAgent } from "../definition";
 import { reviewerPickOf, type ReviewerSettings } from "../../agent-fields";
 import { checkVideo, keptNotes, keptOver, summarize, type VideoBlueprint } from "../checks";
 import { OPEN_PICK, type VideoMaker, type VideoMakerStatus, type VideoMakerStyle } from "../makers";
@@ -101,6 +101,8 @@ const VIDEO_KEY = "scenes:video";
 
 /** Said when what a video was made from is gone from the scenes service, so one scene of it cannot be made again. */
 const DRAFT_GONE = "What this video was made from is no longer on this computer, so one scene of it can't be made again. Make the whole video again instead.";
+/** Said when what a video was made from is gone, so it cannot be reviewed now. */
+const REVIEW_GONE = "What this video was made from is no longer on this computer, so it can't be reviewed now.";
 
 /** Said when a video's job folder is gone from this computer (cleaned up some days after it was made). */
 const FILES_GONE = "This video's files are no longer on this computer: they are cleaned up some days after a video is made.";
@@ -134,6 +136,7 @@ export function createScenesMaker(options: ScenesMakerOptions): VideoMaker<Scene
     local: true,
     usesAgent: true,
     scenePlanning: true,
+    ownScript: true,
     engine: new ScenesEngine(options, label),
     maxRepairRounds: 1,
     styles: () => stylesOf(heard()),
@@ -175,6 +178,22 @@ export function createScenesMaker(options: ScenesMakerOptions): VideoMaker<Scene
           throw error;
         }
         if (!job || job.draft === false || job.state !== "done" || !beatOf(job, scene)) return DRAFT_GONE;
+        return undefined;
+      },
+    },
+    reviewsAfter: {
+      check: async ({ madeBy, kept, signal }) => {
+        const id = madeVideoId({ ...(madeBy ? { madeBy } : {}), kept });
+        if (!id) return REVIEW_GONE;
+        let job: ScenesJob | undefined;
+        try {
+          job = await options.client.get(id, signal);
+        } catch (error) {
+          if (error instanceof ScenesUnreachableError) return `${label()} needs Open Sourcebook's scene maker running on this computer to review a video. Start it, then try again.`;
+          throw error;
+        }
+        if (!job || job.draft === false || job.state !== "done") return REVIEW_GONE;
+        if (job.reviewedAs || job.result?.review) return "This video was already reviewed once.";
         return undefined;
       },
     },
@@ -362,6 +381,7 @@ class ScenesEngine implements OutputEngine<VideoSettings, ScenesBlueprint, Video
       scenes,
       renderMs: elapsedMs(job!),
       madeAt: ctx.services.now(),
+      ...(result.review?.state ? { review: { state: result.review.state, ...(result.review.asked ? { asked: true } : {}) } } : {}),
       maker: {
         id: SCENES_MAKER_ID,
         label: this.label(),
@@ -407,9 +427,13 @@ class ScenesEngine implements OutputEngine<VideoSettings, ScenesBlueprint, Video
       // The person chose to finish it without sound while it waited for the voice: carried on with no voice.
       const withoutSound = ctx.services.chosen === WITHOUT_SOUND.id;
       await ctx.services.progress({ stage: "writing", progress: 0.04, step: withoutSound ? "Finishing it without sound" : existing.failure?.code === "voiceDown" ? "Carrying on with the voice" : "Asking your agent to carry on" });
-      // The reviewer as the item has it now, so a change made while it was stopped holds when it goes on.
-      const reviewer = reviewOf(ctx.node.settings, (await workPickFor(ctx)).agent);
-      if (await this.call(() => this.client.resume(id, ctx.services.signal, { withoutSound, reviewer, ...(ctx.services.chosen === "approve-scenes" ? { approveScenes: true } : {}), changes: { title: ctx.node.title, brief: ctx.node.prompt, style: blueprint.style, targetSeconds: ctx.node.settings.minutes > 0 ? Math.round(ctx.node.settings.minutes * 60) : null, ...(ctx.node.settings.scenePlan !== undefined ? { scenePlan: ctx.node.settings.scenePlan } : {}) } }))) {
+      // The reviewer as the item has it now, so a change made while it was stopped holds when it goes on; a review
+      // asked for once the video was done keeps the reviewer it was asked with.
+      const reviewer = ctx.reviewOf ? undefined : reviewOf(ctx.node.settings, (await workPickFor(ctx)).agent);
+      // The person's own script as the item has it now, sent on as the first time: only while Use my script is on.
+      const script = ownScriptOf(ctx.node.settings);
+      const changes = { title: ctx.node.title, brief: ctx.node.prompt, style: blueprint.style, targetSeconds: ctx.node.settings.minutes > 0 ? Math.round(ctx.node.settings.minutes * 60) : null, ...(ctx.node.settings.scenePlan !== undefined ? { scenePlan: ctx.node.settings.scenePlan } : {}), ...(script ? { script } : {}) };
+      if (await this.call(() => this.client.resume(id, ctx.services.signal, { withoutSound, ...(reviewer ? { reviewer } : {}), ...(ctx.services.chosen === "approve-scenes" ? { approveScenes: true } : {}), changes }))) {
         await ctx.services.checkpoint?.put(VIDEO_KEY, id);
         await ctx.services.checkpoint?.put("requestChanged", false);
         return id;
@@ -422,6 +446,10 @@ class ScenesEngine implements OutputEngine<VideoSettings, ScenesBlueprint, Video
     const picked = await workPickFor(ctx);
     if (ctx.remakeOf) {
       await this.remake(ctx, id, ctx.remakeOf, picked);
+      return id;
+    }
+    if (ctx.reviewOf) {
+      await this.reviewAfter(ctx, id, ctx.reviewOf);
       return id;
     }
     await ctx.services.progress({ stage: "writing", progress: 0.04, step: "Asking your agent to start" });
@@ -442,6 +470,8 @@ class ScenesEngine implements OutputEngine<VideoSettings, ScenesBlueprint, Video
           style: blueprint.style,
           ...(ctx.node.settings.approveScenes ? { approveScenes: true } : {}),
           ...(ctx.node.settings.scenePlan ? { scenePlan: ctx.node.settings.scenePlan } : {}),
+          // The person's own script, said word for word, only while Use my script is on.
+          ...(ownScriptOf(ctx.node.settings) ? { script: ownScriptOf(ctx.node.settings) } : {}),
           ...(picked.agent ? { agent: picked.agent } : {}),
           ...(picked.model ? { model: picked.model } : {}),
           ...(picked.effort ? { effort: picked.effort } : {}),
@@ -496,6 +526,32 @@ class ScenesEngine implements OutputEngine<VideoSettings, ScenesBlueprint, Video
     );
     if ("refused" in asked) {
       if (asked.code === "draft_gone" || asked.code === "no_beat") throw new JobFailure(DRAFT_GONE, false, "draft_gone");
+      throw new JobFailure(asked.refused, false);
+    }
+  }
+
+  /**
+   * A review of a finished video the person asked for: a new video on the service, copied there from the finished
+   * one, sent through the fresh viewer's round once, so the finished one stays as it was. Their note goes to the
+   * maker's turn only. What it was made from being gone, or a review of it asked for already, fails the job plainly.
+   */
+  private async reviewAfter(ctx: EngineContext<VideoSettings>, id: string, review: ReviewAfterOf): Promise<void> {
+    const from = madeVideoId(review);
+    if (!from) throw new JobFailure(REVIEW_GONE, false, "draft_gone");
+    await ctx.services.progress({ stage: "writing", progress: 0.04, step: "Asking a fresh viewer to watch the video" });
+    const asked = await this.call(() =>
+      this.client.reviewAfter(
+        from,
+        {
+          id,
+          ...(review.note?.trim() ? { note: review.note.trim() } : {}),
+          ...(review.reviewer ? { reviewAgent: review.reviewer.agent, ...(review.reviewer.model ? { reviewModel: review.reviewer.model } : {}), ...(review.reviewer.effort ? { reviewEffort: review.reviewer.effort } : {}) } : {}),
+        },
+        ctx.services.signal,
+      ),
+    );
+    if ("refused" in asked) {
+      if (asked.code === "draft_gone" || asked.code === "not_found") throw new JobFailure(REVIEW_GONE, false, "draft_gone");
       throw new JobFailure(asked.refused, false);
     }
   }
@@ -667,7 +723,7 @@ class ScenesEngine implements OutputEngine<VideoSettings, ScenesBlueprint, Video
 
 /**
  * Who watches the finished video fresh, as the scenes request says it: nothing for "auto" (the service's own
- * setting: on, with the video's own pick), `review: false` for "off", and for a pick its agent, model and effort. A
+ * setting: off), `review: false` for "off", and for a pick its agent, model and effort. A
  * model or effort goes only with the agent it was picked for (#91): a pick without an agent is the video's own agent.
  */
 export function reviewOf(settings: VideoSettings, videoAgent: string | undefined): { review?: boolean; reviewAgent?: string; reviewModel?: string; reviewEffort?: string } {

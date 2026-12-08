@@ -94,6 +94,7 @@ export function codexAdapter(options: CodexOptions = {}): AgentAdapter {
       const version = await firstLine(bin, ["--version"]);
       if (version.missing || !version.text) return { installed: false };
       const status = await signedIn(bin);
+      login.put(status);
       const onKey = status.signedIn === false && !!options.apiKey;
       const models = await catalog.get(() => codexModels(bin));
       return { installed: true, version: version.text.replace(/^codex-cli\s*/, ""), ...status, ...(onKey ? { apiKey: true, note: CODEX_ON_KEY } : {}), ...(models.length ? { models } : {}) };

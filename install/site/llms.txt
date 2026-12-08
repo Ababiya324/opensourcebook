@@ -1,18 +1,20 @@
 # Open Sourcebook
 
-> The open-source NotebookLM (now Gemini Notebook) alternative that turns a person's PDFs, notes, slides and links into drawn explainer videos, guides, audio, mind maps, flashcards, quizzes and cited answers. It runs on their own computer, on the AI plan they already have (Claude, ChatGPT, Gemini, Cursor, GitHub Copilot, OpenCode) or on an API key through OpenCode. Free, licence MIT.
+> The open-source NotebookLM (now Gemini Notebook) alternative that turns a person's PDFs, notes, slides and links into drawn explainer videos, guides, audio, mind maps, flashcards, quizzes and cited answers. It runs on their own computer, on the AI plan they already have (Claude, ChatGPT, Gemini, Cursor, GitHub Copilot and more), on an API key pasted in the app, or on free models with no key. Free, licence MIT.
 
 Website: https://opensourcebook.app
 Repository: https://github.com/Mikiyas-Meles-Assefa/opensourcebook
 
 ## What is true today
 
-- The current version is 0.3.0. Release notes: https://github.com/Mikiyas-Meles-Assefa/opensourcebook/blob/main/docs/RELEASES.md
+- The current version is 0.3.1. Release notes: https://github.com/Mikiyas-Meles-Assefa/opensourcebook/blob/main/docs/RELEASES.md
 - Made and used on a Mac; the Mac desktop app works on Apple Silicon. Windows and Linux desktop builds are in beta: built, installed, started and stopped automatically on each release, but few people have used them yet.
 - Videos come in four styles: Whiteboard, Blueprint, Flat illustrated and Documentary.
 - Sources can be PDFs, slides, Word, Excel and older Office files, EPUB, web pages, YouTube and other video links, podcasts and RSS or Atom feeds, papers by DOI, arXiv id, BibTeX or Zotero link, GitHub repos and files, code and Jupyter notebooks, ZIP bundles, email (EML, MBOX), subtitles, LaTeX, RTF, OpenDocument, exported notes and chats, and scans and photos of notes (text read on the computer). A folder can be opened as a project and kept in sync. Every source opens in one reader.
-- The making is done by the coding agent the person already has: Claude Code, Codex, Antigravity, Cursor, GitHub Copilot or OpenCode. Used most with Claude Code and Codex.
-- No API key is needed on a plan. A key works through OpenCode: a provider connected in OpenCode runs everything.
+- The making is done by the coding agent the person already has: Claude Code, Codex, Antigravity, Cursor, GitHub Copilot, OpenCode, Gemini CLI, Qwen Code or Mistral Vibe. Used most with Claude Code and Codex. An agent not yet installed can be installed from the app's setup.
+- No API key is needed on a plan. A key works too: pasted in the app (OpenRouter, DeepSeek, OpenAI, Anthropic and more), or free models with no key.
+- A video can say the person's own script word for word. A plan's videos download as one zip.
+- The app's words are in English, French and Brazilian Portuguese. Usage statistics are sent only if the person says yes.
 - Every cite is checked word for word against the source.
 - The person's files and projects stay on their computer. Their agent still sends what it reads to its own provider.
 - A video's sound and audio need a voice: a key for a voice service, or Kokoro, a free voice installed on the computer (28 voices, Heart by default).
@@ -33,7 +35,7 @@ Or install with one line:
 - Mac or Linux: `curl -fsSL https://opensourcebook.app/install | sh`
 - Windows (PowerShell): `irm https://opensourcebook.app/install.ps1 | iex`
 - With Node 24 already installed: `npx opensourcebook`
-- Needed besides: one coding agent, installed and signed in the normal way. The install gets ffmpeg for videos and, if needed, a private Node 24.
+- Needed besides: one coding agent, installed and signed in the normal way, or an API key pasted in the app. The install gets ffmpeg for videos and, if needed, a private Node 24.
 
 ## Commands an agent can run
 

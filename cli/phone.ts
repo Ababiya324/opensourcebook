@@ -21,6 +21,8 @@
  *   POST   /launcher/voices/:id/install       installs it
  *   GET    /launcher/agents/:id/sign-in       how signing in to an agent from the setup screen is going
  *   POST   /launcher/agents/:id/sign-in       starts the agent's own sign-in, which opens the browser
+ *   GET    /launcher/agents/:id/install       how installing an agent is going, its install line, and whether it is found now
+ *   POST   /launcher/agents/:id/install       runs the agent's own install line, with the yes to it (cli/agent-install.ts)
  *   GET    /launcher/api-key                  the providers an API key can be for, which one is kept, and setting up what runs it (cli/apikey.ts)
  *   POST   /launcher/api-key                  { provider, key? }: keeps the key (never sent back) and sets up what runs it
  *   DELETE /launcher/api-key                  forgets the key
@@ -31,6 +33,7 @@
  *   GET    /launcher/updates                  this copy's version and what the last look for a newer one found (cli/updates.ts)
  *   POST   /launcher/updates/check            looks now; the answer says "checking" until the look is done
  *   POST   /launcher/updates/apply            updates and restarts Open Sourcebook (409 when it cannot, with why)
+ *   POST   /launcher/updates/auto/on|off      turns Check for updates automatically on or off (cli/update-settings.ts)
  *
  * The same control server lets this computer's browser in (opener.ts): the web app's proxy asks it whether a code
  * someone opened is one the launcher made, and `opensourcebook open` asks it for a new code.
@@ -50,6 +53,7 @@ import type { OpenCodes, RunKeys } from "./opener.ts";
 import type { SetupRow } from "./check.ts";
 import { keepOf, MAX_KEEP, type BackupSchedule } from "./backups.ts";
 import { UnknownAgent, type AgentSignIns } from "./signin.ts";
+import { NotConfirmed, type AgentInstalls } from "./agent-install.ts";
 import { BadKey, type ApiKeys } from "./apikey.ts";
 import type { VoiceInstalls } from "./voice.ts";
 import { CannotUpdate, type Updates } from "./updates.ts";
@@ -116,6 +120,8 @@ export interface PhoneOptions {
   voices?: VoiceInstalls;
   /** The agents' own sign-ins, which the setup screen's button starts (cli/signin.ts). */
   signIns?: AgentSignIns;
+  /** The agents' own install lines, which the setup screen's and Settings' button runs (cli/agent-install.ts). */
+  installs?: AgentInstalls;
   /** An API key the person pastes in, and setting up what runs it (cli/apikey.ts). */
   apiKeys?: ApiKeys;
   /** What this computer has and lacks, for first-time setup (cli/check.ts); read only. */
@@ -330,6 +336,28 @@ export class Phone {
           throw error;
         }
       }
+      // Installing an agent from the setup screen or Settings: where it stands, and a run of its own install line.
+      const install = /^\/launcher\/agents\/([a-z0-9-]{1,40})\/install$/.exec(path);
+      const installs = this.o.installs;
+      if (install && installs && (req.method === "GET" || req.method === "POST")) {
+        try {
+          if (req.method === "GET") return reply(200, await installs.state(install[1]!));
+          // The person's yes travels with the ask: `{ confirm: true, command }`, the exact line they were shown.
+          let yes: string | undefined;
+          try {
+            const body = JSON.parse((await readSmall(req, 4096)) ?? "") as { confirm?: unknown; command?: unknown };
+            if (body.confirm === true && typeof body.command === "string") yes = body.command;
+          } catch {
+            // No yes.
+          }
+          const answer = await installs.start(install[1]!, yes);
+          return reply(answer.state === "installing" ? 202 : 200, answer);
+        } catch (error) {
+          if (error instanceof UnknownAgent) return reply(404, { error: "not_found", message: error.message });
+          if (error instanceof NotConfirmed) return reply(400, { error: "not_confirmed", message: error.message });
+          throw error;
+        }
+      }
       // An API key pasted into the app: which provider it is for (never the key), keeping or forgetting it, and setting up what runs it.
       const apiKeys = this.o.apiKeys;
       if (apiKeys && path === "/launcher/api-key") {
@@ -369,6 +397,8 @@ export class Phone {
       const updates = this.o.updates;
       if (updates && path === "/launcher/updates" && req.method === "GET") return reply(200, updates.view());
       if (updates && path === "/launcher/updates/check" && req.method === "POST") return reply(202, updates.startCheck());
+      const auto = /^\/launcher\/updates\/auto\/(on|off)$/.exec(path);
+      if (updates && auto && req.method === "POST") return reply(200, updates.setAuto(auto[1] === "on"));
       if (updates && path === "/launcher/updates/apply" && req.method === "POST") {
         try {
           return reply(202, updates.apply());

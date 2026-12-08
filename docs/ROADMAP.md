@@ -1,6 +1,6 @@
 # Roadmap
 
-Where Open Sourcebook is going, release by release. Each line links to its issue, which has the details and the plan. ✅ done · 🟡 partly done · ⬜ not started. Updated 2026-12-06.
+Where Open Sourcebook is going, release by release. Each line links to its issue, which has the details and the plan. ✅ done · 🟡 partly done · ⬜ not started. Updated 2026-12-08.
 
 Want to help? Pick a ⬜ line whose issue has no one assigned, and say so on the issue.
 
@@ -79,17 +79,25 @@ All twelve steps are built (style worlds for 4 styles so far), each behind its o
 - ✅ All the app’s words in one English file, so anyone can translate it ([#153](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/pull/153), [how](TRANSLATING.md))
 - ✅ A docs page on how cite-checking works: what is checked, what happens when a cite fails, and what isn't checked ([#150](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/pull/150))
 - ✅ Docs answer the questions people asked, each with a heading to link to ([#158](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/pull/158))
+- ✅ Every agent gets its own shell, files and web in a video's folder, held by its own lock, with a Full access switch where nothing can hold it
+- ✅ An Install button for an agent that is not on your computer, running its own installer once you say yes ([#62](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/62), step 3)
+- ✅ Use my script: the video says your own words, word for word ([#164](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/164))
+- ✅ Download all of a plan's videos as one zip, and duplicate a project
+- ✅ Brazilian Portuguese, the first translation
+- ✅ French
+- ✅ Report this on every error, and usage statistics only if you say yes
+- ✅ Measured time and cost per minute of video for each agent and model ([time and cost](guide/time-and-cost.md))
 
 ## 0.3.x: Loose ends
 
 - ⬜ Make test videos and fix what they show, one round at a time, then compare with the old videos side by side
 - ⬜ Landscape videos ([#47](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/47))
-- 🟡 Setup with no terminal: Install button, the free voice by default, a guided voice key, ffmpeg included ([#62](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/62))
+- 🟡 Setup with no terminal: the Install button is done; the free voice by default, a guided voice key and ffmpeg included are next ([#62](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/62))
 - ⬜ Use Open Sourcebook from any app that supports MCP ([#63](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/63))
 - ⬜ Safer folder sync: ask before removing many files, a Trash, files that cloud drives keep online only
-- ⬜ Videos on every agent ([#8](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/8))
+- 🟡 Videos on every agent: each has the same tools now, and five have made a full video ([#8](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/8))
 - ⬜ Export flashcards to Anki
-- ⬜ Reddit links read only the title ([#90](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/90))
+- 🟡 Reddit links read only the title; the app now says so and suggests pasting the post ([#90](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/90))
 - ⬜ Windows and Linux out of beta ([#9](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/9), [#12](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/12))
 - ✅ Release notes for each version ([`docs/RELEASES.md`](RELEASES.md))
 - ⬜ Slack and Teams exports ([#96](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/96)); Evernote and Anki decks ([#97](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues/97))

@@ -26,6 +26,7 @@ export { segmentsOf } from "./beats.ts";
 import { renderStills } from "../pipeline/stages/scene.ts";
 import type { Scene, Theme } from "../engine/core/types.ts";
 import { checkScene, FIXED, withPauses, type Script } from "./script.ts";
+import { beatAgainstScript, wholeAgainstScript } from "./own-script.ts";
 import { buildScene, forStills, jpegBase64, lookAt, stillsFolder, stripOf, type SceneContext, type SceneTiming } from "./scene.ts";
 import type { VideoRequest } from "./request.ts";
 import type { Style } from "./styles.ts";
@@ -445,7 +446,8 @@ const writeBeat: Tool = {
     const base = was ? { narration: withPauses(was), cites: was.cites, visual: was.visual, onScreenText: was.onScreenText, emphasis: was.emphasis ?? [] } : {};
     if (typeof given.narration === "string") {
       const marked = parseKeywords(given.narration);
-      given.narration = marked.text;
+      // A key word's mark opened in one beat and closed in the next leaves one * in each: it is no word, so it goes.
+      given.narration = marked.text.replace(/\*/g, "");
       if (marked.keywords.length) {
         const prior = Array.isArray(given.emphasis) ? (given.emphasis as string[]) : (was?.emphasis ?? []);
         given.emphasis = [...new Set([...prior, ...marked.keywords.map((k) => k.text)])];
@@ -460,11 +462,14 @@ const writeBeat: Tool = {
     // The ids the writer sees (its beats') and the ones Open Sourcebook numbers the scenes by in the finished video (s1, s2, … in order).
     const beats = [...new Set([...script.scenes.map((s) => s.id), beatId, ...Array.from({ length: count }, (_, i) => `s${i + 1}`)])];
     const beat = checkScene({ ...base, ...given }, beatId, beatId, ctx.request.passages, ctx.request.limits, problems, notes, beats);
+    const after = typeof input.after === "string" ? input.after.trim() : "";
+    const at = was ? script.scenes.indexOf(was) : after === "start" ? 0 : after && script.scenes.some((s) => s.id === after) ? script.scenes.findIndex((s) => s.id === after) + 1 : script.scenes.length;
+    // The person's own script is said word for word: narration sent is its next piece, after the beats before it (src/own-script.ts); finish checks the whole.
+    const notTheScript = ctx.request.script && given.narration !== undefined ? beatAgainstScript(ctx.request.script, script.scenes.slice(0, at).map((s) => s.narration), beat.narration) : undefined;
+    if (notTheScript) problems.push(`${beatId}: ${notTheScript}`);
     if (problems.length) return fail(`${beatId} was not taken. Fix these and send it again:\n- ${problems.join("\n- ")}`);
-    if (was) script.scenes[script.scenes.indexOf(was)] = beat;
+    if (was) script.scenes[at] = beat;
     else {
-      const after = typeof input.after === "string" ? input.after.trim() : "";
-      const at = after === "start" ? 0 : after && script.scenes.some((s) => s.id === after) ? script.scenes.findIndex((s) => s.id === after) + 1 : script.scenes.length;
       script.scenes.splice(at, 0, beat);
       delete ctx.draft.sceneCount;
     }
@@ -706,7 +711,8 @@ function videoSoFar(ctx: ToolContext): string {
   const script = ctx.draft.script!;
   const total = script.scenes.reduce((sum, x) => sum + (ctx.draft.timings[x.id]?.timing.seconds ?? 0), 0);
   const words = script.scenes.reduce((n, x) => n + (ctx.draft.timings[x.id]?.timing.words.length ?? 0), 0);
-  const target = ctx.request.targetSeconds;
+  // The person's own script sets the length: no length asked for is weighed against it.
+  const target = ctx.request.script ? undefined : ctx.request.targetSeconds;
   const state = (id: string) => {
     const d = ctx.draft.scenes[id];
     if (!d?.source) return " (no picture)";
@@ -828,7 +834,7 @@ async function settled(folder: string, ms: number): Promise<boolean> {
 
 /** What a finished render says: the video's length, where each beat is, the voice, the sound, and whether it is current. */
 function aboutCut(ctx: ToolContext, cut: Cut): string {
-  const target = ctx.request.targetSeconds;
+  const target = ctx.request.script ? undefined : ctx.request.targetSeconds;
   const spoken = cut.spans.length ? cut.spans.at(-1)!.endMs / 1000 : 0;
   return [
     `Cut ${cut.number}: ${(cut.durationMs / 1000).toFixed(1)} s with the end card, ${spoken.toFixed(1)} s spoken. Rendered in ${Math.round(cut.renderMs / 1000)} s.${target ? ` ${lengthNote(spoken, target, cut.words.length)}` : ""}`,
@@ -1112,7 +1118,8 @@ const finish: Tool = {
   inputSchema: { type: "object", properties: { note: { type: "string", description: "Anything the person should know, in one or two sentences." } } },
   async run(input, ctx) {
     // What Open Sourcebook would hold against the video at the end is said here, while the agent can still fix it.
-    const why = [...(await notReady(ctx)), ...(ctx.draft.script && !ctx.draft.script.idea.trim() ? ["the video has no idea yet: say in a sentence what the viewer understands by the end, with about_video (idea)."] : [])];
+    const notTheScript = ctx.request.script ? wholeAgainstScript(ctx.request.script, ctx.draft.script?.scenes ?? []) : undefined;
+    const why = [...(await notReady(ctx)), ...(ctx.draft.script && !ctx.draft.script.idea.trim() ? ["the video has no idea yet: say in a sentence what the viewer understands by the end, with about_video (idea)."] : []), ...(notTheScript ? [notTheScript] : [])];
     if (why.length) return fail(`Not yet:\n- ${why.join("\n- ")}`);
     await settled(ctx.folder, 75_000);
     // Once a video, and only when Open Sourcebook's own record shows a step skipped: the facts, phone frames and findings if a cut exists, and the video not yet handed over.

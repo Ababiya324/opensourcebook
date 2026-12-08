@@ -12,12 +12,18 @@ A source is anything you bring in for Open Sourcebook to read: a file, a link, a
 - **Code**: GitHub repositories, code files and notebooks.
 - **More**: feeds, email, and exported notes and chats.
 
+When a link's page comes back as not found or with a server error, Open Sourcebook asks **Use it anyway?** before adding it. A page where only a little text could be read says so, and a Reddit post that only lets its title be read suggests pasting the post's text instead.
+
 Some kinds need a tool on your computer: video from other sites, recordings to turn into text, scans on a computer that is not a Mac, and pages built by scripts. When one is missing, Open Sourcebook says what to install ([What is rough](../LIMITS.md#what-it-is-not-and-what-is-rough)).
 
 ## Two ways to add them
 
 - **Pick sources.** When you make a project, or later in it, add files, links or pasted text from anywhere.
 - **Open a folder.** Make a project from a folder on your computer. Its files are the project's sources, read where they are, and while Open Sourcebook runs it notices files you add, change or remove.
+
+## The same sources in another project
+
+A project's menu, on Home or in the project, has **Duplicate…**. It makes "<name> (copy)" with the same sources, and its chats too if you tick **Also copy the chats**. The original stays as it was.
 
 ## Reading a source
 

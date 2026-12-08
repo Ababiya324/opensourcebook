@@ -32,6 +32,7 @@ import { reviewScope, timeBucket, usableTiming } from "./timing";
 import type { StudioRepositories } from "./repositories";
 import type { Project, Settings } from "./repositories/projects";
 import { folderName, joinPath, type LocalFiles } from "../local-files";
+import { MADE_ON_KEY } from "../usage-stats";
 import type {
   EngineCheckpoint,
   EngineContext,
@@ -42,6 +43,7 @@ import type {
   NodeSource,
   PriorOutput,
   SourceLocator,
+  ReviewAfterOf,
   SceneRemakeOf,
   ValidationReport,
 } from "./types";
@@ -61,6 +63,8 @@ export interface OutputJobInput {
   contextText?: string;
   /** A remake of one scene of a made output, the rest of it kept (`EngineContext.remakeOf`). */
   remakeOf?: SceneRemakeOf;
+  /** A review of a made output, asked for once it was finished (`EngineContext.reviewOf`). */
+  reviewOf?: ReviewAfterOf;
 }
 
 export interface OutputRunnerOptions {
@@ -101,6 +105,7 @@ export class OutputJobRunner implements JobRunner {
     if (written) {
       const of = parseOutputJobInput(job.input);
       if (typeof of !== "string" && of.remakeOf) await this.retireRemade(job, of.remakeOf.outputId, written.id);
+      if (typeof of !== "string" && of.reviewOf) await this.showReviewed(job, of.reviewOf.outputId, written.id);
       return { outputId: written.id };
     }
 
@@ -146,6 +151,7 @@ export class OutputJobRunner implements JobRunner {
       inputs: input.inputs ?? [],
       ...(input.budgetUSD !== undefined ? { budgetUSD: input.budgetUSD } : {}),
       ...(input.remakeOf ? { remakeOf: input.remakeOf } : {}),
+      ...(input.reviewOf ? { reviewOf: input.reviewOf } : {}),
       services: {
         assets: this.options.assets,
         usage,
@@ -236,9 +242,14 @@ export class OutputJobRunner implements JobRunner {
     });
     await run.saveState("outputId", output.id);
     if (input.remakeOf) await this.retireRemade(job, input.remakeOf.outputId, output.id);
+    if (input.reviewOf) await this.showReviewed(job, input.reviewOf.outputId, output.id);
     // What the maker keeps to find its work again (a remake of one scene reads it), once the pieces below are spent.
     if (result.output.keep && Object.keys(result.output.keep).length > 0) await run.saveState(KEPT_KEY, result.output.keep);
-    await this.recordTiming(job.ownerId, job.id, definition.descriptor, parsed.settings, result.output.timing);
+    // A review's time is the review's alone, not a making of the whole thing: it is not kept as one.
+    if (!input.reviewOf) await this.recordTiming(job.ownerId, job.id, definition.descriptor, parsed.settings, result.output.timing);
+    // The agent and model it was made on, as the maker said, for usage statistics (usage-stats.ts) when they are shared.
+    const timing = result.output.timing;
+    if (timing?.agent) await run.saveState(MADE_ON_KEY, { agent: timing.agent, ...(timing.model ? { model: timing.model } : {}) });
     // The output row holds the work now; the pieces kept for a retry are spent.
     await run.saveState(CHECKPOINTS_KEY, null);
     return { outputId: output.id };
@@ -252,6 +263,19 @@ export class OutputJobRunner implements JobRunner {
    * Only the old output of this same item and owner is retired, and doing
    * it again changes nothing.
    */
+  /**
+   * The reviewed output is the one the item shows, the one before it kept beside it (the person may keep either): a
+   * done tick or a result that named the one before names the reviewed one.
+   */
+  private async showReviewed(job: { ownerId: string; nodeId?: string }, oldId: string, newId: string): Promise<void> {
+    const { repos } = this.options;
+    if (!job.nodeId || oldId === newId) return;
+    const old = await repos.outputs.get(oldId);
+    if (!old || old.ownerId !== job.ownerId || old.nodeId !== job.nodeId) return;
+    const result = await repos.results.get(job.nodeId);
+    if (result?.outputId === old.id) await repos.results.set(job.nodeId, { outputId: newId });
+  }
+
   private async retireRemade(job: { ownerId: string; nodeId?: string }, oldId: string, newId: string): Promise<void> {
     const { repos } = this.options;
     if (!job.nodeId || oldId === newId) return;
@@ -436,6 +460,20 @@ export function parseOutputJobInput(raw: JsonObject): OutputJobInput | string {
     ...(Array.isArray(raw.inputs) ? { inputs: raw.inputs as unknown as NodeInput[] } : {}),
     ...(typeof raw.budgetUSD === "number" ? { budgetUSD: raw.budgetUSD } : {}),
     ...(readRemakeOf(raw.remakeOf) ? { remakeOf: readRemakeOf(raw.remakeOf)! } : {}),
+    ...(readReviewOf(raw.reviewOf) ? { reviewOf: readReviewOf(raw.reviewOf)! } : {}),
+  };
+}
+
+/** A job's `reviewOf`, when it is one: the output, with the person's note, their reviewer and what made it when given. */
+export function readReviewOf(raw: unknown): ReviewAfterOf | undefined {
+  if (!isRecord(raw) || typeof raw.outputId !== "string" || !raw.outputId) return undefined;
+  const reviewer = isRecord(raw.reviewer) && typeof raw.reviewer.agent === "string" && raw.reviewer.agent ? raw.reviewer : undefined;
+  return {
+    outputId: raw.outputId,
+    ...(typeof raw.note === "string" && raw.note.trim() ? { note: raw.note } : {}),
+    ...(reviewer ? { reviewer: { agent: reviewer.agent as string, ...(typeof reviewer.model === "string" && reviewer.model ? { model: reviewer.model } : {}), ...(typeof reviewer.effort === "string" && reviewer.effort ? { effort: reviewer.effort } : {}) } } : {}),
+    ...(typeof raw.madeBy === "string" && raw.madeBy ? { madeBy: raw.madeBy } : {}),
+    ...(isRecord(raw.kept) ? { kept: raw.kept as Record<string, JsonValue> } : {}),
   };
 }
 

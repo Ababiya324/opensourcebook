@@ -37,4 +37,26 @@ describe("strings", () => {
       }
     }
   });
+
+  it("offers Brazilian Portuguese and French", () => {
+    expect(pickLanguage(null, ["pt-BR"])).toBe("pt-BR");
+    expect(pickLanguage(null, ["fr-FR"])).toBe("fr");
+  });
+
+  it("gives every translation only keys English has, with the same {placeholders} and no long dashes", () => {
+    const english = en as Record<string, Record<string, string>>;
+    const holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join();
+    for (const [code, { strings }] of Object.entries(LANGUAGES)) {
+      if (code === "en") continue;
+      for (const [section, words] of Object.entries(strings as Record<string, Record<string, string>>)) {
+        for (const [name, value] of Object.entries(words)) {
+          const key = `${code} ${section}.${name}`;
+          expect(english[section]?.[name], key).toBeTypeOf("string");
+          expect(value.length, key).toBeGreaterThan(0);
+          expect(holes(value), key).toBe(holes(english[section]![name]!));
+          expect(value, key).not.toMatch(/[\u2013\u2014]/);
+        }
+      }
+    }
+  });
 });

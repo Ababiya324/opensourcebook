@@ -85,7 +85,7 @@ function roleTime(times: LoadedTimes, format: FormatDescriptor, settings: JsonOb
 /**
  * Who makes and reviews an item, read the way the make sheet reads it
  * (make/madeBy.ts), and the times each took here before for its exact pick
- * and length. A reviewer left open with no default reviews with the maker's pick.
+ * and length. A reviewer left open with no default is off.
  */
 export function itemMaker(item: Pick<Item, "type" | "settings">, formats: readonly FormatDescriptor[], providers: readonly Provider[], picks: Record<string, AgentPick> | undefined, times: LoadedTimes): ItemMaker {
   const format = findFormat(formats, item.type);
@@ -94,7 +94,7 @@ export function itemMaker(item: Pick<Item, "type" | "settings">, formats: readon
   let reviewer: MakerPick | null = null;
   if (agentField(format, "reviewer")) {
     const r = rowPick(format, item.settings, "reviewer", picks);
-    reviewer = r.from === "none" ? (maker ?? null) : r.pick;
+    reviewer = r.pick;
   }
   const parts = [roleTime(times, format, item.settings, maker, providers, "maker")];
   if (reviewer) parts.push(roleTime(times, format, item.settings, reviewer, providers, "reviewer"));

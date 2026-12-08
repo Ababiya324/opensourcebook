@@ -6,6 +6,7 @@
  *   GET  /launcher/updates          what this copy is and what the last check found
  *   POST /launcher/updates/check    looks now; the answer says "checking" until it is done
  *   POST /launcher/updates/apply    updates and restarts Open Sourcebook, in a process of its own
+ *   POST /launcher/updates/auto/on|off   Check for updates automatically (cli/update-settings.ts)
  *
  * How a copy looks and moves depends on how it was put on this computer:
  *
@@ -26,13 +27,15 @@
  * Sourcebook again as it was when nothing is running.
  *
  * The check in the background runs a minute after the start and then every six hours, says nothing when it cannot
- * reach the internet, and is off with OPENSOURCEBOOK_UPDATE_CHECK=0 (the button in Settings still looks).
+ * reach the internet, and is off with OPENSOURCEBOOK_UPDATE_CHECK=0 or while Check for updates automatically is off in
+ * Settings (the button in Settings still looks).
  */
 import { spawn } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { findLauncher } from "./record.ts";
 import { writePrivate } from "./secrets.ts";
+import { autoCheckOn, setAutoCheck } from "./update-settings.ts";
 import { gitIn, locate, lsRemote, newerFrom, parseChanges, Refusal, safeUrl, versionOf, type Change } from "./update.ts";
 
 export type CopyKind = "clone" | "install" | "desktop" | "other";
@@ -67,6 +70,8 @@ export interface UpdateView {
   blocked?: string;
   /** The last "Update and restart", when it did not finish. */
   run?: { state: "running" | "failed"; at: string; message?: string };
+  /** "Check for updates automatically": whether the look in the background runs (cli/update-settings.ts). */
+  auto?: boolean;
 }
 
 export const UPDATE_RUN_FILE = "update.json";
@@ -322,7 +327,7 @@ export class Updates {
 
   view(): UpdateView {
     const version = ownVersion(this.o.root);
-    const base = { kind: this.kind, version, current: this.current() };
+    const base = { kind: this.kind, version, current: this.current(), auto: autoCheckOn(this.o.home) };
     if (this.kind === "desktop") return { ...base, state: "idle", canUpdate: false, message: "The desktop app keeps Open Sourcebook up to date: it looks for a new version by itself and says so at the top right of its window." };
     if (this.kind === "other") return { ...base, state: "idle", canUpdate: false, message: "This copy of Open Sourcebook is not a git clone and not the one-line install, so it cannot update itself. Install it with the one-line install or the desktop app (your projects stay where they are), and that copy keeps itself up to date." };
     const run = this.lastRun();
@@ -411,11 +416,23 @@ export class Updates {
     return this.view();
   }
 
-  /** The look in the background: a minute after the start, then every six hours; off with OPENSOURCEBOOK_UPDATE_CHECK=0. */
+  /** Check for updates automatically, on or off; it holds from the next turn of the look in the background. */
+  setAuto(on: boolean): UpdateView {
+    setAutoCheck(this.o.home, on);
+    return this.view();
+  }
+
+  /**
+   * The look in the background: a minute after the start, then every six hours; off with OPENSOURCEBOOK_UPDATE_CHECK=0,
+   * and skipped while Check for updates automatically is off (read at each turn, so the switch needs no restart).
+   */
   watch(): void {
     if (this.kind === "desktop" || this.kind === "other" || this.env.OPENSOURCEBOOK_UPDATE_CHECK === "0") return;
     const next = (ms: number) => {
-      this.timer = setTimeout(() => void this.check({ quiet: true }).finally(() => next(EVERY_MS)), ms);
+      this.timer = setTimeout(() => {
+        if (!autoCheckOn(this.o.home)) return next(EVERY_MS);
+        void this.check({ quiet: true }).finally(() => next(EVERY_MS));
+      }, ms);
       this.timer.unref();
     };
     next(FIRST_CHECK_MS);

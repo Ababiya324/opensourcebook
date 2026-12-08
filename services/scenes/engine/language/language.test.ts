@@ -339,6 +339,20 @@ test("nothing a program returns can reach outside the video", async () => {
   assert.match(await bad(hijack(`{ id: "x", kind: "text", props: { text: "a", __proto__x: 1 } }`)), /not allowed/);
 });
 
+test("a property a part does not read, and a shape helper given an id, are refused with the form that works", async () => {
+  const run = (body: string) => `program p\n${body}\nend\n@0\nrun p p1 w=600 h=600\n`;
+  // Before, each of these was dropped without a word and the part showed nothing of it, or did not show at all.
+  assert.match(await bad(run(`text("t", { text: "hi", size: 40, fill: "accent" });`)), /a text has no property "fill".*color: "accent"/);
+  assert.match(await bad(run(`path("d", { points: circle(0, 0, 20), fill: "accent", scale: 0.001 });`)), /a path has no property "scale".*scaleX and scaleY/);
+  assert.match(await bad(run(`path("d", { points: circle(0, 0, 20), color: "accent" });`)), /a path has no property "color".*fill: "accent"/);
+  assert.match(await bad(run(`const id = path("d", { points: circle(0, 0, 20), fill: "accent" }); key(id, "scale", T0, 1);`)), /key\(\) on d: a path has no property "scale"/);
+  assert.match(await bad(run(`path("d", { points: [0, 0, 10, 10], stroke: "ink", wobble: 2 });`)), /a path has no property "wobble".*takes x, y, .*points, smooth, closed, fill, stroke/);
+  assert.match(await bad(run(`circle("c", { x: 10, y: 10, r: 20, fill: "accent" });`)), /circle\(\) gives a list of points and draws nothing by itself.*path\("id", \{ points: circle\(cx, cy, r\), closed: true, fill: "accent" \}\)/);
+  assert.match(await bad(run(`path("a", { points: arc("a", { r: 20 }), stroke: "ink" });`)), /arc\(\) gives a list of points.*arc\(cx, cy, r, from, to\), stroke: "ink"/);
+  // Everything a part really reads still passes, including the shared looks.
+  await ok(run(`const g = group("g", { x: 300, y: 300, rotate: 10, opacity: 0.9, glow: 4 });\npath("d", { parent: g, points: circle(0, 0, 40), closed: true, fill: "accent", stroke: "ink", strokeWidth: 4, fillOpacity: 0.8, trimEnd: 1, shadowY: 3 });\ntext("t", { parent: g, text: "hi", size: 40, color: "ink", weight: 700, anchor: "middle", tracking: 1 });\nkey("d", "scaleX", T0, 0.5); key("d", "scaleY", T0, 0.5); key("t", "opacity", T0, 1);`));
+});
+
 test("the same document always gives the same scene", async () => {
   const src = `${orbit}@0\nrun orbit o1\n`;
   assert.equal(JSON.stringify(await ok(src)), JSON.stringify(await ok(src)));

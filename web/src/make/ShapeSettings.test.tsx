@@ -186,3 +186,27 @@ test("two short fields share a row and wide ones take the whole row, by each fie
   for (const short of ["Questions", "Difficulty", "Pass mark", "Time limit"]) expect(field(short)).not.toHaveClass("wide");
   expect(field("Question kinds")).toHaveClass("wide");
 });
+
+test("Use my script opens a tall box for the person's own words, and closing it hides the box again", async () => {
+  const scripted: FormatDescriptor = {
+    ...video,
+    settings: [
+      { key: "useScript", label: "Use my script", kind: "toggle", help: "The video says your own words. Off: your agent writes them." },
+      { key: "script", label: "Your script", kind: "text", maxLength: 30000, help: "Paste what the video should say, word for word.", showWhen: { key: "useScript", in: ["true"] } },
+    ],
+    defaults: {},
+  };
+  const seen = vi.fn();
+  renderWithEngine(<Harness format={scripted} seen={seen} />);
+  expect(screen.queryByText("Your script")).toBeNull();
+  const toggle = screen.getByRole("group", { name: "Use my script" });
+  await userEvent.click(within(toggle).getByRole("button", { name: "On" }));
+  expect(seen).toHaveBeenLastCalledWith({ useScript: true });
+  const box = screen.getByRole("textbox", { name: "Your script" });
+  expect(box).toHaveAttribute("rows", "8");
+  expect(screen.getByText("Paste what the video should say, word for word.")).toBeInTheDocument();
+  await userEvent.type(box, "Hi.");
+  expect(seen).toHaveBeenLastCalledWith({ useScript: true, script: "Hi." });
+  await userEvent.click(within(toggle).getByRole("button", { name: "Off" }));
+  expect(screen.queryByRole("textbox", { name: "Your script" })).toBeNull();
+});

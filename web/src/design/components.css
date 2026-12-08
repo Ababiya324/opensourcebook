@@ -139,6 +139,10 @@ h2 { margin: 0; font-size: var(--fs-body); line-height: var(--lh-body); letter-s
 .notice.error { background: var(--dangerSoft); color: var(--danger); }
 .notice.warn { background: var(--accentSoft); color: var(--accentText); }
 .notice ul { margin: var(--space-4) 0 0; padding-left: var(--space-16); }
+.notice .report-this { display: block; margin-top: var(--space-4); }
+.notice .report-this-box { margin-top: var(--space-8); color: var(--text); }
+.notice .report-this-box pre { white-space: pre-wrap; margin: var(--space-4) 0; padding: var(--space-8); border: 1px solid var(--border); border-radius: var(--r-8); font-size: var(--fs-label); }
+.notice .report-this-box .acts { display: flex; gap: var(--space-8); }
 .loading { color: var(--muted); font-size: var(--fs-caption); line-height: var(--lh-caption); padding: var(--space-16) 0; animation: appear var(--dur-standard) var(--ease-out) 150ms both; }
 @keyframes appear { from { opacity: 0; } }
 .loadfail { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
