@@ -4,8 +4,10 @@ import type { Project } from "../api/types";
 /**
  * The finished example projects kept in the repo's `examples/` folder
  * (docs/STRUCTURE.md): each folder holds `project.json`, a project bundle
- * the engine wrote out (`GET /v1/projects/:id/export`). Nothing here names
- * one: the list is whatever folders are there, in folder-name order.
+ * the engine wrote out (`GET /v1/projects/:id/export`), and beside it the
+ * files its bundle names (a video, an audio, a PDF), handed in with it when
+ * it is opened so they play with no download. Nothing here names one: the
+ * list is whatever folders are there, in folder-name order.
  */
 export interface Example {
   /** The folder's name. */
@@ -23,11 +25,15 @@ export interface ExampleBundle {
   sources: Array<{ key: string; title?: string }>;
   chats: Array<{ key: string; title?: string; messages: Array<{ role: string }> }>;
   plans?: Array<{ items: Array<{ type: string; title: string; output?: unknown }> }>;
+  /** The files kept beside the bundle, by the name each has in the folder. */
+  files?: Array<{ asset: string; name: string; contentType: string }>;
 }
 
-const files = import.meta.glob<ExampleBundle>("../../../examples/*/project.json", { import: "default" });
+const bundles = import.meta.glob<ExampleBundle>("../../../examples/*/project.json", { import: "default" });
+/** Every other file in an example's folder, as the address the app serves it at. */
+const kept = import.meta.glob<string>(["../../../examples/*/*", "!../../../examples/*/*.json", "!../../../examples/*/*.md"], { query: "?url", import: "default" });
 
-export const EXAMPLES: Example[] = Object.entries(files)
+export const EXAMPLES: Example[] = Object.entries(bundles)
   .map(([path, load]) => ({ name: path.split("/").at(-2)!, load }))
   .sort((a, b) => a.name.localeCompare(b.name));
 
@@ -52,5 +58,28 @@ export async function openExample(client: ApiClient, example: Example): Promise<
     if (opened.archivedAt) return client.unarchiveProject(opened.id);
     return opened;
   }
-  return client.importProject(await example.load(), example.name);
+  const bundle = await example.load();
+  return client.importProject(bundle, example.name, await exampleFiles(example.name, bundle));
+}
+
+/** The files an example's bundle names, read from its folder, each as base64 by its id. */
+async function exampleFiles(name: string, bundle: ExampleBundle): Promise<Record<string, string> | undefined> {
+  if (!bundle.files?.length) return undefined;
+  const files: Record<string, string> = {};
+  for (const file of bundle.files) {
+    const url = kept[`../../../examples/${name}/${file.name}`];
+    if (!url) continue;
+    // A file that cannot be read is left out: the engine opens the example without the made thing that uses it.
+    const response = await fetch(await url()).catch(() => undefined);
+    if (!response?.ok) continue;
+    files[file.asset] = base64Of(await response.arrayBuffer());
+  }
+  return files;
+}
+
+function base64Of(bytes: ArrayBuffer): string {
+  const view = new Uint8Array(bytes);
+  let binary = "";
+  for (let at = 0; at < view.length; at += 0x8000) binary += String.fromCharCode(...view.subarray(at, at + 0x8000));
+  return btoa(binary);
 }

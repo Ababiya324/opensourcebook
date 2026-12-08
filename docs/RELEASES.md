@@ -6,7 +6,9 @@ A version is the `version` in the root `package.json`. Tag it as `v` and that nu
 
 ## Unreleased
 
-Nothing yet. What lands on main after 0.3.1 goes here, one line each, and moves into the next version's notes when it is tagged.
+What lands on main after 0.3.1 goes here, one line each, and moves into the next version's notes when it is tagged.
+
+- The example on Home is a finished project on how the eye sees colour: three sources of three kinds, a video, a quiz, flashcards and audio that play with nothing downloaded, and chats to read or carry on with your own agent.
 
 ## 0.3.1
 

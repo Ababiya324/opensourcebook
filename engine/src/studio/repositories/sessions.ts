@@ -116,6 +116,11 @@ export class SessionRepository {
     return this.get(id);
   }
 
+  /** Sets when the chat was last used, which orders a project's chats (a project bundle's chats keep their order, studio/bundle.ts). */
+  async setUsedAt(id: string, at: string): Promise<void> {
+    await run(this.ctx.db, "UPDATE sessions SET updated_at = ? WHERE id = ?", at, id);
+  }
+
   /** Deletes the chat and its messages (0004 foreign keys). Plans it made keep going, with no chat. */
   async delete(id: string): Promise<void> {
     await run(this.ctx.db, "DELETE FROM sessions WHERE id = ?", id);

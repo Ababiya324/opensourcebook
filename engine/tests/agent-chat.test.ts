@@ -7,6 +7,8 @@
  * card, and the failures (connector down, agent missing, stopped, timed
  * out) are plain replies that release the chat.
  */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createDefaultSkills } from "../src/chat/default-skills";
 import { handleRequest } from "../src/index";
@@ -579,5 +581,23 @@ describe("a chat's title", () => {
     // A command with nothing after it leaves the chat untitled until a message asks something.
     const bare = (await t.call(`/v1/projects/${t.project.id}/chats`, "POST", {})).body.chat;
     expect((await t.call(`/v1/chats/${bare.id}/messages`, "POST", { text: "/teachback" })).body.chat.title).toBeUndefined();
+  });
+});
+
+describe("a chat of the example kept in the repo, continued", () => {
+  it("is answered by the agent this person has, not the one that made the example", async () => {
+    // Only Codex here: the example was made with Claude Code, which this person does not have.
+    const status = { agent: "codex", agents: [{ id: "codex", label: "Codex", installed: true, signedIn: true, version: "1.0.0" }] };
+    const t = await setup(fakeConnector({ status }), { agent: "codex" });
+    const folder = join(__dirname, "../../examples/eye-colour");
+    const bundle = JSON.parse(readFileSync(join(folder, "project.json"), "utf8"));
+    const imported = await t.call("/v1/projects/import", "POST", { bundle, example: "eye-colour" });
+    expect(imported.status).toBe(201);
+    const { chats } = (await t.call(`/v1/projects/${imported.body.project.id}/chats`)).body;
+    for (const chat of chats) expect(chat.agent).toBeUndefined();
+    const asked = await t.call(`/v1/chats/${chats[1].id}/messages`, "POST", { text: "and is there a test for it?" });
+    expect(asked.status).toBe(200);
+    expect(asked.body.messages.at(-1)).toMatchObject({ role: "assistant", state: "running", agent: "codex" });
+    expect(t.connector.started).toHaveLength(1);
   });
 });

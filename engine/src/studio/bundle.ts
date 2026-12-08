@@ -6,9 +6,14 @@
  *
  * Nothing is taken on trust when a bundle comes in. Every cite is looked up
  * again, word for word, in the sources the bundle brings, and one whose
- * quote is not there is dropped. Made things that point at files the
- * bundle does not carry (a video's file) are left out.
+ * quote is not there is dropped. A made thing whose files (a video's, an
+ * audio's) are named in the bundle's `files` travels with them: the files
+ * are kept beside the bundle and handed in with it on import. Made things
+ * that point at files that do not come with it are left out.
  */
+import { assetIdsIn } from "../assets";
+import { AGENT_KEY, EFFORT_KEY, REVIEWER_KEY, REVIEW_EFFORT_KEY, REVIEW_OFF } from "../engines/agent-fields";
+import { sha256Hex } from "../net";
 import { isDay } from "./days";
 import { quoteInPassage } from "../sources/passages";
 import { isFormatId, type Citation, type JsonValue, type SourceChunk } from "./types";
@@ -21,9 +26,14 @@ export const BUNDLE_VERSION = 1;
 export interface BundleSource {
   /** How chats, items and made things in the bundle name this source. */
   key: string;
+  /** What it was read from (`web`, `youtube`, `pdf`, `text`…); it comes back as its text, shown as that kind. */
   kind: string;
   title?: string;
   text: string;
+  /** The link it was read from, such as a YouTube video's. */
+  url?: string;
+  /** Its own file (a PDF), as the asset id of a file in the bundle's `files`, so a cite can open it at its page. */
+  file?: string;
 }
 
 /** A cite inside a bundle: a source by its key and the words it quotes. */
@@ -77,6 +87,8 @@ export interface BundlePlan {
   chat?: string;
   title?: string;
   status: string;
+  /** One thing made on its own (a make sheet, the Studio), not a plan the person looked over. */
+  direct?: boolean;
   stages?: Array<{ level: number; label: string }>;
   /** The days stages are meant for (migrations/0017), YYYY-MM-DD. */
   days?: Array<{ level: number; dueOn: string }>;
@@ -91,19 +103,41 @@ export interface ProjectBundle {
   sources: BundleSource[];
   chats: BundleChat[];
   plans?: BundlePlan[];
+  /** The stored files its made things play or show, each kept beside the bundle under `name`. */
+  files?: BundleFile[];
+}
+
+/** A stored file a made thing in the bundle names as `/v1/assets/<asset>`. */
+export interface BundleFile {
+  /** The file's id: the SHA-256 of its bytes, so the same file has the same id in every engine. */
+  asset: string;
+  /** Its file name beside the bundle, such as `video-1.mp4`. */
+  name: string;
+  contentType: string;
+}
+
+/** The engine's stored files, as far as a bundle needs them: a file's type, or undefined when it is not kept here. */
+export interface StoredFiles {
+  contentType(asset: string): Promise<string | undefined>;
+  /** A source's own uploaded file, by its upload id. */
+  upload?(uploadId: string): Promise<{ bytes: ArrayBuffer; contentType: string } | undefined>;
 }
 
 export class BundleError extends Error {}
 
-/** Payload text that points at a stored file this engine serves: such a file is not in the bundle. */
-const STORED_FILE = /\/v1\/assets\//;
+/** Whether every stored file a made thing names is kept here. */
+async function filesKept(payload: JsonValue, stored: StoredFiles | undefined): Promise<boolean> {
+  for (const asset of assetIdsIn(JSON.stringify(payload))) if (!(await stored?.contentType(asset))) return false;
+  return true;
+}
 
 // ---------------------------------------------------------------- export
 
-export async function exportProject(repos: StudioRepositories, projectId: string): Promise<ProjectBundle> {
+export async function exportProject(repos: StudioRepositories, projectId: string, stored?: StoredFiles): Promise<ProjectBundle> {
   const project = await repos.projects.get(projectId);
   if (!project) throw new BundleError("Project not found");
 
+  const files: BundleFile[] = [];
   const sources: BundleSource[] = [];
   const sourceKey = new Map<string, string>();
   const chunkText = new Map<string, string>();
@@ -113,7 +147,13 @@ export async function exportProject(repos: StudioRepositories, projectId: string
     if (!text?.trim()) continue;
     const key = `s${sources.length + 1}`;
     sourceKey.set(source.id, key);
-    sources.push({ key, kind: "text", title: source.title, text });
+    const own = source.uploadId ? await stored?.upload?.(source.uploadId) : undefined;
+    let file: string | undefined;
+    if (own) {
+      file = await sha256Hex(own.bytes);
+      if (!files.some((f) => f.asset === file)) files.push({ asset: file, name: `source-${sources.length + 1}.${extensionOf(own.contentType)}`, contentType: own.contentType });
+    }
+    sources.push({ key, kind: source.kind, title: source.title, text, ...(source.url ? { url: source.url } : {}), ...(file ? { file } : {}) });
     for (const chunk of await repos.sources.listChunks(source.contentHash)) chunkText.set(chunk.id, chunk.text);
   }
   const cite = (c: Citation): BundleCite | undefined => {
@@ -145,6 +185,21 @@ export async function exportProject(repos: StudioRepositories, projectId: string
     chats.push({ key, ...(chat.title ? { title: chat.title } : {}), messages });
   }
 
+  /** Names a made thing's stored files for the bundle; false when one of them is not kept here, so it cannot travel. */
+  const carry = async (type: string, payload: JsonValue): Promise<boolean> => {
+    const found: BundleFile[] = [];
+    for (const asset of assetIdsIn(JSON.stringify(payload))) {
+      const already = files.find((f) => f.asset === asset);
+      if (already) continue;
+      const contentType = await stored?.contentType(asset);
+      if (!contentType) return false;
+      const n = files.filter((f) => f.name.startsWith(`${type}-`)).length + found.length + 1;
+      found.push({ asset, name: `${type}-${n}.${extensionOf(contentType)}`, contentType });
+    }
+    files.push(...found);
+    return true;
+  };
+
   const bundlePlans: BundlePlan[] = [];
   for (const plan of plans) {
     const nodes = await repos.plans.listNodes(plan.id);
@@ -154,13 +209,13 @@ export async function exportProject(repos: StudioRepositories, projectId: string
       const used = (await repos.plans.listNodeSources(node.id)).flatMap((s) => sourceKey.get(s.sourceId) ?? []);
       const made = await repos.outputs.latestForNode(node.id);
       const output: BundleOutput | undefined =
-        made && !STORED_FILE.test(JSON.stringify(made.payload))
+        made && (await carry(made.type, made.payload))
           ? {
               type: made.type,
               schemaVersion: made.schemaVersion,
               title: made.title,
               ...(made.summary ? { summary: made.summary } : {}),
-              payload: made.payload,
+              payload: citesOut(made.payload, sourceKey),
               citations: made.citations.flatMap((c) => cite(c) ?? []),
               sources: made.sources.flatMap((s) => sourceKey.get(s.sourceId) ?? []),
             }
@@ -173,7 +228,7 @@ export async function exportProject(repos: StudioRepositories, projectId: string
         type: node.type,
         title: node.title,
         ...(node.prompt ? { prompt: node.prompt } : {}),
-        ...(Object.keys(node.settings).length ? { settings: node.settings } : {}),
+        ...(Object.keys(withoutPicks(node.settings)).length ? { settings: withoutPicks(node.settings) } : {}),
         ...(node.enabled ? {} : { enabled: false }),
         // A thing whose made file is not carried goes back to waiting to be made.
         status: node.status === "done" && !output ? "pending" : node.status,
@@ -186,13 +241,81 @@ export async function exportProject(repos: StudioRepositories, projectId: string
       ...(plan.sessionId && chatKey.has(plan.sessionId) ? { chat: chatKey.get(plan.sessionId)! } : {}),
       ...(plan.title ? { title: plan.title } : {}),
       status: plan.status,
+      ...(plan.direct ? { direct: true } : {}),
       stages: (await repos.plans.listStages(plan.id)).map(({ level, label }) => ({ level, label })),
       days: (await repos.plans.listStageDates(plan.id)).map(({ level, dueOn }) => ({ level, dueOn })),
       items,
     });
   }
 
-  return { [BUNDLE_MARK]: "project", version: BUNDLE_VERSION, project: { title: project.title }, sources, chats, ...(bundlePlans.length ? { plans: bundlePlans } : {}) };
+  return {
+    [BUNDLE_MARK]: "project",
+    version: BUNDLE_VERSION,
+    project: { title: project.title },
+    sources,
+    chats,
+    ...(bundlePlans.length ? { plans: bundlePlans } : {}),
+    ...(files.length ? { files } : {}),
+  };
+}
+
+const EXTENSIONS: Record<string, string> = {
+  "video/mp4": "mp4",
+  "video/webm": "webm",
+  "audio/mpeg": "mp3",
+  "audio/mp4": "m4a",
+  "audio/wav": "wav",
+  "audio/x-wav": "wav",
+  "audio/ogg": "ogg",
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/webp": "webp",
+  "text/vtt": "vtt",
+  "application/pdf": "pdf",
+};
+
+function extensionOf(contentType: string): string {
+  return EXTENSIONS[contentType.split(";")[0]!.trim().toLowerCase()] ?? "bin";
+}
+
+/**
+ * An item's settings without who makes or reviews it. A bundle's items are made, or made again, by the agent the
+ * person who opens it has set up, never by the one that made the bundle; who made a thing stays in what it made.
+ */
+function withoutPicks(settings: { [key: string]: JsonValue }): { [key: string]: JsonValue } {
+  const kept = { ...settings };
+  for (const key of [AGENT_KEY, EFFORT_KEY, REVIEW_EFFORT_KEY]) delete kept[key];
+  if (kept[REVIEWER_KEY] !== REVIEW_OFF) delete kept[REVIEWER_KEY];
+  return kept;
+}
+
+/**
+ * A made thing's own cites (a scene's, a question's, a part's) name their source by its key, as the bundle's cites
+ * do: every object in it with a `sourceId` of a carried source, its passage's id (`chunkId`, `passageId`) and spot left out.
+ */
+function citesOut(payload: JsonValue, sourceKey: Map<string, string>): JsonValue {
+  if (Array.isArray(payload)) return payload.map((v) => citesOut(v, sourceKey));
+  if (!isRecord(payload)) return payload;
+  const key = typeof payload.sourceId === "string" ? sourceKey.get(payload.sourceId) : undefined;
+  if (key) {
+    const { sourceId: _id, chunkId: _chunk, passageId: _passage, locator: _locator, spot: _spot, ...rest } = payload;
+    return { ...citesOut(rest, sourceKey) as { [key: string]: JsonValue }, source: key };
+  }
+  return Object.fromEntries(Object.entries(payload).map(([k, v]) => [k, citesOut(v, sourceKey)]));
+}
+
+/** The other way: each cite in a made thing found again in the sources here, as `cite` finds it. */
+function citesIn(payload: JsonValue, cite: (c: { [key: string]: JsonValue }) => (Citation & { spot: string }) | undefined): JsonValue {
+  if (Array.isArray(payload)) return payload.map((v) => citesIn(v, cite));
+  if (!isRecord(payload)) return payload;
+  if (typeof payload.source === "string" && payload.sourceId === undefined) {
+    const found = cite(payload);
+    if (found) {
+      const { source: _key, ...rest } = payload;
+      return { ...(citesIn(rest, cite) as { [key: string]: JsonValue }), ...(found as unknown as { [key: string]: JsonValue }) };
+    }
+  }
+  return Object.fromEntries(Object.entries(payload).map(([k, v]) => [k, citesIn(v, cite)]));
 }
 
 /** Plan pieces keep their plan by key; a piece about a plan not carried is dropped. */
@@ -215,18 +338,29 @@ export interface ImportedProject {
 }
 
 /** Adds a source's text the way a pasted source is added; answers its new id. */
-export type AddText = (input: { projectId: string; text: string; title?: string }) => Promise<{ id: string; contentHash: string }>;
+export type AddText = (input: { projectId: string; text: string; title?: string; kind?: string; url?: string; file?: BundleFile }) => Promise<{ id: string; contentHash: string }>;
 
 export async function importProject(
   repos: StudioRepositories,
-  input: { ownerId: string; bundle: unknown; settings?: { [key: string]: JsonValue }; addText: AddText },
+  input: {
+    ownerId: string;
+    bundle: unknown;
+    settings?: { [key: string]: JsonValue };
+    addText: AddText;
+    /** The files kept here, the bundle's own already put among them: a made thing comes in only when every file it names is. */
+    stored?: StoredFiles;
+  },
 ): Promise<ImportedProject> {
   const bundle = readBundle(input.bundle);
   const project = await repos.projects.create({ ownerId: input.ownerId, title: bundle.project.title, ...(input.settings ? { settings: input.settings } : {}) });
 
   const sources = new Map<string, { id: string; chunks: SourceChunk[] }>();
   for (const source of bundle.sources) {
-    const added = await input.addText({ projectId: project.id, text: source.text, ...(source.title ? { title: source.title } : {}) });
+    const ownFile = typeof source.file === "string" ? bundle.files?.find((f) => f.asset === source.file) : undefined;
+    const added = await input.addText({ projectId: project.id, text: source.text, ...(source.title ? { title: source.title } : {}), ...(typeof source.kind === "string" ? { kind: source.kind } : {}),
+      ...(typeof source.url === "string" ? { url: source.url } : {}),
+      ...(ownFile ? { file: ownFile } : {}),
+    });
     sources.set(source.key, { id: added.id, chunks: await repos.sources.listChunks(added.contentHash) });
   }
   let droppedCites = 0;
@@ -278,7 +412,7 @@ export async function importProject(
   const plans = new Map<string, string>();
   for (const plan of bundle.plans ?? []) {
     const chatId = plan.chat ? chats.get(plan.chat) : undefined;
-    const made = await repos.plans.create({ ownerId: input.ownerId, projectId: project.id, ...(chatId ? { sessionId: chatId } : {}), ...(plan.title ? { title: plan.title } : {}) });
+    const made = await repos.plans.create({ ownerId: input.ownerId, projectId: project.id, ...(chatId ? { sessionId: chatId } : {}), ...(plan.title ? { title: plan.title } : {}), ...(plan.direct === true ? { direct: true } : {}) });
     plans.set(plan.key, made.id);
     for (const stage of plan.stages ?? []) await repos.plans.setStageLabel(made.id, stage.level, stage.label);
     for (const day of plan.days ?? []) if (isDay(day.dueOn)) await repos.plans.setStageDate(made.id, day.level, day.dueOn);
@@ -293,7 +427,7 @@ export async function importProject(
         type: item.type,
         title: item.title,
         ...(item.prompt ? { prompt: item.prompt } : {}),
-        ...(item.settings ? { settings: item.settings } : {}),
+        ...(item.settings && isRecord(item.settings) ? { settings: withoutPicks(item.settings) } : {}),
         ...(item.enabled === false ? { enabled: false } : {}),
       });
       items.set(item.key, node.id);
@@ -302,7 +436,7 @@ export async function importProject(
       let status = asNodeStatus(item.status);
       if (item.output) {
         const output = item.output;
-        if (STORED_FILE.test(JSON.stringify(output.payload)) || !isFormatId(output.type)) {
+        if (!(await filesKept(output.payload, input.stored)) || !isFormatId(output.type)) {
           droppedOutputs += 1;
           status = "pending";
         } else {
@@ -316,7 +450,14 @@ export async function importProject(
             schemaVersion: output.schemaVersion,
             title: output.title,
             ...(output.summary ? { summary: output.summary } : {}),
-            payload: output.payload,
+            // A cite whose words are not there still points at its source, with no words.
+            payload: citesIn(output.payload, (c) => {
+              if (typeof c.source !== "string" || !sources.has(c.source)) return undefined;
+              const found = cite(c);
+              if (found) return found;
+              droppedCites += 1;
+              return cite({ source: c.source });
+            }),
             citations: citations.filter((c): c is NonNullable<typeof c> => Boolean(c)),
             sources: (output.sources ?? []).flatMap((key) => (sources.has(key) ? [{ sourceId: sources.get(key)!.id }] : [])),
           });
@@ -344,6 +485,11 @@ export async function importProject(
     await repos.sessions.updateContent(messageId, { ...content, pieces });
   }
   // A plan piece whose plan is not in the bundle was already dropped on the way out; one in a chat with no plans goes here too.
+
+  // The chats keep the bundle's order, newest first, as a project lists them: the first is the one a person lands on.
+  const usedAt = Date.now();
+  let place = 0;
+  for (const id of chats.values()) await repos.sessions.setUsedAt(id, new Date(usedAt - 1000 * place++).toISOString());
   return { projectId: project.id, droppedCites, droppedOutputs };
 }
 
@@ -401,7 +547,23 @@ function readBundle(value: unknown): ProjectBundle {
       }
     }
   }
+  const files = Array.isArray(value.files) ? value.files : [];
+  for (const f of files) {
+    if (!isRecord(f) || typeof f.asset !== "string" || typeof f.name !== "string" || typeof f.contentType !== "string") throw new BundleError("Every file needs its id, its name and its type");
+  }
   return { ...(value as unknown as ProjectBundle), project: { title: project.title.trim().slice(0, 200) } };
+}
+
+/** The ids of the files a bundle's sources name as their own. */
+export function bundleSourceFiles(value: unknown): string[] {
+  return isRecord(value) && Array.isArray(value.sources) ? value.sources.flatMap((s) => (isRecord(s) && typeof s.file === "string" ? [s.file] : [])) : [];
+}
+
+/** A bundle's files as the bundle names them, for the files handed in with it; nothing when it is not a bundle. */
+export function bundleFiles(value: unknown): BundleFile[] {
+  return isRecord(value) && Array.isArray(value.files)
+    ? value.files.flatMap((f) => (isRecord(f) && typeof f.asset === "string" && typeof f.name === "string" && typeof f.contentType === "string" ? [{ asset: f.asset, name: f.name, contentType: f.contentType }] : []))
+    : [];
 }
 
 function asNodeStatus(value: string): NodeStatus {

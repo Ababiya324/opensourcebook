@@ -74,11 +74,11 @@ test("every project card has the same fixed footer (sources and things made) and
     "GET /v1/projects": {
       projects: [
         project("p1", "Calculus I", "math"),
-        project("p2", "Physics", undefined, { example: "moon-phases" }),
+        project("p2", "Physics", undefined, { example: "eye-colour" }),
       ],
     },
     "GET /v1/projects/:id": ({ params, query }: { params: Record<string, string>; query: URLSearchParams }) => ({
-      project: params.id === "p1" ? project("p1", "Calculus I", "math") : project("p2", "Physics", undefined, { example: "moon-phases" }),
+      project: params.id === "p1" ? project("p1", "Calculus I", "math") : project("p2", "Physics", undefined, { example: "eye-colour" }),
       ...(query.get("counts") === "1"
         ? { counts: params.id === "p1" ? { chats: 1, plans: 1, outputs: 1, sources: 3 } : { chats: 0, plans: 1, outputs: 0, sources: 0 } }
         : {}),
@@ -279,27 +279,43 @@ const empty = { ...routes, "GET /v1/projects": { projects: [] } };
 test("with no projects yet, shows New project and the example card first in the grid, with Example on its picture", async () => {
   renderApp("/", empty);
   expect(await screen.findByRole("button", { name: "New project" })).toBeInTheDocument();
-  const exampleHeading = await screen.findByRole("heading", { level: 3, name: "Why the Moon has phases" });
+  const exampleHeading = await screen.findByRole("heading", { level: 3, name: "How your eye sees colour" });
   const exampleCard = exampleHeading.closest(".pc")!;
   expect(exampleCard.closest(".grid")!.firstElementChild!.contains(exampleCard)).toBe(true);
   expect(within(exampleCard.querySelector(".pface") as HTMLElement).getByText("Example")).toBeInTheDocument();
-  expect(exampleCard.querySelector(".pfoot")).toHaveTextContent("1 source0 items made");
+  expect(exampleCard.querySelector(".pfoot")).toHaveTextContent("3 sources4 items made");
   expect(screen.queryByText(/Drop a file here to start/)).not.toBeInTheDocument();
   expect(screen.queryByText(/turns your notes, slides and PDFs into answers/)).not.toBeInTheDocument();
   expect(screen.queryByText("No projects yet")).not.toBeInTheDocument();
 });
 
-test("opening the example makes a project from it once, and opens the same one after that", async () => {
+test("opening the example makes a project from it once, with the files kept beside it, and opens the same one after that", async () => {
+  // The files beside the example's bundle are read from where the app serves them, with no download from anywhere else.
+  const read: string[] = [];
+  vi.stubGlobal("fetch", async (url: string) => {
+    read.push(String(url));
+    return new Response("bytes");
+  });
   const { calls } = renderApp("/", {
     ...empty,
-    "POST /v1/projects/import": [201, { project: { ...project("p5", "Why the Moon has phases", undefined, { example: "moon-phases" }) } }],
+    "POST /v1/projects/import": [201, { project: { ...project("p5", "How your eye sees colour", undefined, { example: "eye-colour" }) } }],
   });
-  await userEvent.click(await screen.findByRole("button", { name: "Why the Moon has phases" }));
+  await userEvent.click(await screen.findByRole("button", { name: "How your eye sees colour" }));
   await vi.waitFor(() => expect(calls.some((c) => c.path === "/v1/projects/import")).toBe(true));
-  const body = calls.find((c) => c.path === "/v1/projects/import")!.body as { example: string; bundle: { opensourcebook?: string; re?: string } };
-  expect(body.example).toBe("moon-phases");
+  vi.unstubAllGlobals();
+  const body = calls.find((c) => c.path === "/v1/projects/import")!.body as {
+    example: string;
+    bundle: { opensourcebook?: string; re?: string; files: Array<{ asset: string; name: string }> };
+    files: Record<string, string>;
+  };
+  expect(body.example).toBe("eye-colour");
   // The example file is marked with the app's name; one written before it had that name is marked `re`.
   expect(body.bundle.opensourcebook ?? body.bundle.re).toBe("project");
+  // Every file the bundle names goes in with it.
+  expect(Object.keys(body.files).sort()).toEqual(body.bundle.files.map((f) => f.asset).sort());
+  const examples = read.filter((url) => url.includes("/examples/eye-colour/"));
+  expect(examples.map((url) => url.split("/").at(-1)!.split("?")[0]).sort()).toEqual(body.bundle.files.map((f) => f.name).sort());
+  expect(Object.values(body.files)).toEqual(body.bundle.files.map(() => btoa("bytes")));
 });
 
 test("a load that fails says why and loads again on Try again", async () => {

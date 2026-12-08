@@ -90,6 +90,20 @@ MPL-2.0 and LGPL-3.0 are used here as unchanged packages from npm; Open Sourcebo
 
 All fourteen are free for any use, commercial use included, with no credit needed. The makers of the public-domain ones are named here as thanks.
 
+## The example project
+
+`examples/eye-colour/` is the finished project Home shows on a fresh install. Its sources' text ships inside `project.json`, and its made things' files beside it. Each source's credit and licence is in that folder's `README.md`, and in short:
+
+| What | From | Licence |
+|---|---|---|
+| The text of "Color vision" | Wikipedia, https://en.wikipedia.org/wiki/Color_vision, by Wikipedia's contributors | CC BY-SA 4.0 |
+| The transcript of "10.7 Color Blindness" | UChicago Online on YouTube, https://www.youtube.com/watch?v=hClTN2cEppk (YouTube's automatic captions) | CC BY 3.0 |
+| `source-3.pdf` and its text | Three National Eye Institute pages on colour blindness, text only, made into one PDF. Courtesy: National Eye Institute, National Institutes of Health (NEI/NIH) | Public domain |
+| `video-1.mp4` | Made by Open Sourcebook from the Wikipedia text. Its narration is an ElevenLabs voice, and its music bed is the earlier `curious` bed, made with ElevenLabs's music generation before the public-domain beds above replaced it; no sound effects | ElevenLabs's terms, on the owner's account |
+| `audio-1.m4a` | Made by Open Sourcebook from the three sources, read by Kokoro (hexgrad/Kokoro-82M, the free voice on this computer), with no music | Kokoro is Apache-2.0 |
+
+What was made from the sources quotes and adapts them, and is shared under CC BY-SA 4.0 like the Wikipedia text.
+
 ## Tools Open Sourcebook calls but does not ship
 
 `ffmpeg` (you install it), `yt-dlp` and `faster-whisper` (installed in the optional sidecar image, `services/ytdlp-sidecar/`), the reading tools the launcher uses when you have installed them (`yt-dlp`, whisper.cpp, `whisper` or `whisper-ctranslate2`, Tesseract and poppler's `pdftoppm`; on a Mac, the system's own text recognition), and the coding agents themselves (Claude Code, Codex, OpenCode, Antigravity, Cursor, GitHub Copilot), which you install and sign in to under their own terms. Open Sourcebook launches them as they are.

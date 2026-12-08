@@ -15,7 +15,7 @@
  *   GET   /v1/inbox                     → 200 { sources, nextCursor? }    paged, newest first
  *   POST  /v1/sources/:id/file          → 200 { source }                   { projectId: string | null }
  *   GET   /v1/projects/:id/export       → 200 { bundle }                   the project as one file (studio/bundle.ts)
- *   POST  /v1/projects/import           → 201 { project, droppedCites, droppedOutputs }   { bundle, example? }
+ *   POST  /v1/projects/import           → 201 { project, droppedCites, droppedOutputs }   { bundle, example?, files? }
  *
  * Another owner's project or source is a 404, like one that does not exist.
  */
@@ -23,7 +23,10 @@ import { authenticate, errorResponse, json, notFound, pageBody, pageParams, read
 import type { ArchivedFilter, ListedSource, Project, ProjectPatch } from "../studio/repositories";
 import { STALE_TURN_MS } from "../chat/service";
 import { deleteProject as deleteProjectAndContents, projectContents } from "../studio/removal";
-import { BundleError, exportProject, importProject } from "../studio/bundle";
+import { AssetStore } from "../assets";
+import { sha256Hex } from "../net";
+import { SOURCE_KINDS, type SourceKind } from "../types/source";
+import { BundleError, bundleFiles, bundleSourceFiles, exportProject, importProject, type StoredFiles } from "../studio/bundle";
 import { duplicateProject as copyProject } from "../studio/duplicate";
 import type { EngineDeps } from "../wiring";
 import { linksChanged } from "./folders";
@@ -266,14 +269,16 @@ function sourceView(source: ListedSource): Omit<ListedSource, "ownerId" | "conte
 export async function exportProjectBundle(request: Request, id: string, deps: EngineDeps): Promise<Response> {
   const owned = await ownedProject(request, id, deps);
   if ("response" in owned) return owned.response;
-  return json({ bundle: await exportProject(deps.repos, id) });
+  return json({ bundle: await exportProject(deps.repos, id, storedFiles(deps)) });
 }
 
 /**
- * `POST /v1/projects/import` { bundle, example? } → 201 { project, droppedCites, droppedOutputs }:
+ * `POST /v1/projects/import` { bundle, example?, files? } → 201 { project, droppedCites, droppedOutputs }:
  * a new project from a bundle, every cite checked again against the text
  * it brings. `example` names the example folder it came from, kept in the
  * project's settings so a client can find the copy it already opened.
+ * `files` hands in the files the bundle names, by id, each as base64; a
+ * file's bytes must hash to its id. Only files the bundle names are kept.
  */
 export async function importProjectBundle(request: Request, deps: EngineDeps): Promise<Response> {
   const auth = await authenticate(request, deps.clientToken);
@@ -284,13 +289,25 @@ export async function importProjectBundle(request: Request, deps: EngineDeps): P
   if (example !== undefined && (typeof example !== "string" || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(example))) {
     return errorResponse("invalid_request", "example must be a folder name: lower-case letters, digits and dashes", 400);
   }
+  const files = read.body.files;
+  if (files !== undefined && !(typeof files === "object" && files !== null && !Array.isArray(files) && Object.values(files).every((f) => typeof f === "string"))) {
+    return errorResponse("invalid_request", "files must name each file by its id, its bytes as base64", 400);
+  }
   try {
+    const handed = files ? await keepBundleFiles(read.body.bundle, files as Record<string, string>, deps) : new Map<string, Uint8Array>();
     const imported = await importProject(deps.repos, {
       ownerId: auth.ownerId,
       bundle: read.body.bundle,
+      stored: storedFiles(deps),
       ...(example ? { settings: { example } } : {}),
-      addText: async ({ projectId, text, title }) => {
-        const added = await deps.sources.add({ ownerId: auth.ownerId, projectId, text, ...(title ? { title } : {}) });
+      addText: async ({ projectId, text, title, kind, url, file }) => {
+        const known = (SOURCE_KINDS as readonly string[]).includes(kind ?? "") ? (kind as SourceKind) : undefined;
+        const added = await deps.sources.add({ ownerId: auth.ownerId, projectId, text, ...(title ? { title } : {}), ...(known ? { kind: known } : {}) });
+        // Where its text was read from: its link, and its own file when the bundle brought it.
+        const bytes = file ? handed.get(file.asset) : undefined;
+        const upload = bytes && file ? await deps.uploads.putUpload(bytes, file.contentType, file.name) : undefined;
+        const link = url && /^https?:\/\//.test(url) ? url : undefined;
+        if (link || upload) await deps.repos.sources.setReadFrom(added.source.id, { ...(link ? { url: link } : {}), ...(upload ? { uploadId: upload.id, fileName: file!.name } : {}) });
         return { id: added.source.id, contentHash: added.source.contentHash };
       },
     });
@@ -299,5 +316,49 @@ export async function importProjectBundle(request: Request, deps: EngineDeps): P
   } catch (error) {
     if (error instanceof BundleError) return errorResponse("invalid_bundle", error.message, 400);
     throw error;
+  }
+}
+
+/** The engine's kept files as a bundle sees them (studio/bundle.ts). */
+function storedFiles(deps: EngineDeps): StoredFiles {
+  const assets = new AssetStore(deps.bucket);
+  return {
+    contentType: async (asset) => (await assets.headAsset(asset))?.contentType,
+    upload: async (id) => {
+      const upload = await deps.uploads.getUpload(id);
+      return upload ? { bytes: upload.bytes, contentType: upload.contentType } : undefined;
+    },
+  };
+}
+
+/**
+ * The files handed in with a bundle, each one the bundle names and whose bytes hash to its id, by id. The ones its
+ * made things show are kept at once; a source's own file is kept as that source's upload when the source is added.
+ */
+async function keepBundleFiles(bundle: unknown, files: Record<string, string>, deps: EngineDeps): Promise<Map<string, Uint8Array>> {
+  const assets = new AssetStore(deps.bucket);
+  const handed = new Map<string, Uint8Array>();
+  const sourceFiles = new Set(bundleSourceFiles(bundle));
+  for (const named of bundleFiles(bundle)) {
+    const base64 = files[named.asset];
+    if (base64 === undefined) continue;
+    const bytes = fromBase64(base64);
+    if (!bytes || (await sha256Hex(bytes.buffer as ArrayBuffer)) !== named.asset) throw new BundleError(`The file ${named.name} is not the file the bundle names`);
+    handed.set(named.asset, bytes);
+    if (sourceFiles.has(named.asset)) continue;
+    const type = named.contentType.split("/")[0];
+    await assets.putAsset(bytes, { kind: type === "video" || type === "audio" ? type : type === "image" ? "image" : "file", contentType: named.contentType });
+  }
+  return handed;
+}
+
+function fromBase64(value: string): Uint8Array | undefined {
+  try {
+    const binary = atob(value);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+  } catch {
+    return undefined;
   }
 }

@@ -552,20 +552,37 @@ keeps why a failed call failed (`error`: `timeout`, `http`, `network` or
   original's. Plans and what was made stay with the original.
 - **A project as one file** (Nov 17, 2026; `src/studio/bundle.ts`):
   `GET /v1/projects/:id/export` answers `200 { bundle }`, and
-  `POST /v1/projects/import` takes `{ bundle, example? }` and answers
+  `POST /v1/projects/import` takes `{ bundle, example?, files? }` and answers
   `201 { project, droppedCites, droppedOutputs }` (`400 invalid_bundle`).
   A bundle is `{ opensourcebook: "project", version: 1, project: { title }, sources,
-  chats, plans? }` (a file exported before the rename says `re: "project"`
+  chats, plans?, files? }` (a file exported before the rename says `re: "project"`
   instead, and is read the same): each source as the text read from it, each chat with its
   finished messages (a reply still being written is left out), each plan
   with its items and what they made. Rows are named by keys inside the
   bundle (`s1`, `c1`, `p1`), never by ids. On import every cite is looked
   up again word for word in the text the bundle brings; one whose words are
-  not there is dropped and counted. A made thing pointing at a stored file
-  (`/v1/assets/…`, such as a video's file) is not carried yet: its item comes
-  back waiting to be made. A plan started when it was kept comes back
+  not there is dropped and counted. A plan started when it was kept comes back
   stopped, not running. `example` is the name of the `examples/` folder the
   bundle came from; it is kept in the new project's `settings.example`.
+- **What a bundle carries besides text** (Dec 8, 2026): a source keeps its
+  `kind` (`web`, `youtube`, `pdf`…), the `url` it was read from, and its own
+  file (`file`, a PDF's) so a cite can open its page; a PDF's pages stay as
+  page breaks in its text. A plan made as one thing keeps `direct: true`. A
+  made thing's own cites (a scene's, a question's, a part's) name their
+  source by key, as the bundle's other cites do, and are found again on
+  import. `files` lists the stored files the bundle uses, each `{ asset,
+  name, contentType }`: `asset` is the file's id (the SHA-256 of its bytes,
+  as `/v1/assets/<asset>` names it) and `name` its file name beside the
+  bundle. Import takes them as `files: { <asset>: <base64> }`; a file whose
+  bytes do not hash to its id is `400 invalid_bundle`. A made thing whose
+  files do not come with it (and are not kept here already) is left out and
+  counted in `droppedOutputs`, its item back to waiting to be made.
+- **Nothing in a bundle picks an agent.** Items keep their settings without
+  who makes or reviews them (`agent`, `effort`, `reviewEffort`, and
+  `reviewer` unless it is `off`), and chats keep no answerer, so whatever is
+  asked or made next in an imported project runs on the person's own picks.
+  Who made a thing stays in what it made. The chats keep the bundle's order,
+  the first one the newest, so a project opens on it.
 
 ## Sources in a project and the Inbox
 

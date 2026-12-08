@@ -6,7 +6,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, test } from "vitest";
-import { createWebServer, parseArgs, proxyEnvFrom, staticFile } from "./server.ts";
+import { contentTypeOf, createWebServer, parseArgs, proxyEnvFrom, staticFile } from "./server.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "osb-web-"));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
@@ -29,6 +29,13 @@ describe("web Node server", () => {
     expect(staticFile(scratch, "/assets/app.js")).toBe(join(scratch, "assets", "app.js"));
     expect(staticFile(scratch, "/projects/abc")).toBe(join(scratch, "index.html"));
     expect(staticFile(scratch, "/../outside")).toBeUndefined();
+  });
+
+  test("serves pdf.js's module worker as JavaScript, and an example's files as what they are", () => {
+    expect(contentTypeOf("assets/pdf.worker.min-CIqJB0yW.mjs")).toBe("text/javascript; charset=utf-8");
+    expect(contentTypeOf("assets/video-1-BglPQXjF.mp4")).toBe("video/mp4");
+    expect(contentTypeOf("assets/source-3-9zxv2mRt.pdf")).toBe("application/pdf");
+    expect(contentTypeOf("assets/unknown.xyz")).toBe("application/octet-stream");
   });
 
   test("proxyEnvFrom keeps only the settings the proxy reads", () => {

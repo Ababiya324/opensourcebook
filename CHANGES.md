@@ -6,6 +6,7 @@ The lines are kept under the day they landed and are never reordered, because an
 
 ## 2026-12-08
 
+- The example on Home is now "How your eye sees colour": a web page, a YouTube lecture and a PDF, with a finished video, a quiz, flashcards and an audio walk-through that play with nothing downloaded, and chats that show a cited answer, things asked for in the chat and a study plan ready to start on your own agent.
 - With "Check that cites support what they say" on (Settings › What makes what), flashcards, quizzes, guides and audio have each quote checked at the end too: the maker gets one go at fixing a cite that may not support its line, and what stays marked shows on the cite.
 - Under a chat answer, "Check the cites" asks your agent, in a fresh turn, whether each quote supports the sentence it sits on, and marks the ones that may not with a reason. With Settings › What makes what › Check the cites of every answer on (off by default), each answer is checked before you see it, and your agent gets one go at fixing a flagged cite. Answers take longer.
 - With no default for the chat set in Settings, a new chat starts on the agent, model and effort you last picked in a chat, and remembers it after a restart. A default you set still wins.

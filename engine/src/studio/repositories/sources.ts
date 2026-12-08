@@ -388,6 +388,20 @@ export class SourceRepository {
     return this.get(id);
   }
 
+  /** Where a source added as its text was first read from: its link, or its own file (a project bundle's source, studio/bundle.ts). */
+  async setReadFrom(id: string, from: { url?: string; uploadId?: string; fileName?: string }): Promise<Source | undefined> {
+    await run(
+      this.ctx.db,
+      "UPDATE sources SET url = COALESCE(?, url), upload_id = COALESCE(?, upload_id), file_name = COALESCE(?, file_name), updated_at = ? WHERE id = ?",
+      nullable(from.url),
+      nullable(from.uploadId),
+      nullable(from.fileName),
+      this.ctx.now(),
+      id,
+    );
+    return this.get(id);
+  }
+
   async rename(id: string, title: string | null): Promise<Source | undefined> {
     await run(this.ctx.db, "UPDATE sources SET title = ?, updated_at = ? WHERE id = ?", title, this.ctx.now(), id);
     return this.get(id);

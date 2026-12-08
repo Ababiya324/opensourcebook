@@ -220,9 +220,12 @@ export class ApiClient {
   async unarchiveProject(id: string): Promise<Project> {
     return (await this.request<{ project: Project }>("POST", `/v1/projects/${enc(id)}/unarchive`)).project;
   }
-  /** A new project from a project bundle (engine/docs/api.md, "A project as one file"); `example` names the examples/ folder it came from. */
-  async importProject(bundle: unknown, example?: string): Promise<Project> {
-    return (await this.request<{ project: Project }>("POST", "/v1/projects/import", { json: { bundle, ...(example ? { example } : {}) } })).project;
+  /**
+   * A new project from a project bundle (engine/docs/api.md, "A project as one file"); `example` names the examples/
+   * folder it came from, and `files` hands in the files the bundle names, each as base64 by its id.
+   */
+  async importProject(bundle: unknown, example?: string, files?: Record<string, string>): Promise<Project> {
+    return (await this.request<{ project: Project }>("POST", "/v1/projects/import", { json: { bundle, ...(example ? { example } : {}), ...(files ? { files } : {}) } })).project;
   }
   /** Links a project to a folder on this computer and looks at it at once; only the browser on this computer may. */
   linkFolder(id: string, path: string): Promise<{ project: Project; check: FolderCheck }> {

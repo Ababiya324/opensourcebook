@@ -19,6 +19,8 @@ import { proxy, type ProxyEnv } from "./worker/proxy.ts";
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
+  // pdf.js's worker is a module script, which a browser runs only when it is served as JavaScript.
+  ".mjs": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".json": "application/json",
   ".svg": "image/svg+xml",
@@ -32,7 +34,17 @@ const TYPES: Record<string, string> = {
   ".map": "application/json",
   ".webmanifest": "application/manifest+json",
   ".txt": "text/plain; charset=utf-8",
+  // An example's files (examples/<name>/), served beside the app.
+  ".pdf": "application/pdf",
+  ".mp4": "video/mp4",
+  ".m4a": "audio/mp4",
+  ".mp3": "audio/mpeg",
 };
+
+/** The type a built file is served as. */
+export function contentTypeOf(file: string): string {
+  return TYPES[extname(file).toLowerCase()] ?? "application/octet-stream";
+}
 
 export interface ServeArgs {
   root: string;
@@ -153,7 +165,7 @@ export function createWebServer(args: ServeArgs, env: ProxyEnv = proxyEnvFrom())
           res.end("Not found.");
           return;
         }
-        const type = TYPES[extname(file).toLowerCase()] ?? "application/octet-stream";
+        const type = contentTypeOf(file);
         const headers: Record<string, string> = { "content-type": type, ...securityHeaders({ framedBy: "none" }) };
         if (file.endsWith(`${sep}index.html`) || file.endsWith("/index.html") || extname(file) === ".html") {
           headers["cache-control"] = "no-cache";
