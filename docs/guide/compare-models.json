@@ -137,7 +137,7 @@
         "cacheWrite": 157374
       },
       "file": "R2-heatpump-blueprint-claude-haiku-low.mp4",
-      "video": null
+      "video": "https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/download/v0.3.1/R2-heatpump-blueprint-claude-haiku-low.mp4"
     },
     {
       "id": "claude-code-haiku-5.5-medium",
@@ -163,7 +163,7 @@
         "cacheWrite": 226015
       },
       "file": "R2-heatpump-blueprint-claude-haiku-medium.mp4",
-      "video": null
+      "video": "https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/download/v0.3.1/R2-heatpump-blueprint-claude-haiku-medium.mp4"
     },
     {
       "id": "claude-code-haiku-5.5-high",
@@ -189,7 +189,7 @@
         "cacheWrite": 375626
       },
       "file": "R2-heatpump-blueprint-claude-haiku-default.mp4",
-      "video": null
+      "video": "https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/download/v0.3.1/R2-heatpump-blueprint-claude-haiku-default.mp4"
     },
     {
       "id": "claude-code-sonnet-5.5-low",
@@ -215,7 +215,7 @@
         "cacheWrite": 277191
       },
       "file": "R2-rome-documentary-claude-sonnet-low.mp4",
-      "video": null
+      "video": "https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/download/v0.3.1/R2-rome-documentary-claude-sonnet-low.mp4"
     },
     {
       "id": "claude-code-sonnet-5.5-medium",
@@ -241,7 +241,7 @@
         "cacheWrite": 161231
       },
       "file": "R2-rome-documentary-claude-sonnet-medium.mp4",
-      "video": null
+      "video": "https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/download/v0.3.1/R2-rome-documentary-claude-sonnet-medium.mp4"
     },
     {
       "id": "claude-code-sonnet-5.5-high",
@@ -267,7 +267,7 @@
         "cacheWrite": 399204
       },
       "file": "R2-rome-documentary-claude-sonnet-default.mp4",
-      "video": null
+      "video": "https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/download/v0.3.1/R2-rome-documentary-claude-sonnet-default.mp4"
     },
     {
       "id": "claude-code-opus-5.5-low",
@@ -293,7 +293,7 @@
         "cacheWrite": 398063
       },
       "file": "R2-fourier-whiteboard-claude-opus-low.mp4",
-      "video": null
+      "video": "https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/download/v0.3.1/R2-fourier-whiteboard-claude-opus-low.mp4"
     },
     {
       "id": "codex-gpt-6.2-sol-low",
@@ -319,7 +319,7 @@
         "cacheWrite": 0
       },
       "file": "R-attention-whiteboard-codex-gpt-6.2-sol-low.mp4",
-      "video": null
+      "video": "https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/download/v0.3.1/R-attention-whiteboard-codex-gpt-6.2-sol-low.mp4"
     },
     {
       "id": "codex-gpt-6.1-terra-low",
@@ -345,7 +345,7 @@
         "cacheWrite": 0
       },
       "file": "R-interest-flat-codex-gpt-6.1-terra-low.mp4",
-      "video": null
+      "video": "https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/download/v0.3.1/R-interest-flat-codex-gpt-6.1-terra-low.mp4"
     },
     {
       "id": "codex-gpt-6-luna-low",
@@ -371,7 +371,7 @@
         "cacheWrite": 0
       },
       "file": "R-attention-flat-codex-gpt-6-luna-low.mp4",
-      "video": null
+      "video": "https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/download/v0.3.1/R-attention-flat-codex-gpt-6-luna-low.mp4"
     },
     {
       "id": "codex-gpt-6.1-terra-medium",
@@ -397,7 +397,7 @@
         "cacheWrite": 0
       },
       "file": "R-bretton-documentary-codex-gpt-6.1-terra-medium.mp4",
-      "video": null
+      "video": "https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/download/v0.3.1/R-bretton-documentary-codex-gpt-6.1-terra-medium.mp4"
     },
     {
       "id": "antigravity-gemini-4-hydrogen-low",
@@ -423,7 +423,7 @@
         "cacheWrite": 0
       },
       "file": "R2-interest-flat-antigravity-gemini-4-hydrogen-low-low.mp4",
-      "video": null
+      "video": "https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/download/v0.3.1/R2-interest-flat-antigravity-gemini-4-hydrogen-low-low.mp4"
     },
     {
       "id": "antigravity-gemini-4-neon-low",
@@ -449,7 +449,7 @@
         "cacheWrite": 0
       },
       "file": "R2-tectonics-flat-antigravity-gemini-4-neon-low-low.mp4",
-      "video": null
+      "video": "https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/download/v0.3.1/R2-tectonics-flat-antigravity-gemini-4-neon-low-low.mp4"
     },
     {
       "id": "antigravity-gemini-4-hydrogen-medium",
@@ -475,7 +475,7 @@
         "cacheWrite": 0
       },
       "file": "R2-dijkstra-flat-antigravity-gemini-4-hydrogen-medium-medium.mp4",
-      "video": null
+      "video": "https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/download/v0.3.1/R2-dijkstra-flat-antigravity-gemini-4-hydrogen-medium-medium.mp4"
     },
     {
       "id": "antigravity-gemini-4-neon-medium",
@@ -501,7 +501,7 @@
         "cacheWrite": 0
       },
       "file": "R2-crispr-flat-antigravity-gemini-4-neon-medium-medium.mp4",
-      "video": null
+      "video": "https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/download/v0.3.1/R2-crispr-flat-antigravity-gemini-4-neon-medium-medium.mp4"
     },
     {
       "id": "antigravity-gemini-4-hydrogen-high",
@@ -527,7 +527,7 @@
         "cacheWrite": 0
       },
       "file": "R2-heatpump-blueprint-antigravity-gemini-4-hydrogen-high-high.mp4",
-      "video": null
+      "video": "https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/download/v0.3.1/R2-heatpump-blueprint-antigravity-gemini-4-hydrogen-high-high.mp4"
     },
     {
       "id": "antigravity-gemini-4-neon-high",
@@ -553,7 +553,7 @@
         "cacheWrite": 0
       },
       "file": "R2-bretton-documentary-antigravity-gemini-4-neon-high-high.mp4",
-      "video": null
+      "video": "https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/download/v0.3.1/R2-bretton-documentary-antigravity-gemini-4-neon-high-high.mp4"
     },
     {
       "id": "opencode-deepseek-v4.1-flash-default",
@@ -579,7 +579,7 @@
         "cacheWrite": 0
       },
       "file": "R2-dijkstra-whiteboard-opencode-opencode-go-deepseek-v4.1-flash-default.mp4",
-      "video": null
+      "video": "https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/download/v0.3.1/R2-dijkstra-whiteboard-opencode-opencode-go-deepseek-v4.1-flash-default.mp4"
     },
     {
       "id": "opencode-deepseek-v4.1-flash-low",
@@ -605,7 +605,7 @@
         "cacheWrite": 0
       },
       "file": "R2-dijkstra-whiteboard-opencode-opencode-go-deepseek-v4.1-flash-low.mp4",
-      "video": null
+      "video": "https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/download/v0.3.1/R2-dijkstra-whiteboard-opencode-opencode-go-deepseek-v4.1-flash-low.mp4"
     },
     {
       "id": "opencode-deepseek-v4.1-flash-high",
@@ -640,7 +640,7 @@
         "cacheWrite": 0
       },
       "file": "R2-dijkstra-whiteboard-opencode-opencode-go-deepseek-v4.1-flash-max.mp4",
-      "video": null
+      "video": "https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/download/v0.3.1/R2-dijkstra-whiteboard-opencode-opencode-go-deepseek-v4.1-flash-max.mp4"
     },
     {
       "id": "cursor-grok-4.7-low",
@@ -666,7 +666,7 @@
         "cacheWrite": 0
       },
       "file": "R2-dijkstra-flat-cursor-grok-4.7-low-default.mp4",
-      "video": null
+      "video": "https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/download/v0.3.1/R2-dijkstra-flat-cursor-grok-4.7-low-default.mp4"
     },
     {
       "id": "cursor-grok-4.7-medium",
@@ -692,7 +692,7 @@
         "cacheWrite": 0
       },
       "file": "R2-dijkstra-flat-cursor-grok-4.7-medium-default.mp4",
-      "video": null
+      "video": "https://github.com/Mikiyas-Meles-Assefa/opensourcebook/releases/download/v0.3.1/R2-dijkstra-flat-cursor-grok-4.7-medium-default.mp4"
     },
     {
       "id": "cursor-grok-4.7-high",
