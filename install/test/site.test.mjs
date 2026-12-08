@@ -79,8 +79,10 @@ test('every local href, src and video poster resolves to a site file', async () 
     // `/docs/` is built from `docs-site/` into `install/site/docs/` on deploy and verified by `docs-site/test/built.test.mjs`.
     if (path === '/' || path.startsWith('/docs/')) continue;
     assert.ok(!path.startsWith('//'), `external resource: ${path}`);
-    // /llms.txt is served directly from site/, like the other static files.
-    assert.ok((await stat(new URL(`.${path}`, site))).isFile(), path);
+    // /llms.txt is served directly from site/, like the other static files. A path with no extension
+    // (/about) is its .html, the way the asset store serves it.
+    const file = /\.[a-z0-9]+$/i.test(path) ? path : `${path}.html`;
+    assert.ok((await stat(new URL(`.${file}`, site))).isFile(), path);
     checked++;
   }
   assert.match(html, /<a href="\/docs\/">Read the docs<\/a>/);
@@ -89,13 +91,45 @@ test('every local href, src and video poster resolves to a site file', async () 
 
 test('all inline JavaScript and structured data parse', () => {
   assert.ok(executable.length > 0);
-  assert.equal(scripts.length - executable.length, 1);
+  assert.equal(scripts.length - executable.length, 2);
+  const types = [];
   for (const [, attrs, source] of scripts) {
     if (/application\/ld\+json/i.test(attrs)) {
-      assert.equal(JSON.parse(source)['@type'], 'SoftwareApplication');
+      types.push(JSON.parse(source)['@type']);
     } else {
       assert.doesNotThrow(() => new vm.Script(source));
     }
+  }
+  assert.deepEqual(types, ['SoftwareApplication', 'Organization']);
+});
+
+test('the Organization data names the project, its code and how to reach it', () => {
+  const data = scripts.map(([, attrs, source]) => (/application\/ld\+json/i.test(attrs) ? JSON.parse(source) : null))
+    .find((d) => d?.['@type'] === 'Organization');
+  assert.equal(data['@context'], 'https://schema.org');
+  assert.equal(data.name, 'Open Sourcebook');
+  assert.equal(data.url, 'https://opensourcebook.app/');
+  assert.ok(data.sameAs.includes('https://github.com/Mikiyas-Meles-Assefa/opensourcebook'));
+  assert.equal(data.contactPoint['@type'], 'ContactPoint');
+  assert.equal(data.contactPoint.url, 'https://opensourcebook.app/contact');
+  assert.equal(data.email, 'hello@opensourcebook.app');
+  assert.equal(data.contactPoint.email, 'hello@opensourcebook.app');
+  assert.ok(data.contactPoint.contactType);
+});
+
+test('the page links the About, Contact and Privacy pages', () => {
+  for (const name of ['about', 'contact', 'privacy']) assert.match(html, new RegExp(`<a href="/${name}">`), name);
+});
+
+test('llms.txt says when to use it, and links the API and the trust pages', () => {
+  const section = summary.split('\n## ').find((s) => s.startsWith('When to use Open Sourcebook'));
+  assert.ok(section, 'a When to use section');
+  assert.match(section, /opensourcebook make video/);
+  assert.match(section, /chat ask/);
+  assert.match(section, /Do not use it for/);
+  for (const url of ['https://opensourcebook.app/openapi.json', 'https://opensourcebook.app/.well-known/api-catalog',
+    'https://opensourcebook.app/about', 'https://opensourcebook.app/contact', 'https://opensourcebook.app/privacy']) {
+    assert.ok(summary.includes(`](${url})`), url);
   }
 });
 

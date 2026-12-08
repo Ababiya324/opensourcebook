@@ -17,6 +17,19 @@
   Content-Type: text/plain; charset=utf-8
   Cache-Control: public, max-age=300, must-revalidate
 
+# The Markdown twins of the pages, and the API description, for agents.
+/*.md
+  Content-Type: text/markdown; charset=utf-8
+  Cache-Control: public, max-age=300, must-revalidate
+
+/openapi.json
+  Content-Type: application/json; charset=utf-8
+  Cache-Control: public, max-age=300, must-revalidate
+
+/.well-known/api-catalog
+  Content-Type: application/linkset+json; profile="https://www.rfc-editor.org/info/rfc9727"
+  Cache-Control: public, max-age=300, must-revalidate
+
 # The page: always checked for a newer copy before it is shown.
 /
   Cache-Control: public, max-age=0, must-revalidate

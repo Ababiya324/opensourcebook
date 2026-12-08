@@ -38,7 +38,7 @@ jobs:
         working-directory: install/package
         run: npm test
       - name: The website downloads and install instructions
-        run: node --test install/test/site.test.mjs
+        run: node --test install/test/site.test.mjs install/test/agents.test.mjs
       - name: The counter at api.opensourcebook.app
         run: node --test install/counter/test/counter.test.mjs
       - name: The Mac and Linux script is plain sh

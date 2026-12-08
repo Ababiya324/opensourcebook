@@ -1,0 +1,16 @@
+{
+  "linkset": [
+    {
+      "anchor": "https://api.opensourcebook.app/",
+      "service-desc": [
+        { "href": "https://opensourcebook.app/openapi.json", "type": "application/vnd.oai.openapi+json;version=3.1" }
+      ],
+      "service-doc": [
+        { "href": "https://github.com/Mikiyas-Meles-Assefa/opensourcebook/blob/main/install/counter/README.md", "type": "text/html" }
+      ],
+      "service-meta": [
+        { "href": "https://opensourcebook.app/llms.txt", "type": "text/markdown" }
+      ]
+    }
+  ]
+}

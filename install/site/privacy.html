@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy at Open Sourcebook</title>
+<meta name="description" content="Open Sourcebook keeps your files, your projects and everything it makes on your computer.">
+<link rel="canonical" href="https://opensourcebook.app/privacy">
+<link rel="alternate" type="text/markdown" href="/privacy.md">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<style>
+:root { --bg: #f7f7fa; --surface: #ffffff; --border: #e5e7eb; --text: #0f172a; --mutedText: #556277; --primaryText: #5b4bd6; --fill: #f1f2f6; --logoDot: #ffb020;
+  --sans: "Inter Variable", Inter, -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+@media (prefers-color-scheme: dark) { :root { --bg: #0e1015; --surface: #181b22; --border: #2a2f3a; --text: #e7e9ee; --mutedText: #abb3c1; --primaryText: #b7aeff; --fill: #22262f; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--sans); -webkit-font-smoothing: antialiased; }
+a { color: var(--primaryText); }
+:focus-visible { outline: 2px solid #6c5ce7; outline-offset: 2px; border-radius: 4px; }
+.page { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; }
+.brand { display: inline-flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; }
+.name { font-size: 22px; line-height: 28px; font-weight: 800; letter-spacing: -0.03em; }
+.name span { color: var(--logoDot); }
+.links { display: flex; gap: 24px; }
+.links a { min-height: 44px; display: inline-flex; align-items: center; font-size: 14px; font-weight: 600; text-decoration: none; }
+main { margin-top: 40px; font-size: 17px; line-height: 28px; }
+h1 { margin: 0 0 16px; font-size: 34px; line-height: 40px; font-weight: 700; letter-spacing: -0.03em; }
+h2 { margin: 36px 0 8px; font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -0.02em; }
+p, li { color: var(--mutedText); }
+strong { color: var(--text); }
+code { font-family: var(--mono); font-size: .88em; background: var(--fill); padding: 1px 5px; border-radius: 4px; }
+ul { padding-left: 22px; }
+footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--border); font-size: 14px; color: var(--mutedText); }
+footer a { margin-right: 16px; }
+</style>
+</head>
+<body>
+<div class="page">
+<header class="top">
+<a class="brand" href="/">
+<svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="9" fill="#6c5ce7"/><path d="M7 22V10c3-1.5 6-1.5 9 0 3-1.5 6-1.5 9 0v12c-3-1.5-6-1.5-9 0-3-1.5-6-1.5-9 0z" fill="#ffffff"/><path d="M16 10v12" stroke="#6c5ce7" stroke-width="2"/><circle cx="16" cy="26" r="2" fill="#ffb020"/></svg>
+<span class="name">Open Sourcebook<span>.</span></span>
+</a>
+<nav class="links" aria-label="Links">
+<a href="https://github.com/Mikiyas-Meles-Assefa/opensourcebook">GitHub</a>
+<a href="/docs/">Read the docs</a>
+</nav>
+</header>
+<main>
+<h1>Privacy at Open Sourcebook</h1>
+<p>Open Sourcebook keeps your files, your projects and everything it makes on your computer. The project never receives them. This page covers this website and the app; <a href="https://github.com/Mikiyas-Meles-Assefa/opensourcebook/blob/main/docs/PRIVACY.md">What leaves your computer</a> has every detail.</p>
+<h2>This website</h2>
+<ul>
+<li>The site sets no cookies, runs no analytics or advertising scripts, and loads nothing from other hosts. Its pages are plain files.</li>
+<li>It is served by Cloudflare. Cloudflare counts visits in aggregate (pages, countries, totals), which is the only traffic data the project sees. The site's own server code does not log or store the address a request comes from.</li>
+<li>Cloudflare may share page-level insights about this public site (whether a page exists, whether it changed, how much interest it gets) with search and AI services so the pages can be found. No visitor's address or identity is part of that.</li>
+</ul>
+<h2>The app</h2>
+<ul>
+<li><strong>Without doing anything, the app sends nothing to the project.</strong></li>
+<li><strong>The update check</strong> (on for everyone, can be turned off in Settings › Updates): the desktop app asks <code>api.opensourcebook.app</code> for the newest version and sends only the version you have and your system. No ID. Only a daily count by version and system is kept, the address a request came from is never read or stored, and logs are off.</li>
+<li><strong>Usage statistics</strong> (only if you choose Share): one report each time a video is made or fails, with a random install ID, the agent, model and style, how long it took, a short error code, the version and the system. Never your files, text, prompts, titles, sources, name or address. Turn it off any time in Settings › Updates.</li>
+</ul>
+<h2>Your own agent</h2>
+<p>Your agent sends what it reads from your sources to its own provider (Anthropic for Claude Code, OpenAI for Codex, and so on), as it does whenever you use it. That is under your agent's own terms, not Open Sourcebook's.</p>
+<h2>Questions</h2>
+<p><a href="/contact">Contact</a> says how to reach the project. The <a href="https://github.com/Mikiyas-Meles-Assefa/opensourcebook">code is open</a>, so every statement here can be checked against it.</p>
+</main>
+<footer>
+<a href="/">Home</a><a href="/about">About</a><a href="/contact">Contact</a><a href="/privacy">Privacy</a><a href="/llms.txt">llms.txt</a>
+</footer>
+</div>
+</body>
+</html>

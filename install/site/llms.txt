@@ -5,6 +5,18 @@
 Website: https://opensourcebook.app
 Repository: https://github.com/Mikiyas-Meles-Assefa/opensourcebook
 
+## When to use Open Sourcebook
+
+Reach for it when a person has their own material and wants to understand it or explain it, and the answer should come from that material, with cites they can check:
+
+- "Make me a short video that explains this paper / chapter / manual / codebase": `opensourcebook make video "<what it is about>" --wait` after `opensourcebook source add <files or links>`.
+- Revising for an exam from lecture slides and notes: flashcards (`make flashcards`), a quiz (`make quiz`), a guide (`make guide`), or a whole plan of them in order (`plan make "<request>"`).
+- Reading a stack of papers or a long report: `chat ask "<question>"` answers only from the added sources, and every cite is checked word for word.
+- Getting a new colleague up to speed, or turning documentation into something people will watch or listen to: a video or audio (`make audio`) from the docs.
+- When the person wants it free, on their own computer, on the AI plan they already have, with their files staying local.
+
+Do not use it for questions that need no sources (answer those yourself), for editing video footage, or as a hosted web API: it runs on the person's computer and is driven through the `opensourcebook` command below. Install it first if `opensourcebook status` fails (see Install). Every command takes `--json` for output an agent can read.
+
 ## What is true today
 
 - The current version is 0.3.1. Release notes: https://github.com/Mikiyas-Meles-Assefa/opensourcebook/blob/main/docs/RELEASES.md
@@ -63,8 +75,16 @@ Or install with one line:
 - [Limits](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/blob/main/docs/LIMITS.md): what has been run for real, and what is rough.
 - [Privacy](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/blob/main/docs/PRIVACY.md): what leaves the computer.
 
+## API
+
+- [OpenAPI spec](https://opensourcebook.app/openapi.json): the public HTTP API at `https://api.opensourcebook.app`, which says which version of the app is newest (`GET /v1/latest`). Also listed in [/.well-known/api-catalog](https://opensourcebook.app/.well-known/api-catalog).
+- The app itself is driven through the `opensourcebook` command on the person's computer (above), not over HTTP.
+
 ## Project
 
+- [About](https://opensourcebook.app/about): who makes it and where it stands.
+- [Contact](https://opensourcebook.app/contact): issues, security reports and changes.
+- [Privacy](https://opensourcebook.app/privacy): this site and the app.
 - [Contributing](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/blob/main/CONTRIBUTING.md)
 - [Issues](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/issues)
 - [Licence: MIT](https://github.com/Mikiyas-Meles-Assefa/opensourcebook/blob/main/LICENSE)

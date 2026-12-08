@@ -1,0 +1,258 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Open Sourcebook API",
+    "version": "1.0.0",
+    "summary": "The public HTTP API of Open Sourcebook: the newest release of the app.",
+    "description": "Open Sourcebook is an open-source app that runs on a person's own computer and turns their PDFs, notes, slides and links into explainer videos, guides, audio, flashcards, quizzes and cited answers. Its public HTTP API answers one question: which version of the app is newest. Everything else an agent can do with Open Sourcebook is done on the person's computer through the `opensourcebook` command (https://opensourcebook.app/llms.txt lists every command), not over this API. The app's own anonymous usage reports go to the same host and are documented in the counter's README, not here, because they are not for agents to send.",
+    "license": {
+      "name": "MIT",
+      "identifier": "MIT"
+    },
+    "contact": {
+      "name": "Open Sourcebook on GitHub",
+      "url": "https://opensourcebook.app/contact"
+    }
+  },
+  "externalDocs": {
+    "description": "The counter that serves this API: what it keeps and why",
+    "url": "https://github.com/Mikiyas-Meles-Assefa/opensourcebook/blob/main/install/counter/README.md"
+  },
+  "servers": [
+    {
+      "url": "https://api.opensourcebook.app",
+      "description": "Production"
+    }
+  ],
+  "paths": {
+    "/v1/latest": {
+      "get": {
+        "operationId": "getLatestRelease",
+        "summary": "Get the newest release of Open Sourcebook",
+        "description": "Returns the newest published release of Open Sourcebook from GitHub, cut down to a few fields. Use `tag_name` to tell whether a copy is up to date, and `html_url` or `assets` to point a person at the download. The answer is cached for up to an hour. The optional `v` and `os` say which version and system is asking; they are only counted in a daily total, and nothing else about the request is kept.",
+        "tags": [
+          "Releases"
+        ],
+        "parameters": [
+          {
+            "name": "v",
+            "in": "query",
+            "required": false,
+            "description": "The version of Open Sourcebook that is asking, such as 0.3.1 or v0.3.1.",
+            "schema": {
+              "type": "string",
+              "pattern": "^v?[0-9]\\.[0-9]{1,2}\\.[0-9]{1,2}(-(alpha|beta|rc)\\.[0-9]{1,2})?$",
+              "examples": [
+                "0.3.1"
+              ]
+            }
+          },
+          {
+            "name": "os",
+            "in": "query",
+            "required": false,
+            "description": "The system that is asking.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "mac",
+                "windows",
+                "linux"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The newest release.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Cacheable for five minutes.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Release"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No release has been published yet.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "no_release"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Only GET and HEAD are allowed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "method"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "GitHub could not be reached and no earlier answer is cached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "github_unavailable"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Release": {
+        "type": "object",
+        "description": "A published release of Open Sourcebook.",
+        "required": [
+          "tag_name",
+          "name",
+          "body",
+          "html_url",
+          "tarball_url",
+          "published_at",
+          "draft",
+          "prerelease",
+          "assets"
+        ],
+        "properties": {
+          "tag_name": {
+            "type": "string",
+            "description": "The release's git tag, such as v0.3.1.",
+            "examples": [
+              "v0.3.1"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The release's title.",
+            "examples": [
+              "0.3.1"
+            ]
+          },
+          "body": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The release notes, in Markdown."
+          },
+          "html_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri",
+            "description": "The release's page on GitHub."
+          },
+          "tarball_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri",
+            "description": "The source archive of the release."
+          },
+          "published_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the release was published."
+          },
+          "draft": {
+            "type": "boolean",
+            "description": "Whether GitHub marks it as a draft."
+          },
+          "prerelease": {
+            "type": "boolean",
+            "description": "Whether GitHub marks it as a pre-release."
+          },
+          "assets": {
+            "type": "array",
+            "description": "The files attached to the release: the desktop installers and the app archive.",
+            "items": {
+              "$ref": "#/components/schemas/Asset"
+            }
+          }
+        }
+      },
+      "Asset": {
+        "type": "object",
+        "description": "One file attached to a release.",
+        "required": [
+          "name",
+          "browser_download_url",
+          "size"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The file name, such as Open-Sourcebook-mac-arm64.dmg."
+          },
+          "browser_download_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Where the file downloads from."
+          },
+          "size": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "The file's size in bytes, or null when GitHub does not say."
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "description": "Why the request was not answered.",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "A short code, such as no_release."
+          }
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Releases",
+      "description": "The versions of Open Sourcebook that have been published."
+    }
+  ]
+}
