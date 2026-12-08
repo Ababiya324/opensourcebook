@@ -1597,7 +1597,7 @@ other than the configured one runs on its own default model.
 | Route | Request | Response | Errors |
 |---|---|---|---|
 | `GET /v1/providers[?fresh=1]` | | `200 { connector: { configured, reachable, checkedAt? }, providers, picks? }` | |
-| `PATCH /v1/providers/:id` | `{ added?, enabled?, hiddenModels?, favoriteModels? }` | `200 { connector, providers, picks? }` | `400 invalid_request`, `404`, `503 agent_unavailable` (no connector set up) |
+| `PATCH /v1/providers/:id` | `{ added?, enabled?, open?, hiddenModels?, favoriteModels? }` | `200 { connector, providers, picks? }` | `400 invalid_request`, `404`, `409 provider_held` (`open` for an agent held on this computer: it has no switch), `503 agent_unavailable` (no connector set up, or it can't keep the switch) |
 | `PUT /v1/providers/picks/:scope` | `{ agent?: string \| null, model?: string \| null, effort?: string \| null, off?: boolean \| null }` | `200 { ok: true, scope, pick }` | `400 invalid_request`, `400 unknown_scope`, `404` |
 | `PUT /v1/providers/picks` | `{ picks: { [scope]: { agent?, model?, effort?, off? } } }` | `200 { picks }` (every pick after the write) | `400 invalid_request`, `400 unknown_scope` |
 
@@ -1635,6 +1635,14 @@ other than the configured one runs on its own default model.
   the app shows a box for the key instead of install and sign-in steps, and
   it is `missing` until a key is kept and what runs it is set up. Up to 600
   models are kept per provider.
+- `held` says what holds the agent to a work folder on the person's
+  computer: `own` (its own sandbox) or `box` (the connector's). One nothing
+  holds there has `openSwitch: { on, limits, keeps }` instead: the person's
+  switch, off until they turn it on with `PATCH { open: true }`, that gives
+  it its own shell, files and web with nothing holding it. `limits` names
+  what a work turn lacks while it is off (`commands`, `web`, `sources`,
+  `folder`) and `keeps` what still works (`tools`, `folder`, `skills`,
+  `longAnswers`, `pictures`). The connector keeps the switch, not the engine.
 - `default: true` marks the chat's remembered pick (`picks.chat`) and
   nothing else; `defaultModel` and `defaultEffort` are what that pick names.
   With no `picks.chat`, no provider is the default. `state` is `ready`, `signedOut`, `missing` or

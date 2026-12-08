@@ -49,8 +49,9 @@ all.forEach((x, k) => {
   const y = hang - stack[x.side] - bh;
   stack[x.side] += bh + 4;
   const b = path(`thing${x.side}-${x.i}`, { parent: pans[x.side], points: rect(-bw / 2, y, bw, bh), fill: x.side ? "accent" : "highlight", stroke: "ink", strokeWidth: 4, closed: 1 });
-  key(b, "y", T0, -H);
-  key(b, "y", at[k], -H, "step");
+  // Each drops in from the top of the piece's own box, so it falls in view and nothing reaches past the box.
+  key(b, "y", T0, -top);
+  key(b, "y", at[k], -top, "step");
   key(b, "y", at[k] + 10, 0, "bounce");
   appear(b, at[k]);
   const label = text(`name${x.side}-${x.i}`, { parent: pans[x.side], x: 0, y: hang + L * 1.75 + count[x.side]++ * L * 1.05, text: x.name, size: fitSize(x.name, L * 0.85, panW * 1.1), color: "ink", weight: 700 });

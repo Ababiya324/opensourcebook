@@ -54,9 +54,12 @@ export async function finalBuild(ctx: ToolContext, spoken: Spoken[]): Promise<{ 
     if (!built.ok || !built.scene) {
       broken[s.id] = built.problems;
       ctx.draft.scenes[s.id]!.built = false;
+      delete ctx.draft.scenes[s.id]!.stale;
       ctx.draft.scenes[s.id]!.looked = false;
       continue;
     }
+    // A beat that was only out of date is current again.
+    if (ctx.draft.scenes[s.id]!.stale) Object.assign(ctx.draft.scenes[s.id]!, { built: true, stale: undefined });
     previous = built.handoff;
     placed.push({ transition: built.transition, id: s.id, scene: built.scene, theme: built.theme, spoken: spoken[i]!, ...(s.emphasis?.length ? { emphasis: s.emphasis } : {}) });
   }

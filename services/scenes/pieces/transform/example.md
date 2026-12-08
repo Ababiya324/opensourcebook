@@ -6,6 +6,5 @@ Narration: "It starts as wheat in the field. Milling grinds it into flour. Mixed
 
 ```scene
 @0
-text t "From field to loaf" role=title
 run transform x stages="Harvest|Mill|Mix and rise|Bake" states="Wheat|Flour|Dough|Bread" shapes="rough|drop|round|wide" w=1000 h=1150
 ```

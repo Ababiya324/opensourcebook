@@ -13,6 +13,7 @@ export const MOTION_FEATURES = {
   autoTransitions: { step: 12, description: "Automatic explanation-led scene transitions" },
   craftRules: { step: 11, description: "Craft rule checks and diagnostic feedback in scene reports" },
   beatFrames: { step: 13, description: "Each taken beat answered with its frames and words, judged in seen before the next" },
+  teachingPlan: { step: 14, description: "The whole video, then each scene, planned before any scene is written; each plan shown back as its scene is written" },
 } as const;
 
 export type MotionFeature = keyof typeof MOTION_FEATURES;

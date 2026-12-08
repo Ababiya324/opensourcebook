@@ -3,10 +3,13 @@
  * and ends, and reading its stream-json events. The events are in the shape Qwen Code 0.29.4 wrote them in real turns.
  */
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
-import { classifyQwen, QWEN_NOTE, QWEN_OWN_TOOLS, qwenAdapter, qwenArgs, qwenEffortSettings, qwenEnv, qwenMcpConfig, qwenSystemSettingsInPlace, readQwenLine } from "../src/agents/qwen.ts";
+import { SANDBOX_EXEC } from "../src/box.ts";
+import { classifyQwen, QWEN_LOCK_BROKE, QWEN_LOCK_PROFILE, QWEN_NO_LOCK, QWEN_NOTE, QWEN_OWN, QWEN_OWN_TOOLS, QWEN_WORK_TOOLS, qwenAdapter, qwenArgs, qwenEffortSettings, qwenEnv, qwenLockEnv, qwenLockFile, qwenLockHere, qwenLockProfile, qwenMcpConfig, qwenSystemSettingsInPlace, readQwenLine } from "../src/agents/qwen.ts";
 import { installForPlatform } from "../src/agents/types.ts";
 import { fakeCli } from "./fake-cli.ts";
 
@@ -135,4 +138,169 @@ test("an effort: its setting alone, in a settings file of the turn's own named a
   } finally {
     cli.remove();
   }
+});
+
+const locked = { access: "full" as const, own: true, connectorPort: 8650 };
+
+test("where its own lock is: a Mac with the system's sandbox program, and nowhere else", () => {
+  assert.equal(qwenLockHere("darwin", () => true), true);
+  assert.equal(qwenLockHere("darwin", () => false), false);
+  assert.equal(qwenLockHere("linux", () => true), false, "its sandbox there is a container, or leaves MCP out");
+  assert.equal(qwenLockHere("win32", () => true), false);
+  assert.deepEqual(qwenAdapter({ platform: "darwin", sandboxExec: true }).ownLock, { note: QWEN_OWN });
+  assert.equal(qwenAdapter({ sandboxExec: false }).ownLock, undefined);
+  assert.equal(qwenAdapter({ platform: "linux" }).ownLock, undefined);
+});
+
+test("its command line in a workspace held by its own lock: its sandbox on, its shell, files and web approved, the rest still left out", () => {
+  const args = qwenArgs({ ...base, workspace: locked }, "/m");
+  assert.deepEqual(args.slice(args.indexOf("--sandbox"), args.indexOf("--sandbox") + 2), ["--sandbox", "sandbox-exec"]);
+  assert.equal(args[args.indexOf("--approval-mode") + 1], "yolo", "a headless run can't ask");
+  assert.ok(args.includes("--safe-mode"));
+  const excluded = args[args.indexOf("--exclude-tools") + 1]!.split(",");
+  for (const tool of QWEN_WORK_TOOLS) assert.ok(QWEN_OWN_TOOLS.includes(tool) && !excluded.includes(tool), tool);
+  for (const tool of ["agent", "skill", "tool_search", "tool_call", "cron_create", "save_memory", "enter_worktree", "send_message"]) assert.ok(excluded.includes(tool), tool);
+  assert.equal(excluded.length, QWEN_OWN_TOOLS.length - QWEN_WORK_TOOLS.length);
+  // Without its own lock nothing changes: no sandbox flag is needed where no tool of its own is offered.
+  for (const workspace of [undefined, { access: "files" as const, connectorPort: 1 }, { access: "full" as const, connectorPort: 1 }]) {
+    const plain = qwenArgs({ ...base, ...(workspace ? { workspace } : {}) }, "/m");
+    assert.ok(!plain.includes("--sandbox") && !plain.includes("yolo"));
+    assert.deepEqual(plain[plain.indexOf("--exclude-tools") + 1]!.split(","), QWEN_OWN_TOOLS);
+  }
+});
+
+test("its instructions: Open Sourcebook's replace its own, or are added to them when the turn keeps the agent's own", () => {
+  const kept = qwenArgs({ ...base, keepAgentPrompt: true }, "/m");
+  assert.equal(kept[kept.indexOf("--append-system-prompt") + 1], base.systemPrompt);
+  assert.ok(!qwenArgs(base, "/m").includes("--append-system-prompt"));
+  assert.equal(qwenEnv(undefined, { QWEN_SYSTEM_MD: "/theirs.md" }).QWEN_SYSTEM_MD, undefined, "nor a prompt file of the person's in place of its own");
+});
+
+test("its environment never decides about the sandbox in place of the turn", () => {
+  const env = qwenEnv("/s", { PATH: "/usr/bin", SANDBOX: "sandbox-exec", QWEN_SANDBOX: "false", SEATBELT_PROFILE: "permissive-open", QWEN_SANDBOX_PROXY_COMMAND: "sh x", QWEN_SANDBOX_NET: "host", BUILD_SANDBOX: "1", QWEN_RUNTIME_DIR: "/theirs", QWEN_HOME: "/their/qwen" });
+  for (const key of ["SANDBOX", "QWEN_SANDBOX", "SEATBELT_PROFILE", "QWEN_SANDBOX_PROXY_COMMAND", "QWEN_SANDBOX_NET", "BUILD_SANDBOX", "QWEN_RUNTIME_DIR"]) assert.equal(env[key], undefined, key);
+  assert.equal(env.QWEN_HOME, "/their/qwen", "where it keeps its sign-in is its own business");
+  assert.deepEqual(qwenLockEnv({ runtime: "/o/runtime", tmp: "/o/tmp" }), { SEATBELT_PROFILE: QWEN_LOCK_PROFILE, QWEN_RUNTIME_DIR: "/o/runtime", TMPDIR: "/o/tmp/", TMP: "/o/tmp", TEMP: "/o/tmp" });
+});
+
+// A macOS sandbox profile, of macOS paths: not built on Windows.
+test("its sandbox profile: the folder to write, what is named beside it and its own folder to read, the rest of the home folder shut", { skip: process.platform === "win32" }, () => {
+  const profile = qwenLockProfile({ bin: "/opt/qwen/bin/qwen", cwd: "/osb-test/p/osb/job/work", own: "/t/own", home: "/osb-test/p", connectorPort: 8650, env: { PATH: "/usr/bin" }, reach: { write: ["/osb-test/p/osb/job/work"], folders: ["/osb-test/p/osb/job/sources"], files: ["/osb-test/p/osb/job/README.md"] } });
+  // A home folder that is not there, so it is named as given (/home is another path on a Mac).
+  const lines = profile.split("\n");
+  assert.ok(lines.includes('(deny file-read* file-write* (subpath "/osb-test/p") (subpath "/Volumes") (subpath "/Users/Shared"))'));
+  assert.ok(lines.includes('(deny file-write* (subpath "/"))'));
+  const reads = lines.find((line) => line.startsWith("(allow file-read* (subpath"))!;
+  for (const path of ["/osb-test/p/osb/job/sources", "/osb-test/p/osb/job/README.md", "/osb-test/p/.qwen"]) assert.ok(reads.includes(`(subpath "${path}")`), path);
+  assert.ok(lines.includes('(allow file-read* file-write* (subpath "/osb-test/p/osb/job/work") (subpath "/t/own"))'), "writes: the folder and the turn's own, nothing else");
+  assert.ok(lines.includes(String.raw`(allow file-read* file-write* (regex "^/osb-test/p/\\.qwen/oauth_creds\\."))`), "only the file its own sign-in renews");
+  assert.equal(lines.at(-1), '(deny file-write* (subpath "/osb-test/p/osb/job/work/.qwen"))', "the profile itself can't be changed from inside");
+  assert.ok(lines.includes('(allow network-outbound (remote ip "localhost:8650"))'));
+  // Where the person keeps Qwen Code's folder elsewhere, that one is opened.
+  assert.ok(qwenLockProfile({ bin: "qwen", cwd: "/w", own: "/o", home: "/osb-test/p", connectorPort: 1, env: { QWEN_HOME: "/elsewhere/qwen" } }).includes('(subpath "/elsewhere/qwen")'));
+  assert.equal(qwenLockFile("/w"), join("/w", ".qwen", "sandbox-macos-opensourcebook.sb"));
+});
+
+test("its sandbox profile for real: writes held to the folder, the profile's own folder and the home folder shut", { skip: process.platform !== "darwin" || !existsSync(SANDBOX_EXEC) }, () => {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), "opensourcebook-qwen-home-")));
+  const own = realpathSync(mkdtempSync(join(tmpdir(), "opensourcebook-qwen-own-")));
+  try {
+    const work = join(home, "osb", "job", "work");
+    mkdirSync(join(work, ".qwen"), { recursive: true });
+    mkdirSync(join(home, "osb", "job", "sources"));
+    mkdirSync(join(home, ".qwen"));
+    writeFileSync(join(home, "osb", "job", "sources", "a.txt"), "a source");
+    writeFileSync(join(home, ".qwen", "settings.json"), "{}");
+    writeFileSync(join(home, "private.txt"), "theirs");
+    const file = qwenLockFile(work);
+    writeFileSync(file, qwenLockProfile({ bin: "/usr/bin/true", cwd: work, own, home, connectorPort: 1, env: { PATH: "/usr/bin:/bin" }, reach: { write: [work], folders: [join(home, "osb", "job", "sources")], files: [] } }));
+    const holds = (command: string) => spawnSync(SANDBOX_EXEC, ["-f", file, "/bin/sh", "-c", command], { cwd: work, env: { PATH: "/usr/bin:/bin", HOME: home }, timeout: 20_000 }).status === 0;
+    if (!holds("true")) return; // Already inside a sandbox (it can't be nested): nothing to try here.
+    assert.ok(holds("echo x > in.txt && cat in.txt"), "the folder is its own");
+    assert.ok(holds(`echo x > ${own}/t.txt`), "and the turn's own folder");
+    assert.ok(holds("cat ../sources/a.txt"), "what is named beside it is read");
+    assert.ok(!holds("echo x > ../sources/b.txt"), "never written");
+    assert.ok(!holds("echo x > ../out.txt"));
+    assert.ok(!holds(`echo x > ${home}/out.txt`));
+    assert.ok(!holds(`cat ${home}/private.txt`), "nothing else of the home folder is read");
+    assert.ok(holds(`cat ${home}/.qwen/settings.json`), "its own settings and sign-in are read");
+    assert.ok(!holds(`echo x > ${home}/.qwen/settings.json`), "never written");
+    assert.ok(holds(`echo x > ${home}/.qwen/oauth_creds.json`), "but the file its sign-in renews");
+    assert.ok(!holds("echo x > .qwen/settings.json"));
+    assert.ok(!holds(`echo x > ${file}`), "the profile can't be changed from inside");
+    assert.ok(!holds("mv .qwen .qwen-old"), "nor moved aside");
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+    rmSync(own, { recursive: true, force: true });
+  }
+});
+
+/** A stand-in for Qwen Code that says (or not) that it entered its sandbox, then answers; it notes its arguments and environment. */
+function sandboxedCli(dir: string, enters: boolean): string {
+  const bin = join(dir, "qwen");
+  const out = join(dir, "out");
+  writeFileSync(out, `${TURN.join("\n")}\n`);
+  writeFileSync(bin, `#!/bin/sh\nprintf '%s\\n' "$@" > '${dir}/args'\nenv > '${dir}/env'\ncat > /dev/null\n${enters ? `echo 'using macos seatbelt (profile: ${QWEN_LOCK_PROFILE}) ...' >&2\nsleep 0.2\n` : ""}cat '${out}'\nsleep 1\n`);
+  chmodSync(bin, 0o755);
+  return bin;
+}
+
+test("a turn held by its own lock: the profile in its folder, its state in the turn's own, and stopped if it never entered the sandbox", { skip: process.platform === "win32" }, async () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "opensourcebook-qwen-lock-")));
+  const work = join(dir, "work");
+  mkdirSync(work);
+  try {
+    const own: string[] = [];
+    const spec = { ...base, cwd: work, keepAgentPrompt: true, workspace: { ...locked, reach: { write: [work], folders: [], files: [] } }, onOwnTool: (what: string) => own.push(what) };
+    const end = await qwenAdapter({ bin: sandboxedCli(dir, true), sandboxExec: true }).run(spec).done;
+    assert.equal(end.ok, true, end.detail);
+    assert.equal(end.text, "Done.");
+    const profile = readFileSync(qwenLockFile(work), "utf8");
+    assert.ok(profile.includes(`(subpath "${work}")`) && profile.endsWith(`(deny file-write* (subpath "${join(work, ".qwen")}"))`));
+    const env = readFileSync(join(dir, "env"), "utf8").split("\n");
+    assert.ok(env.includes(`SEATBELT_PROFILE=${QWEN_LOCK_PROFILE}`));
+    const runtime = env.find((line) => line.startsWith("QWEN_RUNTIME_DIR="))!.slice("QWEN_RUNTIME_DIR=".length);
+    assert.match(runtime, /opensourcebook-qwen-.*\/runtime$/);
+    assert.ok(profile.includes(`(subpath "${join(runtime, "..")}")`), "its state is in a folder the profile opens");
+    assert.ok(!existsSync(runtime), "removed when the turn ends");
+    assert.ok(!env.some((line) => line.startsWith("QWEN_SYSTEM_MD=")), "its own instructions kept");
+    const args = readFileSync(join(dir, "args"), "utf8").split("\n");
+    assert.ok(args.includes("sandbox-exec") && args.includes("yolo") && args.includes("--append-system-prompt"));
+
+    // It answers without having said it entered the sandbox: stopped, and never a reply.
+    const loose = await qwenAdapter({ bin: sandboxedCli(dir, false), sandboxExec: true }).run(spec).done;
+    assert.deepEqual({ ok: loose.ok, problem: loose.problem, detail: loose.detail }, { ok: false, problem: "error", detail: QWEN_LOCK_BROKE });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a workspace it can't be held in is refused, never run loose", async () => {
+  const cli = fakeCli([{ args: "--output-format stream-json", out: `${TURN.join("\n")}\n` }]);
+  try {
+    // No sandbox here, a workspace without its own lock, or its file tools only: none of them is a way to run it.
+    for (const [adapter, workspace] of [
+      [qwenAdapter({ bin: cli.bin, sandboxExec: false }), locked],
+      [qwenAdapter({ bin: cli.bin, sandboxExec: true }), { access: "full" as const, connectorPort: 1 }],
+      [qwenAdapter({ bin: cli.bin, sandboxExec: true }), { access: "files" as const, connectorPort: 1 }],
+    ] as const) {
+      const end = await adapter.run({ ...base, cwd: tmpdir(), workspace }).done;
+      assert.deepEqual(end, { ok: false, problem: "error", detail: QWEN_NO_LOCK });
+    }
+    assert.deepEqual(cli.calls(), [], "never started");
+  } finally {
+    cli.remove();
+  }
+});
+
+test("its own tools in the log: each call with what it touched, never Open Sourcebook's", () => {
+  const own: string[] = [];
+  const calls = { type: "assistant", parent_tool_use_id: null, message: { role: "assistant", content: [
+    { type: "tool_use", id: "a", name: "run_shell_command", input: { command: "ls -la", description: "List" } },
+    { type: "tool_use", id: "b", name: "read_file", input: { file_path: "/w/notes.md" } },
+    { type: "tool_use", id: "c", name: "mcp__opensourcebook__reply", input: { text: "hi" } },
+  ] } };
+  readQwenLine(JSON.stringify(calls), {}, (what) => own.push(what));
+  assert.deepEqual(own, ["run_shell_command ls -la", "read_file /w/notes.md"]);
+  readQwenLine(JSON.stringify(calls), {});
 });

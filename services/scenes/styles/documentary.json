@@ -313,7 +313,7 @@
       "toolkit": [
         {
           "does": "Let a real photograph fill the frame (asset= is a picture kept with save_image; w and h are its shape) and mark by hand the place the words name.",
-          "write": "@0\nimage photo asset=photo w=1200 h=1320 frame=fill\n@3 keep\nmark ring photo at=0.62,0.30,0.80,0.42\ntag photo \"gate\" at=0.71,0.46"
+          "write": "@0\nimage photo asset=photo w=1200 h=1320 frame=fill\n@3 keep\nmark box photo at=0.62,0.30,0.80,0.42\ntag photo \"gate\" at=0.71,0.46"
         },
         {
           "does": "Push slowly in on that detail, and keep drifting closer while the voice holds on it.",

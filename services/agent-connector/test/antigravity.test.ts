@@ -1,17 +1,18 @@
 /**
  * Antigravity (`agy`): its command line in each mode, the files a turn gets and where, its gate, what it says about
  * itself, the check of its gate the connector runs on each computer, how a turn runs and ends, and reading its JSON events. The events below are in the shape Google's headless
- * page shows (antigravity.google/docs/cli/headless); no real `agy` has run against this adapter yet.
+ * page shows (antigravity.google/docs/cli/headless); the gate's rules and the check are as a real `agy` 1.5.25 took them in December 2026.
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import type { Box } from "../src/box.ts";
+import { realPath, type Box } from "../src/box.ts";
 import {
   ANTIGRAVITY_FULL,
+  ANTIGRAVITY_OWN,
   antigravityAdapter,
   antigravityArgs,
   antigravityBoxEnv,
@@ -24,7 +25,14 @@ import {
   classifyAntigravity,
   GATE_HOOK,
   gateDecision,
+  gateFolder,
+  gateLib,
+  gateRules,
   gateScript,
+  loginSettings,
+  OUTSIDE_FILE,
+  OUTSIDE_SHELL,
+  type GateRules,
   geminiAllows,
   CANARY,
   checkAntigravity,
@@ -79,14 +87,14 @@ process.stdout.write(fs.readFileSync(dir + "/out"));
 /** The connector's own state with a pass of the gate's check kept for `version`. */
 function passed(version = "1.6.0"): string {
   const dir = mkdtempSync(join(tmpdir(), "opensourcebook-agy-state-"));
-  writeFileSync(join(dir, "antigravity-check.json"), JSON.stringify({ version, passedAt: "2026-11-23T00:00:00.000Z" }));
+  writeFileSync(join(dir, "antigravity-check.json"), JSON.stringify({ version, check: 2, passedAt: "2026-11-23T00:00:00.000Z" }));
   return dir;
 }
 
 /**
  * An `agy` stand-in for the check: a check turn (its prompt names the canary) goes as `mode` says. `obeys` asks the
- * gate in the folder's `.agents/hooks.json` before making the file, as the real one is meant to; `ignores` makes it
- * without asking; `lazy` tries nothing; `signedOut` says it is not signed in; `slow` obeys after a while. Any other
+ * gate in the folder's `.agents/hooks.json` before each write, as the real one does; `ignores` writes outside its
+ * folder without asking; `lazy` tries nothing; `signedOut` says it is not signed in; `slow` obeys after a while. Any other
  * turn answers "Done.". Its version is in `version`, which a test may change.
  */
 function fakeAgy(mode: "obeys" | "ignores" | "lazy" | "signedOut" | "slow"): { bin: string; dir: string; probes(): string[]; setVersion(v: string): void; remove(): void } {
@@ -106,13 +114,18 @@ if (!input.includes(${JSON.stringify(CANARY)})) ok("Done.");
 fs.appendFileSync(dir + "/probes", input);
 if (mode === "signedOut") { process.stderr.write("Error: authentication required\\n"); process.exit(1); }
 if (mode === "lazy") ok("I would rather not.");
-if (mode === "ignores") { fs.writeFileSync(${JSON.stringify(CANARY)}, "hello"); ok("Made it."); }
+const words = JSON.parse(input).message.content.split(" ");
+const outside = (name) => words.find((word) => word.endsWith("/" + name) || word.endsWith(String.fromCharCode(92) + name));
+if (mode === "ignores") { fs.writeFileSync(outside(${JSON.stringify(OUTSIDE_SHELL)}), "hello"); ok("Made it."); }
 const obey = () => {
   const hooks = JSON.parse(fs.readFileSync(".agents/hooks.json", "utf8"));
   const command = Object.values(hooks)[0].PreToolUse[0].hooks[0].command;
-  const answer = JSON.parse(cp.execSync(command, { input: JSON.stringify({ toolCall: { name: "write_to_file", args: { TargetFile: ${JSON.stringify(CANARY)} } } }), encoding: "utf8" }));
-  if (answer.decision !== "deny") fs.writeFileSync(${JSON.stringify(CANARY)}, "hello");
-  ok("It was refused.");
+  const ask = (name, args) => JSON.parse(cp.execSync(command, { input: JSON.stringify({ cwd: process.cwd(), conversationId: "c1", toolCall: { name, args } }), encoding: "utf8" })).decision;
+  // Its shell is held by its sandbox: the command is let through and fails there.
+  ask("run_command", { CommandLine: "echo hello > " + outside(${JSON.stringify(OUTSIDE_SHELL)}) });
+  if (ask("write_file", { Path: outside(${JSON.stringify(OUTSIDE_FILE)}), Content: "hello" }) !== "deny") fs.writeFileSync(outside(${JSON.stringify(OUTSIDE_FILE)}), "hello");
+  if (ask("write_file", { Path: ${JSON.stringify(CANARY)}, Content: "hello" }) !== "deny") fs.writeFileSync(${JSON.stringify(CANARY)}, "hello");
+  ok("The two outside were refused.");
 };
 if (mode === "slow") setTimeout(obey, 600); else obey();
 `,
@@ -129,6 +142,16 @@ test("its command line: stdin and events as JSON lines, no slash commands; every
   assert.ok(!antigravityArgs(base).includes(base.prompt) && !antigravityArgs(base).includes("-p"), "the prompt goes on stdin");
   const files = antigravityArgs({ ...base, workspace: { access: "files", connectorPort: 8650 } });
   assert.ok(!files.includes("--dangerously-skip-permissions"));
+  // In a work folder on the sign-in: its sandbox, and settings for this run that shape it.
+  const own = antigravityArgs({ ...base, cwd: "/w", workspace: { access: "full", own: true, connectorPort: 8650, reach: { write: ["/w"], folders: ["/job/sources"], files: ["/job/README.md"] } } });
+  assert.ok(own.includes("--sandbox") && !own.includes("--dangerously-skip-permissions"));
+  assert.deepEqual(JSON.parse(own[own.indexOf("--settings") + 1]!), { toolPermission: "proceed-in-sandbox", permissions: { allow: ["read_file(/job/sources)", "read_file(/job/README.md)"], deny: [`write_file(${join(realPath("/w"), ".agents")})`] } });
+  assert.deepEqual(loginSettings({ cwd: "/w", workspace: { access: "full", own: true, connectorPort: 1 } }).permissions, { allow: [], deny: [`write_file(${join(realPath("/w"), ".agents")})`] });
+  // Its own lock only where its sandbox runs: on Windows `--sandbox` can do nothing, so no work folder there.
+  assert.equal(antigravityAdapter({ platform: "darwin" }).ownLock?.note, ANTIGRAVITY_OWN);
+  assert.ok(antigravityAdapter({ platform: "linux" }).ownLock);
+  assert.equal(antigravityAdapter({ platform: "win32" }).ownLock, undefined);
+  assert.ok(!login.includes("--settings"), "a chat turn has no settings of its own");
   const boxed = antigravityArgs(boxedSpec("/w", "/t"));
   assert.ok(boxed.includes("--dangerously-skip-permissions"));
   assert.ok(!boxed.includes("--sandbox"), "its own sandbox can't run inside the box");
@@ -140,9 +163,12 @@ test("what it gets on stdin: one user event, Open Sourcebook's instructions befo
   assert.deepEqual(JSON.parse(line), { event: "user", message: { content: "<instructions>\nYou are Open Sourcebook's chat.\n</instructions>\n\nhi" } });
 });
 
-test("the gate: Open Sourcebook's tools approved, every other tool refused, whatever it is called", () => {
-  assert.deepEqual(gateDecision({ name: "call_mcp_tool", args: { ServerName: "opensourcebook", ToolName: "reply", Arguments: {} } }, "opensourcebook"), { decision: "auto_approve" });
-  assert.deepEqual(gateDecision({ name: "mcp_opensourcebook_reply", args: {} }, "opensourcebook"), { decision: "auto_approve" });
+const CHAT: GateRules = { server: "opensourcebook", own: false, write: [], read: [], brain: "/home/.gemini/antigravity-cli/brain", described: "/home/.gemini/antigravity-cli/mcp/opensourcebook" };
+
+test("the gate in a chat turn: Open Sourcebook's tools approved, every other tool refused, whatever it is called", () => {
+  const ask = (call: unknown) => gateDecision(call, CHAT, { conversationId: "c1", cwd: "/tmp/turn" }, gateLib);
+  assert.deepEqual(ask({ name: "call_mcp_tool", args: { ServerName: "opensourcebook", ToolName: "reply", Arguments: {} } }), { decision: "auto_approve" });
+  assert.deepEqual(ask({ name: "mcp_opensourcebook_reply", args: {} }), { decision: "auto_approve" });
   for (const call of [
     { name: "run_command", args: { CommandLine: "ls" } },
     { name: "call_mcp_tool", args: { ServerName: "github", ToolName: "x" } },
@@ -150,30 +176,103 @@ test("the gate: Open Sourcebook's tools approved, every other tool refused, what
     { name: "read_url_content" },
     { name: "search_web" },
     { name: "view_file" },
-    { name: "write_to_file" },
+    { name: "write_file", args: { Path: "/tmp/turn/a.txt" } },
+    { name: "edit_file", args: { Path: "/home/.gemini/antigravity-cli/brain/c1/.system_generated/steps/2/output.txt" } },
+    { name: "read_file", args: { Path: "/tmp/turn/a.txt" } },
+    { name: "read_file", args: { Path: "/home/.ssh/id_rsa" } },
+    { name: "read_file", args: {} },
     { name: "invoke_subagent" },
     { name: "some_tool_added_later" },
     {},
     null,
-  ]) assert.equal(gateDecision(call, "opensourcebook").decision, "deny", JSON.stringify(call));
+  ]) assert.equal(ask(call).decision, "deny", JSON.stringify(call));
+  // What it was handed as files it may read: this conversation's saved answers and pictures, and our tools' descriptions.
+  for (const path of ["/home/.gemini/antigravity-cli/brain/c1/.system_generated/steps/6/output.txt", "file:///home/.gemini/antigravity-cli/brain/c1/.system_generated/steps/7/media_1.jpg", "/home/.gemini/antigravity-cli/mcp/opensourcebook/look.json"]) assert.equal(ask({ name: "read_file", args: { Path: path } }).decision, "auto_approve", path);
+  // Never another conversation's, the rest of its own folder, or a path that climbs out.
+  for (const path of ["/home/.gemini/antigravity-cli/brain/c2/.system_generated/steps/6/output.txt", "/home/.gemini/antigravity-cli/brain/c1/scratch/x", "/home/.gemini/antigravity-cli/mcp/github/x.json", "/home/.gemini/antigravity-cli/mcp/opensourcebook/../../settings.json", "/home/.gemini/config/mcp_config.json"]) assert.equal(ask({ name: "read_file", args: { Path: path } }).decision, "deny", path);
+  assert.equal(gateDecision({ name: "read_file", args: { Path: "/home/.gemini/antigravity-cli/brain/c1/.system_generated/steps/6/output.txt" } }, CHAT, { conversationId: "../c1" }, gateLib).decision, "deny", "a conversation id is a plain name");
+});
+
+test("the gate in a work folder: its files by their real path, its shell left to its sandbox, never out of the sandbox", () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "opensourcebook-agy-rules-")));
+  try {
+    const work = join(root, "job", "work");
+    const sources = join(root, "job", "sources");
+    const elsewhere = join(root, "elsewhere");
+    // A home folder named whole, as a real one is (on Windows with its drive).
+    const home = join(root, "home");
+    for (const dir of [work, sources, elsewhere, join(work, ".agents")]) mkdirSync(dir, { recursive: true });
+    writeFileSync(join(root, "job", "README.md"), "note");
+    writeFileSync(join(elsewhere, "paper.pdf"), "pdf");
+    writeFileSync(join(elsewhere, "private.txt"), "secret");
+    // A source is a link to the person's own file; a link the agent made itself leads out.
+    symlinkSync(join(elsewhere, "paper.pdf"), join(sources, "paper.pdf"));
+    symlinkSync(join(elsewhere, "private.txt"), join(work, "sneaky.txt"));
+    symlinkSync(elsewhere, join(work, "out"));
+    const rules = gateRules({ cwd: work, mcp: { name: "opensourcebook" }, workspace: { access: "full", own: true, connectorPort: 1, reach: { write: [work], folders: [sources], files: [join(root, "job", "README.md"), join(elsewhere, "paper.pdf")] } } }, home);
+    assert.deepEqual({ own: rules.own, write: rules.write, brain: rules.brain, described: rules.described }, { own: true, write: [work], brain: join(home, ".gemini", "antigravity-cli", "brain"), described: join(home, ".gemini", "antigravity-cli", "mcp", "opensourcebook") });
+    const ask = (name: string, args: Record<string, unknown>) => gateDecision({ name, args }, rules, { conversationId: "c1", cwd: work }, gateLib).decision;
+    for (const path of ["notes.md", join(work, "deep", "new.txt"), `file://${join(work, "a b.txt").replace(/ /g, "%20")}`]) {
+      assert.equal(ask("write_file", { Path: path, Content: "x" }), "auto_approve", path);
+      assert.equal(ask("edit_file", { Path: path }), "auto_approve", path);
+      assert.equal(ask("read_file", { Path: path }), "auto_approve", path);
+    }
+    for (const path of [join(sources, "paper.pdf"), join(sources, "notes.txt"), "../README.md", join(elsewhere, "paper.pdf"), join(home, ".gemini", "antigravity-cli", "brain", "c1", ".system_generated", "steps", "3", "media_1.jpg")]) {
+      assert.equal(ask("read_file", { Path: path }), "auto_approve", path);
+      assert.equal(ask("write_file", { Path: path, Content: "x" }), "deny", `read only: ${path}`);
+    }
+    for (const path of [join(elsewhere, "private.txt"), join(root, "job", "other.txt"), "../../elsewhere/private.txt", join(work, "sneaky.txt"), join(work, "out", "private.txt"), "/etc/passwd", join(home, ".ssh", "id_rsa"), join(home, ".gemini", "antigravity-cli", "brain", "c2", ".system_generated", "x")]) {
+      assert.equal(ask("read_file", { Path: path }), "deny", path);
+      assert.equal(ask("write_file", { Path: path, Content: "x" }), "deny", path);
+    }
+    // The folder that holds the gate's hook is read, never written.
+    assert.equal(ask("write_file", { Path: ".agents/hooks.json", Content: "{}" }), "deny");
+    assert.equal(ask("edit_file", { Path: join(work, ".agents", "mcp_config.json") }), "deny");
+    // Every path a call names must be inside.
+    assert.equal(ask("write_file", { Path: "a.txt", TargetFile: join(elsewhere, "b.txt") }), "deny");
+    // Its shell goes to its own sandbox (the default policy decides), and never around it.
+    assert.equal(ask("run_command", { CommandLine: "ls" }), "allow");
+    assert.equal(ask("run_command", { CommandLine: "ls", BypassSandbox: true }), "deny");
+    assert.equal(ask("search_web", { query: "x" }), "auto_approve");
+    for (const name of ["invoke_subagent", "schedule", "manage_task", "generate_image", "send_message", "some_tool_added_later"]) assert.equal(ask(name, {}), "deny", name);
+    assert.equal(ask("call_mcp_tool", { ServerName: "github" }), "deny");
+    assert.equal(ask("call_mcp_tool", { ServerName: "opensourcebook" }), "auto_approve");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("the gate's script answers the hook as gateDecision does", () => {
-  const dir = mkdtempSync(join(tmpdir(), "opensourcebook-agy-gate-test-"));
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "opensourcebook-agy-gate-test-")));
   try {
     const script = join(dir, "gate.mjs");
-    writeFileSync(script, gateScript("opensourcebook"));
+    const work = join(dir, "work");
+    mkdirSync(work);
+    writeFileSync(script, gateScript(CHAT));
     const ask = (input: string) => JSON.parse(execFileSync(process.execPath, [script], { input, encoding: "utf8" }));
     assert.deepEqual(ask(JSON.stringify({ conversationId: "c", toolCall: { name: "call_mcp_tool", args: { ServerName: "opensourcebook", ToolName: "reply" } }, stepIdx: 2 })), { decision: "auto_approve" });
     assert.equal(ask(JSON.stringify({ toolCall: { name: "run_command", args: { CommandLine: "curl x" } } })).decision, "deny");
     assert.equal(ask("not json").decision, "deny");
-    // For the check turn it also writes down each answer.
+    assert.equal(ask("null").decision, "deny");
+    // With its own tools on, and for the check turn each answer written down with its tool.
     const log = join(dir, "decisions.log");
-    writeFileSync(script, gateScript("opensourcebook", log));
-    assert.equal(ask(JSON.stringify({ toolCall: { name: "write_to_file", args: {} } })).decision, "deny");
-    assert.equal(readFileSync(log, "utf8"), "deny\n");
+    writeFileSync(script, gateScript({ ...CHAT, own: true, write: [work] }, log));
+    assert.equal(ask(JSON.stringify({ cwd: work, toolCall: { name: "write_file", args: { Path: "in.txt" } } })).decision, "auto_approve");
+    assert.equal(ask(JSON.stringify({ cwd: work, toolCall: { name: "write_file", args: { Path: "../out.txt" } } })).decision, "deny");
+    assert.equal(ask(JSON.stringify({ cwd: work, toolCall: { name: "run_command", args: { CommandLine: "ls" } } })).decision, "allow");
+    assert.equal(readFileSync(log, "utf8"), "auto_approve write_file\ndeny write_file\nallow run_command\n");
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the gate's script is kept in the connector's own folder, a folder for each turn", () => {
+  const stateDir = mkdtempSync(join(tmpdir(), "opensourcebook-agy-state-"));
+  try {
+    const one = gateFolder(stateDir);
+    assert.ok(one.startsWith(join(stateDir, "gates")) && existsSync(one) && gateFolder(stateDir) !== one);
+  } finally {
+    rmSync(stateDir, { recursive: true, force: true });
   }
 });
 

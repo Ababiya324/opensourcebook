@@ -22,6 +22,7 @@ import { fitImage, MAX_IMAGE_BASE64 } from "./image-fit.ts";
 import { handleMcp, type ToolAnswer, type ToolImage, type ToolListing } from "./mcp.ts";
 import { connectorHome, MCP_SERVER } from "./names.ts";
 import { isLoopback, safeEqual } from "./net.ts";
+import type { OpenSwitches } from "./open-switch.ts";
 import { appendUsageLog, type UsageOutcome } from "./usage-log.ts";
 
 export { MAX_IMAGE_BASE64 } from "./image-fit.ts";
@@ -64,6 +65,8 @@ export interface TurnsOptions {
   roots?: string[];
   /** Path to the JSONL file where finished turns' usage is appended. */
   usageLog?: string;
+  /** The person's switch for each agent nothing can hold here (`./open-switch.ts`); none keeps every switch off. */
+  switches?: OpenSwitches;
   /**
    * Where the folders of kept sessions are (`StartBody.session`), one for each agent and key; the connector's own
    * folder in the home folder by default (`sessionFolder`).
@@ -143,21 +146,67 @@ export const PROBE_TIMEOUT_MS = 90_000;
 const PROBE_SYSTEM = "You are checking that you can answer. Reply in one word.";
 const PROBE_PROMPT = "Reply with the single word ok.";
 
+/** What holds an agent to its folder on this computer: a sandbox of its own, or the connector's box. */
+export type Hold = "own" | "box";
+
+/** What a workspace turn of an agent gets here (`workspaceAccess`). */
+export interface Offer {
+  access?: WorkspaceAccess;
+  /** Held by the agent's own lock (`AgentAdapter.ownLock`), not by the box around a turn on an API key. */
+  own?: boolean;
+  note?: string;
+  unavailable?: string;
+  reads?: boolean;
+  /** What holds it, when something does; undefined for an agent nothing holds here. */
+  held?: Hold;
+}
+
 /**
  * What a turn that asks for a workspace gets with this agent here: everything of its own on its own login, held by its
- * own lock, when its adapter can; else everything inside the box when there is a box and the agent is ready for it (an
- * API key); else its file tools only on its own login when its adapter can; else nothing of its own. `note` says it in
- * the adapter's words; `unavailable` says why it doesn't get everything.
+ * own lock (or by the box, for an agent with no sandbox of its own), when its adapter can; else everything inside the
+ * box when there is a box and the agent is ready for it (an API key); else, when nothing can hold it and the person
+ * turned on its switch (`open`), everything with nothing holding it; else its file tools only on its own login when its
+ * adapter can; else nothing of its own. A held agent never reads the switch. `note` says it in the adapter's words;
+ * `unavailable` says why it doesn't get everything.
  */
-export function workspaceAccess(agent: AgentAdapter, box: Box | undefined, off = false): { access?: WorkspaceAccess; own?: boolean; note?: string; unavailable?: string; reads?: boolean } {
+export function workspaceAccess(agent: AgentAdapter, box: Box | undefined, off = false, open = false): Offer {
   if (off) return {};
   // Its own lock needs no box and no key, and opens what is named beside the folder to read.
-  if (agent.ownLock) return { access: "full", own: true, note: agent.ownLock.note, reads: true };
+  if (agent.ownLock) return { access: "full", own: true, note: agent.ownLock.note, reads: true, held: agent.ownLock.box ? "box" : "own" };
   const unready = box && agent.boxing ? agent.boxing.unready() : undefined;
   // What is named beside the folder is opened read only only where the box holds it (`FilesOnly.reads`).
-  if (box && agent.boxing && !unready) return { access: "full", note: agent.boxing.note, reads: true };
+  if (box && agent.boxing && !unready) return { access: "full", note: agent.boxing.note, reads: true, held: "box" };
+  // Nothing holds it here: everything only on the person's switch, and then what is named beside the folder opens too.
+  if (open && agent.open) return { access: "open", note: agent.open.note, reads: true };
   const why = unready ? { unavailable: unready } : {};
-  return agent.filesOnly ? { access: "files", note: agent.filesOnly.note, ...why, ...(box && agent.filesOnly.reads ? { reads: true } : {}) } : why;
+  return agent.filesOnly ? { access: "files", note: agent.filesOnly.note, ...why, ...((box && agent.filesOnly.reads) || agent.filesOnly.ownReads ? { reads: true } : {}) } : why;
+}
+
+/** What a workspace turn lacks while the switch is off, in the words the app has for each. */
+export type OpenLimit = "commands" | "web" | "sources" | "folder";
+/** What still works while it is off. */
+export type OpenKeep = "tools" | "folder" | "skills" | "longAnswers" | "pictures";
+
+/** The person's switch for one agent here: whether it is on, and what is limited and what still works while it is off. */
+export interface OpenSwitch {
+  on: boolean;
+  limits: OpenLimit[];
+  keeps: OpenKeep[];
+}
+
+/**
+ * The switch for an agent on this computer, or undefined when there is none: an agent something holds here (it gets
+ * everything already), one with no open way to run, and every agent while workspaces are off. Built from what the
+ * agent gets with the switch off, so when an agent becomes held on a system its switch is simply not there.
+ */
+export function openSwitchOf(agent: AgentAdapter, box: Box | undefined, off: boolean, on: boolean): OpenSwitch | undefined {
+  if (off || !agent.open) return undefined;
+  const without = workspaceAccess(agent, box, off, false);
+  if (without.held) return undefined;
+  const files = without.access === "files";
+  const limits: OpenLimit[] = ["commands", ...(files && agent.filesOnly?.web ? [] : ["web" as const]), ...(without.reads ? [] : ["sources" as const]), ...(files ? [] : ["folder" as const])];
+  const keeps: OpenKeep[] = ["tools", ...(files ? (["folder", "skills", "longAnswers"] as const) : []), "pictures"];
+  return { on, limits, keeps };
 }
 
 /** When the caller does not say how long a turn may run. */
@@ -269,7 +318,7 @@ export class Turns {
     // A workspace is given as the agent and this computer allow (`workspaceAccess`); otherwise its own tools stay off.
     let workspace: string | undefined;
     let reach: Reach | undefined;
-    const offer = read.workspace !== undefined ? workspaceAccess(agent, this.options.box, this.options.noWorkspaces) : {};
+    const offer: Offer = read.workspace !== undefined ? workspaceAccess(agent, this.options.box, this.options.noWorkspaces, this.openFor(agent.id)) : {};
     if (offer.access) {
       const checked = checkWorkspace(read.workspace, this.options.home, undefined, [...(this.options.roots ?? []), ...(scope?.roots ?? [])]);
       if ("problem" in checked) return { ok: false, status: 400, problem: "badRequest", message: checked.problem };
@@ -308,8 +357,9 @@ export class Turns {
     turn.cwd = workspace ?? kept ?? (await mkdtemp(join(tmpdir(), "opensourcebook-agent-")));
     if (workspace || kept) turn.workspace = true;
     if (read.session) turn.session = true;
-    // A boxed agent's own temporary folder: the shared ones are shut in the box. An agent held by its own lock is not boxed.
-    const boxed = !!workspace && !!this.options.box && !offer.own;
+    // A boxed agent's own temporary folder: the shared ones are shut in the box. An agent held by its own lock is not
+    // boxed, and neither is one the person let run with nothing holding it.
+    const boxed = !!workspace && !!this.options.box && !offer.own && offer.access !== "open";
     if (boxed) turn.tmp = await boxTemp();
     // Its pictures as files in a folder of the turn's own (inside its own temporary folder when boxed, which the box opens).
     let images: TurnImage[] = [];
@@ -360,9 +410,14 @@ export class Turns {
     });
     const timeoutMs = turnTimeoutMs(read.timeoutMs, this.options.timeoutMs);
     if (timeoutMs !== undefined) turn.timer = setTimeout(() => this.end(turn, "timedOut"), timeoutMs);
-    this.log(`turn ${short(turn.id)}: started ${agent.id}${model ? ` (${model}${effort ? `, ${effort}` : ""})` : effort ? ` (${effort})` : ""}${!workspace ? "" : offer.own ? ", own tools on in its workspace, held by its own lock" : offer.access === "full" ? ", own tools on in its boxed workspace" : `, its file tools only in its workspace${boxed ? ", boxed" : ""}`}${reach ? `, ${readsOf(reach).length} more read only beside it` : ""}`);
+    this.log(`turn ${short(turn.id)}: started ${agent.id}${model ? ` (${model}${effort ? `, ${effort}` : ""})` : effort ? ` (${effort})` : ""}${!workspace ? (read.workspace !== undefined ? `, Open Sourcebook's tools only (no workspace for it here${openSwitchOf(agent, this.options.box, !!this.options.noWorkspaces, false) ? ", its switch is off" : ""})` : "") : offer.access === "open" ? ", own tools on in its workspace, open: nothing holds it, by the person's switch" : offer.own ? `, own tools on in its workspace, held by ${offer.held === "box" ? "the box" : "its own lock"}` : offer.access === "full" ? ", own tools on in its boxed workspace" : `, its file tools only in its workspace${boxed ? ", boxed" : ""}${openSwitchOf(agent, this.options.box, false, false) ? ", nothing holds it here and its switch is off" : ""}`}${reach ? `, ${readsOf(reach).length} more read only beside it` : ""}`);
     void turn.running.done.then((result) => this.finished(turn, result));
     return { ok: true, agent: agent.id, ...(model ? { model } : {}), ...(effort ? { effort } : {}), workspace: !!workspace, ...(workspace ? { access: offer.access! } : {}), ...(reach ? { read: true } : {}) };
+  }
+
+  /** Whether the person turned on the switch for `agentId` (read by `workspaceAccess` only for an agent nothing holds). */
+  openFor(agentId: string): boolean {
+    return this.options.switches?.isOn(agentId) ?? false;
   }
 
   /** The usage limit `agentId` last ran into, while it holds: until a turn of it ends well, or the reset time it gave passes. */

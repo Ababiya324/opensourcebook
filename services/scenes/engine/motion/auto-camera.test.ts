@@ -9,6 +9,7 @@ import { themeFrom } from "../render/theme.ts";
 import { cameraFeels, choreographyOf, clusterCameraBeats, planAutoCamera, svgPathBounds } from "./auto-camera.ts";
 import { frameCameraBounds, usesCamera, type CameraBounds } from "./camera.ts";
 import { apply, IDENTITY, local, mul, type Mat } from "./matrix.ts";
+import { safeArea } from "../language/layout.ts";
 
 const context = (): CompileContext => ({ width: 1000, height: 600, fps: 30, frames: 360, features: { autoCamera: true }, theme: { colors: {}, fonts: { title: "sans-serif", body: "sans-serif" }, moveFrames: 10, ease: "smooth" } });
 const image = (id: string, x: number, y = 300, w = 200, h = 100): NodeSpec => ({ id, kind: "image", props: { x, y, w, h, src: "subject.png" } });
@@ -76,7 +77,7 @@ test("beat clusters concurrent arrivals without chaining a long stagger", () => 
 });
 
 test("negligible pushes leave the document unchanged", () => {
-  const doc: SceneDoc = { steps: [{ at: 0, enter: "none", add: [image("wide", 500, 300, 780, 460)] }] };
+  const doc: SceneDoc = { steps: [{ at: 0, enter: "none", add: [image("wide", 500, 260, 780, 400)] }] };
   assert.equal(planAutoCamera(doc, context(), { minZoomGain: 0.2 }), doc);
   assert.equal(usesCamera(doc), false);
   assert.ok(moves(planAutoCamera(doc, context(), { minZoomGain: 0.01 })).length > 0);
@@ -134,8 +135,9 @@ test("disabled feature produces no camera steps, nodes, or tracks, including env
 
 test("parent rotation, scale, and translation contribute to real bounds", () => {
   const doc: SceneDoc = { steps: [{ at: 0, enter: "none", add: [{ id: "group", kind: "group", props: { x: 500, y: 300, rotate: 90, scaleX: 2, scaleY: 2 } }, { ...image("nested", 0, 0), parent: "group" }] }] };
-  const planned = planAutoCamera(doc, context(), { endPullback: false });
-  assert.ok(Math.abs(Number(moves(planned)[0]!.set!.camera!.zoom) - 1.26) < 1e-9);
+  const planned = planAutoCamera(doc, context(), { endPullback: false, minZoomGain: 0.05 });
+  // 400 tall once turned and doubled, in the framed area's 439.2 (from 8% of the height down to the captions' line).
+  assert.ok(Math.abs(Number(moves(planned)[0]!.set!.camera!.zoom) - 1.098) < 1e-9);
   assertInside(planned, context(), 30);
 });
 
@@ -145,7 +147,7 @@ test("spoken arrivals, kit expansion, and removals use compiled timing", () => {
   ctx.kits = [{ name: "subjects", kinds: { subject: (n) => [image(n.id, 200)] } }];
   const doc: SceneDoc = { steps: [{ at: { word: 0 }, enter: "fade", add: [{ id: "first", kind: "subject" }] }, { at: { word: 1 }, move: { frames: 10 }, remove: ["first"], enter: "none", add: [image("last", 800)] }] };
   const planned = planAutoCamera(doc, ctx);
-  assert.equal(moves(planned).at(-1)!.set!.camera!.panX, 800);
+  assert.equal(moves(planned).at(-2)!.set!.camera!.panX, 800);
   assertInside(planned, ctx, 359);
 });
 
@@ -168,9 +170,10 @@ test("SVG d paths are measured and framed, and an empty or unreadable one leaves
   const svg = (d: unknown, extra: Record<string, unknown> = {}): SceneDoc => ({ steps: [{ at: 0, enter: "none", add: [{ id: "svg", kind: "path", props: { x: 400, y: 250, d, ...extra } as NodeSpec["props"] }] }] });
   // A cubic bowl reaches 75 below its ends, not the 100 its controls do.
   const bowl = moves(planAutoCamera(svg("M0 0 C0 100 100 100 100 0"), ctx, { endPullback: false }))[0]!.set!.camera!;
-  assert.deepEqual(bowl, { panX: 450, panY: 287.5, zoom: 3 });
+  // Its middle lands on the framed area's middle, 32.4 above the frame's: 10.8 lower in the scene at zoom 3.
+  assert.deepEqual(bowl, { panX: 450, panY: 298.3, zoom: 3 });
   const line = moves(planAutoCamera(svg("M0 0 L500 200", { strokeWidth: 10 }), ctx, { endPullback: false }))[0]!.set!.camera!;
-  assert.deepEqual(line, { panX: 650, panY: 350, zoom: 840 / 510 });
+  assert.deepEqual({ ...line, panY: Math.round(Number(line.panY) * 1e6) / 1e6 }, { panX: 650, panY: Math.round((350 + 32.4 / (840 / 510)) * 1e6) / 1e6, zoom: 840 / 510 });
   assertComposed(planAutoCamera(svg("M0 0 L500 200", { strokeWidth: 10 }), ctx), ctx);
   // A path the renderer draws from `d` is measured from `d`, even when it also carries points.
   const both = moves(planAutoCamera(svg("M0 0 L100 0 L100 60", { points: [0, 0, 900, 900] }), ctx, { endPullback: false }))[0]!.set!.camera!;
@@ -256,7 +259,7 @@ test("a later arrival that needs no push-in is reached by travel at the zoom alr
   const shots = moves(planAutoCamera(doc, context(), { endPullback: false }));
   assert.equal(shots.length, 2);
   assert.equal(shots[0]!.set!.camera!.zoom, 3);
-  assert.deepEqual(shots[1]!.set!.camera, { panX: 800, panY: 300, zoom: 3 });
+  assert.deepEqual(shots[1]!.set!.camera, { panX: 800, panY: 310.8, zoom: 3 });
 });
 
 test("an arrival too big for the current zoom steps back to keep what is in view with it", () => {
@@ -314,7 +317,8 @@ test("orbit tips the board into a drafting projection, leans side to side per be
   assertComposed(planned, ctx);
   const custom = views(planAutoCamera(board(), ctx, { feel: "orbit", pitch: 30, tilt: -6, orbit: 0 }));
   assert.deepEqual(custom.map((v) => [v.pitch, v.tilt]), [[30, -6], [30, 6], [0, 0]]);
-  assert.equal(custom[0]!.panX, 200, "no swing without an orbit");
+  // Aiming above the captions on a leaning board moves the aim a little sideways, never by a swing.
+  assert.ok(Math.abs(Number(custom[0]!.panX) - 200) < 2, "no swing without an orbit");
   // Out-of-range settings are held to the projection's limits.
   assert.deepEqual(views(planAutoCamera(board(), ctx, { feel: "orbit", pitch: 90, tilt: 40 }))[0]!.pitch, 40);
   // Flat feels never write a projection.
@@ -342,7 +346,7 @@ test("orbit keeps a shot that stays near rest flat and head-on, never tipping or
 
 test("glide pushes slowly through a long hold, within maxZoom and short of the frame's edge", () => {
   const ctx = context();
-  const doc: SceneDoc = { steps: [{ at: 0, enter: "none", add: [image("a", 400, 300, 300, 150)] }] };
+  const doc: SceneDoc = { steps: [{ at: 0, enter: "none", add: [image("a", 400, 300, 300, 100)] }] };
   const planned = planAutoCamera(doc, ctx, { feel: "glide", maxZoom: 4, endPullback: false });
   const steps = moves(planned);
   assert.equal(steps.length, 2);
@@ -390,7 +394,7 @@ test("snappy, step and panel arrive crisply, landing with the subject rather tha
 
 test("minZoomGain reads as a ratio of zooms from one and as a fraction below one, as cameraStyleOf hands it over", () => {
   const ctx = context();
-  const doc: SceneDoc = { steps: [{ at: 0, enter: "none", add: [image("wide", 500, 300, 780, 460)] }] };
+  const doc: SceneDoc = { steps: [{ at: 0, enter: "none", add: [image("wide", 500, 260, 780, 400)] }] };
   for (const [ratio, fraction] of [[1.25, 0.25], [1.05, 0.05], [1.5, 0.5], [1, 0]]) {
     assert.deepEqual(planAutoCamera(board(), ctx, { minZoomGain: ratio }), planAutoCamera(board(), ctx, { minZoomGain: fraction }), `${ratio}`);
     assert.deepEqual(planAutoCamera(doc, ctx, { minZoomGain: ratio }), planAutoCamera(doc, ctx, { minZoomGain: fraction }), `${ratio}`);
@@ -504,5 +508,37 @@ test("a world that bleeds keeps a subject running past the frame cropped, and ne
     const zoom = Number(p?.zoom ?? 1);
     assert.ok(zoom >= 1 - 1e-6, `with bleed it never pulls back (${zoom})`);
     if (zoom <= 1 + 1e-6) assert.ok(Math.abs(Number(p?.panX ?? 500) - 500) < 1e-6 && Math.abs(Number(p?.panY ?? 300) - 300) < 1e-6, "at rest scale it stays at rest");
+  }
+});
+
+test("a drawing low in the frame stays above the captions once the camera frames it", () => {
+  const ctx: CompileContext = { ...context(), width: 1080, height: 1920, frames: 600 };
+  const safe = safeArea(ctx.width, ctx.height);
+  const captions = safe.y + safe.h / 2;
+  // A server and a browser low on the page, laid out above the captions: framing them both pushes in, and a framing
+  // centred on the frame put the browser under the captions.
+  const doc: SceneDoc = { steps: [{ at: 0, enter: "none", add: [image("server", 540, 500, 460, 340), image("browser", 540, 1250, 520, 300)] }] };
+  for (const feel of [undefined, "glide", "orbit", "travel"]) {
+    const planned = planAutoCamera(doc, ctx, { feel });
+    assert.ok(moves(planned).length > 0, `${feel}: the camera moves`);
+    const scene = compile(planned, ctx);
+    // Every paused frame: where the camera holds or slowly pushes, not on its way between views.
+    for (const frame of settledFrames(planned, ctx)) {
+      const visit = (r: Resolved, parent: Mat, opacity: number) => {
+        const p = r.props;
+        const get = (key: string, fallback: number) => typeof p[key] === "number" ? p[key] as number : fallback;
+        const matrix = mul(parent, local({ x: get("x", 0), y: get("y", 0), rotate: get("rotate", 0), skew: get("skew", 0), scaleX: get("scaleX", 1), scaleY: get("scaleY", 1) }));
+        opacity *= get("opacity", 1);
+        if (r.kind === "image" && opacity > 0.01) {
+          const [w, h] = [get("w", 0) / 2, get("h", 0) / 2];
+          const ys = ([[-w, -h], [w, -h], [w, h], [-w, h]] as [number, number][]).map((q) => apply(matrix, q)[1]);
+          const [top, bottom] = [Math.min(...ys), Math.max(...ys)];
+          // Out of view below the frame is fine; in view, it ends above the captions.
+          assert.ok(top >= ctx.height - 1 || bottom <= captions + 1, `${feel} frame ${frame}: ${r.id} reaches ${bottom.toFixed(1)}, under the captions at ${captions.toFixed(1)}`);
+        }
+        r.children.forEach((child) => visit(child, matrix, opacity));
+      };
+      evaluate(scene, frame).forEach((r) => visit(r, IDENTITY, 1));
+    }
   }
 });

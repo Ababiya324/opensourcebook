@@ -1,12 +1,14 @@
 /**
  * The connector's HTTP server, on this computer only (127.0.0.1).
  *
- *   GET  /status[?fresh=1]     → 200 { agent?, model?, effort?, agents: [{ id, label, installed, version?, signedIn?, apiKey?, note?, unavailable?, mark?, models?, makers?, defaultModels?, defaultEfforts?, efforts?, images?, sessions?, signIn?, takesKey?, install?, workspace, workspaceAccess?, workspaceNote?, workspaceUnavailable?, workspaceReads?, limit? }] }
+ *   GET  /status[?fresh=1]     → 200 { agent?, model?, effort?, agents: [{ id, label, installed, version?, signedIn?, apiKey?, note?, unavailable?, mark?, models?, makers?, defaultModels?, defaultEfforts?, efforts?, images?, sessions?, signIn?, takesKey?, install?, workspace, workspaceAccess?, workspaceNote?, workspaceUnavailable?, workspaceReads?, hold?, openSwitch?, limit? }] }
  *   POST /turns               → 202 { ok, agent, model?, effort?, workspace, access?, read? }   start a turn (the engine, the scenes service)
  *                               429 { problem: "agentLimit", message, limit }   not started: the agent's limit resets later
  *   GET  /turns/:id           → 200 { running }       whether that turn still runs here (the engine, to tell a dropped turn)
  *   POST /turns/:id/stop      → 200 { ok }            stop it (the engine)
  *   POST /agents/:id/probe    → 200 { ok } | { ok: false, problem, limit? }   whether that agent answers now, with the smallest turn
+ *   POST /agents/:id/open     → 200 { ok, agent, on }   { on: boolean }: the person's switch for an agent nothing holds here
+ *                               409 { error: "held" }   that agent is held here (its own sandbox or the box): it has no switch
  *   GET  /usage[?limit=&before=] → 200 { turns, next?, off? }   the finished turns in the usage log, newest first, with no cost
  *   POST /mcp/:turnId         → 200 JSON-RPC          Open Sourcebook's tools for that turn's agent
  *   *    /model/:turnId/...    → the provider's answer  a boxed turn's model calls, forwarded with the person's API key
@@ -28,7 +30,8 @@ import { installForPlatform, type AgentAdapter, type AgentInfo } from "./agents/
 import { safeEqual } from "./net.ts";
 import { forwardModelCall } from "./model-proxy.ts";
 import { readUsageLog, USAGE_PAGE_MAX } from "./usage-log.ts";
-import { turnEffort, turnModel, Turns, workspaceAccess, type Scope, type TurnDefaults } from "./turns.ts";
+import type { OpenSwitches } from "./open-switch.ts";
+import { openSwitchOf, turnEffort, turnModel, Turns, workspaceAccess, type Hold, type OpenSwitch, type Scope, type TurnDefaults } from "./turns.ts";
 
 export interface ConnectorOptions {
   token: string;
@@ -54,6 +57,8 @@ export interface ConnectorOptions {
   sessions?: string;
   /** The system the install lines are for; this computer's own unless a test names one. */
   platform?: NodeJS.Platform;
+  /** The person's switch for each agent nothing can hold here (`./open-switch.ts`); none keeps every switch off and refuses setting one. */
+  switches?: OpenSwitches;
 }
 
 const MAX_BODY = 2_000_000;
@@ -74,6 +79,7 @@ export function createConnector(options: ConnectorOptions): { server: Server; tu
     ...(options.scenes?.roots.length ? { roots: options.scenes.roots } : {}),
     ...(options.home ? { home: options.home } : {}),
     ...(options.usageLog ? { usageLog: options.usageLog } : {}),
+    ...(options.switches ? { switches: options.switches } : {}),
   });
   let cached: { at: number; body: unknown } | undefined;
 
@@ -121,7 +127,7 @@ export function createConnector(options: ConnectorOptions): { server: Server; tu
       if (!cached || Date.now() - cached.at > STATUS_CACHE_MS || url.searchParams.get("fresh") === "1") {
         const agents = await Promise.all(options.agents.list().map(
             async (agent) => {
-              const entry = { id: agent.id, label: agent.label, ...(agent.models?.length ? { models: agent.models } : {}), ...(agent.defaultModels?.chat || agent.defaultModels?.work ? { defaultModels: agent.defaultModels } : {}), ...(agent.defaultEfforts?.chat || agent.defaultEfforts?.work ? { defaultEfforts: agent.defaultEfforts } : {}), ...(agent.efforts?.length ? { efforts: agent.efforts } : {}), ...(agent.replacesWorkPrompt ? { replacesWorkPrompt: true } : {}), ...(agent.images ? { images: true } : {}), ...(agent.sessions ? { sessions: true } : {}), ...(agent.signIn ? { signIn: agent.signIn } : {}), ...(agent.takesKey ? { takesKey: true } : {}), ...(agent.install ? { install: installForPlatform(agent.install, options.platform ?? process.platform) } : {}), ...(await agent.info()), ...workspaceOf(agent, options.box, options.noWorkspaces) } satisfies AgentInfo & { id: string; label: string; images?: boolean; sessions?: boolean; workspace: boolean; workspaceUnavailable?: string };
+              const entry = { id: agent.id, label: agent.label, ...(agent.models?.length ? { models: agent.models } : {}), ...(agent.defaultModels?.chat || agent.defaultModels?.work ? { defaultModels: agent.defaultModels } : {}), ...(agent.defaultEfforts?.chat || agent.defaultEfforts?.work ? { defaultEfforts: agent.defaultEfforts } : {}), ...(agent.efforts?.length ? { efforts: agent.efforts } : {}), ...(agent.replacesWorkPrompt ? { replacesWorkPrompt: true } : {}), ...(agent.images ? { images: true } : {}), ...(agent.sessions ? { sessions: true } : {}), ...(agent.signIn ? { signIn: agent.signIn } : {}), ...(agent.takesKey ? { takesKey: true } : {}), ...(agent.install ? { install: installForPlatform(agent.install, options.platform ?? process.platform) } : {}), ...(await agent.info()), ...workspaceOf(agent, options.box, options.noWorkspaces, turns.openFor(agent.id)) } satisfies AgentInfo & { id: string; label: string; images?: boolean; sessions?: boolean; workspace: boolean; workspaceUnavailable?: string; hold?: Hold; openSwitch?: OpenSwitch };
               return { ...entry, ...marksOf(agent, entry.models) };
             },
           ));
@@ -151,6 +157,26 @@ export function createConnector(options: ConnectorOptions): { server: Server; tu
       const checked = turns.probe(decodeURIComponent(probe[1]!));
       if (!checked) return send(response, 404, { error: "not_found" });
       return send(response, 200, await checked);
+    }
+    const open = /^\/agents\/([^/]+)\/open$/.exec(url.pathname);
+    if (request.method === "POST" && open) {
+      const agent = options.agents.get(decodeURIComponent(open[1]!));
+      if (!agent) return send(response, 404, { error: "not_found" });
+      const body = await readJson(request);
+      const on = typeof body === "object" && body !== null ? (body as Record<string, unknown>).on : undefined;
+      if (typeof on !== "boolean") return send(response, 400, { error: "invalid_request", message: "Send { on: true } or { on: false }." });
+      // A held agent has everything already and no switch; nor has any agent while workspaces are off.
+      if (!openSwitchOf(agent, options.box, !!options.noWorkspaces, false)) return send(response, 409, { error: "held", message: `${agent.label} has no switch on this computer: it runs inside a lock here, or gets no workspace.` });
+      if (!options.switches) return send(response, 503, { error: "unavailable", message: "This connector keeps no switches." });
+      try {
+        options.switches.set(agent.id, on);
+      } catch (error) {
+        options.log?.(`switch for ${agent.id} could not be kept: ${error instanceof Error ? error.message : String(error)}`);
+        return send(response, 500, { error: "not_kept", message: "The switch could not be saved." });
+      }
+      cached = undefined;
+      options.log?.(`switch for ${agent.id}: ${on ? "on: its workspace turns run with nothing holding them" : "off"}`);
+      return send(response, 200, { ok: true, agent: agent.id, on });
     }
     if (request.method === "GET" && url.pathname === "/usage") return send(response, ...(await usage(url.searchParams)));
     const one = /^\/turns\/([^/]+)$/.exec(url.pathname);
@@ -215,10 +241,13 @@ function send(response: ServerResponse, status: number, body?: unknown): void {
 
 /**
  * What a turn that asks for a workspace gets with this agent here: `workspace` whether it gets one, `workspaceAccess`
- * which (`files`: its file tools only, on its own login; `full`: its shell, files and web in the box, on an API key),
- * `workspaceNote` that in the adapter's words, and `workspaceUnavailable` why it doesn't get everything.
+ * which (`files`: its file tools only, on its own login; `full`: its shell, files and web, held by its own lock or the
+ * box; `open`: the same with nothing holding it, by the person's switch), `workspaceNote` that in the adapter's words,
+ * `workspaceUnavailable` why it doesn't get everything, `hold` what holds it here (`own` or `box`), and `openSwitch`,
+ * for an agent nothing holds here, the person's switch: whether it is on, and what is limited and kept while it is off.
  */
-function workspaceOf(agent: AgentAdapter, box: Box | undefined, off?: boolean): { workspace: boolean; workspaceAccess?: string; workspaceNote?: string; workspaceUnavailable?: string; workspaceReads?: boolean } {
-  const offer = workspaceAccess(agent, box, off);
-  return { workspace: !!offer.access, ...(offer.access ? { workspaceAccess: offer.access } : {}), ...(offer.note ? { workspaceNote: offer.note } : {}), ...(offer.unavailable ? { workspaceUnavailable: offer.unavailable } : {}), ...(offer.access && offer.reads ? { workspaceReads: true } : {}) };
+function workspaceOf(agent: AgentAdapter, box: Box | undefined, off: boolean | undefined, on: boolean): { workspace: boolean; workspaceAccess?: string; workspaceNote?: string; workspaceUnavailable?: string; workspaceReads?: boolean; hold?: Hold; openSwitch?: OpenSwitch } {
+  const offer = workspaceAccess(agent, box, off, on);
+  const open = openSwitchOf(agent, box, !!off, on);
+  return { workspace: !!offer.access, ...(offer.access ? { workspaceAccess: offer.access } : {}), ...(offer.note ? { workspaceNote: offer.note } : {}), ...(offer.unavailable ? { workspaceUnavailable: offer.unavailable } : {}), ...(offer.access && offer.reads ? { workspaceReads: true } : {}), ...(offer.held ? { hold: offer.held } : {}), ...(open ? { openSwitch: open } : {}) };
 }

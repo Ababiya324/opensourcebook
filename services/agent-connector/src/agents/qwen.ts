@@ -25,22 +25,51 @@
  * place (an admin's; it is never put aside), and an effort the person saved for one model in Qwen's desktop app, which
  * wins over this setting. With no effort picked, nothing is added.
  *
+ * A turn that asks for a workspace (a folder of its own, e.g. a video's) gets its shell, files and web there on a Mac,
+ * on the provider the person set it up with, held by Qwen Code's own sandbox (`--sandbox sandbox-exec`: it starts
+ * itself again inside macOS's Seatbelt, so its file tools, its shell and everything they start are held by the same
+ * walls). Its built-in profiles hold writes but let everything on the computer be read, so the turn names a profile of
+ * its own (`SEATBELT_PROFILE`), which Qwen Code reads from `.qwen/` in the folder it runs in (`qwenLockProfile`):
+ * - it reads and writes in the folder, and reads what the caller named beside it (`TurnSpec.workspace.reach`);
+ * - nothing else in the person's home folder, on other drives or in the shared temporary folders is read or written,
+ *   but its own program, the tools on PATH, and Qwen Code's own folder (`~/.qwen`: its settings and sign-in), which
+ *   is read only but for the file its own sign-in renews;
+ * - its state for the run and its temporary files go to a folder of the turn's own (`QWEN_RUNTIME_DIR`, `TMPDIR`),
+ *   where it also keeps a tool answer too long for the model, so it can open it again;
+ * - `.qwen/` in the folder is shut to writes, as Qwen Code reads the profile there again if it starts itself again;
+ * - it reaches the web, and on this computer only this connector.
+ * Its tools for a shell, files and the web are approved (`--approval-mode yolo`, as a headless run can't ask); the rest
+ * of its own stay left out. A turn is stopped if Qwen Code starts answering without having said it entered the sandbox.
+ * Tried with Qwen Code 0.29.4 on a real provider on macOS: from its shell and from its file tools, a write beside the
+ * folder, a write in the home folder, a write in a folder opened to read, and a read of a file in the home folder were
+ * all refused by the system; a write in the folder, a read of a named folder and a web page worked; a 150 KB tool
+ * answer was kept as a file and read to its last line. Elsewhere its sandbox is a container, or covers only tools and
+ * not with MCP (Linux), so there it works with Open Sourcebook's tools only.
+ *
+ * On a turn that keeps the agent's own instructions (a piece of work), Open Sourcebook's are added to them
+ * (`--append-system-prompt`); otherwise they replace them (`QWEN_SYSTEM_MD`).
+ *
  * A prompt that starts with `/` would be read as one of its commands, so such a prompt is sent with a space before it.
  * It has no command that says whether it is signed in (its `auth` command was removed), so that is left unsaid until a
  * turn says otherwise. Its JSON events give each tool call once it is made, not while it is written, so there are no
  * drafts.
  */
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { programReads, readsOf, realPath, SANDBOX_EXEC, seatbeltProfile, toolReads, type Reach } from "../box.ts";
 import { heardLimit } from "./limit.ts";
 import { programOf } from "./locate.ts";
 import { marks } from "./marks.ts";
-import { agentEnv, firstLine, run, saidOf, slashSafe, stop } from "./process.ts";
+import { agentEnv, firstLine, ownToolLine, run, saidOf, slashSafe, stop, toolkitReads } from "./process.ts";
 import type { AgentAdapter, AgentInfo, Problem, RunningTurn, TurnEnd, TurnSpec } from "./types.ts";
 
 export interface QwenOptions {
   bin?: string;
+  /** The system it runs on, for whether its own sandbox is there; only changed by tests. */
+  platform?: NodeJS.Platform;
+  /** Whether macOS's sandbox program is there; only changed by tests. */
+  sandboxExec?: boolean;
 }
 
 export const QWEN_NOTE = "Answers with the provider Qwen Code is set up with on this computer (its /auth): Qwen's own sign-in, a coding plan or an API key of yours.";
@@ -59,11 +88,35 @@ export const QWEN_OWN_TOOLS = [
   "web_fetch", "web_search", "workflow", "write_file", "zoom_image",
 ];
 
-/** Its environment variables that would widen a run (trust every folder, add instructions). */
-const WIDENING_ENV = ["QWEN_CODE_TRUSTED_FOLDERS_PATH", "QWEN_SANDBOX"];
+/** Its own tools that a workspace turns on: its shell, its file tools, the web and its to-do list. Everything else stays left out. */
+export const QWEN_WORK_TOOLS = ["run_shell_command", "read_file", "write_file", "edit", "glob", "grep_search", "list_directory", "web_fetch", "web_search", "todo_write"];
+
+export const QWEN_OWN = "Works in each piece of work's own folder with its own shell, files and web, on the provider Qwen Code is set up with, held to that folder by Qwen Code's own sandbox.";
+export const QWEN_OPEN = "Works in each piece of work's own folder with its own shell, files and web, on the provider Qwen Code is set up with, with nothing holding it to that folder: you turned this on.";
+export const QWEN_NO_LOCK = "Qwen Code's own tools in a workspace need its sandbox on a Mac; here it works with Open Sourcebook's tools only.";
+export const QWEN_LOCK_BROKE = "Qwen Code did not say it had started inside its sandbox, so the turn was stopped before it could use its own tools.";
+
+/** The name of the turn's sandbox profile, and where Qwen Code looks for a profile by that name: in the folder it runs in. */
+export const QWEN_LOCK_PROFILE = "opensourcebook";
+export const qwenLockFile = (cwd: string) => join(cwd, ".qwen", `sandbox-macos-${QWEN_LOCK_PROFILE}.sb`);
+/** What Qwen Code writes before it starts itself again inside the sandbox. */
+const ENTERED_LOCK = `using macos seatbelt (profile: ${QWEN_LOCK_PROFILE})`;
+
+/**
+ * Its environment variables that would widen a run (trust every folder), or that decide about its sandbox in place of
+ * the turn: `SANDBOX` makes it believe it is already inside one, `QWEN_SANDBOX` wins over the flag, and the others
+ * change the profile, add a proxy command outside the sandbox, or build a container.
+ */
+const WIDENING_ENV = ["QWEN_CODE_TRUSTED_FOLDERS_PATH", "QWEN_SANDBOX", "SANDBOX", "SEATBELT_PROFILE", "QWEN_SANDBOX_PROXY_COMMAND", "QWEN_SANDBOX_NET", "QWEN_SANDBOX_IMAGE", "BUILD_SANDBOX", "QWEN_RUNTIME_DIR"];
+
+/** Where Qwen Code's own sandbox can hold a workspace: a Mac with the system's sandbox program. */
+export function qwenLockHere(platform: NodeJS.Platform = process.platform, exists: (path: string) => boolean = existsSync): boolean {
+  return platform === "darwin" && exists(SANDBOX_EXEC);
+}
 
 export function qwenAdapter(options: QwenOptions = {}): AgentAdapter {
   const name = options.bin ?? "qwen";
+  const lockHere = options.sandboxExec ?? qwenLockHere(options.platform);
   // Looked for again at each check and turn, also where it installs itself when that is not on the PATH (./locate.ts).
   const where = () => programOf(name);
   return {
@@ -86,6 +139,10 @@ export function qwenAdapter(options: QwenOptions = {}): AgentAdapter {
       { id: "xhigh", label: "Extra high", weight: "max" },
       { id: "max", label: "Max", weight: "max" },
     ],
+    // Its own sandbox, on a Mac: no key and no box.
+    ...(lockHere ? { ownLock: { note: QWEN_OWN } } : {}),
+    // Where its sandbox can't hold it, everything only when the person turns it on, with nothing holding it.
+    open: { note: QWEN_OPEN },
     // Its models are the provider's the person set up, so none is listed: its own default is used.
     async info(): Promise<AgentInfo> {
       const version = await firstLine(where(), ["--version"]);
@@ -94,15 +151,61 @@ export function qwenAdapter(options: QwenOptions = {}): AgentAdapter {
     },
     run(spec: TurnSpec): RunningTurn {
       const bin = where();
-      const own = mkdtempSync(join(tmpdir(), "opensourcebook-qwen-"));
+      const locked = spec.workspace?.access === "full" && !!spec.workspace.own;
+      // Its own tools only inside its own sandbox, or where the person turned its switch on: a workspace it can't be held
+      // in is otherwise refused, never run loose.
+      if (spec.workspace && !(locked && lockHere) && spec.workspace.access !== "open") return { done: Promise.resolve({ ok: false, problem: "error", detail: QWEN_NO_LOCK }), kill: () => undefined };
+      const own = realpathSync(mkdtempSync(join(tmpdir(), "opensourcebook-qwen-")));
       const files = { mcp: join(own, "mcp.json"), systemPrompt: join(own, "system.md") };
       writeFileSync(files.mcp, JSON.stringify(qwenMcpConfig(spec), null, 2), { mode: 0o600 });
-      writeFileSync(files.systemPrompt, spec.systemPrompt, { mode: 0o600 });
+      // Its own instructions kept: Open Sourcebook's go on the command line, added to them.
+      if (!spec.keepAgentPrompt) writeFileSync(files.systemPrompt, spec.systemPrompt, { mode: 0o600 });
       const settings = spec.effort && !qwenSystemSettingsInPlace() ? join(own, "settings.json") : undefined;
       if (settings) writeFileSync(settings, JSON.stringify(qwenEffortSettings(spec.effort!), null, 2), { mode: 0o600 });
+      let env = qwenEnv(spec.keepAgentPrompt ? undefined : files.systemPrompt, process.env, settings);
+      if (locked) {
+        try {
+          const state = { runtime: join(own, "runtime"), tmp: join(own, "tmp") };
+          mkdirSync(state.runtime, { mode: 0o700 });
+          mkdirSync(state.tmp, { mode: 0o700 });
+          const lock = qwenLockFile(spec.cwd);
+          mkdirSync(join(spec.cwd, ".qwen"), { recursive: true });
+          writeFileSync(lock, qwenLockProfile({ bin, cwd: spec.cwd, own, reach: spec.workspace!.reach, connectorPort: spec.workspace!.connectorPort, env }));
+          env = { ...env, ...qwenLockEnv(state) };
+        } catch (error) {
+          rmSync(own, { recursive: true, force: true });
+          return { done: Promise.resolve({ ok: false, problem: "error", detail: `Qwen Code's sandbox profile could not be written (${(error as Error).message})` }), kill: () => undefined };
+        }
+      }
       const seen: QwenFacts = {};
-      const spawned = run(bin, qwenArgs(spec, files.mcp), { cwd: spec.cwd, stdin: slashSafe(spec.prompt), env: qwenEnv(files.systemPrompt, process.env, settings), onLine: (line) => readQwenLine(line, seen) });
       let killed = false;
+      let lockBroke = false;
+      let entered = false;
+      const spawned = run(bin, qwenArgs(spec, files.mcp), {
+        cwd: spec.cwd,
+        stdin: slashSafe(spec.prompt),
+        env,
+        onLine: (line) => {
+          // It says it entered the sandbox before it starts itself again inside, so before its first event: an event
+          // without that is a run outside the sandbox, stopped here (a moment is left for the two streams to arrive).
+          if (locked && !entered && !lockBroke) {
+            setTimeout(() => {
+              if (entered || lockBroke) return;
+              lockBroke = true;
+              stop(spawned.child);
+            }, 250);
+          }
+          readQwenLine(line, seen, spec.onOwnTool);
+        },
+      });
+      if (locked) {
+        let said = "";
+        spawned.child.stderr?.on("data", (chunk: string) => {
+          if (entered) return;
+          said = (said + chunk).slice(-2_000);
+          if (said.includes(ENTERED_LOCK)) entered = true;
+        });
+      }
       const done = spawned.exited.then(({ code, stderr, missing }): TurnEnd => {
         rmSync(own, { recursive: true, force: true });
         if (missing) return { ok: false, problem: "agentMissing", detail: `${bin} was not found` };
@@ -113,6 +216,7 @@ export function qwenAdapter(options: QwenOptions = {}): AgentAdapter {
           ...(seen.tokensOut !== undefined ? { tokensOut: seen.tokensOut } : {}),
           ...(seen.cacheReadTokens !== undefined ? { cacheReadTokens: seen.cacheReadTokens } : {}),
         };
+        if (lockBroke || (locked && !entered && seen.status === "success")) return { ok: false, problem: "error", ...facts, detail: QWEN_LOCK_BROKE };
         if (killed) return { ok: false, problem: "stopped", ...facts };
         if (code === 0 && seen.status === "success") {
           const text = (seen.text ?? seen.result)?.trim();
@@ -134,24 +238,60 @@ export function qwenAdapter(options: QwenOptions = {}): AgentAdapter {
   };
 }
 
-/** The command line for one turn. The prompt goes on stdin. */
-export function qwenArgs(spec: Pick<TurnSpec, "mcp" | "model">, mcpConfig: string): string[] {
+/**
+ * The command line for one turn. The prompt goes on stdin. With a workspace held by its own lock, its sandbox is on and
+ * its shell, file and web tools are approved; without one, every tool of its own is left out and nothing is approved.
+ */
+export function qwenArgs(spec: Pick<TurnSpec, "mcp" | "model" | "workspace" | "keepAgentPrompt" | "systemPrompt">, mcpConfig: string): string[] {
+  const locked = spec.workspace?.access === "full" && !!spec.workspace.own;
+  // Open (the person's switch): the same tools, approved, with no sandbox around them.
+  const open = spec.workspace?.access === "open";
   return [
     "--output-format",
     "stream-json",
     "--safe-mode",
     "--approval-mode",
-    "default",
+    locked || open ? "yolo" : "default",
     "--chat-recording",
     "false",
+    ...(locked ? ["--sandbox", "sandbox-exec"] : []),
     "--mcp-config",
     mcpConfig,
     "--allowed-mcp-server-names",
     spec.mcp.name,
     "--exclude-tools",
-    QWEN_OWN_TOOLS.join(","),
+    (locked || open ? QWEN_OWN_TOOLS.filter((tool) => !QWEN_WORK_TOOLS.includes(tool)) : QWEN_OWN_TOOLS).join(","),
+    ...(spec.keepAgentPrompt ? ["--append-system-prompt", spec.systemPrompt] : []),
     ...(spec.model ? ["--model", spec.model] : []),
   ];
+}
+
+/**
+ * The sandbox profile of a turn held by Qwen Code's own lock, which it reads from `.qwen/` in the turn's folder
+ * (`qwenLockFile`): the same walls as the box (`seatbeltProfile`), with Qwen Code's own folder opened to read (its
+ * settings and sign-in, which it reaches the way it always does), only the file its sign-in renews opened to write
+ * there, and `.qwen/` in the turn's folder shut to writes, so nothing run in the turn can change the profile or leave
+ * settings for a later one.
+ */
+export function qwenLockProfile(turn: { bin: string; cwd: string; own: string; reach?: Reach; connectorPort: number; env?: NodeJS.ProcessEnv; home?: string }): string {
+  const env = turn.env ?? process.env;
+  const home = turn.home ?? homedir();
+  const qwenHome = env.QWEN_HOME || join(home, ".qwen");
+  const walls = seatbeltProfile({
+    workspace: turn.cwd,
+    home,
+    read: [...programReads(turn.bin, env.PATH, home), ...toolReads(env.PATH, home), ...toolkitReads, ...readsOf(turn.reach), qwenHome],
+    write: [turn.own],
+    own: [join(qwenHome, "oauth_creds.")],
+    connectorPort: turn.connectorPort,
+  });
+  const quoted = join(realPath(turn.cwd), ".qwen").replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+  return [walls, "; Qwen Code's own folder in the work folder holds this profile: read, never written.", `(deny file-write* (subpath "${quoted}"))`].join("\n");
+}
+
+/** What a turn held by its own lock adds to its environment: the profile's name, and its state and temporary files in the turn's own folder. */
+export function qwenLockEnv(state: { runtime: string; tmp: string }): NodeJS.ProcessEnv {
+  return { SEATBELT_PROFILE: QWEN_LOCK_PROFILE, QWEN_RUNTIME_DIR: state.runtime, TMPDIR: `${state.tmp}/`, TMP: state.tmp, TEMP: state.tmp };
 }
 
 /** Open Sourcebook's MCP server for the run, in the shape its MCP config takes. */
@@ -162,12 +302,13 @@ export function qwenMcpConfig(spec: Pick<TurnSpec, "mcp">): Record<string, unkno
 
 /**
  * The environment of a turn: the connector's own less Open Sourcebook's settings and anything that would widen it, with
- * its system prompt, and the turn's effort settings as its system settings when there are any.
+ * its system prompt when Open Sourcebook's replaces its own, and the turn's effort settings as its system settings when
+ * there are any.
  */
-export function qwenEnv(systemPrompt: string, env: NodeJS.ProcessEnv = process.env, settings?: string): NodeJS.ProcessEnv {
-  const base = agentEnv(env, { QWEN_SYSTEM_MD: systemPrompt, NO_COLOR: "1", ...(settings ? { QWEN_CODE_SYSTEM_SETTINGS_PATH: settings } : {}) });
-  for (const key of WIDENING_ENV) delete base[key];
-  return base;
+export function qwenEnv(systemPrompt: string | undefined, env: NodeJS.ProcessEnv = process.env, settings?: string): NodeJS.ProcessEnv {
+  const base = agentEnv(env);
+  for (const key of [...WIDENING_ENV, "QWEN_SYSTEM_MD"]) delete base[key];
+  return { ...base, ...(systemPrompt ? { QWEN_SYSTEM_MD: systemPrompt } : {}), NO_COLOR: "1", ...(settings ? { QWEN_CODE_SYSTEM_SETTINGS_PATH: settings } : {}) };
 }
 
 /** The settings of a turn with an effort: only the effort, laid over the person's own. */
@@ -197,7 +338,7 @@ interface QwenFacts {
 }
 
 /** One line of `qwen --output-format stream-json`: a `system` start, `assistant` and `user` messages, and one `result`. */
-export function readQwenLine(line: string, seen: QwenFacts): void {
+export function readQwenLine(line: string, seen: QwenFacts, onOwnTool?: (what: string) => void): void {
   let event: Record<string, unknown>;
   try {
     event = JSON.parse(line) as Record<string, unknown>;
@@ -213,6 +354,12 @@ export function readQwenLine(line: string, seen: QwenFacts): void {
     const parts = Array.isArray(message.content) ? (message.content as Array<Record<string, unknown>>) : [];
     const words = parts.flatMap((part) => (part?.type === "text" && typeof part.text === "string" ? [part.text] : [])).join("");
     if (words) seen.text = words;
+    // Its own tools (not Open Sourcebook's, which come as mcp__…): each call, as it makes it.
+    if (onOwnTool) {
+      for (const part of parts) {
+        if (part?.type === "tool_use" && typeof part.name === "string" && !part.name.startsWith("mcp__")) onOwnTool(ownToolLine(part.name, (part.input ?? {}) as Record<string, unknown>));
+      }
+    }
     // Words beside a tool call come before its work: not the turn's last words.
     if (parts.some((part) => part?.type === "tool_use")) seen.text = undefined;
   }

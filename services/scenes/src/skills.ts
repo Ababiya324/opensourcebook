@@ -1,10 +1,15 @@
 /**
  * The skills the agent works with: folders under `skills/`, each a SKILL.md (a name and a line on when it helps, then
  * the knowledge) with references beside it. make-a-video is how an Open Sourcebook video is made with the tools, the scene language
- * and a cookbook of worked scenes; teaching is how to explain; media is the voice, pictures and sound. None of it is a
+ * and its worked examples (a style's slices, or the cookbook of worked scenes for a style with none yet); teaching is how to explain; media is the voice, pictures and sound. None of it is a
  * rule: the agent reads what serves the video it is making, as files in its own folder when it has one, or through
  * `read_skill`. A few references are written for the video at hand (the scene language for its style, the depicter's
- * kinds, the cookbook's index) and exist only as the agent reads them.
+ * kinds, the examples' index) and exist only as the agent reads them.
+ *
+ * Examples are per style. A slice (`references/examples/STYLE/NAME.md`) is one video carried through three levels: its
+ * whole-video plan, every scene's plan, then the narration and code of two scenes in a row. A video in a style with
+ * slices is offered only that style's slices; a style with none yet, or any video while planning (`teachingPlan`) is
+ * off, is offered the cookbook (`references/examples/NAME.md`), whole scenes the same for every style.
  */
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, normalize, relative, sep } from "node:path";
@@ -68,6 +73,64 @@ export interface Example {
   text: string;
 }
 
+/** One scene of a slice: its number in the slice's video, the narration it is timed to, and its code. */
+export interface SliceScene {
+  scene: number;
+  narration: string;
+  source: string;
+}
+
+/** One slice: a video's plan, every scene's plan, and the code of two scenes in a row, for one style. */
+export interface Slice {
+  style: string;
+  name: string;
+  title: string;
+  /** What the slice shows, in a line. */
+  about: string;
+  /** The scenes with code, in order; each after the one before it. */
+  scenes: SliceScene[];
+  /** The whole video's plan as written in the slice, when it is marked. */
+  videoPlan?: string;
+  /** Each scene's plan as written in the slice, by its number; every scene with code has one. */
+  plans: Record<number, string>;
+  /** The slice's path inside the make-a-video skill, as read_skill names it. */
+  path: string;
+  text: string;
+}
+
+/**
+ * Reads one slice: a `# Title`, a paragraph on what it shows, the whole video's plan between `<!-- video plan -->` and
+ * `<!-- end video plan -->`, each scene's plan between `<!-- scene plan N -->` and `<!-- end scene plan -->`, and
+ * `scene` blocks, each after its `Scene N narration: "..."` line.
+ */
+export function readSlice(style: string, name: string, text: string): Slice {
+  const title = /^# (.+)$/m.exec(text)?.[1]?.trim() ?? name;
+  const about = /^# .+\n\n(.+)$/m.exec(text)?.[1]?.trim() ?? "";
+  const scenes = [...text.matchAll(/```scene\n([\s\S]*?)```/g)].map((m) => {
+    const said = [...text.slice(0, m.index).matchAll(/^Scene (\d+) narration: "(.+)"$/gm)].at(-1);
+    if (!said) throw new Error(`slice ${style}/${name} needs a Scene N narration: "..." line before each scene block`);
+    return { scene: Number(said[1]), narration: said[2]!.trim(), source: m[1]! };
+  });
+  if (scenes.length < 2) throw new Error(`slice ${style}/${name} needs two scene blocks in a row`);
+  const plans = Object.fromEntries([...text.matchAll(/^<!-- scene plan (\d+) -->\n([\s\S]*?)\n<!-- end scene plan -->$/gm)].map((m) => [Number(m[1]), m[2]!.trim()]));
+  for (const s of scenes) if (!plans[s.scene]) throw new Error(`slice ${style}/${name} needs scene ${s.scene}'s plan between <!-- scene plan ${s.scene} --> and <!-- end scene plan -->`);
+  const videoPlan = /^<!-- video plan -->\n([\s\S]*?)\n<!-- end video plan -->$/m.exec(text)?.[1]?.trim();
+  return { style, name, title, about, scenes, ...(videoPlan ? { videoPlan } : {}), plans, path: `references/examples/${style}/${name}.md`, text };
+}
+
+/** The slices of a style, from the folder named by its id; none for a style without one. */
+export function slices(style: string | undefined): Slice[] {
+  const dir = style ? join(EXAMPLES, style) : "";
+  if (!dir || !existsSync(dir) || !statSync(dir).isDirectory()) return [];
+  return readdirSync(dir)
+    .filter((f) => f.endsWith(".md"))
+    .sort()
+    .map((f) => readSlice(style!, f.replace(/\.md$/, ""), readFileSync(join(dir, f), "utf8")));
+}
+
+/** Every style that has slices, by its folder. */
+export const slicedStyles = (): string[] => readdirSync(EXAMPLES, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort();
+
 /** Reads one cookbook file: a `# Title`, a line on what it shows, the narration, a `scene` block and an optional `depictions` block. */
 export function readExample(name: string, text: string): Example {
   const title = /^# (.+)$/m.exec(text)?.[1]?.trim() ?? name;
@@ -93,11 +156,24 @@ A \`depict ID "words"\` line asks for a thing drawn as itself. In Open Sourceboo
 
 What a depicter is told, which is how the engine reads your spec:
 
-${DEPICTER_SYSTEM}
+${DEPICTER_SYSTEM}`;
 
-Worked specs for every kind are in the cookbook's examples with depicted things (references/examples.md).`;
+/** The page on depicting, pointing to the cookbook's worked specs while the cookbook is the video's examples. */
+const depicting = (video: ForVideo) => (slices(video.examples).length ? DEPICTING : `${DEPICTING}\n\nWorked specs for every kind are in the cookbook's examples with depicted things (references/examples.md).`);
 
-function cookbook(): string {
+const SLICE_NOTE = "A slice shows a whole-video plan, every scene's plan, and the code for two of its scenes; the other scenes were drawn the same way. It is one example among many, not a template.";
+
+/** The examples' index: the slices of the video's style when it has some, else the cookbook. */
+function cookbook(video: ForVideo): string {
+  const own = slices(video.examples);
+  if (own.length)
+    return [
+      "# The examples",
+      "",
+      `Slices for this style, each one video on a topic unrelated to any other, in references/examples/${video.examples}/NAME.md. ${SLICE_NOTE} Take the thinking, never the content: plan and draw what your own words are about.`,
+      "",
+      ...own.map((s) => `- examples/${s.style}/${s.name}.md: ${s.title}. ${s.about}`),
+    ].join("\n");
   return [
     "# The cookbook",
     "",
@@ -110,6 +186,8 @@ function cookbook(): string {
 /** What is written for the video at hand: the scene language's guide for its style and frame, and the skills sent with it. */
 export interface ForVideo {
   language: string;
+  /** The style whose slices are offered as the examples; without one, or for a style with none, the cookbook is. */
+  examples?: string;
   extra?: readonly ExtraSkill[];
 }
 
@@ -120,12 +198,21 @@ function written(video: ForVideo): Record<string, string> {
   return {
     ...Object.fromEntries(extra),
     "make-a-video/references/scene-language.md": video.language,
-    "make-a-video/references/depicting.md": DEPICTING,
-    "make-a-video/references/examples.md": cookbook(),
+    "make-a-video/references/depicting.md": depicting(video),
+    "make-a-video/references/examples.md": cookbook(video),
   };
 }
 
-/** Every file of every skill, by its path inside the skills folder, with the written ones. */
+/** Whether an example file is offered for the video: its style's slices when it has some, else the cookbook. Other files always are. */
+function offered(path: string, video: ForVideo): boolean {
+  const m = /^make-a-video\/references\/examples\/(.+)$/.exec(path);
+  if (!m) return true;
+  const sliced = slices(video.examples).length > 0;
+  const folder = m[1]!.includes("/") ? m[1]!.split("/")[0] : undefined;
+  return sliced ? folder === video.examples : folder === undefined;
+}
+
+/** Every file of every skill the video is offered, by its path inside the skills folder, with the written ones. */
 export function skillFiles(video: ForVideo): string[] {
   const out: string[] = [];
   const walk = (dir: string) => {
@@ -136,7 +223,7 @@ export function skillFiles(video: ForVideo): string[] {
     }
   };
   walk(SKILLS);
-  return [...new Set([...out, ...Object.keys(written(video))])].sort();
+  return [...new Set([...out.filter((p) => offered(p, video)), ...Object.keys(written(video))])].sort();
 }
 
 /** The page on designing from the idea, by its path in the skills folder. */
@@ -156,7 +243,7 @@ export function skillPath(skill: string, file: string | undefined): string | und
  */
 export function readSkill(skill: string, file: string | undefined, video: ForVideo): string | undefined {
   const path = skillPath(skill, file);
-  if (!path) return undefined;
+  if (!path || !offered(path, video)) return undefined;
   const made = written(video)[path];
   if (made !== undefined) return made;
   const full = join(SKILLS, path);

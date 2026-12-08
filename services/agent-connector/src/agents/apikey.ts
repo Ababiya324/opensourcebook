@@ -8,7 +8,9 @@
  * never onto the PATH and never over the person's own OpenCode: its settings, its sign-ins and its cache live in a
  * folder of Open Sourcebook's (`XDG_*`), so nothing of the person's own OpenCode is read or changed. Each turn gets the
  * key as the provider's own environment variable and only that provider turned on (`enabled_providers`), and is boxed
- * in exactly as OpenCode's own adapter is (`./opencode.ts`). On screen it is "API key"; OpenCode is named only where a
+ * in exactly as OpenCode's own adapter is (`./opencode.ts`): on a Mac a piece of work's folder gets its shell, files and
+ * web inside this Mac's sandbox, which opens the installed program and its own files in the key folder and leaves
+ * `key.json` shut; elsewhere its file tools only. The key itself is in the turn's environment, as OpenCode needs it. On screen it is "API key"; OpenCode is named only where a
  * person opens the details. Its efforts are OpenCode's (a variant of the model), and its own tool calls in a folder go
  * to the log the same way.
  *
@@ -20,6 +22,7 @@ import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { marks } from "./marks.ts";
 import { firstLine, Remembered } from "./process.ts";
+import { boxForPlatform, type Box } from "../box.ts";
 import { OPENCODE_EFFORTS, openCodeModelLines, runOpenCode } from "./opencode.ts";
 import type { AgentAdapter, AgentInfo, AgentModel, RunningTurn, TurnSpec } from "./types.ts";
 
@@ -138,11 +141,18 @@ export interface ApiKeyOptions {
   home?: string;
   /** For tests: the program to run instead of the installed one. */
   bin?: string;
+  /** The sandbox a full folder is held by; this computer's own by default, `null` for none. Only changed by tests. */
+  box?: Box | null;
 }
+
+export const KEY_FILES = "Works in each piece of work's own folder with its file tools only (read, write, search), on your key: no shell or web of its own.";
+export const KEY_OPEN = "Works in each piece of work's own folder with its own shell, files and web, on your key, with nothing holding it to that folder: you turned this on.";
+export const KEY_OWN = "Works in each piece of work's own folder with its own shell, files and web, on your key, held to that folder by this Mac's own sandbox.";
 
 export function apiKeyAdapter(options: ApiKeyOptions = {}): AgentAdapter {
   const home = options.home;
   const bin = () => options.bin ?? (home ? openCodeBin(home) : "opencode");
+  const box = options.box === undefined ? boxForPlatform() : (options.box ?? undefined);
   // The model list, asked again when the key changes, and at most every five minutes.
   const catalog = new Remembered<{ models: AgentModel[]; names: Map<string, string> }>(5 * 60_000);
   let catalogFor = "";
@@ -170,7 +180,11 @@ export function apiKeyAdapter(options: ApiKeyOptions = {}): AgentAdapter {
     sessions: true,
     // The same as OpenCode's, which runs its turns: none by default, a variant of the model only when one is picked.
     efforts: OPENCODE_EFFORTS,
-    filesOnly: { note: "Works in each piece of work's own folder with its file tools only (read, write, search), on your key: no shell or web of its own." },
+    filesOnly: { note: KEY_FILES },
+    // As OpenCode's own adapter: everything where this computer has a sandbox to hold it in.
+    ...(box ? { ownLock: { note: KEY_OWN, box: true } } : {}),
+    // Where there is no box, everything only when the person turns it on, with nothing holding it (as OpenCode's own).
+    open: { note: KEY_OPEN },
     async info(): Promise<AgentInfo> {
       if (!home) return { installed: false, unavailable: NO_KEY_HOME };
       const saved = readSavedKey(home);
@@ -188,7 +202,7 @@ export function apiKeyAdapter(options: ApiKeyOptions = {}): AgentAdapter {
     run(spec: TurnSpec): RunningTurn {
       const saved = home ? readSavedKey(home) : undefined;
       if (!home || !saved) return { done: Promise.resolve({ ok: false, problem: "agentSignedOut", detail: "no API key is saved" }), kill: () => undefined };
-      const turn = (name: string | undefined) => runOpenCode(bin(), spec, { env: keyEnv(home, saved), config: keyConfig(saved), ...(name ? { model: name } : {}), ...(saved.key ? { hide: [saved.key] } : {}), unnamed: true });
+      const turn = (name: string | undefined) => runOpenCode(bin(), spec, { env: keyEnv(home, saved), config: keyConfig(saved), ...(name ? { model: name } : {}), ...(saved.key ? { hide: [saved.key] } : {}), unnamed: true, ...(box ? { box } : {}), reads: [openCodeFolder(home)] });
       if (!spec.model) return turn(undefined);
       // The pick names a model by its id; the name OpenCode takes is the one the list said it stands for.
       let current: RunningTurn | undefined;

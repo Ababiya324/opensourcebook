@@ -6,6 +6,5 @@ Narration: "The glass jar goes in recycling, the banana peel in compost, the cri
 
 ```scene
 @0
-text t "Which bin?" role=title
 run sorting-bins b items="Glass jar:Recycling|Banana peel:Compost|Crisp packet:Waste|Newspaper:Recycling" w=1000 h=1300
 ```

@@ -6,6 +6,6 @@ Narration: "By the end of summer the reservoir was down to a fifth of its capaci
 
 ```scene
 @0
-text t "The reservoir" role=title
 run level r levels="0.2,0.9" start=0.7 marks="empty|half@0.5|full" showPercent=1 when="@6,@16" w=950 h=1300
+tag r "reservoir" side=left
 ```

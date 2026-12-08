@@ -6,6 +6,5 @@ Narration: "Let the pendulum go and it swings back and forth in the same time ev
 
 ```scene
 @0
-text t "A swing that fades" role=title
-run oscillator p kind=pendulum period=1.6 damping=0.6 trace=1 when=@1 w=1000 h=1200
+run oscillator p kind=pendulum period=1.6 damping=0.6 trace=1 traceName="fading swing" when=@1 w=1000 h=1200
 ```

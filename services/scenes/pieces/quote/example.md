@@ -6,6 +6,5 @@ Narration: "The notice was blunt: the library will close on Sundays, starting ne
 
 ```scene
 @0
-text t "The notice" role=title
 run quote q text="The library will close on Sundays, starting next month, to save money for new books." emphasis="close on Sundays|new books" by="the town council" w=1000 h=1200
 ```

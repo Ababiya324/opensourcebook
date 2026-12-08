@@ -16,7 +16,7 @@
  */
 import { pagePrompts } from "./prompt-pages.ts";
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { readLimit, type AgentProblem, type Connector, type LimitReset } from "./connector.ts";
 import { BESIDE_WORK, copyToLibrary, KEEP, toRemove, writeJobFolder, type Keep } from "./folder.ts";
@@ -33,7 +33,8 @@ import type { Reviewer, VideoRequest } from "./request.ts";
 import type { Style } from "./styles.ts";
 import type { Toolbox } from "./toolbox/index.ts";
 import { normalizePictures } from "./toolbox/assets.ts";
-import { callTool, emptyDraft, listing, makingOf, renders, styleOf, unfinished, viewerReportOf, type Draft, type ToolAnswer, type ToolContext } from "./tools.ts";
+import { callTool, emptyDraft, listing, makingOf, pausesForApproval, renders, styleOf, unfinished, viewerReportOf, type Draft, type ToolAnswer, type ToolContext } from "./tools.ts";
+import { teachingPlanOn } from "./teaching-plan.ts";
 import { silentVoice, voiceDownOf, voiceNow, type Voice, type VoiceSource, type VoiceTrouble } from "./voice.ts";
 
 export type State = "writing" | "voicing" | "rendering" | "done" | "failed" | "stopped";
@@ -201,6 +202,8 @@ const CONNECTOR_WAIT = { everyMs: 5_000, forMs: 180_000 };
 export const IDLE_MINUTES = 30;
 const HEARTBEAT: Heartbeat = { everyMs: 5_000, silentMs: 30_000, endedMs: 15_000, sleptMs: 60_000, idleMs: IDLE_MINUTES * 60_000 };
 const CARRYING_ON = "Carrying on after a restart";
+/** In a job's folder: every refusal a tool answered with, whole, one JSON object a line (when, which tool, which beat, the text). */
+export const REFUSALS = "refusals.log";
 const CUT_OFF = `This video was cut off ${MAX_RESUMES} times while it was being made. What was made is kept: try again to carry on from there.`;
 
 /**
@@ -440,7 +443,7 @@ export class Jobs {
     if (!draft.script?.scenes.some((s) => s.id === ask.beat)) return { job: old, refused: { code: "no_beat", message: `This video has no beat ${ask.beat}.` } };
     const to = this.folder(ask.id);
     // Everything the agent made (builds, stills, voice, pictures, its folder), but not the old video's own record or file.
-    const left = new Set(["job.json", "job.json.tmp", "draft.json", "draft.json.tmp", "video.mp4", "README.md", "sources", "extracted"]);
+    const left = new Set(["job.json", "job.json.tmp", "draft.json", "draft.json.tmp", "video.mp4", "README.md", REFUSALS, "sources", "extracted"]);
     cpSync(from, to, { recursive: true, filter: (path) => {
       const inside = relative(from, path);
       const top = inside.split(sep)[0]!;
@@ -585,7 +588,7 @@ export class Jobs {
       seen.open -= 1;
       seen.at = this.now();
     }
-    if (String(b.name) === "plan_scenes" && !answer.isError && !signal?.aborted && ctx.draft.sceneList) {
+    if (!answer.isError && !signal?.aborted && pausesForApproval(String(b.name ?? ""), ctx.draft, job.request)) {
       job.sceneList = ctx.draft.sceneList;
       job.awaitingApproval = true;
       job.state = "stopped";
@@ -606,6 +609,14 @@ export class Jobs {
       : String(b.name) === "finish"
         ? answer.text.split("\n").join(" | ")
         : answer.text.split("\n")[0]!.slice(0, 120);
+    // The log line is cut short to stay one line; the whole refusal, every reason and line of it, is kept in the job's folder.
+    if (answer.isError) {
+      try {
+        appendFileSync(join(this.folder(job.id), REFUSALS), `${JSON.stringify({ at: new Date(this.now()).toISOString(), tool: String(b.name), ...(which ? { beat: which } : {}), text: answer.text })}\n`);
+      } catch {
+        // A record that cannot be written never stops the job.
+      }
+    }
     this.log(`job ${job.id}: ${String(b.name)}${which ? ` ${which}` : ""} ${answer.isError ? "refused" : "ok"} in ${((Date.now() - t0) / 1000).toFixed(1)} s: ${said}`);
     this.progressFromDraft(job, ctx.draft);
     this.save(job);
@@ -781,7 +792,7 @@ export class Jobs {
     const system = systemPrompt(work ? (status.access ?? "full") : undefined, job.request.skills ?? [], this.o.knowledge !== false ? { video, style, open: job.request.style === "auto" && !draft.style, bannedFolder: this.folder(job.id) } : undefined, !!beside);
     // A remake's ask goes with every writing turn of it (a carry-on too), never with a polish, a repair or a revise.
     const remake = job.remake && !polish && !repair && !revise ? { beat: job.remake.beat, ...(job.remake.note ? { note: job.remake.note } : {}), draft } : undefined;
-    const prompt = `${job.request.approveScenes && !draft.sceneListApproved ? "The person asked to approve the scene list before drawing: plan the whole video, then call plan_scenes with the ordered scene list. Drawing waits for their approval.\n" : ""}${job.request.scenePlan ? `Scene list notes from the person: ${job.request.scenePlan}\n` : ""}` + turnPrompt(job.request, styles, problems, carry !== undefined ? { ...(carry ? { why: carry } : {}), draft } : undefined, polish, remake, !!beside);
+    const prompt = `${job.request.approveScenes && !draft.sceneListApproved ? (teachingPlanOn() ? "The person asked to approve the plan before drawing: plan the whole video with plan_video and each scene with plan_scene. Drawing waits for their approval.\n" : "The person asked to approve the scene list before drawing: plan the whole video, then call plan_scenes with the ordered scene list. Drawing waits for their approval.\n") : ""}${job.request.scenePlan ? `Scene list notes from the person: ${job.request.scenePlan}\n` : ""}` + turnPrompt(job.request, styles, problems, carry !== undefined ? { ...(carry ? { why: carry } : {}), draft } : undefined, polish, remake, !!beside);
     this.log(`job ${job.id}: turn ${turnId} assembles a system prompt of about ${tokens(system)} tokens (${system.length} characters${this.o.knowledge !== false ? ", the skills' pages given whole" : ", the index of skills only"}) and a first message of about ${tokens(prompt)} tokens (${prompt.length} characters)`);
     const keepAgentPrompt = this.o.keepAgentPrompt ?? !status.replacesWorkPrompt;
     const started = await this.o.connector.start({

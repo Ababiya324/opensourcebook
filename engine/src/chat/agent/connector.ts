@@ -66,6 +66,32 @@ export interface ConnectorAgent {
   install?: { command?: string; url: string };
   /** Its plan's usage limit, while the connector remembers it hit one: since when, and when it said it resets. */
   limit?: { since?: string; resetsAt?: string; resets?: string };
+  /** What holds it to a work folder on the person's computer: a sandbox of its own, or the connector's box. */
+  hold?: AgentHold;
+  /** For an agent nothing holds there: the person's switch, whether it is on, and what is limited and kept while it is off. */
+  openSwitch?: OpenSwitch;
+}
+
+export type AgentHold = "own" | "box";
+
+/** What a work turn lacks while an agent's switch is off, and what still works then, as the connector names them. */
+export type OpenLimit = "commands" | "web" | "sources" | "folder";
+export type OpenKeep = "tools" | "folder" | "skills" | "longAnswers" | "pictures";
+
+export interface OpenSwitch {
+  on: boolean;
+  limits: OpenLimit[];
+  keeps: OpenKeep[];
+}
+
+const OPEN_LIMITS: readonly OpenLimit[] = ["commands", "web", "sources", "folder"];
+const OPEN_KEEPS: readonly OpenKeep[] = ["tools", "folder", "skills", "longAnswers", "pictures"];
+
+/** The switch as the connector says it, with only the words the app knows; undefined when there is none. */
+export function openSwitchOf(value: unknown): OpenSwitch | undefined {
+  if (!isRecord(value) || typeof value.on !== "boolean") return undefined;
+  const pick = <T extends string>(list: unknown, known: readonly T[]) => (Array.isArray(list) ? known.filter((word) => list.includes(word)) : []);
+  return { on: value.on, limits: pick(value.limits, OPEN_LIMITS), keeps: pick(value.keeps, OPEN_KEEPS) };
 }
 
 /** A logo: one filled path in a 24×24 box, in `color` or the text's colour. */
@@ -167,6 +193,8 @@ export class ConnectorClient {
         ...(agent.takesKey === true ? { takesKey: true } : {}),
         ...installOf(agent.install),
         ...(isRecord(agent.limit) ? { limit: readLimit(agent.limit) } : {}),
+        ...(agent.hold === "own" || agent.hold === "box" ? { hold: agent.hold } : {}),
+        ...(openSwitchOf(agent.openSwitch) ? { openSwitch: openSwitchOf(agent.openSwitch)! } : {}),
       }),
     );
     // The agent the person named (CHAT_AGENT, else the connector's OPENSOURCEBOOK_AGENT); none is chosen for them, not even the first.
@@ -254,6 +282,20 @@ export class ConnectorClient {
     const turns = body.turns.map(usageTurnOf).filter((turn): turn is UsageTurn => turn !== undefined);
     const next = wholeOf(body.next);
     return { reachable: true, turns, ...(next ? { next } : {}), ...(body.off === true ? { off: true } : {}) };
+  }
+
+  /**
+   * Turns the person's switch for `agent` on or off (`POST /agents/:id/open`): `ok`, or why not: `held` for an agent
+   * something holds on their computer (it has no switch), `unreachable` when the connector does not answer.
+   */
+  async setOpen(agent: string, on: boolean): Promise<{ ok: true } | { ok: false; why: "held" | "notFound" | "unreachable" | "error"; message?: string }> {
+    const response = await this.call("POST", `/agents/${encodeURIComponent(agent)}/open`, { on }, STATUS_TIMEOUT_MS);
+    if (!response) return { ok: false, why: "unreachable" };
+    if (response.ok) return { ok: true };
+    const body: unknown = await response.json().catch(() => undefined);
+    const message = isRecord(body) && typeof body.message === "string" ? body.message.slice(0, 300) : undefined;
+    const why = response.status === 409 ? "held" : response.status === 404 ? "notFound" : "error";
+    return { ok: false, why, ...(message ? { message } : {}) };
   }
 
   /** Stops a running turn. Best effort: a connector that is gone has nothing running. */

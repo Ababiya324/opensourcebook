@@ -6,11 +6,11 @@
  * gave them in December 2026.
  */
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { classifyCopilot, COPILOT_FILE_TOOLS, COPILOT_FILES, COPILOT_MODELS, COPILOT_NOTE, COPILOT_OWN_TOOLS, copilotAdapter, copilotAgent, copilotArgs, copilotEnv, copilotMcpConfig, readCopilotLine, readCopilotModels, readUsage } from "../src/agents/copilot.ts";
+import { classifyCopilot, COPILOT_FILE_TOOLS, COPILOT_FILES, COPILOT_LOCKED_OFF, COPILOT_MODELS, COPILOT_NOTE, COPILOT_OWN, COPILOT_OWN_TOOLS, copilotAdapter, copilotAgent, copilotArgs, copilotEnv, copilotLockHome, copilotLocks, copilotLockSettings, copilotMcpConfig, copilotReach, readCopilotLine, readCopilotModels, readUsage } from "../src/agents/copilot.ts";
 import { fakeCli } from "./fake-cli.ts";
 
 const base = { turnId: "t1", systemPrompt: "You are Open Sourcebook's chat.", prompt: "hi", cwd: "/tmp/opensourcebook-agent-x", mcp: { name: "opensourcebook", url: "http://127.0.0.1:8650/mcp/t1", headers: { Authorization: "Bearer s3cret" } } };
@@ -250,5 +250,110 @@ test("pictures are attached to the prompt, and a kept session ends with its id a
     assert.equal((await copilotAdapter({ bin: cli.bin }).run({ ...base, cwd: tmpdir() }).done).sessionId, undefined, "only when the turn keeps its session");
   } finally {
     cli.remove();
+  }
+});
+
+const job = "/Users/ann/opensourcebook/.data/v1";
+const reach = { write: [`${job}/work`], folders: [`${job}/sources`, `${job}/extracted`], files: [`${job}/README.md`, "/Users/ann/Documents/paper [draft].pdf"] };
+const lockedSpec = { ...base, cwd: `${job}/work`, workspace: { access: "full" as const, own: true, connectorPort: 8650, reach } };
+const lock = { home: "/tmp/c/home", tmp: "/tmp/c/tmp" };
+
+test("its own sandbox is offered where its help says it runs: macOS, Linux and Windows; elsewhere its file tools only", () => {
+  for (const platform of ["darwin", "linux", "win32"] as const) assert.equal(copilotAdapter({ platform, release: "1.0.0" }).ownLock?.note, COPILOT_OWN, platform);
+  assert.equal(copilotLocks("freebsd", "14.0"), false);
+  const other = copilotAdapter({ platform: "freebsd", release: "14.0" });
+  assert.equal(other.ownLock, undefined);
+  assert.equal(other.filesOnly?.note, COPILOT_FILES);
+});
+
+test("a turn held by its own sandbox: the sandbox on, every tool approved, its shell, files and web on the list, the rest off, nothing wider", () => {
+  const args = copilotArgs(lockedSpec, { ...files, lock });
+  assert.ok(args.includes("--sandbox"));
+  assert.ok(args.includes("--allow-all-tools") && args.includes("--allow-all-urls"));
+  for (const wider of ["--allow-all-paths", "--allow-all", "--yolo", "--trust-folder"]) assert.ok(!args.includes(wider), wider);
+  assert.ok(args.includes("--disallow-temp-dir") && args.includes("--no-custom-instructions") && args.includes("--no-ask-user"));
+  const excluded = args[args.indexOf("--excluded-tools") + 1]!.split(",");
+  assert.deepEqual(excluded, COPILOT_LOCKED_OFF);
+  for (const tool of [...COPILOT_FILE_TOOLS, "bash", "read_bash", "web_fetch", "web_search"]) assert.ok(!excluded.includes(tool), tool);
+  for (const tool of ["task", "write_agent", "skill", "ask_user", "store_memory", "sql"]) assert.ok(excluded.includes(tool), tool);
+  const denied = args.flatMap((a, i) => (a === "--deny-tool" ? [args[i + 1]!] : []));
+  assert.ok(denied.includes("memory"));
+  assert.ok(!denied.includes("shell") && !denied.includes("url") && !denied.includes("write"));
+  // Without the turn's settings folder there is no sandbox to hold it, so nothing of its own is turned on.
+  const bare = copilotArgs(lockedSpec, files);
+  assert.ok(!bare.includes("--sandbox") && !bare.includes("--allow-all-tools"));
+  assert.deepEqual(bare[bare.indexOf("--excluded-tools") + 1]!.split(","), COPILOT_OWN_TOOLS);
+  // A full workspace that is not its own lock's (a box it does not have) gets nothing of its own either.
+  const boxed = copilotArgs({ ...lockedSpec, workspace: { access: "full" as const, connectorPort: 8650 } }, { ...files, lock });
+  assert.ok(!boxed.includes("--sandbox") && !boxed.includes("--allow-all-tools"));
+});
+
+test("what is beside a locked folder: added to its path check by folder, every one read only to its sandbox, and every write there refused by rule", () => {
+  const beside = copilotReach(reach);
+  assert.deepEqual(beside.dirs, [`${job}/sources`, `${job}/extracted`, job, "/Users/ann/Documents"]);
+  for (const dir of beside.dirs) assert.ok(beside.readOnly.includes(dir), `${dir}: a folder added and not read only is writable by its shell`);
+  for (const file of reach.files) assert.ok(beside.readOnly.includes(file), file);
+  assert.deepEqual(beside.denied, [`write(${job}/sources/**)`, `write(${job}/extracted/**)`, `write(${job}/README.md)`, "write(/Users/ann/Documents/paper [[]draft].pdf)", "write(/Users/ann/Documents/**)"]);
+  assert.ok(!beside.denied.includes(`write(${job}/**)`), "the folder that holds the work folder is held by the sandbox, as a rule would refuse the work folder too");
+  assert.deepEqual(copilotReach(undefined), { dirs: [], readOnly: [], denied: [] });
+  const args = copilotArgs(lockedSpec, { ...files, lock });
+  const added = args.flatMap((a, i) => (a === "--add-dir" ? [args[i + 1]!] : []));
+  assert.deepEqual(added, [files.agentRoot, lock.tmp, ...beside.dirs]);
+  const denied = args.flatMap((a, i) => (a === "--deny-tool" ? [args[i + 1]!] : []));
+  for (const rule of beside.denied) assert.ok(denied.includes(rule), rule);
+});
+
+test("the settings of a locked turn: writes to the folder only, the rest read only, no way out, no sign-in of the person's in its shell", () => {
+  const { sandbox } = copilotLockSettings(reach, ["/tmp/c/agent"]) as { sandbox: Record<string, any> };
+  assert.equal(sandbox.enabled, true);
+  assert.equal(sandbox.allowBypass, false);
+  assert.equal(sandbox.allowDevToolAccess, false);
+  assert.deepEqual(sandbox.auth, { git: false, gh: false });
+  assert.equal(sandbox.userPolicy.seatbelt.keychainAccess, false);
+  assert.deepEqual(sandbox.userPolicy.filesystem.readwritePaths, [`${job}/work`]);
+  assert.deepEqual(sandbox.userPolicy.filesystem.readonlyPaths, ["/tmp/c/agent", ...copilotReach(reach).readOnly]);
+  assert.deepEqual(sandbox.userPolicy.network, { allowOutbound: true, allowLocalNetwork: true });
+});
+
+test("a locked turn's environment: its settings folder and temporary folder are the turn's own, never the person's", () => {
+  const env = copilotEnv({ PATH: "/usr/bin", HOME: "/Users/ann", COPILOT_HOME: "/Users/ann/.copilot", TMPDIR: "/var/folders/x/T/" }, lock);
+  assert.equal(env.COPILOT_HOME, lock.home);
+  assert.equal(env.TMPDIR, lock.tmp);
+  assert.equal(copilotEnv({ PATH: "/usr/bin", HOME: "/Users/ann" }).COPILOT_HOME, undefined, "any other turn runs as the person has it");
+});
+
+test("a locked turn for real files: its rules written in a settings folder of its own that goes with the turn, or stays for a kept session", async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "opensourcebook-copilot-lock-")));
+  const work = join(root, "job", "work");
+  const state = join(root, "state");
+  mkdirSync(work, { recursive: true });
+  const spec = { ...base, cwd: work, workspace: { access: "full" as const, own: true, connectorPort: 8650, reach: { write: [work], folders: [], files: [join(root, "job", "README.md")] } } };
+  const cli = fakeCli([{ args: "--output-format json", out: `${TURN.join("\n")}\n` }]);
+  try {
+    const adapter = copilotAdapter({ bin: cli.bin, stateDir: state, platform: "darwin", release: "25.0.0" });
+    assert.equal((await adapter.run(spec).done).ok, true);
+    const envOf = (name: string) => cli.env().find((line) => line.startsWith(`${name}=`))?.slice(name.length + 1);
+    const home = envOf("COPILOT_HOME")!;
+    const tmp = envOf("TMPDIR")!;
+    assert.match(home, /opensourcebook-copilot-[^/\\]+[/\\]home$/);
+    assert.match(tmp, /opensourcebook-copilot-[^/\\]+[/\\]tmp$/);
+    assert.ok(!existsSync(home) && !existsSync(tmp), "gone with the turn");
+    assert.ok(!existsSync(state), "nothing kept without a session");
+    assert.ok(cli.calls()[0]!.includes(`--sandbox --allow-all-tools --allow-all-urls --add-dir ${tmp} --add-dir ${join(root, "job")}`));
+
+    assert.equal((await adapter.run({ ...spec, session: { resume: "0cb916db-26aa" } }).done).sessionId, "s1");
+    const kept = copilotLockHome(work, state);
+    assert.equal(envOf("COPILOT_HOME"), kept);
+    const settings = JSON.parse(readFileSync(join(kept, "settings.json"), "utf8")) as { sandbox: Record<string, any> };
+    assert.equal(settings.sandbox.enabled, true);
+    assert.ok(settings.sandbox.userPolicy.filesystem.readonlyPaths.includes(join(root, "job")));
+    assert.ok(!cli.calls()[1]!.includes("--resume"), "a session that is not in its settings folder is not gone on from");
+    mkdirSync(join(kept, "session-state", "0cb916db-26aa"), { recursive: true });
+    await adapter.run({ ...spec, session: { resume: "0cb916db-26aa" } }).done;
+    assert.ok(cli.calls()[2]!.includes("--resume=0cb916db-26aa"));
+    assert.notEqual(copilotLockHome(work, state), copilotLockHome(join(root, "job"), state), "one for each work folder");
+  } finally {
+    cli.remove();
+    rmSync(root, { recursive: true, force: true });
   }
 });

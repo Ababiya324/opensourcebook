@@ -6,6 +6,5 @@ Narration: "An order is placed, and the payment has to clear; if it does not, th
 
 ```scene
 @0
-text t "From order to doorstep" role=title
-run flow f steps="Order placed|Payment clears?|Packed|Quality check?|Shipped" ways="|no:Order cancelled||fail:>3|" path="yes|fail|pass" thing="Order" w=1000 h=1150
+run flow f steps="Order placed|Payment clears?|Packed|Quality check?|Shipped" ways="|no:Order cancelled||fail:>3|" path="yes|fail|pass" thing="Order" when="@0,@0" w=1000 h=1150
 ```

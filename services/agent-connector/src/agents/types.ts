@@ -73,6 +73,9 @@ export interface TurnSpec {
    * - `full`: its shell, files and web. With `own`, on the person's own login, held to the folder by the agent's own
    *   lock (its sandbox and permission rules; adapters with `ownLock`). Without it, inside the box (`../box.ts`), on an
    *   API key (adapters with `boxing`).
+   * - `open`: its shell, files and web on the person's own login with nothing holding it to the folder, as the person
+   *   chose with the switch for that agent where nothing can hold it (adapters with `open`). The same folder, skills and
+   *   reads beside it as a full workspace; never in the box.
    */
   workspace?: {
     access: WorkspaceAccess;
@@ -105,8 +108,11 @@ export interface TurnImage {
   mediaType: string;
 }
 
-/** What an agent may do in a workspace of its own: its file tools only, or its shell, files and web. */
-export type WorkspaceAccess = "files" | "full";
+/**
+ * What an agent may do in a workspace of its own: its file tools only, its shell, files and web held to the folder,
+ * or its shell, files and web with nothing holding it (the person's switch).
+ */
+export type WorkspaceAccess = "files" | "full" | "open";
 
 export interface TurnEnd {
   ok: boolean;
@@ -250,6 +256,21 @@ export interface AgentAdapter {
   readonly boxing?: Boxing;
   /** Set when the agent can work in a folder with its file tools only, on its own login (`files`). */
   readonly filesOnly?: FilesOnly;
+  /**
+   * Set when the agent can work in a folder with its shell, files and web on its own login and nothing holding it
+   * there (`open`): only where nothing can hold it on this computer, and only once the person turned that on for it.
+   */
+  readonly open?: OpenRun;
+}
+
+/**
+ * A workspace with everything of the agent's own on and nothing holding it: what the person gets when they turn on the
+ * switch for an agent that nothing can hold on their computer. Its commands run anywhere as the person, as when they use
+ * the agent themselves, with nobody approving each one. Open Sourcebook still never touches its login.
+ */
+export interface OpenRun {
+  /** What the agent gets there, in one plain sentence, for the person. */
+  readonly note: string;
 }
 
 /**
@@ -267,6 +288,13 @@ export interface FilesOnly {
    * alone: rules of an agent's own that open a path open it to writes too, or a whole folder for one file.
    */
   readonly reads?: boolean;
+  /**
+   * True when its own rules hold what the caller named beside its folder to reading (writes there refused), so it is
+   * opened with or without the box.
+   */
+  readonly ownReads?: boolean;
+  /** True when its web search and fetch are on with its file tools (`files` with the web). */
+  readonly web?: boolean;
 }
 
 /**
@@ -278,6 +306,8 @@ export interface FilesOnly {
 export interface OwnLock {
   /** What the agent gets there, in one plain sentence, for the person. */
   readonly note: string;
+  /** True when what holds it is this computer's box around the whole agent, as it has no sandbox of its own. */
+  readonly box?: boolean;
 }
 
 /**

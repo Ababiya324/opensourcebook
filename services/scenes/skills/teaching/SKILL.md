@@ -47,7 +47,7 @@ The clearest sign that someone is teaching rather than reciting is how the tempo
 
 The first time a step happens, the viewer does not know what to look at or why it works. So a great explainer sets it up: brings up what is about to be acted on, shows why the move works, does it slowly where it can be watched, and lets the result sit for a moment. The second time, the viewer knows the move, so it goes faster with less said. By the third or fourth time, the viewer is ahead of the picture, and the rest can run quickly, because what is being taught now is the pattern, not the step.
 
-An example from reducing a matrix: a careful explainer does not say "subtract two times row one from row two" and have it done in a second. They pick out row two first. Then they bring up row one and show that two times it starts with the same number as row two, which is the reason the move works. Then they say they will subtract it, and the subtraction happens in front of the viewer, every number changing, the leading number becoming zero. The next row gets the same move faster, and the rows after that quickly, so the viewer sees the trend: everything below the pivot clearing. (Worked as a scene in the make-a-video skill's cookbook: `references/examples/row-reduction.md`.)
+An example from reducing a matrix: a careful explainer does not say "subtract two times row one from row two" and have it done in a second. They pick out row two first. Then they bring up row one and show that two times it starts with the same number as row two, which is the reason the move works. Then they say they will subtract it, and the subtraction happens in front of the viewer, every number changing, the leading number becoming zero. The next row gets the same move faster, and the rows after that quickly, so the viewer sees the trend: everything below the pivot clearing. (As a scene: each of those sentences is one state, landing on its own word.)
 
 A much-watched maths video on the Fourier transform has the same shape at a larger scale. It starts with one concrete signal, a 3 beats a second wave, and asks what operation could take in that graph and give back the number 3. It winds that one wave around a circle at one speed and asks why the drawing has the petals it has. Only when the viewer has watched the winding work slowly on that one case does it sweep across many speeds quickly, then try a 2 beats a second wave in a sentence, then two waves at once, and only then names the general idea. Concrete first, slow first, then fast across many cases, then the name.
 
@@ -144,6 +144,7 @@ Read your narration beside the passages it cites. A sentence that would sit in t
 
 ## More in this skill
 
+- `references/planning.md`: planning how a video teaches, whole video then each scene, before anything is drawn.
 - `references/craft.md`: telling it - openings, a thread through the video, explaining over listing, numbers, endings, length.
 - `references/demonstrate.md`: showing an idea working on a concrete example - choosing it, its size, its values, its tempo.
 - `references/art-direction.md`: one look across the video - emphasis, scale, motifs, what carries across cuts, caption key words.

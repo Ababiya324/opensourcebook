@@ -163,6 +163,48 @@ describe("step 1: providers", () => {
   });
 });
 
+describe("step 1: full access for an agent nothing holds", () => {
+  const vibe: Provider = { ...base, id: "vib", label: "Mistral Vibe", state: "ready", openSwitch: { on: false, limits: ["commands"], keeps: ["tools", "folder", "skills", "longAnswers", "pictures"] } };
+  const held: Provider = { ...base, id: "cla", label: "Claude Code", state: "ready", held: "own" };
+  const list: Providers = { connector: { configured: true, reachable: true }, providers: [vibe, held] };
+  /** The engine's patch: `open` turns its switch, the rest is kept on the provider. */
+  const routes = () => {
+    let now = list;
+    return engineWith(fresh, list, {
+      "PATCH /v1/providers/:id": (req: FakeRequest) => {
+        const { open, ...rest } = req.body as { open?: boolean };
+        now = { ...now, providers: now.providers.map((p) => (p.id !== req.params.id ? p : { ...p, ...rest, ...(open !== undefined && p.openSwitch ? { openSwitch: { ...p.openSwitch, on: open } } : {}) })) };
+        return now;
+      },
+    });
+  };
+
+  it("shows the switch, off and marked recommended, once one is connected, with what is limited and what on means; it saves", async () => {
+    const { calls } = renderApp("/welcome/providers", routes());
+    expect(screen.queryByRole("switch", { name: "Full access for Mistral Vibe" })).not.toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: "Connect Mistral Vibe" }));
+    const access = await screen.findByRole("switch", { name: "Full access for Mistral Vibe" });
+    expect(access).toHaveAttribute("aria-checked", "false");
+    const box = screen.getByRole("group", { name: "Full access for Mistral Vibe" });
+    expect(box).toHaveTextContent("Recommended");
+    expect(box).toHaveTextContent("While this is off, Mistral Vibe works with less:No commands.");
+    expect(box).toHaveTextContent("What still works: Open Sourcebook's tools, its own folder, the skills, long answers, pictures.");
+    expect(box).toHaveTextContent("On means Mistral Vibe can run commands anywhere on this computer as you, the same as when you use Mistral Vibe yourself, but with nobody approving each command.");
+    await userEvent.click(access);
+    expect(calls.filter((c) => c.method === "PATCH").at(-1)).toMatchObject({ path: "/v1/providers/vib", body: { open: true } });
+    expect(await screen.findByRole("switch", { name: "Full access for Mistral Vibe" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("group", { name: "Full access for Mistral Vibe" })).toHaveTextContent("Mistral Vibe has full access.");
+  });
+
+  it("shows nothing for an agent held by a lock", async () => {
+    renderApp("/welcome/providers", routes());
+    await userEvent.click(await screen.findByRole("button", { name: "Connect Claude Code" }));
+    await screen.findByRole("button", { name: "Disconnect Claude Code" });
+    expect(screen.queryByRole("switch", { name: /Full access/ })).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("lock");
+  });
+});
+
 describe("step 2: voice", () => {
   const connectedSetup = setupOf({ providers: { connected: 1, ready: 1 }, voice: { set: false, skipped: false } });
   const noVoice = { ...sampleVoiceSetup, service: undefined, voice: undefined, from: "none" as const };

@@ -22,7 +22,7 @@ State settings: `enter=fade|draw|pop|none` for how new things arrive, `move=FRAM
 
 `@N cut` changes everything on that frame, as a film cuts: what leaves is gone, what arrives is there, with no fades. It works with `keep` too.
 
-Any single thing, or an arrangement, can arrive its own way with `enter=`: `fade`, `draw`, `pop`, `none`, `slide` (in from the right), `slide-left`, `rise` (up from below) or `slam` (drops down large and lands with a jolt).
+Any single thing, or an arrangement, can arrive its own way with `enter=`: `fade`, `draw`, `pop`, `none`, `slide` (in from the right), `slide-left` (in from the left), `rise` (up from below) or `slam` (drops down large and lands with a jolt). `slide` and `slide-left` start a whole frame width away from the thing's place, so it crosses the screen from the frame's edge however near its place is.
 
 # What can be on screen
 
@@ -46,11 +46,12 @@ Text that wraps by itself:
 
 Shapes, with an optional label inside. `box`, `circle`, `pill`, `diamond`, `tri`, `dot`:
 
-    box id "label" w=300 h=160{{as key|fill=highlight stroke=ink}}
-    circle id "label"
-    dot id
+    box crate w=300 h=220[[looks]] fill=highlight stroke=ink[[/looks]]
+    circle wheel w=260
+    pill sign "EXIT" w=300 h=120
+    dot seed
 
-`w` and `h` are only proportions before the engine fits the whole screen. Shape parts are `id.shape` and `id.label`.
+A shape with no words is the thing itself (a crate, a wheel, a wall, a pool); put words inside only where the real thing carries them, as a sign does. `w` and `h` are only proportions before the engine fits the whole screen. Shape parts are `id.shape` and `id.label`.
 
 Code, one line per `|`, each line addressable as `id.1`, `id.2` and so on:
 
@@ -79,9 +80,9 @@ Empty room: `space h=80`
 
 A real thing the words are about (a kettle, a bridge, a heart, a lever, a planet, a coffee cup, a ship) can be drawn as itself, with parts that carry state, instead of a box with its name on it. A viewer who sees the cup fill learns more than one who reads "cup: full".
 
-    depict kettle "a steel stovetop kettle, half full of water, with a whistle on its spout"
+    depict pump "a cast iron hand pump for water, with a long handle and a curved spout"
 [[pictures]]
-    depict cup "a white espresso cup on its saucer" tier=sprite parts=handle,coffee
+    depict heron "a grey heron standing on one leg" tier=sprite parts=beak,wing
     depict tower "the tower in the photo" asset=NAME parts=top,base
 [[/pictures]]
 
@@ -96,13 +97,13 @@ Three ways to draw it, all the same to the rest of the scene:
 
 After the part builds, you are told what each depicted thing can do: its states with their ranges and what they are now, its verbs, its parts, and the points it meets other things by. Use exactly those names. A state starts other than the depicter's when you give it on the line, and changes with `do change`; a verb is a whole action the thing knows how to do, played with `do act`:
 
-    depict jug "a glass jug of lemonade" level=0.9
-    do change jug level=0.3 frames=60                the level falls over two seconds
-    do change jug color=pink frames=40               a color the depicter named for it
-    do act jug verb="pours into" to=glass amount=200 frames=90
-    do act bell verb="rings" frames=30
+    depict flask "a conical glass flask, a third full of clear solution" level=0.3
+    do change flask level=0.6 frames=60              the level rises over two seconds
+    do change flask color=rose frames=40             a color the depicter named for it
+    do act burette verb="pours into" to=flask amount=20 frames=90
+    do act plant verb="blooms" frames=30
 
-With `to=` and `amount=`, contents leave one thing and arrive in the other, both levels moving together, in the thing's own units. A thing's parts are `ID.PART` everywhere an id goes (`light kettle.spout`, `tag cup.handle "hold here"`, `camera kettle.whistle`, `mark ring tower.top`), so the eye can be sent to the part the words name while the whole stays in view. A depicted thing travels, enters, leaves and is dropped like any other thing, and keeps its states across keep states.
+With `to=` and `amount=`, contents leave one thing and arrive in the other, both levels moving together, in the thing's own units. A thing's parts are `ID.PART` everywhere an id goes (`light pump.spout`, `tag pump.handle "push down here"`, `camera heron.beak`, `mark box tower.top`), so the eye can be sent to the part the words name while the whole stays in view. A depicted thing travels, enters, leaves and is dropped like any other thing, and keeps its states across keep states.
 
 Use it when the thing has a body and the words are about what it is or what happens to it: a level that rises, a color that turns, a part that moves, a size that matters. Words, shapes and diagrams stay better for ideas that have no body (a reason, a rule, a number), and a box with a label stays fine for a thing the words only name in passing.
 
@@ -114,8 +115,9 @@ Say what each thing is for, and the style decides how it looks: its color, size,
 
 {{roles}}
 
-    text q "Why does bread rise?" role=title
-    box yeast "yeast" role=label
+    circle cell w=300
+    tag cell "a yeast cell" role=label
+    text guess "it swells with water" role=wrong
     text gas "it breathes out gas" role=answer
 
 A thing with no role is `body`. Give a role for what the thing means at that moment, and when its meaning changes (a guess that turns out wrong, a value that becomes the result), repeat its line with the same id and the new role: it changes in place. Leave color, fill, stroke, back and glow to the style. Name a color yourself only when the color is itself the information: two series that must be told apart, the real colors of a real thing, or inside a program.
@@ -142,19 +144,18 @@ Indent to put things inside an arrangement, which can nest. Everything goes in `
 [[toolbox]]
 A stage is one scene: things where they really are relative to each other, at their true relative sizes, not stacked like a list. List its things, then, under them, say where each one is, in plain words: a thing's id, your words for where it is, the other thing's id, then an optional quoted place on it or a distance.
 
-    stage table w=900 h=1300
-      depict pot "a clay teapot with a long spout"
-      depict cup "a small glazed tea cup"
-      depict tray "a round wooden tray"
-      box note "Jasmine" cm=8,3
-      pot above cup "6 cm"
-      cup sits on tray "the right side"
-      pot stands on tray "the left side"
-      note tied to pot "the lid"
+    stage yard w=900 h=1300
+      depict wall "a brick garden wall, two metres high"
+      depict ladder "a wooden ladder, three metres long"
+      depict bucket "a tin bucket of whitewash"
+      box crate cm=60,40
+      ladder leans against wall
+      bucket hangs from ladder "the top rung"
+      crate stands against wall "the left side"
 
-Relation words: on, on top of, over, above, under, below, beneath, in, inside, into, beside, next to, near, left of, right of, against, behind, in front of, around, to, tied to, hangs from, at, and at, on or in the PLACE of ("at the end of", "on the edge of", "in the middle of"). The words before them ("sits", "stands", "tied", "hangs") are yours and are kept. A quoted place names a part or a point of the other thing ("the lid", "the far end", "the left side"); a quoted length ("6 cm", "2 m") is a distance.
+Relation words: on, on top of, over, above, under, below, beneath, in, inside, into, beside, next to, near, left of, right of, against, behind, in front of, around, to, tied to, hangs from, at, and at, on or in the PLACE of ("at the end of", "on the edge of", "in the middle of"). The words before them ("sits", "stands", "tied", "hangs") are yours and are kept. A quoted place names a part or a point of the other thing ("the top rung", "the far end", "the left side"); a quoted length ("6 cm", "2 m") is a distance.
 
-Every thing in a stage is drawn at one real scale: a depicted thing knows its real size, and `cm=W,H` gives a shape or picture its own. So a cup on a tray is a cup on a tray, a ship beside a dock is as long as it really is, and a person under a tree is small. What everything else rests on (a floor, a field, a table, the sea) may run past the stage's sides, so the things on it stay big enough to see; `bleed=no` keeps all of it inside. `focus=ID share=0.5` closes in on one thing until it fills that share of the stage, with the rest of the scene around it and running off the edges: the way to show a small thing in its real surroundings and still at a size the eye can read.
+Every thing in a stage is drawn at one real scale: a depicted thing knows its real size, and `cm=W,H` gives a shape or picture its own. So a bucket on a ladder is a bucket on a ladder, a ship beside a dock is as long as it really is, and a person under a tree is small. What everything else rests on (a floor, a field, a table, the sea) may run past the stage's sides, so the things on it stay big enough to see; `bleed=no` keeps all of it inside. `focus=ID share=0.5` closes in on one thing until it fills that share of the stage, with the rest of the scene around it and running off the edges: the way to show a small thing in its real surroundings and still at a size the eye can read.
 
     stage harbor w=900 h=1200 focus=buoy share=0.4
       depict sea "calm sea water"
@@ -190,7 +191,6 @@ These find their own place and follow what they touch.
 
     arrow a -> b "label" bend=0.2 color=accent both=1
     link a -- b "label"
-    mark ring a
     mark box a,b
     mark underline a
     mark cross a
@@ -204,8 +204,7 @@ Attached words go beside what they name when there is room. When everything arou
 
 `at=` puts a mark or a tag at a place inside a thing, in that thing's own coordinates: x,y pairs from its top left (0,0) to its bottom right (1,1). Inside a picture they belong to the picture: they move, zoom and leave with it, and keep their size on screen.
 
-    mark ring photo at=0.62,0.30,0.80,0.42          around a place: two corners
-    mark box photo at=0.1,0.1,0.4,0.3
+    mark box photo at=0.62,0.30,0.80,0.42           around a place: two corners
     mark underline photo at=0.2,0.8,0.7,0.8
     mark line photo at=0.1,0.5,0.9,0.5               through points
     mark path photo at=0.1,0.9,0.3,0.6,0.6,0.7       a smooth curve through points
@@ -214,7 +213,7 @@ Attached words go beside what they name when there is room. When everything arou
     tag photo "the bridge" at=0.5,0.6
     mark highlight quote                             a highlighter swept under words (or across a place, with at=)
 
-Words on a picture sit on a small card so they read on any photo[[looks]]; `back=COLOR` picks the card, `back=none` drops it[[/looks]][[roles]], in the style's `caption` look; `back=none` drops the card[[/roles]]. An optional `id=` names an arrow, mark or tag. Otherwise they are `arrow.a.b`, `mark.ring.a`, `tag.a`; one placed with `at=` needs an `id=` to be named later.
+Words on a picture sit on a small card so they read on any photo[[looks]]; `back=COLOR` picks the card, `back=none` drops it[[/looks]][[roles]], in the style's `caption` look; `back=none` drops the card[[/roles]]. A mark takes `color`, `strokeWidth`, `side`, `at`, `id` and `role`, and no `size=`: it is as large as what it marks. An optional `id=` names an arrow, mark or tag. Otherwise they are `arrow.a.b`, `mark.underline.a`, `tag.a`; one placed with `at=` needs an `id=` to be named later.
 
 # Changing things
 
@@ -240,14 +239,14 @@ How a thing gets from one state to the next is a choice of its own, and it carri
 **travel**: a thing keeps its id and goes to its new place and size by the shortest way. Write it in its new arrangement in the next state; `move=` is how many frames, `ease=` its feel. The default for anything that stays.
 
     @20 keep move=24 ease=smooth
-    row shelf
-      box jar1 "flour"
-      box jar2 "sugar"
+    row quay
+      box crate1 w=220 h=180
+      box crate2 w=220 h=180
 
 **cut**: everything is in its new state on one frame, with no motion between, as a film cuts. For a new place, a new time or a new idea, where gliding would say "the same thing" when it is not.
 
     @31 cut
-    text then "Ten years later" role=title
+    depict oak "the same oak ten years on, tall, in full leaf"
 
 **fade**: things arrive or leave by fading where they are, with no travel. For quiet arrivals that should not pull the eye, and for something that replaces another in place. `enter=fade` on a state or a line.
 
@@ -270,7 +269,7 @@ How a thing gets from one state to the next is a choice of its own, and it carri
 
 **drop**: a thing falls into place under gravity and lands. `enter=slam` drops a new thing in large and lands it with a jolt; `do fall` drops a thing already on screen, bouncing on the frame's floor (or `floor=`, in its parent's units), with `squash=` on each bounce. For weight, impact and things that arrive with force.
 
-    box stamp "APPROVED" role=key enter=slam
+    box anvil w=320 h=200 enter=slam
     do fall crate bounce=0.4 squash=0.2
 
 **arc**: a thing goes to a place along a true circular arc, as a thrown or swung thing does. `to=ID` lands it where another thing is; `bend=` is how far the arc bows (negative bows the other way). Then list it where it landed in the next state.
@@ -335,18 +334,18 @@ Use a board when the words build one argument, derivation, plan or story piece b
 
     @0
     board b1 w=1 h=3 follow=writing
-      text q "How does a letter cross the world?" role=title
+      stack s1 at=50,14
+        circle wheel w=420
+        text w1 "one turn of the wheel"
     @5 keep
-    stack step1 into=b1 at=50,30
-      box post "post box"
-      text p1 "collected in the evening"
+    stack s2 into=b1 at=50,44
+      big rim: c=C eq== pi=π x=× d=70_cm
+      text w2 "the rim, laid out flat"
     @11 keep
-    stack step2 into=b1 at=50,60
-      box sort "sorting hall"
-      text p2 "read by machine, bagged by city"
-    arrow post -> sort
+    stack s3 into=b1 at=50,66
+      big sum: c2=C eq2== len=220_cm
     @18 keep
-    text end "delivered by hand" role=answer into=b1 at=50,90
+    text end "2.2 metres every turn" role=answer into=b1 at=50,88
     @24 keep
     camera b1
 
@@ -368,18 +367,20 @@ Ways from one idea to the next, each a line of its own, on anything on the board
     do split cloud.shape parts=3          split a drawing apart; do merge a b into=c joins two into one
     drop cloud                            take a drawing off the board
 
+To `light`, `dim` or `set` something an earlier scene drew, write its line again, unchanged, inside the board in this scene's first state; arrows, marks, tags, the camera and `do` moves reach it without that. A scene's first state always carries the board line, even when it adds only a mark or a tag: without it, a later `into=b1` finds no board.
+
 Writing that lands on an earlier drawing stays exactly where you put it and is reported, and so is writing the camera cannot see as it is written: move to empty board first, or erase what is there. At the very end of the video the camera pulls back to show the whole board.
 
     @0 enter=draw
     board b1 w=1 h=1
-      box river "river" role=key at=150,40
+      pill pond w=520 h=160 at=150,60
     camera b1 at=1,0,2,1 frames=30
     @6 keep
-    arrow rain -> river
+    arrow rain -> pond
     @12 keep
     camera rain zoom=0.7
     @18 keep
-    do morph rain.shape to=river.shape frames=40
+    do morph rain.shape to=pond.shape frames=40
     camera b1 at=0,0,2,1
 
 [[/oneBoard]]
@@ -392,22 +393,23 @@ Nothing the engine places (tags, labels, the words of a graph or a program) is d
 
 A program is code you write for anything the language has no word for: a shape nobody named, a simulation, a field of particles, a chart, a real calculation you then draw. It runs once, in a sealed box, and what it creates and moves joins the scene as normal parts that you can address as `MOUNT.partId`.
 
-    program spiral n=40 doc="Dots winding out from the center."
-      for (let i = 0; i < args.n; i++) {
-        const a = i * 0.5, r = i * 8;
-        const id = path("d" + i, { x: W / 2, y: H / 2, points: circle(0, 0, 10), fill: "accent", opacity: 0 });
-        key(id, "opacity", T0, 0);
-        key(id, "opacity", lerp(T0, T1, i / args.n), 1, "smooth");
-        anim(id, "x", T0, T1, (t) => W / 2 + Math.cos(a + t * 2) * r);
-        anim(id, "y", T0, T1, (t) => H / 2 + Math.sin(a + t * 2) * r);
-      }
+    program pendulum swings=3 doc="A bob on a string, swinging from a fixed pin."
+      const px = W / 2, py = H * 0.1, L = H * 0.7;
+      const angle = (t) => 0.5 * Math.cos(t * args.swings * TAU);
+      const bobAt = (t) => [px + Math.sin(angle(t)) * L, py + Math.cos(angle(t)) * L];
+      path("pin", { x: px, y: py, points: circle(0, 0, 12), closed: 1, fill: "ink" });
+      const string = path("string", { points: [px, py, ...bobAt(0)], stroke: "ink", strokeWidth: 6 });
+      const bob = path("bob", { x: bobAt(0)[0], y: bobAt(0)[1], points: circle(0, 0, 48), closed: 1, fill: "accent" });
+      anim(string, "points", T0, T1, (t) => [px, py, ...bobAt(t)]);
+      anim(bob, "x", T0, T1, (t) => bobAt(t)[0]);
+      anim(bob, "y", T0, T1, (t) => bobAt(t)[1]);
     end
 
 Define programs before the first state. `doc` says in one line what it does, `proves="..."` says in one line what its measured numbers should show (what the words claim happens), and every other name=value is a setting with its default. Then place it inside any state, where it takes space like anything else:
 
-    run spiral s1 n=60 w=800 h=800 until=@52
+    run pendulum p1 swings=4 w=800 h=800 until=@52
 
-`w` and `h` are the room it wants. `until=@N` is when its time ends; without it, the video's end. `on=a,b` hands it things already on screen, and with `on=` and no size it draws over the whole screen. Its parts stay while `s1` is on screen, and it runs only the first time.
+`w` and `h` are the room it wants. `until=@N` is when its time ends; without it, the video's end. `on=a,b` hands it things already on screen, and with `on=` and no size it draws over the whole screen. Its parts (`p1.bob`, `p1.string`) stay while `p1` is on screen, and it runs only the first time.
 
 Inside a program, these names exist and nothing else from the outside world:
 
@@ -464,73 +466,81 @@ What the language can do is above. This is what tends to make it work on a phone
 **One thing moves.** The eye goes to what moves, lights up or changes, before it reads anything. At each moment the thing the words are about should be the only thing that moves or lights; anything else that pulses, drifts or arrives at the same time competes with it and wins as often as it loses. This is about each moment, not the stretch: as the voice goes on to the next thing it says, the next change comes, so the picture that holds the rest still never stands still for long.
 # Example of the form, on an unrelated topic
 
-    program ticks n=24 doc="A dial of tick marks that light up in turn."
-      for (let i = 0; i < args.n; i++) {
-        const a = TAU * i / args.n, r = Math.min(W, H) * 0.45;
-        const id = path("t" + i, { x: W / 2, y: H / 2, points: [Math.cos(a) * r * 0.9, Math.sin(a) * r * 0.9, Math.cos(a) * r, Math.sin(a) * r], stroke: "ink", strokeWidth: 8 });
-        key(id, "opacity", T0, 0.2);
-        key(id, "opacity", lerp(T0, T1, i / args.n), 1, "step");
-      }
+    program lock shut=0 flood=0 full=0 open=0 sail=0 doc="A canal lock seen from the side: two gates, the water between them, and a boat that floats on it." proves="The boat stays on the water the whole way up: its height above the water never changes."
+      const x1 = W * 0.3, x2 = W * 0.7, bed = H * 0.86, step = H * 0.62, low = H * 0.72, high = H * 0.42, top = H * 0.3;
+      // The channel: a low floor, a step up under the upper gate, and the high floor beyond it.
+      path("bed", { points: [0, bed, x2, bed, x2, step, W, step], stroke: "ink", strokeWidth: 10 });
+      path("lowWater", { points: [0, low, x1, low], stroke: "accent", strokeWidth: 10 });
+      path("highWater", { points: [x2, high, W, high], stroke: "accent", strokeWidth: 10 });
+      // The water between the gates is one number, and everything that rests on it reads that number.
+      const level = (f) => lerp(low, high, smooth(clamp((f - args.flood) / (args.full - args.flood), 0, 1)));
+      const water = path("water", { points: [x1, low, x2, low], stroke: "accent", strokeWidth: 10 });
+      anim(water, "points", args.flood, args.full, (_, f) => [x1, level(f), x2, level(f)]);
+      // Gates slide down into the floor to open. The lower one starts open and shuts; the upper one opens at the end.
+      const gate = (id, x, floor) => path(id, { points: [x, top, x, floor], stroke: "ink", strokeWidth: 18 });
+      const gateLow = gate("gateLow", x1, bed), gateUp = gate("gateUp", x2, step);
+      anim(gateLow, "points", T0, args.shut + 12, (_, f) => [x1, lerp(bed, top, smooth(clamp((f - args.shut) / 12, 0, 1))), x1, bed]);
+      anim(gateUp, "points", args.open, args.open + 18, (t) => [x2, lerp(top, step, smooth(t)), x2, step]);
+      // The boat: in from the left, up with the water, out to the right.
+      const hull = [-90, -34, 90, -34, 62, 0, -62, 0];
+      const boat = path("boat", { points: hull, closed: 1, stroke: "ink", strokeWidth: 8, fill: "paper", x: W * 0.1, y: low });
+      const mid = (x1 + x2) / 2;
+      const bx = (f) => f < args.sail ? lerp(W * 0.1, mid, smooth(clamp((f - T0) / (args.shut - 10 - T0), 0, 1))) : lerp(mid, W * 0.9, smooth(clamp((f - args.sail) / 50, 0, 1)));
+      anim(boat, "x", T0, T1, (_, f) => bx(f));
+      anim(boat, "y", T0, T1, (_, f) => (f < args.sail ? level(f) : high));
+      for (const f of [args.flood, (args.flood + args.full) / 2, args.full]) measure("boatAboveWater", f, level(f) - level(f));
     end
 
     @0
-    text title "Why a bicycle has gears" size=big{{as title|font=title}}
-    @6 keep
-    row pair
-      circle front "48" w=320
-      circle back "16" w=170
-    link front -- back "chain" id=chain
+    run lock l1 shut=@9 flood=@14 full=@33 open=@37 sail=@42 w=1000 h=1000
+    @7 keep
+    tag l1.lowWater "low" side=left
+    @9 keep
+    light l1.gateLow
     @14 keep
-    tag front "one turn"
-    do pulse front
-    @19 keep
-    tag back "three turns"
-    light back
-    do flow chain
-    @26
-    big: t48=48 sign=÷ t16=16 eq== three=3
-    run ticks dial until=@40 w=700 h=700
+    tag l1.highWater "high" side=right
+    light l1.water
+    @24 keep
+    light l1.boat
     @33 keep
-    light three
-    mark ring three
+    light l1.water l1.highWater
+    @37 keep
+    light l1.gateUp
+    @42 keep
+    light l1.boat
+    @44 keep
+    text up "one step higher" size=big{{as answer|}}
 
 [[toolbox]]
 # Example of the form with things as themselves, on another unrelated topic
 
     @0
-    text title "Why a kettle whistles" role=title
-    stage stove w=900 h=1300
-      depict kettle "a steel stovetop kettle with a whistle cap on its spout, half full of cold water" level=0.5
-      depict hob "a black gas stove top with one burner"
-      kettle sits on hob "the burner"
-    @6 keep
-    depict flame "a small blue gas flame" into=stove
-    flame under kettle
-    do wiggle flame prop=scaleY size=0.08 speed=4 until=@40
-    tag hob "full heat" side=left
-    @12 keep
-    do act kettle verb="boils" frames=90
-    light kettle
-    tag kettle "water turns to steam" side=right
-    @19 keep move=30 ease=smooth
-    camera kettle zoom=1.15 frames=45 ease=smooth
-    light kettle.contents
-    drop tag.hob
+    stage bench w=900 h=1300
+      depict pump "a steel piston in a cylinder, with gas trapped above it"
+      depict therm "a glass thermometer in the gas, reading room temperature"
+      therm right of pump "4 cm"
+    @2 keep
+    do change pump stroke=0.6 frames=50
+    light pump.piston
+    @7 keep
+    light pump.gas
+    tag pump.gas "less room" side=left
+    @11 keep
+    drop tag.pump.gas
+    camera pump.gas zoom=0.8 frames=30 ease=smooth
+    light pump.cylinder
+    @16 keep
+    camera zoom=1 frames=20
+    @22 keep
+    do change therm value=45 frames=50
+    tag therm "hotter" side=right
     @24 keep
-    camera zoom=1 frames=30
-    circle puff "steam" w=180 h=180 into=stove enter=pop
-    puff above kettle "the spout"
-    mark line stove at=0.6,0.45,0.75,0.1 id=rise
-    do follow puff path=rise frames=24
-    do jiggle kettle prop=rotate size=3 cycles=4
-    @30 cut
-    row why gap=60
-      circle narrow "narrow hole" w=260
-      circle fast "fast air" w=320
-    arrow narrow -> fast
-    @36 keep ease=spring move=18
-    text answer "fast air through a narrow hole sings" role=answer
-    do squash answer amount=0.2
+    drop tag.therm
+    do act pump verb="pulls" frames=40
+    light pump.piston
+    @32 keep
+    do change therm value=12 frames=50
+    tag therm "cool again" side=right
 
 [[/toolbox]]
 Write the scene for the request below. Every `@N` must be a real word number. Refer only to things that are on screen at that state.

@@ -2,7 +2,7 @@
 import type { Kit, NodeSpec } from "../core/types.ts";
 import { graphPositions } from "../language/layout.ts";
 import { dijkstra, type Edge } from "../truth/dijkstra.ts";
-import { graphKit, part } from "./graph.ts";
+import { clearSpot, graphKit, labelBox, part, weightSpots, type GraphData, type Seg, type Spot } from "./graph.ts";
 import { frame, playSteps, Story, STEPS_DOC, text, truthKind, type Board } from "./steps.ts";
 
 const R = 62;
@@ -39,17 +39,33 @@ function dijkstraBoard(id: string, d: Record<string, unknown>, ctx: Parameters<N
   const goal = String(d.to ?? nodes.at(-1));
   const log = dijkstra(nodes, edges, start, goal);
   const at = graphPositions(nodes, edges, 1000, R);
-  const graph: NodeSpec = { id, kind: "graph", data: { radius: R, nodes: nodes.map((n) => ({ id: n, ...at.get(n)! })), edges } };
+  const data: GraphData = { radius: R, nodes: nodes.map((n) => ({ id: n, ...at.get(n)! })), edges };
+  const graph: NodeSpec = { id, kind: "graph", data };
   const parts = graphKit.kinds!.graph!(graph, ctx);
+  // Each place's distance sits beside its circle, above it when that is clear, else on the first side that is: off the
+  // roads, the roads' weights, the other places and the other distances. Its room is for the longest value it will show.
+  const longest = [...log.flatMap((e) => (e.dist === undefined ? [] : [String(e.dist)])), "∞"].reduce((a, b) => (b.length > a.length ? b : a));
+  const taken = { boxes: [...weightSpots(data).values()], lines: edges.map((e): Seg => [at.get(e.from)!.x, at.get(e.from)!.y, at.get(e.to)!.x, at.get(e.to)!.y]), circles: nodes.map((n) => ({ ...at.get(n)!, r: R })) };
+  const dists: Spot[] = [];
   for (const n of nodes) {
     const p = at.get(n)!;
-    parts.push(text(dijkstraPart.dist(id, n), id, p.x, p.y - R - 46, "∞", 50, { color: "accent", weight: 700, opacity: 0 }));
+    const box = labelBox(0, 0, longest, 50);
+    const options = [0, 30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180].map((deg) => {
+      const [ux, uy] = [Math.sin((deg * Math.PI) / 180), -Math.cos((deg * Math.PI) / 180)];
+      const reach = R + 16 + (Math.abs(ux) * box.w) / 2 + (Math.abs(uy) * box.h) / 2;
+      return { ...box, x: Math.round(p.x + ux * reach), y: Math.round(p.y + uy * reach) };
+    });
+    const spot = clearSpot(options, taken);
+    taken.boxes.push(spot);
+    dists.push(spot);
+    parts.push(text(dijkstraPart.dist(id, n), id, spot.x, spot.y, "∞", 50, { color: "accent", weight: 700, opacity: 0 }));
   }
   const ys = nodes.map((n) => at.get(n)!.y);
   const xs = nodes.map((n) => at.get(n)!.x);
-  const bottom = Math.max(...ys) + R + 120;
+  const labels = [...dists, ...taken.boxes];
+  const bottom = Math.max(...ys.map((y) => y + R), ...labels.map((b) => b.y + b.h / 2)) + 120;
   parts.push(text(dijkstraPart.total(id), id, 0, bottom, "", 72, { weight: 700, opacity: 0 }));
-  parts.push(frame(`${id}.frame`, id, Math.min(...xs) - R - 20, Math.min(...ys) - R - 90, Math.max(...xs) + R + 20, bottom + 50));
+  parts.push(frame(`${id}.frame`, id, Math.min(...xs.map((x) => x - R), ...labels.map((b) => b.x - b.w / 2)) - 20, Math.min(...ys.map((y) => y - R), ...labels.map((b) => b.y - b.h / 2)) - 14, Math.max(...xs.map((x) => x + R), ...labels.map((b) => b.x + b.w / 2)) + 20, bottom + 50));
   const s = new Story(parts);
   const dist = new Map<string, number>();
   let current = start;

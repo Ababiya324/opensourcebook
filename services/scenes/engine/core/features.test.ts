@@ -8,10 +8,10 @@ import {
   featuresFromEnv,
 } from "./features.ts";
 
-test("all 14 motion features exist and default to enabled", () => {
-  assert.equal(MOTION_FEATURE_NAMES.length, 14);
+test("all 15 motion features exist and default to enabled", () => {
+  assert.equal(MOTION_FEATURE_NAMES.length, 15);
   const steps = MOTION_FEATURE_NAMES.map((k) => MOTION_FEATURES[k].step).sort((a, b) => a - b);
-  assert.deepEqual(steps, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+  assert.deepEqual(steps, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
 
   const defaults = defaultFeatureFlags();
   const fromEmptyEnv = featuresFromEnv({});
@@ -40,6 +40,9 @@ test("SCENES_DISABLE turns off named features or all", () => {
   assert.equal(some.autoCamera, false);
   assert.equal(some.rebuiltFigures, false);
   assert.equal(some.transforms, true);
+
+  assert.equal(featuresFromEnv({ SCENES_DISABLE: "teachingPlan" }).teachingPlan, false);
+  assert.equal(featuresFromEnv({ SCENES_DISABLE: "teachingPlan" }).beatFrames, true);
 
   const allOff = featuresFromEnv({ SCENES_DISABLE: "all" });
   for (const name of MOTION_FEATURE_NAMES) assert.equal(allOff[name], false);

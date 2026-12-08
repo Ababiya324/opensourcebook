@@ -9,7 +9,7 @@ import { apply, IDENTITY, local, mul, type Mat } from "../motion/matrix.ts";
 import { themeFrom } from "../render/theme.ts";
 import { inventory } from "../../pipeline/lib/look.ts";
 import { build, type BuildResult } from "./build.ts";
-import type { ContinuousScene, Handoff } from "./continuity.ts";
+import { handoff as handoffAt, type ContinuousScene, type Handoff } from "./continuity.ts";
 import * as oneBoard from "./one-board.ts";
 
 // The whiteboard style's world is one board: one continuous canvas, joined without a break.
@@ -278,4 +278,98 @@ test("the guide's one-board example builds clean on a board an earlier scene dre
   const run = await video([LED[0]!, src], ctxOf(240, 24));
   assert.ok(Number(camera(run[1]!.scene!, 239).zoom) < 1, "it ends on a view of both screens");
   assert.ok(meta(run[1]!).kept.includes("rain"));
+});
+
+test("dropping an earlier scene's drawing takes the marks, arrows and tags on it, or on anything in it, along", async () => {
+  const run = await video([
+    `@0 enter=draw
+board b1 w=1 h=1
+  box rain "rain" role=key at=30,40
+  box sea "sea" role=key at=70,40
+  box sun "sun" role=key at=50,75
+@6 keep
+mark underline rain
+mark highlight sun.label id=glow
+arrow rain -> sea
+tag sea "deep"`,
+    `@0
+board b1 w=1 h=1
+  text n "later" at=50,90
+@4 keep
+drop rain
+drop sun`,
+  ]);
+  const shown = (id: string) => {
+    let o = 1;
+    const walk = (nodes: Resolved[], up: number): boolean => nodes.some((n) => (n.id === id ? ((o = up * Number(n.props.opacity ?? 1)), true) : walk(n.children, up * Number(n.props.opacity ?? 1))));
+    return walk(evaluate(run[1]!.scene!, 239), 1) ? o : 0;
+  };
+  for (const id of ["mark.underline.rain", "arrow.rain.sea", "arrow.rain.sea.head", "glow"]) assert.ok(meta(run[1]!).kept.includes(id), `${id} came from the first scene`);
+  for (const id of ["rain", "sun", "mark.underline.rain", "arrow.rain.sea", "arrow.rain.sea.head", "glow"]) assert.equal(shown(id), 0, `${id} left the board`);
+  for (const id of ["sea", "tag.sea"]) assert.equal(shown(id), 1, `${id} stays`);
+  for (const id of ["rain", "mark.underline.rain", "arrow.rain.sea", "glow"]) assert.ok(!ids(run[1]!).has(id), `${id} is not handed on`);
+});
+
+// ---------- What an earlier scene wrote, asked for by a later one ----------
+const MAP = "dijkstra d edges=S-A:4,S-B:1,B-A:2,B-C:10,A-C:5,C-D:3 from=S to=D";
+const tall = (): CompileContext => ({ ...ctxOf(480, 42), width: 1080, height: 1920 });
+
+test("a later scene that names an earlier scene's thing is told once to write its line again under carry", async () => {
+  const ctx = tall();
+  const first = await build(`@0\n${MAP}\ndo steps d from=1 to=2 at=@2,@6`, { ctx });
+  assert.deepEqual(first.problems, []);
+  const later = (source: string) => build(source, { ctx, previous: first.handoff! });
+  // Six lines name its parts: one answer, and it says what to write.
+  const parts = await later(`@0\ndo steps d from=3 to=3 at=@0\n@9 keep\nlight d.dist.S\n@13 keep\ntag d.dist.S "from S" side=bottom\n@22 keep\nlight d.dist.A\n@30 keep\ndim d.dist.A d.dist.B`);
+  assert.equal(parts.problems.length, 1, parts.problems.map((p) => p.message).join("\n"));
+  assert.match(parts.problems[0]!.message, /d was written by an earlier scene/);
+  assert.match(parts.problems[0]!.message, /Write d's line again in this scene \(dijkstra d … with the same settings and done=2/);
+  assert.match(parts.problems[0]!.message, /"@0 carry"/);
+  // Carry alone brings nothing back: it is said the same way, whether a part is named or the steps are played.
+  for (const source of [`@0 carry\ndo steps d from=3 to=3 at=@0\n@10 keep\nlight d.node.S`, `@0 carry\ndo steps d from=3 to=3 at=@0`, `@0 carry\nlight d.node.S`]) {
+    const r = await later(source);
+    assert.equal(r.problems.length, 1, r.problems.map((p) => p.message).join("\n"));
+    assert.match(r.problems[0]!.message, /written by an earlier scene.*Write d's line again in this scene.*"@0 carry"/s);
+    assert.doesNotMatch(r.problems[0]!.message, /is not one|not on the board/);
+  }
+  // Doing what it says builds, and the thing is where the last scene left it.
+  const again = await later(`@0 carry\n${MAP} done=2\ndo steps d from=3 to=3 at=@0\n@10 keep\nlight d.dist.S`);
+  assert.deepEqual(again.problems, []);
+  const was = first.handoff!.elements.find((e) => e.id === "d.node.S")!.matrix;
+  const now = handoffAt(again.scene!, 0).elements.find((e) => e.id === "d.node.S")!.matrix;
+  assert.ok(Math.abs(was[4] - now[4]) < 2 && Math.abs(was[5] - now[5]) < 2, `d.node.S moved from ${was[4]},${was[5]} to ${now[4]},${now[5]}`);
+  // A name no scene wrote is still a plain miss, with the nearest name.
+  const typo = await later(`@0 carry\n${MAP} done=2\n@10 keep\nlight d.nod.S`);
+  assert.match(typo.problems[0]!.message, /"d.nod.S" is not on the board at this state/);
+});
+
+test("a camera that cuts what it frames says why and gives a zoom that passes", async () => {
+  const ctx = tall();
+  const scene = (first: string, second = "") => `@0\n${MAP}\n@17 keep\ncamera d.node.S ${first} frames=25\n@20 keep\ndo pulse d.node.S size=1.25\n@25 keep\ncamera d.node.D ${second} frames=25\n@31 keep\ncamera d frames=40`;
+  // Closer than the view that fits it: the fix is to leave zoom out.
+  const close = await build(scene("zoom=0.5", "zoom=1.2"), { ctx });
+  assert.equal(close.problems.length, 1);
+  assert.match(close.problems[0]!.message, /zoom=1.2 goes 1.2 times closer than the view that just fits d.node.D/);
+  assert.match(close.problems[0]!.message, /Leave zoom out of this camera line/);
+  // The thing grows after the camera lands: with or without a zoom, the zoom it names builds.
+  for (const zoom of ["zoom=1.15", ""]) {
+    const grown = await build(scene(zoom), { ctx });
+    assert.equal(grown.problems.length, 1, grown.problems.map((p) => p.message).join("\n"));
+    assert.match(grown.problems[0]!.message, /d.node.S is larger then than the view was made for/);
+    const advised = /(zoom=0\.\d+) on this camera line keeps all of d.node.S in view/.exec(grown.problems[0]!.message);
+    assert.ok(advised, grown.problems[0]!.message);
+    assert.deepEqual((await build(scene(advised[1]!), { ctx })).problems, []);
+  }
+  // A drift is named as the cause, and the wider start it gives holds to the end of the view.
+  const drift = await build(`@0\n${MAP}\n@17 keep\ncamera d.node.S drift=0.05 frames=25`, { ctx });
+  assert.match(drift.problems[0]!.message, /drift=0.05 keeps pushing closer/);
+  const wider = /or keep it and start wider: (zoom=0\.\d+)/.exec(drift.problems[0]!.message);
+  assert.ok(wider, drift.problems[0]!.message);
+  assert.deepEqual((await build(`@0\n${MAP}\n@17 keep\ncamera d.node.S ${wider[1]} drift=0.05 frames=25`, { ctx })).problems, []);
+});
+
+test("a behavior written without do is told where it goes", async () => {
+  const r = await build(`@0\n${MAP}\n@8 keep\npulse d.node.A d.node.B`, { ctx: tall() });
+  assert.equal(r.problems[0]!.message, `Unknown line. pulse is something a thing does, so it is written after "do": do pulse d.node.A d.node.B`);
+  assert.deepEqual((await build(`@0\n${MAP}\n@8 keep\ndo pulse d.node.A d.node.B`, { ctx: tall() })).problems, []);
 });

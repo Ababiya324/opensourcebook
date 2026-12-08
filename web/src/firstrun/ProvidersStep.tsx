@@ -9,6 +9,7 @@ import { ProviderMark } from "../design/ProviderMark";
 import { byName, isConnected } from "./rules";
 import { KeyForm } from "./KeyForm";
 import { SignInStep } from "./SignInStep";
+import { AgentAccess } from "../screens/AgentAccess";
 import { t } from "../strings";
 
 /** The words under a name; the short ones (phone) are the part not marked long. */
@@ -141,6 +142,18 @@ export function ProvidersStep({ onNext, onConnected, onChecked }: { onNext: () =
       setChecking(false);
     }
   }
+  /** The switch for full access of one nothing holds on this computer, kept by the connector. */
+  async function setAccess(p: Provider, open: boolean) {
+    setBusy(p.id);
+    setError(undefined);
+    try {
+      replace(await client.updateProvider(p.id, { open }));
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(undefined);
+    }
+  }
   /** A key was kept and set up: look again, then connect it. */
   async function keyReady(p: Provider) {
     await check();
@@ -230,6 +243,12 @@ export function ProvidersStep({ onNext, onConnected, onChecked }: { onNext: () =
                   )}
                 </div>
                 {howTo && <HowTo p={p} onCheck={() => void check()} checking={checking} checked={checked} />}
+                {on && p.openSwitch && (
+                  // Picked: what it may do when it makes something here, and the switch that gives it everything.
+                  <div className="fr-how">
+                    <AgentAccess provider={p} busy={busy === p.id} onChange={(open) => void setAccess(p, open)} />
+                  </div>
+                )}
                 {keyBox && (
                   <div className="fr-how">
                     <KeyForm onReady={() => void keyReady(p)} />

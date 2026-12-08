@@ -244,3 +244,33 @@ test("a sort says how it is drawn and which way its merges move, and the writer 
   assert.deepEqual(r.problems, [], formatProblems(r.problems));
   assert.match(r.truth![0]!.drawn!, /form=down/);
 });
+
+test("a graph's own labels keep clear of each other, of the roads and of the places", async () => {
+  const { weightSpots, labelBox, boxToBox, boxToSeg } = await import("./graph.ts");
+  const maps = [
+    "S-A:4,S-B:1,B-A:2,B-C:10,A-C:5,C-D:3", // the distance over B once landed on the weight of the road from B to A
+    "S-A:4,S-B:1,B-A:2,B-C:10,S-C:9,A-C:5,C-D:3,A-D:9",
+    "S-A:4,S-B:1,B-A:2,B-D:10,A-D:5",
+    "A-B:7,A-C:9,A-F:14,B-C:10,B-D:15,C-D:11,C-F:2,D-E:6,E-F:9",
+  ];
+  for (const edges of maps) {
+    const ends = edges.split(",").map((e) => e.split(":")[0]!.split("-"));
+    const s = await ok(`@0\ndijkstra d edges=${edges} from=${ends[0]![0]} to=${ends.at(-1)![1]}\ndo steps d until=@60\n`);
+    const names = [...new Set(ends.flat())];
+    const place = (n: string) => at(s, 0, `d.node.${n}`) as { x: number; y: number };
+    const roads = ends.map(([a, b]) => ({ id: `${a}${b}`, line: [place(a!).x, place(a!).y, place(b!).x, place(b!).y] as [number, number, number, number] }));
+    // Each label at its widest: a distance as long as the longest it ever shows.
+    const longest = Math.max(1, ...Array.from({ length: 1500 / 30 }, (_, i) => Math.max(...names.map((n) => String(at(s, i * 30, `d.dist.${n}`).text).length))));
+    const dists = names.map((n) => ({ id: `d.dist.${n}`, box: labelBox(Number(at(s, 0, `d.dist.${n}`).x), Number(at(s, 0, `d.dist.${n}`).y), "8".repeat(longest), 50) }));
+    const weights = roads.map((r) => ({ id: `d.weight.${r.id}`, box: labelBox(Number(at(s, 0, `d.weight.${r.id}`).x), Number(at(s, 0, `d.weight.${r.id}`).y), String(at(s, 0, `d.weight.${r.id}`).text), 50) }));
+    const labels = [...dists, ...weights];
+    for (const [i, a] of labels.entries()) {
+      for (const b of labels.slice(i + 1)) assert.ok(boxToBox(a.box, b.box) > 0, `${edges}: ${a.id} and ${b.id} are written on top of each other`);
+      for (const r of roads) assert.ok(boxToSeg(a.box, r.line) > 0, `${edges}: ${a.id} sits on the road ${r.id}`);
+      for (const n of names) assert.ok(Math.hypot(Math.max(0, Math.abs(place(n).x - a.box.x) - a.box.w / 2), Math.max(0, Math.abs(place(n).y - a.box.y) - a.box.h / 2)) >= 62, `${edges}: ${a.id} sits on the place ${n}`);
+    }
+  }
+  // A plain graph with places the scene gives: the weights still take the clear side of their roads.
+  const spots = weightSpots({ nodes: [{ id: "a", x: 0, y: 0 }, { id: "b", x: 300, y: 0 }, { id: "c", x: 150, y: 110 }], edges: [{ id: "ab", from: "a", to: "b", weight: 3 }, { id: "ac", from: "a", to: "c", weight: 4 }, { id: "cb", from: "c", to: "b", weight: 5 }] });
+  assert.ok(spots.get("ab")!.y < 0, "the weight of the top road sits above it, away from the place under it");
+});

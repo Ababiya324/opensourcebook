@@ -11,7 +11,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { installForPlatform } from "../src/agents/types.ts";
-import { classifyVibe, mcpToolNames, readVibeExport, readVibeLine, VIBE_NOTE, VIBE_OWN_TOOLS, VIBE_RUNNER_TOOLS, vibeAdapter, vibeArgs, vibeEnv, vibeSettings } from "../src/agents/vibe.ts";
+import { workspaceAccess } from "../src/turns.ts";
+import { classifyVibe, mcpToolNames, READ_DEPTH, readVibeExport, readVibeLine, VIBE_FILES, VIBE_NOTE, VIBE_OWN_TOOLS, VIBE_RUNNER_TOOLS, VIBE_WEB_TOOLS, vibeAdapter, vibeArgs, vibeEnv, vibeReads, vibeSettings } from "../src/agents/vibe.ts";
 import { fakeCli } from "./fake-cli.ts";
 
 const base = { turnId: "t1", systemPrompt: "You are Open Sourcebook's chat.", prompt: "hi", cwd: "/tmp/opensourcebook-agent-x", mcp: { name: "opensourcebook", url: "http://127.0.0.1:9/mcp/t1", headers: { Authorization: "Bearer s3cret" } } };
@@ -145,3 +146,81 @@ test("its export.json: the outcome, its error's words, tokens and the cost it re
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+const reach = { write: ["/jobs/v1/work"], folders: ["/jobs/v1/sources", "/jobs/v1/extracted"], files: ["/jobs/v1/README.md", "/Users/ann/Notes [old]/a*.pdf"] };
+
+test("in a folder: its file tools and web approved, the files held by its path rule, its shell still refused, what is beside it open to reading alone", () => {
+  const held = { tmp: "/tmp/v/tmp", files: true, reach };
+  const settings = vibeSettings(base, ["reply"], held);
+  assert.equal(settings.VIBE_OUTSIDE_WORKDIR, "deny");
+  const tools = JSON.parse(settings.VIBE_TOOLS!) as Record<string, { permission: string; allowlist?: string[] }>;
+  const on = ["read_file", "write_file", "edit", ...VIBE_WEB_TOOLS];
+  for (const tool of on) assert.equal(tools[tool]!.permission, "always", tool);
+  for (const tool of VIBE_OWN_TOOLS.filter((t) => !on.includes(t))) assert.equal(tools[tool]!.permission, "never", tool);
+  for (const tool of ["bash", "git_bash", "powershell", "task", "skill"]) assert.equal(tools[tool]!.permission, "never", tool);
+  assert.equal(settings.VIBE_ENABLE_CONNECTORS, "true", "its web tools come with its connectors");
+  assert.equal(tools.write_file!.allowlist, undefined, "no write is opened outside the folder");
+  assert.equal(tools.edit!.allowlist, undefined);
+  assert.deepEqual(tools.read_file!.allowlist, vibeReads(held));
+  const args = vibeArgs(base, { systemPrompt: "/s", out: "/o" }, held);
+  assert.deepEqual(args.filter((_, i) => args[i - 1] === "--enabled-tools"), ["opensourcebook_*", "read_file", "write_file", "edit", "web_fetch", "web_search"]);
+  assert.equal(args[args.indexOf("--approval-policy") + 1], "ask");
+  assert.equal(vibeEnv(base, ["reply"], { PATH: "/usr/bin", TMPDIR: "/theirs" }, held).TMPDIR, "/tmp/v/tmp");
+});
+
+test("what read_file may open outside the folder: its saved long answers, each named file, each named folder level by level", () => {
+  const reads = vibeReads({ tmp: "/tmp/v/tmp", files: true, reach });
+  assert.ok(reads.includes("/tmp/v/tmp/*/unified/*/tool-results/*"));
+  assert.ok(reads.includes("/jobs/v1/sources") && reads.includes("/jobs/v1/sources/*") && reads.includes(`/jobs/v1/extracted${"/*".repeat(READ_DEPTH)}`));
+  assert.ok(!reads.includes(`/jobs/v1/extracted${"/*".repeat(READ_DEPTH + 1)}`), "deeper is not opened");
+  assert.ok(reads.includes("/jobs/v1/README.md"));
+  assert.ok(reads.includes("/Users/ann/Notes [[]old[]]/a[*].pdf"), "a path's own marks match only themselves");
+  assert.ok(!reads.some((p) => p === "/jobs/v1" || p.startsWith("/jobs/v1/*") || p.startsWith("/jobs/v1/work")), "never the job folder itself");
+});
+
+test("with no folder: read_file only for its saved long answers, no web and no connectors", () => {
+  const held = { tmp: "/tmp/v/tmp", files: false };
+  const tools = JSON.parse(vibeSettings(base, ["reply"], held).VIBE_TOOLS!) as Record<string, { permission: string; allowlist?: string[] }>;
+  assert.deepEqual(tools.read_file, { permission: "always", allowlist: ["/tmp/v/tmp/*/unified/*/tool-results/*"] });
+  assert.equal(tools.write_file!.permission, "never");
+  assert.equal(tools.edit!.permission, "never");
+  assert.equal(tools.web_fetch!.permission, "never");
+  assert.equal(vibeSettings(base, ["reply"], held).VIBE_ENABLE_CONNECTORS, "false");
+  const args = vibeArgs(base, { systemPrompt: "/s", out: "/o" }, held);
+  assert.deepEqual(args.filter((_, i) => args[i - 1] === "--enabled-tools"), ["opensourcebook_*", "read_file"]);
+  const before = vibeSettings(base, ["reply"]);
+  assert.equal(before.VIBE_OUTSIDE_WORKDIR, "deny");
+  assert.equal((JSON.parse(before.VIBE_TOOLS!) as Record<string, { permission: string }>).read_file!.permission, "never");
+  assert.equal(vibeEnv(base, ["reply"], { PATH: "/usr/bin", TMPDIR: "/theirs" }).TMPDIR, "/theirs");
+});
+
+test("what it does with its file tools is told once each, a refused call as refused; Open Sourcebook's tools are not", () => {
+  const told: string[] = [];
+  const seen = {};
+  const effect = (id: string, kind: string, input: Record<string, unknown>, status: string) => JSON.stringify({ id, type: "effect", title: "x", detail: { kind, input }, state: { status } });
+  readVibeLine(effect("e1", "file_read", { filePath: "skills/make-a-video/SKILL.md" }, "running"), seen, (w) => told.push(w));
+  readVibeLine(effect("e1", "file_read", { filePath: "skills/make-a-video/SKILL.md" }, "completed"), seen, (w) => told.push(w));
+  readVibeLine(effect("e1", "file_read", { filePath: "skills/make-a-video/SKILL.md" }, "completed"), seen, (w) => told.push(w));
+  readVibeLine(effect("e2", "file_write", { filePath: "/etc/x" }, "failed"), seen, (w) => told.push(w));
+  readVibeLine(effect("e3", "file_edit", { filePath: "notes.md" }, "completed"), seen, (w) => told.push(w));
+  readVibeLine(effect("e4", "tool", {}, "completed"), seen, (w) => told.push(w));
+  assert.deepEqual(told, ["read skills/make-a-video/SKILL.md", "wrote /etc/x (refused)", "changed notes.md"]);
+});
+
+test("a workspace: its file tools and web, with what is beside the folder to read, box or no box; never its shell", async () => {
+  const adapter = vibeAdapter({ bin: "vibe" });
+  assert.equal(adapter.ownLock, undefined);
+  assert.equal(adapter.boxing, undefined);
+  assert.deepEqual(workspaceAccess(adapter, undefined), { access: "files", note: VIBE_FILES, reads: true });
+  const cli = fakeCli([{ args: "--version", out: "vibe 3.2.1\n" }]);
+  try {
+    const mcp = { ...base.mcp, url: "http://127.0.0.1:9/none" };
+    const full = await vibeAdapter({ bin: cli.bin }).run({ ...base, mcp, workspace: { access: "full", connectorPort: 1 } }).done;
+    assert.equal(full.ok, false);
+    assert.match(full.detail!, /no shell/);
+    assert.ok(!cli.calls().some((line) => line.startsWith("-p")), "no turn was started");
+  } finally {
+    cli.remove();
+  }
+});
+

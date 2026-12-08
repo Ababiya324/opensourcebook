@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { closeRenderer, localRetry } from "../pipeline/stages/scene.ts";
-import { judgeBefore, keyMoments, LOOK_STEP_OFF, LOOK_STEP_ON } from "../src/beat-frames.ts";
+import { judgeBefore, keyMoments, LOOK_STEP_OFF, LOOK_STEP_ON, meantAt, stepStarts } from "../src/beat-frames.ts";
 import { useChrome } from "../src/chrome.ts";
 import { PROMPT_BYTES } from "../src/knowledge.ts";
 import { forVideo, systemPrompt } from "../src/prompt.ts";
@@ -18,7 +18,7 @@ import { DEFAULT_LIMITS } from "../src/script.ts";
 import { allStyles, listStyles } from "../src/styles.ts";
 import { callTool, listing, sceneContext, type Draft, type ToolContext } from "../src/tools.ts";
 import { silentVoice } from "../src/voice.ts";
-import { openedDraft } from "./fixtures/opened.ts";
+import { openedDraft, step } from "./fixtures/opened.ts";
 import { passages, script, seen, sources } from "./fixtures/scenes.ts";
 
 useChrome();
@@ -67,7 +67,10 @@ test("a taken beat comes back as frames at its own moments, each with its time, 
   for (const l of lines) assert.match(l, /Said: (".+" \(@\d+(\.\.@\d+)?\)|the voice waits|nothing).*On screen: .*Measured: fills \d+% of the frame above the captions, \d+% of its lower half/);
   assert.match(lines[0]!, /how it opens/);
   assert.match(lines.at(-1)!, /how it ends, just before the cut/);
-  assert.match(taken.text, /Does each frame show what is being said at that moment, does it look good, and does it open the video well\?/);
+  // Its scene's plan (the fixture's one step, "Here it is.", is not in these words) stands beside each frame by order.
+  assert.match(taken.text, /Under each frame, a step of this scene's plan, matched by order only: the say words of step 1 are not in the narration as said/);
+  assert.equal(taken.text.split("\n").filter((l) => /^   Meant \(step 1, by order\): show The one thing, drawn large\.; where .+; move .+/.test(l)).length, n, taken.text);
+  assert.match(taken.text, /Does each frame show what is being said at that moment and what its plan step meant, does it look good, and does it open the video well\? Before another beat is taken, say in seen one line a frame: what it shows against what is said and what was meant,/);
   assert.equal(ctx.draft.scenes.s1!.looked, true, "its stills came back, so it counts as looked at");
   assert.doesNotMatch(taken.text, /The video so far: s1 [\d.]+ s \([^)]*not looked at/);
   // Chosen from the beat itself: the tag "fulcrum" comes in at its own state (@11), and a frame is taken just after it.
@@ -79,6 +82,29 @@ test("a taken beat comes back as frames at its own moments, each with its time, 
   const gaps = shown.frames.slice(1).map((f, i) => Math.round((f.t - shown.frames[i]!.t) * 10));
   assert.ok(new Set(gaps).size > 1, `gaps ${gaps.join(", ")}`);
   console.log(`write_beat with frames: ${ms} ms in all, ${shown.ms} ms for the ${n} frames`);
+});
+
+test("each frame stands beside the plan step meant then: by when its say words begin when every step is said, else by order", () => {
+  const words = "A lever is a stiff bar that turns on one fixed point, the fulcrum.".split(" ").map((text, i) => ({ text, start: 0.5 + i * 0.5 }));
+  const plan = {
+    opens: "The board is empty.",
+    steps: [step("A lever is a stiff bar", "A long bar.", { where: "Across the middle.", move: "Drawn left to right." }), step("the Fulcrum.", "A small triangle under the bar.", { where: "Under its middle.", move: "Pops in." })],
+  };
+  // Found whole and in order, case and punctuation aside: step 2's words begin at "the", the thirteenth word.
+  assert.deepEqual(stepStarts(plan.steps, words), [0.5, 6.5]);
+  const timed = meantAt(plan, words, [0.2, 1.0, 6.4, 7.0]);
+  assert.match(timed.head, /found by when its say words begin in the narration/);
+  assert.equal(timed.lines[0], "   Meant (before step 1's words, as the plan opens): The board is empty.");
+  assert.equal(timed.lines[1], '   Meant (step 1, from "A lever is a stiff bar" at 0.5 s): show A long bar.; where Across the middle.; move Drawn left to right.');
+  assert.match(timed.lines[2]!, /^   Meant \(step 1, /, "the frame before step 2's words still shows step 1");
+  assert.match(timed.lines[3]!, /^   Meant \(step 2, from "the Fulcrum\." at 6\.5 s\): show A small triangle/);
+  // A step whose words are not said, or said before the step before it, cannot be placed: all go by order, and which is said.
+  const unsaid = { ...plan, steps: [...plan.steps, step("and that is all", "The bar fades.")] };
+  assert.deepEqual(stepStarts(unsaid.steps, words), [0.5, 6.5, undefined]);
+  const ordered = meantAt(unsaid, words, [0.2, 2, 3, 5]);
+  assert.match(ordered.head, /matched by order only: the say words of step 3 are not in the narration as said/);
+  assert.deepEqual(ordered.lines.map((l) => /step (\d)/.exec(l)![1]), ["1", "2", "2", "3"]);
+  assert.deepEqual(stepStarts([plan.steps[1]!, plan.steps[0]!], words), [6.5, undefined]);
 });
 
 test("key moments follow what a scene does, a state the writer made among them, never an even spread", async () => {

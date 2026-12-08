@@ -6,6 +6,5 @@ Narration: "Say a quarter of the town cycles to work. Ask forty people picked at
 
 ```scene
 @0
-text t "Asking forty people" role=title
 run dot-sample s total=300 share=0.25 sample=40 names="cycle" when="@2,@9" w=1000 h=1250
 ```

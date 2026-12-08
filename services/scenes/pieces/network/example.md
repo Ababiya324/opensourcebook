@@ -6,6 +6,5 @@ Narration: "In a pond, sunlight feeds the algae, snails and tadpoles graze the a
 
 ```scene
 @0
-text t "Who feeds whom" role=title
-run network n links="Sunlight>Algae:feeds|Algae>Snails|Algae>Tadpoles|Snails>Fish|Tadpoles>Fish|Fish>Heron" highlight=Fish w=1000 h=1350
+run network n links="Sunlight>Algae:feeds|Algae>Snails|Algae>Tadpoles|Snails>Fish|Tadpoles>Fish|Fish>Heron" highlight=Fish when="@0,@0" w=1000 h=1350
 ```

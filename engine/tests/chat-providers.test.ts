@@ -216,6 +216,45 @@ describe("providers", () => {
     expect((await t.call("/v1/providers/claude", "PATCH", { enabled: "yes" })).status).toBe(400);
   });
 
+  it("says what holds each agent, and sets the switch of one nothing holds on the connector", async () => {
+    const switches = new Map<string, boolean>();
+    const sets: Array<{ agent: string; on: unknown }> = [];
+    const fetch: FetchLike = async (input, init) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/status") {
+        return Response.json({
+          agents: [
+            { id: "claude", label: "Claude Code", installed: true, signedIn: true, hold: "own" },
+            { id: "vibe", label: "Mistral Vibe", installed: true, openSwitch: { on: switches.get("vibe") ?? false, limits: ["commands", "a word it does not know"], keeps: ["tools", "folder"] } },
+          ],
+        });
+      }
+      const open = /^\/agents\/([^/]+)\/open$/.exec(url.pathname);
+      if (open) {
+        const body = JSON.parse(String(init?.body));
+        sets.push({ agent: open[1]!, on: body.on });
+        if (open[1] === "claude") return Response.json({ error: "held", message: "Claude Code runs inside a lock here." }, { status: 409 });
+        switches.set(open[1]!, body.on);
+        return Response.json({ ok: true, agent: open[1], on: body.on });
+      }
+      return Response.json({ ok: true });
+    };
+    const t = await setup({ connector: { fetch, started: [], asked: { fresh: 0 } } });
+    const listed = (await t.call("/v1/providers")).body.providers;
+    expect(listed.map((p: { id: string; held?: string; openSwitch?: unknown }) => [p.id, p.held, p.openSwitch])).toEqual([
+      ["claude", "own", undefined],
+      ["vibe", undefined, { on: false, limits: ["commands"], keeps: ["tools", "folder"] }],
+    ]);
+    const on = await t.call("/v1/providers/vibe", "PATCH", { open: true });
+    expect(on.status).toBe(200);
+    expect(sets).toEqual([{ agent: "vibe", on: true }]);
+    expect(on.body.providers[1].openSwitch.on).toBe(true);
+    const held = await t.call("/v1/providers/claude", "PATCH", { open: true });
+    expect(held.status).toBe(409);
+    expect(held.body.error).toBe("provider_held");
+    expect((await t.call("/v1/providers/vibe", "PATCH", { open: "yes" })).status).toBe(400);
+  });
+
   it("is empty, and says so, with no connector", async () => {
     const t = await setup({ connector: false });
     expect((await t.call("/v1/providers")).body).toEqual({ connector: { configured: false, reachable: false }, providers: [] });

@@ -12,6 +12,9 @@ import { callTool, emptyDraft, type ToolContext } from "../src/tools.ts";
 import { silentVoice } from "../src/voice.ts";
 import { passages } from "./fixtures/scenes.ts";
 
+// plan_scenes as it is with the teaching plan off; test/teaching-plan.test.ts has the pause with it on.
+process.env.SCENES_DISABLE = "teachingPlan";
+
 const request = { id: "draft", title: "The request", brief: "Explain the source", assumes: [], frame: { width: 1080, height: 1920 }, style: "auto", passages, limits: DEFAULT_LIMITS, approveScenes: true };
 
 test("scene planning is optional, saves the list, and drawing waits only when requested", async () => {

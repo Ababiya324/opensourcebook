@@ -6,6 +6,5 @@ Narration: "The parcel leaves the warehouse at night and is sorted at the hub by
 
 ```scene
 @0
-text t "A parcel's day" role=title
 run journey j stops="Warehouse|Sorting hub|Delivery van|Your door" notes="night|morning||noon" branch="|damaged: sent back||" returns="4>3:nobody home, tried again tomorrow" thing="Parcel" w=1000 h=1150
 ```

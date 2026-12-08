@@ -74,7 +74,8 @@ for (const p of pieces) {
       // Only what the piece draws: words the scene writes itself (its title) are the language's to lay out.
       const own = [...pieceExample(p).source.matchAll(/^\s*text \S+ "([^"]+)"/gm)].map((m) => m[1]!.toLowerCase());
       const about = (x: string) => [...x.matchAll(/"([^"]+)"/g)].map((m) => m[1]!.toLowerCase());
-      const seen = r.serious.filter((x) => MEASURED.test(x) && !about(x).every((w) => own.some((o) => o.includes(w))));
+      // A notice that names no words (an opening with nothing, or only small marks, on screen) is the piece's own.
+      const seen = r.serious.filter((x) => MEASURED.test(x) && !(about(x).length && about(x).every((w) => own.some((o) => o.includes(w)))));
       assert.deepEqual(seen, [], `${p.name} in ${s.id}:\n${seen.join("\n")}`);
     }
   });

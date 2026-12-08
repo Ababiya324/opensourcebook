@@ -6,6 +6,5 @@ Narration: "In March the reading week runs from the ninth to the thirteenth. The
 
 ```scene
 @0
-text t "March at a glance" role=title
 run calendar c days=31 start=6 marks="9-13:reading week|20:essay due|30:exam" w=1000 h=1350
 ```

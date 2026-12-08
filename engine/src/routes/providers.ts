@@ -4,7 +4,7 @@
  * now, and which of them and of their models the chat may use.
  *
  *   GET   /v1/providers[?fresh=1]     → 200 { connector, providers, picks? }
- *   PATCH /v1/providers/:id           → 200 { connector, providers, picks? }
+ *   PATCH /v1/providers/:id           → 200 { connector, providers, picks? }   (`open`: the person's switch for an agent nothing holds, kept by the connector)
  *   PUT   /v1/providers/picks/:scope  → 200 { ok: true, scope, pick }   save or clear a remembered agent/model/effort pick (or a reviewer's off)
  *   PUT   /v1/providers/picks         → 200 { picks }                    several scopes at once ("Use one for all")
  *
@@ -37,15 +37,17 @@ export async function updateProvider(request: Request, providerId: string, deps:
   const read = await readJsonObject(request);
   if ("response" in read) return read.response;
   const fields = readFields(() => {
-    const { added, enabled } = read.body;
+    const { added, enabled, open } = read.body;
     if (added !== undefined && typeof added !== "boolean") throw new FieldError("added must be true or false");
     if (enabled !== undefined && typeof enabled !== "boolean") throw new FieldError("enabled must be true or false");
+    if (open !== undefined && typeof open !== "boolean") throw new FieldError("open must be true or false");
     const hiddenModels = modelIds(read.body.hiddenModels, "hiddenModels");
     const favoriteModels = modelIds(read.body.favoriteModels, "favoriteModels");
-    if (added === undefined && enabled === undefined && hiddenModels === undefined && favoriteModels === undefined) {
-      throw new FieldError("Send added, enabled, hiddenModels or favoriteModels");
+    if (added === undefined && enabled === undefined && open === undefined && hiddenModels === undefined && favoriteModels === undefined) {
+      throw new FieldError("Send added, enabled, open, hiddenModels or favoriteModels");
     }
     return {
+      ...(open !== undefined ? { open } : {}),
       ...(added !== undefined ? { added } : {}),
       ...(enabled !== undefined ? { enabled } : {}),
       ...(hiddenModels !== undefined ? { hiddenModels } : {}),
@@ -53,7 +55,17 @@ export async function updateProvider(request: Request, providerId: string, deps:
     };
   });
   if ("response" in fields) return fields.response;
-  await deps.repos.providerSettings.update(auth.ownerId, providerId, fields.value);
+  const { open, ...settings } = fields.value;
+  // The switch is the connector's, on the person's computer: it is set there first, and nothing else is kept if it can't be.
+  if (open !== undefined) {
+    const set = await deps.chat.agent.connector.setOpen(providerId, open);
+    if (!set.ok) {
+      if (set.why === "held") return errorResponse("provider_held", set.message ?? "This provider runs inside a lock on this computer: it has no switch", 409);
+      if (set.why === "notFound") return errorResponse("not_found", "No such provider", 404);
+      return errorResponse("agent_unavailable", set.why === "unreachable" ? "The agent connector can't be reached" : (set.message ?? "The agent connector could not keep the switch"), 503);
+    }
+  }
+  if (Object.keys(settings).length) await deps.repos.providerSettings.update(auth.ownerId, providerId, settings);
   return json(await view(deps, auth.ownerId));
 }
 

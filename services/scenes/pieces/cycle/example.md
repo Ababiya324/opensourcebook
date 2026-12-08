@@ -6,6 +6,5 @@ Narration: "A habit forms in a loop. A cue sets it off, a craving follows, then 
 
 ```scene
 @0
-text t "The habit loop" role=title
 run cycle c stages="Cue|Craving|Routine|Reward" middle="habit" w=1000 h=1250
 ```

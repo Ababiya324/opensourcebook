@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { apiKeyAdapter, KEY_PROVIDERS, keyConfig, keyEnv, keyModelId, NO_KEY, NO_KEY_HOME, openCodeBin, readKeyModels, readSavedKey } from "../src/agents/apikey.ts";
+import { apiKeyAdapter, KEY_FILES, KEY_OWN, KEY_PROVIDERS, keyConfig, keyEnv, keyModelId, NO_KEY, NO_KEY_HOME, openCodeBin, readKeyModels, readSavedKey } from "../src/agents/apikey.ts";
 import { createDefaultAgents } from "../src/agents/registry.ts";
 import { OPENCODE_EFFORTS } from "../src/agents/opencode.ts";
 import { fakeCli } from "./fake-cli.ts";
@@ -181,5 +181,30 @@ test("its efforts are OpenCode's: a variant on the model's own name, and none wi
   } finally {
     cli.remove();
     rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("its shell, files and web on a key only where a sandbox holds OpenCode, which opens the installed program and leaves the key's file shut", { skip: process.platform === "win32" && "a shell script stands in for OpenCode" }, async () => {
+  const home = mkdtempSync(join(tmpdir(), "opensourcebook-key-lock-"));
+  const work = mkdtempSync(join(tmpdir(), "opensourcebook-key-work-"));
+  const specs: import("../src/box.ts").BoxSpec[] = [];
+  const box = { kind: "seatbelt" as const, wrap: (bin: string, args: string[], spec: import("../src/box.ts").BoxSpec) => (specs.push(spec), { bin, args }) };
+  const cli = fakeCli([{ args: "serve", out: "server listening on http://127.0.0.1:1\n" }, { args: "run --server", out: '{"type":"step_finish","sessionID":"ses_1","part":{"type":"step-finish","reason":"stop","tokens":{"input":1,"output":1}}}\n' }]);
+  try {
+    writeFileSync(join(home, "key.json"), JSON.stringify({ provider: "openrouter", key: "sk-or-secret-key" }));
+    assert.equal(apiKeyAdapter({ home, box }).ownLock?.note, KEY_OWN);
+    assert.equal(apiKeyAdapter({ home, box: null }).ownLock, undefined);
+    assert.equal(apiKeyAdapter({ home, box: null }).filesOnly?.note, KEY_FILES);
+    const end = await apiKeyAdapter({ home, bin: cli.bin, box }).run({ turnId: "t1", systemPrompt: "s", prompt: "hi", cwd: work, mcp: { name: "opensourcebook", url: "http://127.0.0.1:1/mcp/t1", headers: {} }, workspace: { access: "full", own: true, connectorPort: 8650 } }).done;
+    assert.equal(end.ok, true, end.detail);
+    assert.equal(specs.length, 2);
+    const own = join(home, "opencode");
+    assert.ok(specs[0]!.read.includes(own), "the installed program, read only");
+    assert.deepEqual(specs[0]!.write, ["data", "cache", "state"].map((part) => join(own, "home", part, "opencode")), "its own files in the key folder, not the person's");
+    assert.ok(![...specs[0]!.read, ...specs[0]!.write].some((path) => path === home || path === join(home, "key.json")), "never the key's file");
+  } finally {
+    cli.remove();
+    rmSync(home, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
   }
 });

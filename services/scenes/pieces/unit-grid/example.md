@@ -6,6 +6,5 @@ Narration: "Out of every twenty adults, about five are left-handed in at least o
 
 ```scene
 @0
-text t "Twenty adults" role=title
 run unit-grid g total=20 count="1,4" names="fully left-handed|left-handed in some tasks" restName="right-handed" shape=person when="@14,@8" w=950 h=1300
 ```

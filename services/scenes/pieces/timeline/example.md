@@ -6,6 +6,5 @@ Narration: "The printing press arrived in 1450. Newspapers followed by 1605, the
 
 ```scene
 @0
-text t "News gets faster" role=title
 run timeline tl dates="1450|1605|1837|1920" events="Printing press|First newspapers|Telegraph|Radio broadcasts" highlight=1920 w=950 h=1350
 ```

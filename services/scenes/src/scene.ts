@@ -11,15 +11,17 @@ import { existsSync, readFileSync } from "node:fs";
 import { promisify } from "node:util";
 import { join } from "node:path";
 import { when } from "../engine/core/compile.ts";
+import { evaluate } from "../engine/core/evaluate.ts";
 import { featureEnabled, type FeatureFlags } from "../engine/core/features.ts";
 import type { Scene, Theme } from "../engine/core/types.ts";
 import type { BuildOptions } from "../engine/language/build.ts";
 import { themeFrom } from "../engine/render/theme.ts";
 import { worldOf } from "../engine/style/world.ts";
 import { parse } from "../engine/language/syntax.ts";
+import { safeArea } from "../engine/language/layout.ts";
 import type { Project } from "../schemas/project.ts";
 import { frameReadings } from "../pipeline/lib/instrument-notes.ts";
-import { inventory, keptAt, lookFrames, measureLayout, readOf, wordsOnScreen, type Finding } from "../pipeline/lib/look.ts";
+import { inventory, keptAt, lookFrames, measureLayout, readOf, wordsOnScreen, wordsOnWords, type Finding, type Thing } from "../pipeline/lib/look.ts";
 import { check, kitKinds, measurePart, plainMoments, projectViewing, renderStills, review, sceneBuildOptions, type Job } from "../pipeline/stages/scene.ts";
 import { depictRequest, emptyToolbox, entryKey, toolboxNotes, unprepared, type Toolbox, type Wanted } from "../engine/language/toolbox.ts";
 import { depicterTask } from "../engine/design/depict/depicter.ts";
@@ -177,6 +179,12 @@ export async function buildScene(c: SceneContext, written: string, folder: strin
   const result = checked.result;
   if (!result.scene || checked.problems.length) return { ok: false, theme, problems: checked.problems.length ? checked.problems : ["It did not build, and the engine named no line."], warnings: checked.warnings, serious: [], notes: checked.notes, seconds };
   const scene = result.scene;
+  // Words on words do not read, so they fail the scene like a build problem, each clash named with where and when.
+  const clashes = wordsOverWords(job, scene, source);
+  if (clashes.length) return { ok: false, theme, problems: clashes, warnings: checked.warnings, serious: [], notes: checked.notes, seconds };
+  // What sits in the caption strip is covered by the captions, so it fails the scene the same way, each thing named once.
+  const low = underCaptions(job, scene, source);
+  if (low.length) return { ok: false, theme, problems: low, warnings: checked.warnings, serious: [], notes: checked.notes, seconds };
   const notes: string[] = [];
   const said = review(job, source, result).trim();
   if (said) notes.push(said);
@@ -250,29 +258,134 @@ function boardTimes(scene: Scene): { travelEnd: number; overview: number } {
   return { travelEnd: cont.transition?.mode === "continuous" ? (cont.transition.frames ?? 0) : -1, overview: cont.board?.overviewFrom ?? Infinity };
 }
 
-/** What the compiled scene shows at its settled moments that is measurably wrong: overlaps, cut words, small words, empty frames. */
-function measured(job: Job, scene: Scene, source: string): { kind: string; text: string }[] {
-  const read = readOf(job.opts.ctx.theme);
-  const out = new Map<string, string[]>();
+/**
+ * The frames a built scene is measured at: every half second, each with whether things are arriving or leaving then (a
+ * frame within two thirds of a second of a state's start, or while the camera travels on from the last scene), and
+ * whether the camera is still travelling or already showing the whole board.
+ */
+function checkFrames(job: Job, scene: Scene, source: string): { frame: number; changing: boolean; inTravel: boolean; inOverview: boolean }[] {
   const fps = scene.fps;
   const { doc } = parse(plainMoments(source, job.opts), kitKinds());
   const starts = doc.states.map((s) => Math.max(0, when(s.at, job.opts.ctx)));
   const { travelEnd, overview } = boardTimes(scene);
-  // Every half second; a frame within two thirds of a second of a state's start is caught while things arrive and leave.
+  const out: { frame: number; changing: boolean; inTravel: boolean; inOverview: boolean }[] = [];
   for (let f = Math.round(fps / 2); f < scene.frames; f += Math.round(fps / 2)) {
     const inTravel = f <= travelEnd;
-    const inOverview = f >= overview;
-    const changing = inTravel || starts.some((s) => f >= s && f - s < Math.round(fps * 0.67));
+    out.push({ frame: f, inTravel, inOverview: f >= overview, changing: inTravel || starts.some((s) => f >= s && f - s < Math.round(fps * 0.67)) });
+  }
+  return out;
+}
+
+/** What the compiled scene shows at its settled moments that is measurably wrong: cut words, small words, empty frames. */
+function measured(job: Job, scene: Scene, source: string): { kind: string; text: string }[] {
+  const read = readOf(job.opts.ctx.theme);
+  const out = new Map<string, string[]>();
+  for (const { frame: f, changing, inTravel, inOverview } of checkFrames(job, scene, source)) {
     const findings = measureLayout(inventory(scene, f), scene.width, scene.height, read, changing, keptAt(scene, f))
-      .filter((x: Finding) => x.severity >= 3)
+      .filter((x: Finding) => x.severity >= 3 && x.kind !== "overlap") // words on words fail the build instead (wordsOverWords)
       .filter((x: Finding) => !(inTravel && x.kind === "off_frame") && !(inOverview && x.kind === "small_text"));
-    for (const x of findings) out.set(x.kind, [...(out.get(x.kind) ?? []), `${sec(f, fps)}: ${x.note}`]);
+    for (const x of findings) out.set(x.kind, [...(out.get(x.kind) ?? []), `${sec(f, scene.fps)}: ${x.note}`]);
   }
   return [...out].map(([kind, list]) => ({ kind, text: `${label[kind] ?? kind} at ${list.length} of the half-second checks, first at ${list[0]}${list.length > 1 ? `; last at ${list.at(-1)}` : ""}` }));
 }
 
+/**
+ * Writing on top of other writing at the measured frames, one problem for each pair of things: their words, their ids
+ * and lines, from when to when, and where on the frame. A pair that only meets while one fades out and the other fades
+ * in (one replacing the other) is not counted; words on a shape, a picture or their own box are not writing on writing.
+ */
+function wordsOverWords(job: Job, scene: Scene, source: string): string[] {
+  const { doc } = parse(plainMoments(source, job.opts), kitKinds());
+  const lines = new Map<string, number>();
+  const walk = (items: { id: string; line: number; children: unknown[] }[]) => items.forEach((i) => (lines.has(i.id) || lines.set(i.id, i.line), walk(i.children as never)));
+  doc.states.forEach((s) => walk(s.items as never));
+  const lineOf = (owner: string) => lines.get(owner) ?? lines.get(owner.split(".")[0]!);
+  const pairs = new Map<string, { a: Thing; b: Thing; from: number; to: number; share: number; box: { x0: number; y0: number; x1: number; y1: number } }>();
+  for (const { frame, changing } of checkFrames(job, scene, source)) {
+    for (const c of wordsOnWords(inventory(scene, frame))) {
+      if (changing && !c.solid) continue;
+      const [a, b] = c.a.owner < c.b.owner ? [c.a, c.b] : [c.b, c.a];
+      const key = `${a.owner}\u0000${b.owner}`;
+      const p = pairs.get(key);
+      if (p) Object.assign(p, { to: frame, share: Math.max(p.share, c.share) });
+      else pairs.set(key, { a, b, from: frame, to: frame, share: c.share, box: c.box });
+    }
+  }
+  const named = (t: Thing) => {
+    const line = lineOf(t.owner);
+    return `"${(t.text ?? t.id).slice(0, 40)}" (${t.owner}, ${line ? `line ${line}` : "left by an earlier scene"})`;
+  };
+  const span = (lo: number, hi: number, of: number) => `${(lo / of).toFixed(2)}–${(hi / of).toFixed(2)}`;
+  return [...pairs.values()].map((p) => {
+    const line = Math.max(lineOf(p.a.owner) ?? 0, lineOf(p.b.owner) ?? 0);
+    const during = p.to > p.from ? `from ${sec(p.from, scene.fps)} to ${sec(p.to, scene.fps)}` : `at ${sec(p.from, scene.fps)}`;
+    const where = `x ${span(p.box.x0, p.box.x1, scene.width)}, y ${span(p.box.y0, p.box.y1, scene.height)} of the frame`;
+    return `${line ? `line ${line}: ` : ""}${named(p.a)} and ${named(p.b)} are written on top of each other ${during}, at ${where} (${Math.round(p.share * 100)}% of the smaller), so neither reads. Give each its own room: put them in one stack or row, move one, or drop the first before the second arrives.`;
+  });
+}
+
+const safeBottom = (W: number, H: number) => safeArea(W, H).y + safeArea(W, H).h / 2;
+
+/** Where the captions are burned into the video (video/Video.tsx: rows 1640 to 1810 of a 1920 tall frame), as shares of its height. */
+export const CAPTION_STRIP = { top: 1640 / 1920, bottom: 1810 / 1920 };
+
+/**
+ * Drawn things and words that sit inside the caption strip at the measured frames, one problem for each thing written:
+ * its id and line, from when to when, and what to do. A thing counts when a real part of it is in the strip (a sixth of
+ * the strip's height and a sixth of what is seen of the thing) at two checks or more, so a large thing whose edge
+ * reaches the strip is not counted, and neither is one that only passes through. What covers the frame (a background, a picture that fills it) is not a thing in the
+ * strip; neither is a body that runs through the strip and out of the frame's bottom, ground that runs off its left,
+ * right and bottom, a close view the engine's own camera chose, or what cannot be seen.
+ */
+function underCaptions(job: Job, scene: Scene, source: string): string[] {
+  const { doc } = parse(plainMoments(source, job.opts), kitKinds());
+  const lines = new Map<string, number>();
+  const walk = (items: { id: string; line: number; children: unknown[] }[]) => items.forEach((i) => (lines.has(i.id) || lines.set(i.id, i.line), walk(i.children as never)));
+  doc.states.forEach((st) => walk(st.items as never));
+  const [W, H] = [scene.width, scene.height];
+  const strip = { x0: 0, y0: H * CAPTION_STRIP.top, x1: W, y1: H * CAPTION_STRIP.bottom };
+  const size = (b: { x0: number; y0: number; x1: number; y1: number }) => Math.max(0, b.x1 - b.x0) * Math.max(0, b.y1 - b.y0);
+  const clip = (b: { x0: number; y0: number; x1: number; y1: number }, to: typeof strip) => ({ x0: Math.max(b.x0, to.x0), y0: Math.max(b.y0, to.y0), x1: Math.min(b.x1, to.x1), y1: Math.min(b.y1, to.y1) });
+  const found = new Map<string, { parts: Set<string>; text?: string; frames: number[] }>();
+  // A close view the engine chose itself (the scene writes no camera line) is the engine's framing, not the writer's placing.
+  const ownCamera = doc.states.some((st) => st.commands.some((c) => c.do === "camera"));
+  for (const { frame } of checkFrames(job, scene, source)) {
+    const here = new Set<string>();
+    if (!ownCamera && Number(evaluate(scene, frame).find((n) => n.id === "camera")?.props.scaleX ?? 1) > 1.001) continue;
+    for (const t of inventory(scene, frame)) {
+      if (t.opacity < 0.3) continue;
+      const seen = clip(t.box, { x0: 0, y0: 0, x1: W, y1: H });
+      // What covers the frame is behind everything, the captions too.
+      if (size(seen) > W * H * 0.6) continue;
+      // A body larger than the view, running from above the strip out past the bottom of the frame (the ground of a
+      // close-up, a tall thing the camera has gone into), is not a thing placed in the strip either.
+      if (t.box.y0 < strip.y0 && t.box.y1 >= H) continue;
+      // Ground: a filled band that runs off the frame's left, right and bottom is behind the captions as a background is.
+      if (t.box.x0 <= 0 && t.box.x1 >= W && t.box.y1 >= H) continue;
+      const low = clip(t.box, strip);
+      if (low.y1 - low.y0 < (strip.y1 - strip.y0) / 6 || size(low) < size(seen) / 6) continue;
+      const top = t.owner.split(".")[0]!;
+      const entry = found.get(top) ?? { parts: new Set<string>(), frames: [] };
+      entry.parts.add(t.owner);
+      if (t.kind === "text" && !entry.text) entry.text = t.text;
+      if (!here.has(top)) entry.frames.push(frame);
+      here.add(top);
+      found.set(top, entry);
+    }
+  }
+  const out: string[] = [];
+  for (const [top, x] of found) {
+    if (x.frames.length < 2) continue;
+    const line = lines.get(top);
+    const parts = [...x.parts].filter((id) => id !== top).slice(0, 3);
+    const what = `${top}${x.text ? ` ("${x.text.slice(0, 40)}")` : ""}${parts.length ? `, its ${parts.join(", ")}` : ""}`;
+    out.push(`${line ? `line ${line}: ` : ""}${what}${line ? "" : ", left by an earlier scene,"} is inside the caption strip from ${sec(x.frames[0]!, scene.fps)} to ${sec(x.frames.at(-1)!, scene.fps)} (y ${CAPTION_STRIP.top.toFixed(2)}–${CAPTION_STRIP.bottom.toFixed(2)} of the frame, where the captions are written over the picture), so the captions cover it. Move it up, above y ${(safeBottom(W, H) / H).toFixed(2)} of the frame, or frame it higher with the camera.`);
+  }
+  return out;
+}
+
 /** Measured findings a viewer cannot miss. */
-const SERIOUS = new Set(["off_frame", "small_text", "overlap", "hidden_picture"]);
+const SERIOUS = new Set(["off_frame", "small_text", "hidden_picture"]);
 
 const label: Record<string, string> = { off_frame: "Words cut by the frame edge", small_text: "Words too small to read on a phone", overlap: "Writing on top of writing", hidden_picture: "A picture hidden under a shape", empty: "A mostly empty frame", dimmed: "Most of the frame dimmed" };
 

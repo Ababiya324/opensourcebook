@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { Connector } from "../src/connector.ts";
 import { systemPrompt, turnPrompt } from "../src/prompt.ts";
 import { listStyles } from "../src/styles.ts";
+import { scenePlan, step, videoPlan } from "./fixtures/opened.ts";
 
 test("a files-only folder is said to hold its file tools only, never a shell or the web", () => {
   const files = systemPrompt("files");
@@ -66,6 +67,35 @@ test("a carry-on turn hears why it was cut off, when known, and what exists in t
   assert.match(prompt, /write_beat with only a beat's id/);
   assert.match(turnPrompt(request, listStyles(), undefined, { draft: { scenes: {}, timings: {}, toolCalls: 0 } }), /your turn was cut off\. [^\n]*\nWhat exists:\n- No title or idea said yet\.\n- Style: none picked yet\.\n- No beat written yet\./);
   assert.doesNotMatch(turnPrompt(request, listStyles()), /cut off/);
+});
+
+test("a carry-on turn is told the video plan and scene plans as they were left, and that the person approved them, while planning is on", () => {
+  const request = { title: "T", brief: "", assumes: [], frame: { width: 1080, height: 1920 }, targetSeconds: 30, style: "auto", approveScenes: true, passages: [], limits: { minScenes: 2, maxScenes: 12, narrationMaxChars: 600, visualMinChars: 20, visualMaxChars: 700, onScreenTextMax: 4 } } as never;
+  const draft = {
+    scenes: {},
+    timings: {},
+    toolCalls: 3,
+    videoPlan: videoPlan([{ idea: "A lever is a bar on a fulcrum.", newTerms: ["fulcrum"] }, { idea: "A long arm trades distance for force." }]),
+    scenePlans: { 1: scenePlan([step("A lever is a bar on a fulcrum.", "A long bar on a small triangle.")]) },
+    sceneListApproved: true,
+  };
+  const was = process.env.SCENES_DISABLE;
+  try {
+    delete process.env.SCENES_DISABLE;
+    const prompt = turnPrompt(request, listStyles(), undefined, { draft: draft as never });
+    assert.match(prompt, /- No beat written yet\.\n- The plan you made with plan_video and plan_scene, as you left it; the Nth beat is scene N of it\. The person approved it before drawing\. Send either again to change it\.\n  The video plan:\n  Viewer: Someone who has never used a lever\./);
+    assert.match(prompt, /\n  1\. A lever is a bar on a fulcrum\. \(new terms: fulcrum\)\n     Opens: The board is empty\.\n     Steps:\n     1\. Say: A lever is a bar on a fulcrum\.\n        Show: A long bar on a small triangle\./);
+    assert.match(prompt, /\n  2\. A long arm trades distance for force\.\n     \(no scene plan yet\)/);
+    // Not approved (or none asked), it is the plan as left, with no word of approval.
+    assert.doesNotMatch(turnPrompt(request, listStyles(), undefined, { draft: { ...draft, sceneListApproved: false } as never }), /approved it/);
+    // No plan yet, nothing of one.
+    assert.doesNotMatch(turnPrompt(request, listStyles(), undefined, { draft: { scenes: {}, timings: {}, toolCalls: 0 } as never }), /plan_video/);
+    process.env.SCENES_DISABLE = "teachingPlan";
+    assert.doesNotMatch(turnPrompt(request, listStyles(), undefined, { draft: draft as never }), /The video plan:/);
+  } finally {
+    if (was === undefined) delete process.env.SCENES_DISABLE;
+    else process.env.SCENES_DISABLE = was;
+  }
 });
 
 test("an agent that may read its job folder beside its own is told where that is, and nothing more", () => {

@@ -6,6 +6,5 @@ Narration: "The rule of thumb is simple: measure twice, cut once. A minute spent
 
 ```scene
 @0
-text t "Before you cut" role=title
 run card c kind=rule look=tab label="Rule of thumb" title="Measure twice, cut once." text="A minute spent checking saves an hour of fixing." w=1000 h=1200
 ```

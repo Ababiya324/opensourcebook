@@ -117,13 +117,12 @@
         "glow": 0
       },
       "key": {
-        "color": "ink",
+        "color": "accent",
         "step": 1,
         "weight": 700,
         "font": "body",
         "case": "asis",
-        "glow": 0,
-        "back": "highlight"
+        "glow": 0
       },
       "answer": {
         "color": "accent",
@@ -186,6 +185,7 @@
           "body",
           "label",
           "note",
+          "key",
           "answer",
           "muted",
           "wrong",
@@ -210,7 +210,6 @@
       "highlight": {
         "text": "ink",
         "roles": [
-          "key",
           "body",
           "label"
         ]

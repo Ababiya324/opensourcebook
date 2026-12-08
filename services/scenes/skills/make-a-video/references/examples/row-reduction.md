@@ -8,10 +8,11 @@ Narration: "We want a zero under the first two. Look at row two: it starts with 
 @0
 math t latex="\text{Clear under the pivot}" role=title
 matrix m data=[[2,1,1,5],[4,3,3,13],[-2,2,1,1]] ops=["R2-2R1","R3+R1","R3-3R2"] aug=1 w=1000 h=900
-mark ring m.cell.1.1
+light m.cell.1.1
 @8 keep
 light m.row.2
-mark ring m.cell.2.1
+@13 keep
+light m.cell.2.1
 @16 keep
 light m.row.1
 @21 keep

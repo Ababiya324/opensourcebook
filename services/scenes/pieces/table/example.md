@@ -6,6 +6,5 @@ Narration: "Glass is clear and recyclable but it breaks. Plastic is light but ha
 
 ```scene
 @0
-text t "Which bottle?" role=title
 run table m rows="Material|Light|Unbreakable|Recyclable;Glass|no|no|yes;Plastic|yes|yes|no;Steel|no|yes|yes" highlight=Steel w=1000 h=900
 ```

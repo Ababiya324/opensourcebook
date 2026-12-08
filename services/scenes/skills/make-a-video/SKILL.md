@@ -13,14 +13,15 @@ How an Open Sourcebook video is made, and why each step is there. Go back to any
 
 1. **Read the passages.** Everything said must stand on them, and what they hold decides what the video can be.
 2. **Decide what the video is and plan what it will show:** its title, the one idea the viewer should leave with, and the visual inventions that carry it (`references/design-from-idea.md`, opened before the first beat: mechanisms, cited tables, graphs and equations, things drawn for this idea, their moving parts), written as `designPlan` in `about_video`, which answers with the style's toolkit. Pick a style only when it is left to you.
-3. **Design each beat from the idea** (`references/design-from-idea.md` again; `references/visual-composition.md` and `references/banned-defaults.json` for composition): draw what the idea needs with the style's toolkit where a beat shows what a move draws, a program whose actions play on the words (`do act`, then `@0 carry`) for a mechanism, and the scene language and kits for the rest; `find_piece` when a building block fits.
-4. **Write each scene, words and picture together** (write_beat). The words decide when the picture changes, and the picture decides what the words need to say; written apart, they drift into two people talking.
-5. **See each beat as you go.** A beat that builds comes back as frames at its own moments with what is said then; before the next, say in `seen` what each showed and what you'll change.
-6. **Place the sound** (sound), once the scenes build, since it sits on their words and mixes into the render.
-7. **Render the whole video** (render). It is the first time the video exists as the viewer meets it: the real voice and its pace, the sound, every cut, the captions over it.
-8. **Watch it and read the viewer report** (watch, with phone: true for a phone's size; viewer_report). What only the whole video shows is there and nowhere else.
-9. **Change what needs it** (including sound if word numbers moved) **and render again**, to see what moved.
-10. **Finish** (finish).
+3. **Plan how it teaches, then each scene** (the teaching skill's `references/planning.md`, opened first): `plan_video` for the whole video (`viewer`, `goal`, `path`, `leftOut`, `carries`, and the scenes with what each adds), then `plan_scene` for every scene (`opens`, a step for every change the viewer sees with its `say`, `show`, `where`, `move` and `why`, then `chosen`, `turnedDown`, `pace`, `leaves`), written so someone else could draw the scene from it. Read them together once. The first beat waits for these plans; send either again when the video shows a plan was wrong.
+4. **Design each beat from the idea** (`references/design-from-idea.md` again; `references/visual-composition.md` and `references/banned-defaults.json` for composition): draw what the idea needs with the style's toolkit where a beat shows what a move draws, a program whose actions play on the words (`do act`, then `@0 carry`) for a mechanism, and the scene language and kits for the rest; `find_piece` when a building block fits.
+5. **Write each scene, words and picture together** (write_beat). The words decide when the picture changes, and the picture decides what the words need to say; written apart, they drift into two people talking.
+6. **See each beat as you go.** A beat that builds comes back as frames at its own moments with what is said then; before the next, say in `seen` what each showed and what you'll change.
+7. **Place the sound** (sound), once the scenes build, since it sits on their words and mixes into the render.
+8. **Render the whole video** (render). It is the first time the video exists as the viewer meets it: the real voice and its pace, the sound, every cut, the captions over it.
+9. **Watch it and read the viewer report** (watch, with phone: true for a phone's size; viewer_report). What only the whole video shows is there and nowhere else.
+10. **Change what needs it** (including sound if word numbers moved) **and render again**, to see what moved.
+11. **Finish** (finish).
 
 ## What Open Sourcebook needs from a video
 
@@ -74,7 +75,7 @@ Besides kits, **pieces** are inspectable building blocks (`run NAME id key=value
 ## More in this skill
 
 - `references/design-from-idea.md`: planning a video's visual inventions, drawing mechanisms with moving parts, building cited tables, graphs and equations on screen, motion design, and how a style's world colors them. `references/visual-composition.md`, `references/banned-defaults.json`: composition and choreography, and structural defaults to avoid.
-- `references/examples.md`: the cookbook. Whole scenes on topics unrelated to any video, each timed to its own narration, in `references/examples/`. They show the form and the mechanism, never the content.
+- `references/examples.md`: the examples for your style. A slice shows a whole-video plan, every scene's plan, and the code for two of its scenes; the other scenes were drawn the same way. It is one example among many, not a template. A style with no slices yet has the cookbook: whole scenes on topics unrelated to any video, each timed to its own narration. Both show the form and the mechanism, never the content.
 - `references/a-session.md`: one worked session, the back and forth between the words, the picture and what was seen, over a whole video.
 - `references/simulation.md`: programs that run real rules, so what is seen comes out of them, with measures that prove it.
 - `references/whiteboard.md`: a board that fills as the voice explains, with the camera following the writing.

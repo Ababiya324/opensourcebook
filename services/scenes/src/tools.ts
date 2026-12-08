@@ -45,11 +45,15 @@ import { shelf } from "./shelf.ts";
 import { FACTS_HEAD, emptyMaking, noteCall, piecesIn, reviewSummary, seenByCut, withDefaults, type Making, type MakingLog, type Seen } from "./making.ts";
 import type { ReviewRecord } from "./review.ts";
 import { beatFrames, beatFramesOn, describeBeatFrames, judgeBefore, keepShown, type FramesShown, type Judgment } from "./beat-frames.ts";
+import { PLAN_TOOLS, allPlanned, planOfBeat, planOwed, plansBeside, teachingPlanOn, videoPlansAfterAbout, type PlanDraft } from "./teaching-plan.ts";
 
 export interface SceneDraft {
   source?: string;
   /** The source builds on the scene's current timing. */
   built: boolean;
+  /** Its source is as written, but what it was built on has changed since (an earlier scene, the style): the engine
+   * builds it again itself, at the next render, finish or look. Only set while `built` is false. */
+  stale?: boolean;
   /** Stills were looked at since the source last changed. */
   looked: boolean;
   /** What the last build measured that a viewer would notice (a subset of open). */
@@ -62,7 +66,7 @@ export interface SceneDraft {
   handoff?: Handoff;
 }
 
-export interface Draft {
+export interface Draft extends PlanDraft {
   sceneList?: string;
   sceneListApproved?: boolean;
   script?: Script;
@@ -308,7 +312,7 @@ const aboutVideo: Tool = {
         restyled = Object.keys(ctx.draft.scenes).length > 0;
         script.style = style;
         ctx.draft.style = style;
-        for (const d of Object.values(ctx.draft.scenes)) Object.assign(d, { built: false, looked: false, serious: [] });
+        for (const d of Object.values(ctx.draft.scenes)) Object.assign(d, { built: false, looked: false, serious: [] }, d.source ? { stale: true } : {});
       } else script.style = style;
     }
     delete ctx.draft.finished;
@@ -338,7 +342,7 @@ const aboutVideo: Tool = {
         `The video: "${script.title}"${script.idea ? `, ${script.idea}` : ", no idea said yet"}. Style: ${now}${ctx.request.style === "auto" ? (script.style ? " (your pick)" : " (none picked yet, so the first style)") : " (set by the request)"}.${leansText(theme)}`,
         ...(worldLine ? [`Configured ${worldLine}`] : []),
         ...(ideaDesign && preBeat ? [`Enabled capabilities: ${MOTION_FEATURE_NAMES.filter((name) => featureEnabled(name)).join(", ") || "none"}. World settings describe the style; only enabled capabilities apply.`] : []),
-        ...(restyled ? ["The style changed, so every beat with a picture is built again the next time you write it (write_beat with its beat id rebuilds it as it is)."] : []),
+        ...(restyled ? ["The style changed, so every beat with a picture is built again in it when the video renders, with nothing to send; write_beat with a beat's id builds that one now and shows it."] : []),
         ...(ctx.draft.designPlan ? [`Design plan: ${ctx.draft.designPlan}`] : []),
         ...(ctx.draft.short ? [`Shorter because: ${ctx.draft.short}`] : []),
         ...(craftPointer ? [craftPointer] : []),
@@ -419,6 +423,9 @@ const writeBeat: Tool = {
     // opened once per video, by read_skill or as a file with the agent's own tools, and never asked for again.
     const unopened = designPageUnopened(ctx);
     if (unopened) return fail(unopened);
+    // No scene is written before the video and each of its scenes are planned (src/teaching-plan.ts); removing one needs none.
+    const owed = input.remove === true ? "" : planOwed(ctx.draft);
+    if (owed) return fail(owed);
     // The last beat's frames are said to be seen before another beat is added or changed (src/beat-frames.ts).
     const unjudged = judgeBefore(ctx.draft, input, was?.id, script.scenes.map((s) => s.id));
     if (unjudged) return { ...fail(unjudged.refuse), ...(unjudged.images.length ? { images: unjudged.images } : {}) };
@@ -501,28 +508,8 @@ const writeBeat: Tool = {
       }
       d.looked = false;
       const built = await buildScene(sceneContext(ctx, beatId)!, source, join(ctx.folder, "build"));
-      d.built = built.ok;
-      d.open = built.ok ? built.warnings : [];
-      d.serious = built.serious;
-      const prevHandoff = JSON.stringify(d.handoff ?? null);
-      if (built.ok) d.handoff = built.handoff;
-      else delete d.handoff;
-      const handoffNotes: string[] = [];
-      if (featureEnabled("continuity") && JSON.stringify(d.handoff ?? null) !== prevHandoff) {
-        const pos = script.scenes.findIndex((s) => s.id === beatId);
-        const continuousBoard = Boolean(d.handoff?.board);
-        if (pos >= 0) {
-          const affected: string[] = [];
-          for (const later of script.scenes.slice(pos + 1)) {
-            const ld = ctx.draft.scenes[later.id];
-            if (ld?.source && (continuousBoard || /\bcarry\b/i.test(ld.source))) {
-              ld.built = false;
-              affected.push(later.id);
-            }
-          }
-          if (affected.length) handoffNotes.push(`Downstream beat${affected.length === 1 ? "" : "s"} (${affected.join(", ")}) should be rebuilt with write_beat to pick up the updated handoff.`);
-        }
-      }
+      const affected = takeBuild(ctx, beatId, built);
+      const handoffNotes = affected.length ? [`${affected.join(", ")} come${affected.length === 1 ? "s" : ""} after ${beatId} and ${affected.length === 1 ? "is" : "are"} built again on it when the video renders, with nothing to send; a beat that then fails to build is named with its reason.`] : [];
       ctx.save();
       const took = depicted.taken.length ? `Kept the depictions of ${depicted.taken.join(", ")}.` : "";
       const wrong = depicted.problems.length ? [`These depictions were not kept; fix them and send them again:`, ...depicted.problems.map((p) => `- ${p}`)] : [];
@@ -530,8 +517,11 @@ const writeBeat: Tool = {
         const why = built.undepicted?.length ? `Its picture draws things that are not depicted yet.` : `Its picture does not build${typeof input.source === "string" ? "" : " on these word times"}. ${built.problems.length} problem${built.problems.length === 1 ? "" : "s"} (line numbers count the source's lines, from 1):`;
         return fail([...head, took, ...wrong, why, ...built.problems.slice(0, 25).map((p) => `- ${p}`), ...(built.warnings.length ? ["Also:", ...built.warnings.map((w) => `- ${w}`)] : []), "Send the beat again with what it needs (only the fields that change)."].filter(Boolean).join("\n"));
       }
-      // What it drew at its own moments, at phone size, with the words said then (src/beat-frames.ts); else, over the whole beat, a strip.
-      const frames = built.scene && beatFramesOn() ? await beatFrames(sceneContext(ctx, beatId)!, source, { ...built, scene: built.scene }, join(stillsFolder(ctx.folder, beatId), `w${d.writes}-frames`), { writes: d.writes, previous: script.scenes[script.scenes.findIndex((s) => s.id === beatId) - 1]?.id, polish: ctx.draft.review?.state === "polishing" }) : undefined;
+      // What it drew at its own moments, at phone size, with the words said then and its plan's step meant then (src/beat-frames.ts); else, over the whole beat, a strip.
+      const planned = planOfBeat(ctx.draft, beatId);
+      // The plan asked for drawings and the scene draws only words: said first, and again by the frames, as a fact to weigh.
+      const wordsOnly = planned ? onlyWordsAgainstPlan(built.warnings, planned) : "";
+      const frames = built.scene && beatFramesOn() ? await beatFrames(sceneContext(ctx, beatId)!, source, { ...built, scene: built.scene }, join(stillsFolder(ctx.folder, beatId), `w${d.writes}-frames`), { writes: d.writes, previous: script.scenes[script.scenes.findIndex((s) => s.id === beatId) - 1]?.id, polish: ctx.draft.review?.state === "polishing", ...(planned ? { plan: planned } : {}), ...(wordsOnly ? { note: wordsOnly } : {}) }) : undefined;
       if (frames) keepShown(ctx.draft, beatId, frames.shown);
       // Its stills came back with the answer: the beat as it stands has been seen.
       if (frames?.images.length) d.looked = true;
@@ -550,10 +540,15 @@ const writeBeat: Tool = {
       });
       if (beside?.image || frames) ctx.save();
       const images = [...(strip ? [{ mimeType: "image/jpeg", dataBase64: jpegBase64(strip.file) }] : []), ...(frames?.images ?? []), ...(beside?.image ? [beside.image] : [])];
+      // What is said first is not said again further down.
+      const also = built.warnings.filter((w) => !built.serious.includes(w) && !(wordsOnly && w.startsWith("Only words and plain shapes:")));
       return {
         ...(images.length ? { images } : {}),
         text: [
-          ...head,
+          // Only word that the voice went out comes before it.
+          ...head.slice(0, wentDown ? 2 : 0),
+          wordsOnly,
+          ...head.slice(wentDown ? 2 : 0),
           took,
           ...wrong,
           `Its picture builds: ${built.seconds.toFixed(1)} s.`,
@@ -561,7 +556,7 @@ const writeBeat: Tool = {
           ...(strip ? [`What it draws over its ${built.seconds.toFixed(1)} s is in the ${strip.lines.length} small frames below, left to right and down; look with from and to gives each frame's words.`, ...(strip.still.length ? ["Where the picture stands still:", ...strip.still.map((x) => `- ${x}`)] : [])] : []),
           ...(frames?.lines ?? []),
           ...(built.scene ? namedFirst(beatId, built.scene, timed.timing, built.theme) : []),
-          ...(built.warnings.length > built.serious.length ? ["Also measured:", ...built.warnings.filter((w) => !built.serious.includes(w)).map((w) => `- ${w}`)] : []),
+          ...(also.length ? ["Also measured:", ...also.map((w) => `- ${w}`)] : []),
           ...built.notes,
           ...handoffNotes,
           ...(bannedHits.length ? ["Cheap defaults spotted (to weigh against the idea):", formatBannedFindings(bannedHits)] : []),
@@ -595,6 +590,26 @@ describeBeatFrames(writeBeat);
 /** A build's finding that the picture is only words and plain shapes, or programs that draw only rectangles and circles. */
 const onlyPlain = (w: string) => /^(Only words and plain shapes|Blocks):/.test(w);
 
+/** A plan step's `show` that speaks only of writing (a word, a title, a sentence) asks for no drawing; any other does. */
+const WRITING = /\b(words?|text|title|heading|caption|sentence|phrase|quote|letters?|written|writes?|typed|reads?|says?)\b/i;
+const DRAWN = /\b(draw[ns]?|drawing|sketch(ed)?|diagram|picture|shape|arrow|curve|graph|chart|map|figure|icon|outline|circles?|lines?)\b/i;
+const asksDrawing = (show: string) => DRAWN.test(show) || !WRITING.test(show);
+
+/**
+ * One line for a scene that the build measured as only words and plain shapes while its plan's steps ask for drawings:
+ * the two facts side by side, with the first such step's own words. Empty otherwise. It refuses nothing.
+ */
+export function onlyWordsAgainstPlan(warnings: string[], plan: { steps: { show: string }[] }): string {
+  const measured = warnings.find((w) => w.startsWith("Only words and plain shapes:"));
+  if (!measured) return "";
+  const asking = plan.steps.map((st, i) => ({ n: i + 1, show: st.show.trim() })).filter((st) => asksDrawing(st.show));
+  if (!asking.length) return "";
+  const made = /made of ([^.]*?), and nothing/.exec(measured)?.[1];
+  const first = asking[0]!;
+  const quoted = first.show.length > 110 ? `${first.show.slice(0, 110).replace(/\s+\S*$/, "")}…` : first.show;
+  return `The plan for this scene asks for drawings (${asking.length} of its ${plan.steps.length} step${plan.steps.length === 1 ? "" : "s"}; step ${first.n} shows: "${quoted}"), and this scene draws only words and plain shapes${made ? ` (${made})` : ""}: nothing in it is drawn yet.`;
+}
+
 /**
  * What is on the shelf, said beside a beat whose picture is only words and plain shapes: the first time in a video, the
  * picture of every piece with its name; after that, a line on where that picture was. It says what is there, never
@@ -623,6 +638,69 @@ function namedFirst(id: string, scene: Scene, timing: SceneTiming, theme?: Theme
   return observe(facts, heard).observations.filter((o) => o.kind === "named-first").map((o) => o.text);
 }
 
+/**
+ * Keeps what a build of a beat found. When what the beat leaves for the next one changed, the later beats built on it
+ * are out of date though their sources are as written: they are marked stale, for the engine to build again itself
+ * (`rebuildStale`), and their ids come back.
+ */
+function takeBuild(ctx: ToolContext, beatId: string, built: Awaited<ReturnType<typeof buildScene>>): string[] {
+  const d = ctx.draft.scenes[beatId]!;
+  d.built = built.ok;
+  delete d.stale;
+  d.open = built.ok ? built.warnings : [];
+  d.serious = built.serious;
+  const before = JSON.stringify(d.handoff ?? null);
+  if (built.ok) d.handoff = built.handoff;
+  else delete d.handoff;
+  if (!featureEnabled("continuity") || JSON.stringify(d.handoff ?? null) === before) return [];
+  const scenes = ctx.draft.script!.scenes;
+  const pos = scenes.findIndex((s) => s.id === beatId);
+  if (pos < 0) return [];
+  const oneBoard = Boolean(d.handoff?.board);
+  const affected: string[] = [];
+  for (const later of scenes.slice(pos + 1)) {
+    const ld = ctx.draft.scenes[later.id];
+    if (!ld?.source || !(oneBoard || /\bcarry\b/i.test(ld.source))) continue;
+    // A beat that did not build on its own account stays the writer's to fix.
+    if (!ld.built && !ld.stale) continue;
+    Object.assign(ld, { built: false, stale: true });
+    affected.push(later.id);
+  }
+  return affected;
+}
+
+/**
+ * Builds again, in order, every beat marked stale: its source is as written, and only what came before it changed. A
+ * beat that builds is as good as written; one that does not comes back with its problems, and is then the writer's.
+ */
+export async function rebuildStale(ctx: ToolContext): Promise<Record<string, string[]>> {
+  const broken: Record<string, string[]> = {};
+  for (const s of ctx.draft.script?.scenes ?? []) {
+    const d = ctx.draft.scenes[s.id];
+    if (!d?.stale || !d.source) continue;
+    const c = sceneContext(ctx, s.id);
+    if (!c) continue;
+    ctx.step(`Drawing scene ${stepNumber(ctx.draft, s.id)} again`);
+    const built = await buildScene(c, d.source, join(ctx.folder, "build"));
+    takeBuild(ctx, s.id, built);
+    if (built.ok) continue;
+    // The beats after a broken one wait, still stale, for it to be fixed: built on nothing, they would fail for no reason of their own.
+    broken[s.id] = built.problems;
+    break;
+  }
+  if (ctx.draft.script) ctx.save();
+  return broken;
+}
+
+/** Why the writing cannot go on to a render or an end: `unfinished`, after the engine has built the stale beats again itself. */
+async function notReady(ctx: ToolContext): Promise<string[]> {
+  const broken = await rebuildStale(ctx);
+  return unfinished(ctx.draft).map((line) => {
+    const id = Object.keys(broken).find((b) => line.startsWith(`${b}'s picture`));
+    return id ? `${id}'s picture no longer builds on what now comes before it. Its source is as you wrote it; fix it with write_beat:\n${broken[id]!.slice(0, 8).map((p) => `  - ${p}`).join("\n")}` : line;
+  });
+}
+
 /** The whole video so far in a line: its beats, and its spoken length against the length asked for. */
 function videoSoFar(ctx: ToolContext): string {
   const script = ctx.draft.script!;
@@ -632,7 +710,7 @@ function videoSoFar(ctx: ToolContext): string {
   const state = (id: string) => {
     const d = ctx.draft.scenes[id];
     if (!d?.source) return " (no picture)";
-    if (!d.built) return " (does not build)";
+    if (!d.built) return d.stale ? " (built again when the video renders)" : " (does not build)";
     const facts = [d.serious?.length ? `${d.serious.length} measured that a viewer would notice` : "", d.looked ? "" : "not looked at"].filter(Boolean);
     return facts.length ? ` (${facts.join(", ")})` : "";
   };
@@ -672,9 +750,11 @@ const look: Tool = {
     const c = sceneContext(ctx, id);
     const d = ctx.draft.scenes[id];
     if (!c || !d?.source) return fail(`Write ${id || "the beat"}'s picture first (write_beat with source).`);
-    if (!d.built) return fail(`${id}'s picture does not build yet; fix it with write_beat first.`);
+    if (!d.built && !d.stale) return fail(`${id}'s picture does not build yet; fix it with write_beat first.`);
     ctx.step(`Checking scene ${stepNumber(ctx.draft, id)}`);
     const built = await buildScene(c, d.source, join(ctx.folder, "build"));
+    // A stale beat is built again here as it would be at the render.
+    if (d.stale) takeBuild(ctx, id, built);
     if (!built.ok || !built.scene) return fail(`${id} no longer builds:\n- ${built.problems.join("\n- ")}`);
     d.open = built.warnings;
     d.serious = built.serious;
@@ -761,10 +841,10 @@ function aboutCut(ctx: ToolContext, cut: Cut): string {
 const render: Tool = {
   name: "render",
   description:
-    "Make the real video, as the person will get it: the voice for every beat (spoken again where it changed), every scene built on its real word times, the music and effects, captions and the end card, mixed and rendered to the mp4. When it finishes within about 80 seconds, the answer carries phone-size frames of the cut and the top viewer-report findings; if it takes longer, it continues in the background while you keep working and watch or viewer_report waits for it. A beat that no longer builds on the real times is named with its problems, and no video is made.",
+    "Make the real video, as the person will get it: the voice for every beat (spoken again where it changed), every scene built on its real word times (a beat left out of date by a change to an earlier beat or to the style is built again here by itself, with nothing to send), the music and effects, captions and the end card, mixed and rendered to the mp4. When it finishes within about 80 seconds, the answer carries phone-size frames of the cut and the top viewer-report findings; if it takes longer, it continues in the background while you keep working and watch or viewer_report waits for it. A beat that no longer builds on the real times is named with its problems, and no video is made.",
   inputSchema: { type: "object", properties: {} },
   async run(_input, ctx) {
-    const why = unfinished(ctx.draft);
+    const why = await notReady(ctx);
     if (why.length) return fail(`Not yet:\n- ${why.join("\n- ")}`);
     if (ctx.draft.voiceDown) return fail(voiceOut(ctx));
     const running = renders.get(ctx.folder);
@@ -1032,7 +1112,7 @@ const finish: Tool = {
   inputSchema: { type: "object", properties: { note: { type: "string", description: "Anything the person should know, in one or two sentences." } } },
   async run(input, ctx) {
     // What Open Sourcebook would hold against the video at the end is said here, while the agent can still fix it.
-    const why = [...unfinished(ctx.draft), ...(ctx.draft.script && !ctx.draft.script.idea.trim() ? ["the video has no idea yet: say in a sentence what the viewer understands by the end, with about_video (idea)."] : [])];
+    const why = [...(await notReady(ctx)), ...(ctx.draft.script && !ctx.draft.script.idea.trim() ? ["the video has no idea yet: say in a sentence what the viewer understands by the end, with about_video (idea)."] : [])];
     if (why.length) return fail(`Not yet:\n- ${why.join("\n- ")}`);
     await settled(ctx.folder, 75_000);
     // Once a video, and only when Open Sourcebook's own record shows a step skipped: the facts, phone frames and findings if a cut exists, and the video not yet handed over.
@@ -1177,13 +1257,15 @@ async function reviewSheets(ctx: ToolContext, ids: string[]): Promise<string[]> 
   return sheets;
 }
 
-/** Why the writing cannot end yet: a scene with no source, or one the engine cannot build. Empty when it can. */
+/** Why the writing cannot end yet: a scene with no source, or one the engine cannot build. Empty when it can. A stale
+ * scene is not held against it: its source is as written, and the engine builds it again itself (`rebuildStale`, and
+ * the final build before the video is made). */
 export function unfinished(draft: Draft): string[] {
   if (!draft.script?.scenes.length) return ["there is no beat yet (write_beat)."];
   return draft.script.scenes.flatMap((s) => {
     const d = draft.scenes[s.id];
     if (!d?.source) return [`${s.id} has no picture (write_beat with source).`];
-    if (!d.built) return [`${s.id}'s picture does not build (write_beat).`];
+    if (!d.built && !d.stale) return [`${s.id}'s picture does not build (write_beat).`];
     return [];
   });
 }
@@ -1201,7 +1283,22 @@ const planScenes: Tool = {
   },
 };
 
-export const TOOLS: Tool[] = [planScenes, readPassages, readSkillTool, aboutVideo, writeBeat, look, render, watch, viewerReport, sound, finish, ...SHELF_TOOLS];
+export const TOOLS: Tool[] = [planScenes, ...PLAN_TOOLS, readPassages, readSkillTool, aboutVideo, writeBeat, look, render, watch, viewerReport, sound, finish, ...SHELF_TOOLS];
+
+/** The video tools offered now: with `teachingPlan` on, plan_video and plan_scene take the place of plan_scenes. */
+export const videoTools = (): Tool[] => {
+  const planning = teachingPlanOn();
+  return TOOLS.filter((t) => (planning ? t !== planScenes : !PLAN_TOOLS.includes(t)));
+};
+
+/**
+ * Whether a call just answered pauses the video for the person's approval: plan_scenes once its list is saved; with
+ * `teachingPlan` on, plan_video or plan_scene once every scene has its plan, which is then the text they approve.
+ */
+export function pausesForApproval(name: string, draft: Draft, request: VideoRequest): boolean {
+  if (name === "plan_scenes") return !!draft.sceneList;
+  return PLAN_TOOLS.some((t) => t.name === name) && teachingPlanOn() && !!request.approveScenes && !draft.sceneListApproved && !!draft.sceneList && allPlanned(draft);
+}
 
 /** The video tools, then the toolbox's tools this computer can run. */
 /**
@@ -1210,14 +1307,15 @@ export const TOOLS: Tool[] = [planScenes, readPassages, readSkillTool, aboutVide
  * one way in, and it opens far more than text.
  */
 export const listing = (toolbox?: PictureToolbox, folder = false) =>
-  [...TOOLS, ...boxTools(toolbox)].filter((t) => !(folder && FOLDER_READS_ITSELF.includes(t.name))).map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema }));
+  [...videoTools(), ...boxTools(toolbox)].filter((t) => !(folder && FOLDER_READS_ITSELF.includes(t.name))).map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema }));
 
 /** Tools an agent with the job folder open does without: its own reader opens the person's files, PDFs included. */
 export const FOLDER_READS_ITSELF = ["read_passages", "read_pdf"];
 
 export async function callTool(name: string, input: unknown, ctx: ToolContext): Promise<ToolAnswer> {
-  if (["write_beat", "render", "finish"].includes(name) && ctx.request.approveScenes && !ctx.draft.sceneListApproved) return fail("The person asked to approve the scene list before drawing. Send it with plan_scenes first, then wait for their approval.");
-  const tool = TOOLS.find((t) => t.name === name) ?? boxTools(ctx.toolbox).find((t) => t.name === name) ?? (BOX_TOOLS.some((t) => t.name === name) ? { run: async () => fail(`${name} can't run on this computer now.`) } : undefined);
+  if (["write_beat", "render", "finish"].includes(name) && ctx.request.approveScenes && !ctx.draft.sceneListApproved)
+    return fail(teachingPlanOn() ? "The person asked to approve the plan before drawing. Plan the video with plan_video and each scene with plan_scene, then wait for their approval." : "The person asked to approve the scene list before drawing. Send it with plan_scenes first, then wait for their approval.");
+  const tool = videoTools().find((t) => t.name === name) ?? boxTools(ctx.toolbox).find((t) => t.name === name) ?? (BOX_TOOLS.some((t) => t.name === name) ? { run: async () => fail(`${name} can't run on this computer now.`) } : undefined);
   if (!tool) return fail(`There is no tool "${name}".`);
   ctx.draft.toolCalls += 1;
   const args = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
@@ -1235,6 +1333,16 @@ export async function callTool(name: string, input: unknown, ctx: ToolContext): 
   // The record of how the video is made, from the call as Open Sourcebook answered it: the beat a write_beat changed, added or removed.
   const named = typeof args.beat === "string" && args.beat.trim() ? args.beat.trim() : undefined;
   const beat = named ?? [...ids(ctx.draft)].find((id) => !before.has(id));
+  // A taken beat ends with its scene's plan and the next one's (src/teaching-plan.ts).
+  if (name === "write_beat" && !answer.isError && beat && args.remove !== true) {
+    const plans = plansBeside(ctx.draft, beat);
+    if (plans.length) answer = { ...answer, text: [answer.text, "", ...plans].join("\n") };
+  }
+  // The first taken about_video ends with the style's example video plans, once (src/teaching-plan.ts).
+  if (name === "about_video" && !answer.isError) {
+    const plans = videoPlansAfterAbout(ctx.draft, styleOf(ctx));
+    if (plans.length) answer = { ...answer, text: [answer.text, ...plans.flatMap((p) => ["", p])].join("\n") };
+  }
   noteCall((ctx.draft.made ??= emptyMaking()), name, args, answer, beat);
   ctx.save();
   return answer;

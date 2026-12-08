@@ -10,4 +10,4 @@ When the words claim something happens by rule (energy trades between height and
 - **Readable on a phone.** One clear idea, big shapes, strong contrast, very few words; the important thing in `accent`. Fill most of the box (`w=` near the frame's width, `h=` tall on a tall frame).
 - **Fast.** It runs once per build, in a sealed box with a time limit; precompute the steps in a loop and write keyframes (`key`, `anim`) rather than thousands of parts.
 
-The pattern, in the language: compute every frame's state in a loop from the rule, then key what you draw from that state. The cookbook's cooling (`references/examples/cooling.md`) is a whole scene that does this.
+The pattern, in the language: compute every frame's state in a loop from the rule, then key what you draw from that state. A cup of tea cooling is the plain case: each frame's temperature is worked out from the last one and the room's, and the curve and the thermometer are both keyed from that one list.

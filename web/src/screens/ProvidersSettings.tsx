@@ -5,6 +5,7 @@ import type { Provider, ProviderPatch, Providers } from "../api/types";
 import { CopyButton } from "../design/Buttons";
 import { Icon } from "../design/Icon";
 import { ProviderMark } from "../design/ProviderMark";
+import { AgentAccess } from "./AgentAccess";
 import { Switch } from "../design/ui";
 import { aToZ } from "../make/makerKey";
 import { said, tone } from "../project/providers";
@@ -224,6 +225,7 @@ function Setup({ provider: p, checking, onCheck }: { provider: Provider; checkin
 
 function ProviderDetail({ provider: p, chatPick, checking, onChange, onCheck }: { provider: Provider; chatPick: boolean; checking: boolean; onChange: (patch: ProviderPatch) => Promise<void>; onCheck: () => void }) {
   const [filter, setFilter] = useState("");
+  const [saving, setSaving] = useState(false);
   const q = filter.trim().toLowerCase();
   const models = p.models.filter((m) => !q || `${m.label} ${m.id}`.toLowerCase().includes(q));
   const hidden = p.models.filter((m) => !m.shown).map((m) => m.id);
@@ -260,6 +262,20 @@ function ProviderDetail({ provider: p, chatPick, checking, onChange, onCheck }: 
         )}
       </div>
       <Setup provider={p} checking={checking} onCheck={onCheck} />
+
+      {(p.held || p.openSwitch) && (
+        <section className="pv-sec" aria-label={t("agentAccess.title")}>
+          <h4>{t("agentAccess.title")}</h4>
+          <AgentAccess
+            provider={p}
+            busy={saving}
+            onChange={(open) => {
+              setSaving(true);
+              void onChange({ open }).finally(() => setSaving(false));
+            }}
+          />
+        </section>
+      )}
 
       <section className="pv-sec" aria-label={t("providersSettings.models")}>
         <div className="pv-sech">

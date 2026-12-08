@@ -28,6 +28,18 @@ The first-time setup has a Providers step. It shows which agents are on your com
 
 If you have several agents ready, Open Sourcebook asks which one to use rather than picking for you.
 
+## Full access, and the lock around it
+
+When your agent makes a video, it works in that video's own folder with its own commands, files and web, and reads your sources beside it. Where something can hold it to that folder, it does, and you have nothing to set:
+
+| Your computer | Runs inside a lock | No lock there |
+|---|---|---|
+| Mac | Claude Code, Codex, Antigravity, Cursor, GitHub Copilot, Gemini CLI, Qwen Code (their own lock); OpenCode and an API key (Open Sourcebook's lock) | Mistral Vibe |
+| Linux | Claude Code, Codex, Antigravity, Cursor, GitHub Copilot | OpenCode, an API key, Gemini CLI, Qwen Code, Mistral Vibe |
+| Windows | Codex, GitHub Copilot | every other agent |
+
+An agent with no lock on your computer gets a **Full access** switch, in setup when you connect it and in Settings › Providers. It is off until you turn it on. While it is off, the agent works with less: no commands, and, for most, no web and no way to open your original sources (the PDF and its pictures); Open Sourcebook's tools, the skills and pictures still work. On, it gets everything the others get, with nothing holding it to the folder: it can run commands anywhere on your computer as you, the same as when you use that agent yourself, but with nobody approving each command. Settings › Providers shows "Runs inside its own lock" for an agent that has one.
+
 ## Who makes what
 
 Settings › What makes what is a table with a row for the chat and for each thing Open Sourcebook makes. For each one you choose the agent, the model and how hard it works (its effort), and for videos who reviews the cut. It also shows how long each usually takes on your computer, once you have made one.

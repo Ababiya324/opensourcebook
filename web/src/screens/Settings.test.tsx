@@ -163,6 +163,27 @@ test("a ready provider says how it answers when its adapter says, else that it i
   expect(section).not.toHaveTextContent("Signed in on your computer");
 });
 
+test("full access: a switch, off and recommended, for an agent nothing holds, that saves; one quiet line for a held one", async () => {
+  const vibe = { ...pi, id: "vibe", label: "Mistral Vibe", added: true, state: "ready", headline: "Ready", openSwitch: { on: false, limits: ["commands", "web", "sources"], keeps: ["tools", "folder"] } };
+  const { calls } = renderApp("/settings?provider=vibe", {
+    "GET /v1/providers": listed({ ...claude, held: "own" }, vibe),
+    "PATCH /v1/providers/:id": () => listed({ ...claude, held: "own" }, { ...vibe, openSwitch: { ...vibe.openSwitch, on: true } }),
+  });
+  const section = await screen.findByRole("region", { name: "Providers" });
+  const access = await within(section).findByRole("region", { name: "Access" });
+  expect(access).toHaveTextContent("Full accessRecommended");
+  expect(access).toHaveTextContent("No commands.No web.It can't open the original sources, such as the PDF and its pictures.");
+  expect(access).toHaveTextContent("What still works: Open Sourcebook's tools, its own folder.");
+  await userEvent.click(within(access).getByRole("switch", { name: "Full access for Mistral Vibe" }));
+  expect(calls.filter((c) => c.method === "PATCH").at(-1)).toMatchObject({ path: "/v1/providers/vibe", body: { open: true } });
+  expect(await within(section).findByRole("switch", { name: "Full access for Mistral Vibe" })).toHaveAttribute("aria-checked", "true");
+
+  await userEvent.click(within(section).getByRole("button", { name: /Claude Code/ }));
+  const held = await within(section).findByRole("region", { name: "Access" });
+  expect(held).toHaveTextContent("Runs inside its own lock.");
+  expect(within(held).queryByRole("switch")).not.toBeInTheDocument();
+});
+
 test("adds a provider in two steps, with how to connect one that isn't installed, and removes one", async () => {
   const { calls } = renderApp(atProviders, {
     "GET /v1/providers": listed(claude, codex, pi),

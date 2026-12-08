@@ -136,6 +136,8 @@ export const CLAUDE_LOCK_PLATFORMS: readonly NodeJS.Platform[] = ["darwin", "lin
 
 export const CLAUDE_OWN = "Works in each piece of work's own folder with its own shell, files and web, on your own Claude login, held to that folder by Claude Code's own sandbox.";
 
+export const CLAUDE_OPEN = "Works in each piece of work's own folder with its own shell, files and web, on your own Claude login, with nothing holding it to that folder: you turned this on.";
+
 export const NO_CLAUDE_KEY = "Its shell and the web in a workspace need an Anthropic API key in Open Sourcebook's connector settings (OPENSOURCEBOOK_ANTHROPIC_API_KEY); without one it works there with its file tools only.";
 export const CLAUDE_ON_KEY = "Answers with the Anthropic API key in Open Sourcebook's connector settings, billed to that key, as Claude Code is not signed in.";
 export const CLAUDE_FILES = "Works in each piece of work's own folder with its file tools only (read, write, search), on your own Claude login: no shell or web of its own. An Anthropic API key in Open Sourcebook's connector settings adds those, in the box.";
@@ -159,6 +161,8 @@ export function claudeAdapter(options: ClaudeOptions = {}): AgentAdapter {
     filesOnly: { note: CLAUDE_FILES, reads: true },
     // Its own sandbox where it has one: its shell, files and web on the person's own login, no key and no box.
     ...(CLAUDE_LOCK_PLATFORMS.includes(options.platform ?? process.platform) ? { ownLock: { note: CLAUDE_OWN } } : {}),
+    // Where it has no sandbox (Windows), everything only when the person turns it on, with nothing holding it.
+    open: { note: CLAUDE_OPEN },
     boxing: {
       note: CLAUDE_FULL,
       unready: () => (options.apiKey ? undefined : NO_CLAUDE_KEY),
@@ -391,15 +395,15 @@ export function claudeArgs(spec: TurnSpec, promptFile?: string, keepSession = fa
     "stream-json",
     "--verbose",
     // Its own tools: all of them in a full workspace (inside the box), its file tools confined to the folder in a
-    // files-only one, none otherwise.
-    ...(access === "full" && spec.workspace?.own ? ["--settings", JSON.stringify(claudeOwnSettings(reach).settings)] : access === "full" ? (reach ? ["--settings", JSON.stringify(claudeReach(reach).settings)] : []) : access === "files" ? ["--restricted", "--tools", FILE_TOOLS.join(","), "--settings", JSON.stringify(claudeReach(reach, FILES_SETTINGS).settings)] : ["--tools", ""]),
+    // files-only one, none otherwise. Open (the person's switch): all of them, no sandbox and no rules of the turn's.
+    ...(access === "open" ? [] : access === "full" && spec.workspace?.own ? ["--settings", JSON.stringify(claudeOwnSettings(reach).settings)] : access === "full" ? (reach ? ["--settings", JSON.stringify(claudeReach(reach).settings)] : []) : access === "files" ? ["--restricted", "--tools", FILE_TOOLS.join(","), "--settings", JSON.stringify(claudeReach(reach, FILES_SETTINGS).settings)] : ["--tools", ""]),
     // The folders of what it may read beside its own (`claudeReach`, which keeps them read only).
     ...(access && reach ? claudeReach(reach).dirs.flatMap((dir) => ["--add-dir", dir]) : []),
     "--strict-mcp-config",
     "--mcp-config",
     JSON.stringify(mcp),
     "--allowedTools",
-    [`mcp__${spec.mcp.name}`, ...(access === "full" ? WORKSPACE_TOOLS : access === "files" ? FILE_TOOLS : [])].join(","),
+    [`mcp__${spec.mcp.name}`, ...(access === "full" || access === "open" ? WORKSPACE_TOOLS : access === "files" ? FILE_TOOLS : [])].join(","),
     "--permission-mode",
     "dontAsk",
     "--setting-sources",

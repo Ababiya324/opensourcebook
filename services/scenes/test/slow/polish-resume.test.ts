@@ -18,6 +18,7 @@ import { createScenesServer } from "../../src/server.ts";
 import { allStyles, listStyles } from "../../src/styles.ts";
 import { voiceFromEnv } from "../../src/voice.ts";
 import { passages, script, seen, sources } from "../fixtures/scenes.ts";
+import { PLAN_CALLS } from "../fixtures/opened.ts";
 
 useChrome();
 const TOKEN = "scenes-token-0123456789";
@@ -138,6 +139,7 @@ async function maker(call: Call): Promise<void> {
   await call("read_passages", { ids: ["p1"] });
   await call("about_video", { title: script.title, idea: script.idea, style: "flat" });
   await call("read_skill", { skill: "make-a-video", file: "references/design-from-idea.md" });
+  for (const [name, args] of PLAN_CALLS) await call(name, args);
   for (const [i, id] of (["s1", "s2"] as const).entries()) {
     const built = await call("write_beat", { ...script.scenes[i], source: sources[id] });
     if (built.isError) throw new Error(built.text);

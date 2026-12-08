@@ -2,10 +2,12 @@
  * Starts the connector on this computer (README). Settings come from the
  * environment; the token is the one the engine's CHAT_AGENT_TOKEN holds.
  */
+import { homedir } from "node:os";
 import { delimiter, isAbsolute, join } from "node:path";
 import { agentBins, createDefaultAgents } from "./agents/registry.ts";
 import { boxForPlatform } from "./box.ts";
 import { carryOldSettings, defaultUsageLog } from "./names.ts";
+import { OpenSwitches, openSwitchFile } from "./open-switch.ts";
 import { createConnector } from "./server.ts";
 import { turnModel, workspaceAccess } from "./turns.ts";
 
@@ -60,13 +62,16 @@ const effort = process.env.OPENSOURCEBOOK_AGENT_EFFORT?.trim() || undefined;
 // OPENSOURCEBOOK_AGENT_WORKSPACE=off keeps every agent's own tools off everywhere.
 const off = process.env.OPENSOURCEBOOK_AGENT_WORKSPACE?.trim() === "off";
 const box = off ? undefined : boxForPlatform();
-const offer = agent ? workspaceAccess(agents.get(agent)!, box, off) : undefined;
+// The person's switch for each agent nothing can hold here, kept in the connector's own folder (never an agent's settings).
+const switches = new OpenSwitches(openSwitchFile(homedir()));
+const offer = agent ? workspaceAccess(agents.get(agent)!, box, off, switches.isOn(agent)) : undefined;
 const rawUsageLog = process.env.OPENSOURCEBOOK_USAGE_LOG?.trim();
 const usageLog = rawUsageLog && /^(off|none|0)$/i.test(rawUsageLog)
   ? undefined
   : rawUsageLog || defaultUsageLog(join(import.meta.dirname, "..", "..", ".."));
 const { server } = createConnector({
   token,
+  switches,
   ...(scenesToken ? { scenes: { token: scenesToken, roots: scenesRoots } } : {}),
   ...(box ? { box } : {}),
   ...(off ? { noWorkspaces: true } : {}),
@@ -78,7 +83,7 @@ const { server } = createConnector({
 server.listen(port, "127.0.0.1", () => {
   const own = !agent || !offer
     ? `${agents.list().length} agents, none of its own (each turn names one)`
-    : `${agent}${chatModel ? ` (${chatModel} in chat)` : " (its own default model)"}${effort ? `, effort ${effort}` : ""}${!offer.access ? ", no workspaces" : offer.own ? ", workspaces with its own tools, held by its own lock" : offer.access === "full" ? ", workspaces with its own tools, boxed" : `, workspaces with its file tools only${box ? ", boxed" : ""}`}`;
+    : `${agent}${chatModel ? ` (${chatModel} in chat)` : " (its own default model)"}${effort ? `, effort ${effort}` : ""}${!offer.access ? ", no workspaces" : offer.access === "open" ? ", workspaces with its own tools, open by your switch" : offer.own ? ", workspaces with its own tools, held by its own lock" : offer.access === "full" ? ", workspaces with its own tools, boxed" : `, workspaces with its file tools only${box ? ", boxed" : ""}`}`;
   console.log(`Open Sourcebook agent connector on http://127.0.0.1:${port}: ${own}. This computer only.`);
 });
 // Why it ends is written to its log (the launcher keeps it), so a connector that went away explains itself. A stray

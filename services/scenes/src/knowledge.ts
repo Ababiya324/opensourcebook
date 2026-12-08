@@ -80,6 +80,25 @@ export const firstPartOf = (guide: string): string => {
 
 const frontMatterOff = (text: string) => text.replace(/^---\n[\s\S]*?\n---\n+/, "");
 
+/** A page without the numbered step that opens with this bold head, the steps after it numbered on from its number. */
+export function withoutStep(text: string, head: string): string {
+  const lines = text.split("\n");
+  const at = lines.findIndex((l) => /^\d+\. /.test(l) && l.slice(l.indexOf(" ") + 1).startsWith(`**${head}**`));
+  if (at < 0) return text;
+  lines.splice(at, 1);
+  for (let i = at; i < lines.length && /^\d+\. /.test(lines[i]!); i++) lines[i] = lines[i]!.replace(/^\d+/, (n) => String(Number(n) - 1));
+  return lines.join("\n");
+}
+
+/** The make-a-video page's step on planning with plan_video and plan_scene, by its head. */
+export const PLAN_STEP = "Plan how it teaches, then each scene";
+/** The teaching page's pointer to the planning page, which is written for plan_video and plan_scene. */
+export const PLANNING_POINTER = "- `references/planning.md`:";
+
+/** The given pages as the `teachingPlan` switch has them: off, without the planning step and pointer, whose tools are not offered then. */
+const withPlanning = (text: string, k: Pick<Knowledge, "features" | "env">): string =>
+  featureEnabled("teachingPlan", k.features, k.env) ? text : withoutStep(text, PLAN_STEP).split("\n").filter((l) => !l.startsWith(PLANNING_POINTER)).join("\n");
+
 /** A page's `## Heading` section, from its heading to the next of the same level, replaced by `by` (empty drops it). */
 export function replaceSection(text: string, heading: string, by: string): string {
   const at = text.indexOf(`\n## ${heading}\n`);
@@ -129,7 +148,7 @@ const opening = (path: string) => {
 /** The pages given whole, put together for the system prompt, in order, and the pointers to the files left to open. */
 export function knowledgeText(video: ForVideo, k: Knowledge, pieces: LibraryEntry[] = shelf()): string {
   const ideaDesign = featureEnabled("ideaDesign", k.features, k.env);
-  const making = replaceSection(withLookStep(page("make-a-video/SKILL.md", video), k.features, k.env), "What Open Sourcebook needs from a video", "## What Open Sourcebook needs from a video\n\nAs under What Open Sourcebook needs at the top of these instructions.");
+  const making = replaceSection(withPlanning(withLookStep(page("make-a-video/SKILL.md", video), k.features, k.env), k), "What Open Sourcebook needs from a video", "## What Open Sourcebook needs from a video\n\nAs under What Open Sourcebook needs at the top of these instructions.");
   const [teaching] = GIVEN.explaining;
   const taught = OPENED.explaining;
   const [language] = OPENED.reference;
@@ -184,7 +203,7 @@ export function knowledgeText(video: ForVideo, k: Knowledge, pieces: LibraryEntr
     "",
     `How to explain so a person follows is the teaching skill, given whole here. Its references stay files to open, each when a beat needs it: ${taught.map(opening).join("; ")}.`,
     "",
-    given(teaching, page(teaching, video)),
+    given(teaching, withPlanning(page(teaching, video), k)),
     "",
     "## Reference: the scene language",
     "",

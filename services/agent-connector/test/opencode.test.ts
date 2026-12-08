@@ -8,7 +8,8 @@ import { tmpdir } from "node:os";
 import { test } from "node:test";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { classifyOpenCode, fileReference, linksOut, modelName, OPENCODE_EFFORTS, OPENCODE_FILES, OPENCODE_NOTE, openCodeAdapter, openCodeArgs, openCodeConfig, openCodeEnv, readOpenCodeLine, readOpenCodeModels, variantUnavailable } from "../src/agents/opencode.ts";
+import { classifyOpenCode, fileReference, freePort, FULL_ACTIONS, linksOut, lockedCommand, modelName, OPENCODE_EFFORTS, OPENCODE_FILES, OPENCODE_NOTE, OPENCODE_OWN, openCodeAdapter, openCodeArgs, openCodeBoxSpec, openCodeConfig, openCodeEnv, openCodePaths, readOpenCodeLine, readOpenCodeModels, variantUnavailable } from "../src/agents/opencode.ts";
+import { boxForPlatform, type Box, type BoxSpec } from "../src/box.ts";
 import { fakeCli } from "./fake-cli.ts";
 
 const base = { turnId: "t1", systemPrompt: "You are Open Sourcebook's chat.", prompt: "hi", cwd: "/tmp/opensourcebook-agent-x", mcp: { name: "opensourcebook", url: "http://127.0.0.1:8650/mcp/t1", headers: { Authorization: "Bearer s3cret" } } };
@@ -225,7 +226,9 @@ test("its JSON events: tokens over every step, the last words, an error and why"
 
 test("a files-only folder: its file tools allowed, every path outside the folder and every other tool of its own refused", () => {
   const work = "/Users/ann/opensourcebook/.data/v1/work";
-  const rules = (openCodeConfig({ ...base, cwd: work, workspace: { access: "files", connectorPort: 8650 } }, "/tmp/x/opensourcebook.md") as any).agents.opensourcebook.permissions;
+  const config = openCodeConfig({ ...base, cwd: work, workspace: { access: "files", connectorPort: 8650 } }, "/tmp/x/opensourcebook.md", { XDG_DATA_HOME: "/Users/ann/.local/share" }) as any;
+  const rules = config.agents.opensourcebook.permissions;
+  const kept = join("/Users/ann/.local/share", "opencode", "tool-output");
   // The last rule that matches wins.
   assert.deepEqual(rules, [
     { action: "*", resource: "*", effect: "deny" },
@@ -237,10 +240,123 @@ test("a files-only folder: its file tools allowed, every path outside the folder
     { action: "external_directory", resource: "*", effect: "deny" },
     { action: "external_directory", resource: work, effect: "allow" },
     { action: "external_directory", resource: `${work}/*`, effect: "allow" },
+    // Where it keeps a long tool answer whole, to read the rest of it, never to change.
+    { action: "external_directory", resource: kept, effect: "allow" },
+    { action: "external_directory", resource: `${kept}/*`, effect: "allow" },
+    { action: "edit", resource: `${kept}/*`, effect: "deny" },
+    { action: "edit", resource: `${work}/*`, effect: "allow" },
   ]);
+  assert.equal(config.websearch, false);
   assert.ok(!rules.some((r: { action: string; effect: string }) => /shell|webfetch|websearch|subagent/.test(r.action) && r.effect === "allow"));
   assert.equal((openCodeConfig(base, "/tmp/x/opensourcebook.md") as any).agents.opensourcebook.permissions.length, 2, "no file tools without a folder");
   assert.equal(openCodeAdapter().filesOnly?.note, OPENCODE_FILES);
+});
+
+/** A box that runs the program as it is and keeps what it was asked to hold. */
+function openBox(): Box & { specs: BoxSpec[] } {
+  const specs: BoxSpec[] = [];
+  return { kind: "seatbelt", specs, wrap: (bin, args, spec) => (specs.push(spec), { bin, args }) };
+}
+
+test("its shell, files and web only where a sandbox holds all of OpenCode: offered with one, files only without, and never started without", async () => {
+  assert.equal(openCodeAdapter({ box: openBox() }).ownLock?.note, OPENCODE_OWN);
+  assert.equal(openCodeAdapter({ box: null }).ownLock, undefined);
+  assert.equal(!!openCodeAdapter().ownLock, !!boxForPlatform(), "this computer's own sandbox by default");
+  const end = await openCodeAdapter({ bin: "/nonexistent/opencode", box: null }).run({ ...base, cwd: tmpdir(), workspace: { access: "full", own: true, connectorPort: 8650 } }).done;
+  assert.equal(end.ok, false);
+  assert.match(end.detail!, /sandbox/);
+  // Nor inside the connector's box for an API key, which is not this adapter's way.
+  assert.equal((await openCodeAdapter({ bin: "/nonexistent/opencode", box: openBox() }).run({ ...base, cwd: tmpdir(), workspace: { access: "full", connectorPort: 8650 } }).done).ok, false);
+});
+
+test("a full folder's rules: its files, shell and web allowed, sub-agents not, and no path outside the folder but what is named beside it, its temporary folder and its long answers", () => {
+  const job = "/Users/ann/opensourcebook/.data/v1";
+  const work = `${job}/work`;
+  const reach = { write: [work], folders: [`${job}/sources`], files: [`${job}/README.md`, "/Users/ann/Papers/a.pdf"] };
+  const config = openCodeConfig({ ...base, cwd: work, workspace: { access: "full", own: true, connectorPort: 8650, reach } }, "/tmp/x/opensourcebook.md", { XDG_DATA_HOME: "/Users/ann/.local/share" }, "/private/tmp/t1") as any;
+  const rules: Array<{ action: string; resource: string; effect: string }> = config.agents.opensourcebook.permissions;
+  assert.deepEqual(FULL_ACTIONS, ["read", "edit", "glob", "grep", "shell", "webfetch", "websearch"]);
+  for (const action of FULL_ACTIONS) assert.ok(rules.some((r) => r.action === action && r.resource === "*" && r.effect === "allow"), action);
+  assert.ok(!rules.some((r) => /subagent|skill|question/.test(r.action)), "refused by the first rule");
+  assert.ok(!("websearch" in config), "its web search is left on");
+  // The last rule that matches wins: every path outside refused, then these opened.
+  const outside = rules.filter((r) => r.action === "external_directory");
+  assert.deepEqual(outside[0], { action: "external_directory", resource: "*", effect: "deny" });
+  const kept = join("/Users/ann/.local/share", "opencode", "tool-output");
+  // A single file can't be named to its rules, so the folder that holds it is, and the sandbox opens the file alone.
+  const opened = [work, kept, "/private/tmp/t1", `${job}/sources`, job, "/Users/ann/Papers"];
+  assert.deepEqual(outside.slice(1).map((r) => r.resource), opened.flatMap((path) => [path, `${path}/*`]));
+  assert.ok(outside.slice(1).every((r) => r.effect === "allow"));
+  // Nothing beside the folder is edited, the folder itself is, though it sits inside one of them.
+  const edits = rules.filter((r) => r.action === "edit").slice(1);
+  assert.deepEqual(edits.slice(0, -1), [kept, `${job}/sources`, job, "/Users/ann/Papers"].map((folder) => ({ action: "edit", resource: `${folder}/*`, effect: "deny" })));
+  assert.deepEqual(edits.at(-1), { action: "edit", resource: `${work}/*`, effect: "allow" });
+});
+
+test("the sandbox around a full folder: writes in the folder, its temporary folder and OpenCode's own files, reads of its settings and what is named beside it, one more port", () => {
+  const home = "/Users/ann";
+  assert.deepEqual(openCodePaths({}, home), { config: join(home, ".config", "opencode"), data: join(home, ".local", "share", "opencode"), cache: join(home, ".cache", "opencode"), state: join(home, ".local", "state", "opencode"), toolOutput: join(home, ".local", "share", "opencode", "tool-output") });
+  // A key's turns keep OpenCode's files in a folder of Open Sourcebook's own.
+  assert.equal(openCodePaths({ XDG_DATA_HOME: "/k/home/data", XDG_CONFIG_HOME: "/k/home/config" }, home).toolOutput, join("/k/home/data", "opencode", "tool-output"));
+  assert.equal(openCodePaths({ XDG_CONFIG_HOME: "/k/home/config" }, home).config, join("/k/home/config", "opencode"));
+  const work = `${home}/opensourcebook/.data/v1/work`;
+  const reach = { write: [work], folders: [`${home}/opensourcebook/.data/v1/sources`], files: [`${home}/Papers/a.pdf`] };
+  const spec = openCodeBoxSpec("/opt/homebrew/bin/opencode", { ...base, cwd: work, images: [{ path: "/private/var/folders/x/image-1.png", mediaType: "image/png" }], workspace: { access: "full", own: true, connectorPort: 8650, reach } }, "/private/tmp/t1", { PATH: "/usr/bin" }, home, ["/k/opencode"]);
+  assert.equal(spec.workspace, work);
+  assert.equal(spec.tmp, "/private/tmp/t1");
+  assert.equal(spec.connectorPort, 8650);
+  assert.deepEqual(spec.write, [join(home, ".local", "share", "opencode"), join(home, ".cache", "opencode"), join(home, ".local", "state", "opencode")]);
+  for (const path of [join(home, ".config", "opencode"), ...reach.folders, ...reach.files, "/private/var/folders/x/image-1.png", "/k/opencode"]) assert.ok(spec.read.includes(path), path);
+  assert.equal(spec.own, undefined, "the keychains stay shut");
+  assert.ok(![...spec.read, ...spec.write].some((path) => path === home || path === join(home, ".config") || path === join(home, ".local")), "never the home folder or a whole settings folder");
+  // The box's own rules, then the one port of OpenCode's own server for the turn.
+  const box: Box = { kind: "seatbelt", wrap: (bin, args) => ({ bin: "/usr/bin/sandbox-exec", args: ["-p", "(version 1)", bin, ...args] }) };
+  const command = lockedCommand(box, "opencode", ["serve"], spec, 50123);
+  assert.deepEqual([command.bin, command.args[0], ...command.args.slice(2)], ["/usr/bin/sandbox-exec", "-p", "opencode", "serve"]);
+  assert.match(command.args[1]!, /^\(version 1\)\n/);
+  assert.match(command.args[1]!, /\(allow network-outbound \(remote ip "localhost:50123"\)\)$/);
+  assert.ok(!/localhost:\*/.test(command.args[1]!), "never every port of this computer");
+});
+
+test("a turn in a full folder: a server of the turn's own with a password, then the turn against it, both in the box, the turn's folder named for both", { skip: process.platform === "win32" && "a shell script stands in for OpenCode" }, async () => {
+  const cli = fakeCli([{ args: "serve", out: "server listening on http://127.0.0.1:1\n" }, { args: "run --server", out: `${TURN.join("\n")}\n` }]);
+  const work = realpathSync(mkdtempSync(join(tmpdir(), "opensourcebook-oc-full-")));
+  const box = openBox();
+  try {
+    assert.equal(typeof (await freePort()), "number");
+    const end = await openCodeAdapter({ bin: cli.bin, box }).run({ ...base, cwd: work, model: "opencode__big-pickle", workspace: { access: "full", own: true, connectorPort: 8650 } }).done;
+    assert.equal(end.ok, true, end.detail);
+    assert.equal(end.text, "Done.");
+    const [serve, run] = cli.calls();
+    const port = /^serve --hostname 127\.0\.0\.1 --port (\d+)$/.exec(serve!)?.[1];
+    assert.ok(port, serve);
+    assert.equal(run, `run --server http://127.0.0.1:${port} --format json --agent opensourcebook --archived -m opencode/big-pickle`);
+    assert.ok(!run!.includes("--standalone"));
+    assert.equal(box.specs.length, 2, "the server and the turn, both in the box");
+    assert.ok(box.specs.every((spec) => spec.workspace === work && spec.tmp && spec.connectorPort === 8650));
+    const env = cli.env();
+    const value = (key: string) => env.find((line) => line.startsWith(`${key}=`))?.slice(key.length + 1);
+    assert.match(value("OPENCODE_PASSWORD")!, /^[0-9a-f]{64}$/);
+    assert.equal(value("PWD"), work);
+    assert.equal(value("TMPDIR"), `${box.specs[0]!.tmp}/`);
+    assert.equal(value("TMPPREFIX"), `${box.specs[0]!.tmp}/zsh`, "zsh keeps a here-document there, not in /tmp");
+    assert.deepEqual(cli.stdins().filter(Boolean), ["hi"]);
+  } finally {
+    cli.remove();
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test("a server that does not start in the sandbox ends the turn saying so", { skip: process.platform === "win32" && "a shell script stands in for OpenCode" }, async () => {
+  const cli = fakeCli([{ args: "serve", out: "", code: 3 }]);
+  try {
+    const end = await openCodeAdapter({ bin: cli.bin, box: openBox() }).run({ ...base, cwd: tmpdir(), workspace: { access: "full", own: true, connectorPort: 8650 } }).done;
+    assert.equal(end.ok, false);
+    assert.match(end.detail!, /server did not start/);
+    assert.deepEqual(cli.calls().filter((call) => call.startsWith("run")), []);
+  } finally {
+    cli.remove();
+  }
 });
 
 test("a files-only folder that holds a link leading out of it is refused at the start, as OpenCode follows links", async () => {

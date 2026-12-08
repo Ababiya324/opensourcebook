@@ -1016,6 +1016,20 @@ export interface Provider {
   makers?: Record<string, { label: string; mark: Mark }>;
   /** How hard it can be asked to think, lightest first; empty when it takes none. */
   efforts: Array<{ id: string; label: string; weight?: EffortWeight }>;
+  /** What holds it to a work folder on this computer: its own lock, or Open Sourcebook's. Then it has everything, no switch. */
+  held?: "own" | "box";
+  /** When nothing holds it here: the person's switch for full access, and what is limited and what still works while it is off. */
+  openSwitch?: OpenSwitch;
+}
+
+/** What a work turn lacks while an agent's switch is off, and what still works. */
+export type OpenLimit = "commands" | "web" | "sources" | "folder";
+export type OpenKeep = "tools" | "folder" | "skills" | "longAnswers" | "pictures";
+
+export interface OpenSwitch {
+  on: boolean;
+  limits: OpenLimit[];
+  keeps: OpenKeep[];
 }
 
 export interface ProviderModel {
@@ -1034,6 +1048,8 @@ export interface ProviderModel {
 export interface ProviderPatch {
   added?: boolean;
   enabled?: boolean;
+  /** The switch for full access of an agent nothing holds on this computer (`openSwitch`). */
+  open?: boolean;
   hiddenModels?: string[];
   favoriteModels?: string[];
 }

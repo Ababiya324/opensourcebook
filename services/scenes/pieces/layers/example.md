@@ -6,6 +6,5 @@ Narration: "Skin has three layers. The epidermis on top is thin and tough, the d
 
 ```scene
 @0
-text t "Three layers of skin" role=title
-run layers s layers="Epidermis|Dermis|Hypodermis" sizes="1,3,2.5" notes="thin, tough|nerves, vessels|fat, cushion" probe=1 w=1000 h=1300
+run layers s layers="Epidermis|Dermis|Hypodermis" sizes="1,3,2.5" notes="thin, tough|nerves, vessels|fat, cushion" probe=1 when="@0" w=1000 h=1300
 ```

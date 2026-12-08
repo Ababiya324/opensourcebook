@@ -9,6 +9,7 @@ import { bannedDefaultsPromptSection, readBannedDefaults } from "../../src/banne
 import { describeBeatFrames } from "../../src/beat-frames.ts";
 import { measureCraftVideo } from "../../src/craft-rules.ts";
 import { knowledgeText, shelfIntro } from "../../src/knowledge.ts";
+import { planOwed } from "../../src/teaching-plan.ts";
 import { toolkit } from "../../src/toolkit/cli.ts";
 import { figureKitWithAssets } from "../kits/figure.ts";
 import { parseKeywords } from "../language/keywords.ts";
@@ -50,6 +51,7 @@ const probes: Record<MotionFeature, () => boolean | Promise<boolean>> = {
   rebuiltFigures: () => { try { figureKitWithAssets().kinds!.figure!({ id: "f", kind: "figure", data: { spec: {} } }, context()); return true; } catch (e) { return !/rebuiltFigures feature is disabled/.test(String((e as Error).message)); } },
   craftRules: () => measureCraftVideo([]) !== undefined,
   beatFrames: () => { const tool = { description: "Write one beat.", inputSchema: {} }; describeBeatFrames(tool); return tool.description !== "Write one beat."; },
+  teachingPlan: () => planOwed({ scenes: {}, timings: {}, toolCalls: 0 }) !== "",
 };
 assert.deepEqual(Object.keys(probes).sort(), [...MOTION_FEATURE_NAMES].sort(), "every switch has a probe");
 

@@ -6,6 +6,5 @@ Narration: "In this sentence the girl is the subject, threw is the verb, and the
 
 ```scene
 @0
-text t "Who does what" role=title
 run sentence s text="The girl threw the red ball over the fence" marks="girl:subject|threw:verb|the red ball:object" when="@4,@8,@13" w=1000 h=1100
 ```

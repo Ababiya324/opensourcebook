@@ -122,6 +122,24 @@ export const readOf = (theme: Theme): Read => ({ ...READ, ...theme.style?.read }
 
 const quote = (t: Thing) => `"${(t.text ?? t.id).slice(0, 40)}"`;
 
+// Writing over other writing on one frame: two lines of different things whose boxes share more than a fifth of the
+// smaller one. Shapes and pictures under words are not counted, and neither are lines of one thing. `solid`: both are
+// mostly opaque, so the clash is not one fading out as the other fades in.
+export function wordsOnWords(things: Thing[]): { a: Thing; b: Thing; share: number; box: Rect; solid: boolean }[] {
+  const texts = things.filter((t) => t.kind === "text" && t.opacity >= 0.2);
+  const out: { a: Thing; b: Thing; share: number; box: Rect; solid: boolean }[] = [];
+  for (let i = 0; i < texts.length; i++) {
+    for (let j = i + 1; j < texts.length; j++) {
+      const [a, b] = [texts[i]!, texts[j]!];
+      if (a.owner === b.owner) continue;
+      const box = meet(a.box, b.box);
+      const share = area(box) / Math.max(1, Math.min(area(a.box), area(b.box)));
+      if (share > 0.2) out.push({ a, b, share, box, solid: a.opacity >= 0.75 && b.opacity >= 0.75 });
+    }
+  }
+  return out;
+}
+
 // What the compiled scene alone shows about a frame: no pixels needed. On a frame caught while things change, what is
 // fading in or out is not judged as faint, dimmed or empty; writing over writing still counts, a little less.
 // `kept`: room the layout keeps free for what comes later (keptAt), which the empty check counts as used.
@@ -137,21 +155,10 @@ export function measureLayout(things: Thing[], W: number, H: number, read: Read,
   const small = texts.filter((t) => (t.size ?? floor) < floor * 0.92);
   if (small.length) out.push({ kind: "small_text", ids: small.map((t) => t.id), severity: small.some((t) => t.size! < floor * 0.7) ? 3 : 2, note: `below this style's smallest readable size (${Math.round(floor)} px on a ${W} px frame): ${small.slice(0, 5).map((t) => `${quote(t)} at ${Math.round(t.size!)} px`).join(", ")}` });
 
-  const clash: string[] = [];
-  const ids = new Set<string>();
-  let solid = false;
-  for (let i = 0; i < texts.length; i++) {
-    for (let j = i + 1; j < texts.length; j++) {
-      const [a, b] = [texts[i]!, texts[j]!];
-      if (a.owner === b.owner) continue;
-      const share = area(meet(a.box, b.box)) / Math.max(1, Math.min(area(a.box), area(b.box)));
-      if (share > 0.2) {
-        if (a.opacity >= 0.75 && b.opacity >= 0.75) solid = true;
-        clash.push(`${quote(a)} and ${quote(b)} (${Math.round(share * 100)}% of the smaller)`);
-        ids.add(a.id).add(b.id);
-      }
-    }
-  }
+  const clashes = wordsOnWords(things);
+  const clash = clashes.map((c) => `${quote(c.a)} and ${quote(c.b)} (${Math.round(c.share * 100)}% of the smaller)`);
+  const ids = new Set(clashes.flatMap((c) => [c.a.id, c.b.id]));
+  const solid = clashes.some((c) => c.solid);
   if (clash.length) out.push({ kind: "overlap", ids: [...ids], severity: solid || !changing ? 3 : 2, note: `writing on top of writing: ${clash.slice(0, 4).join("; ")}` });
 
   // A picture with an opaque shape painted over most of it does not show.

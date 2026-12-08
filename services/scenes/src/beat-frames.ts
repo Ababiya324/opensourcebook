@@ -4,8 +4,9 @@
  * When write_beat takes a beat whose picture builds, its answer carries phone-size stills of that beat at its own
  * moments: how it opens, each moment something new appears or changes noticeably on screen, and how it ends (two to
  * six, read from the beat, never an even spread). Beside each: its time, the words said then, and one line of what the
- * engine measured in that frame. Then one question: does each frame show what is said, does it look good, does it
- * follow from the beat before.
+ * engine measured in that frame; and, when the beat is a planned scene (`teachingPlan`), the step of its plan meant
+ * for that moment. Then one question: does each frame show what is said (and what was meant), does it look good, does
+ * it follow from the beat before.
  *
  * Before another beat is added or changed, the agent says in `seen` what each of those frames showed against what was
  * said, and what it will change, or that it fits and why. Rewriting the same beat is acting on what was seen, so it
@@ -222,6 +223,65 @@ export function wordsAt(c: SceneContext, from: number, t: number): string {
   return t < (c.timing.words[0]?.start ?? 0) ? "nothing yet; the voice has not started" : "nothing; the voice has finished";
 }
 
+/** What the scene's plan meant on screen (src/teaching-plan.ts keeps the whole plan): how it opens, and its steps in order. */
+export interface Meant {
+  opens: string;
+  steps: { say: string; show: string; where: string; move: string }[];
+}
+
+/** Words as compared: lower case, letters and digits only. */
+const plainWords = (s: string) => s.toLowerCase().split(/\s+/).map((w) => w.replace(/[^\p{L}\p{N}]/gu, "")).filter(Boolean);
+const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
+
+/**
+ * Where each step of the plan starts in the beat's narration: the time its `say` words begin, found whole and in order
+ * in the timed words, each after the step before it; undefined for a step whose words are not said that way.
+ */
+export function stepStarts(steps: Meant["steps"], words: { text: string; start: number }[]): (number | undefined)[] {
+  const said = words.map((w) => plainWords(w.text).join(""));
+  let from = 0;
+  return steps.map((s) => {
+    const want = plainWords(s.say);
+    if (!want.length) return undefined;
+    for (let i = from; i + want.length <= said.length; i++) {
+      if (want.every((w, j) => said[i + j] === w)) {
+        from = i + 1;
+        return words[i]!.start;
+      }
+    }
+    return undefined;
+  });
+}
+
+/**
+ * Beside each frame, the step of the plan meant for that moment: when every step's words are found in the narration,
+ * the last step whose words began by the frame's time (the plan's opening before the first); otherwise by order, the
+ * first frame with the first step, the last frame with the last, those between spread in order. With the line that
+ * says how they were matched first.
+ */
+export function meantAt(plan: Meant, words: { text: string; start: number }[], times: number[]): { head: string; lines: string[] } {
+  const starts = stepStarts(plan.steps, words);
+  const missing = starts.flatMap((s, i) => (s === undefined ? [i + 1] : []));
+  const step = (i: number, how: string) => {
+    const s = plan.steps[i]!;
+    return `   Meant (step ${i + 1}${how}): show ${oneLine(s.show)}; where ${oneLine(s.where)}; move ${oneLine(s.move)}`;
+  };
+  if (!missing.length) {
+    return {
+      head: "Under each frame, the step of this scene's plan meant for that moment, found by when its say words begin in the narration.",
+      lines: times.map((t) => {
+        const i = starts.reduce<number>((at, s, k) => (s! <= t ? k : at), -1);
+        return i < 0 ? `   Meant (before step 1's words, as the plan opens): ${oneLine(plan.opens)}` : step(i, `, from "${oneLine(plan.steps[i]!.say)}" at ${starts[i]!.toFixed(1)} s`);
+      }),
+    };
+  }
+  const n = plan.steps.length;
+  return {
+    head: `Under each frame, a step of this scene's plan, matched by order only: the say words of step${missing.length === 1 ? "" : "s"} ${missing.join(", ")} are not in the narration as said, so the plan's steps cannot be placed in time.`,
+    lines: times.map((_, k) => step(times.length > 1 ? Math.round((k * (n - 1)) / (times.length - 1)) : 0, ", by order")),
+  };
+}
+
 /** The share of the frame above the captions with anything in it, and of its lower half, on the layout check's grid. */
 function filled(things: Thing[], scene: Scene, kept: Rect[]): { all: number; lower: number } {
   const W = scene.width;
@@ -315,7 +375,7 @@ const whatChanged = (m: Moment) => {
  * its time, the words said then and what was measured, and the one question. A render that fails or runs too long is
  * said plainly, with the moments' words and measures still given.
  */
-export async function beatFrames(c: SceneContext, source: string, built: Built & { scene: Scene }, folder: string, o: { writes: number; previous?: string; polish?: boolean }): Promise<BeatFrames> {
+export async function beatFrames(c: SceneContext, source: string, built: Built & { scene: Scene }, folder: string, o: { writes: number; previous?: string; polish?: boolean; plan?: Meant; /** A fact about the whole beat, said just above the question. */ note?: string }): Promise<BeatFrames> {
   const started = Date.now();
   const scene = built.scene;
   const fps = scene.fps;
@@ -344,12 +404,14 @@ export async function beatFrames(c: SceneContext, source: string, built: Built &
     trouble = (e as Error).message.split("\n")[0]!.slice(0, 200);
   }
   const ms = Date.now() - started;
-  const lines = moments.map((m, k) => {
+  // Beside each frame, what the scene's plan meant then, so what is seen is judged against what was meant.
+  const meant = o.plan?.steps.length ? meantAt(o.plan, c.timing.words, moments.map((m) => m.frame / fps)) : undefined;
+  const lines = moments.flatMap((m, k) => {
     const t = m.frame / fps;
     const what = m.why === "opens" ? "how it opens" : m.why === "ends" ? "how it ends, just before the cut" : `${whatChanged(m)} (from ${sec(m.from, fps)})`;
     const said = wordsAt(c, m.why === "changes" ? m.from / fps : t, t);
     const onIt = wordsOnScreen(inventory(scene, m.frame)).map((w) => `"${w.slice(0, 30)}"`).join(", ") || "no words";
-    return `${k + 1}. ${t.toFixed(1)} s, ${what}. Said: ${said}. On screen: ${onIt}. Measured: ${measuredAt(scene, m.frame, built.theme, beat)}`;
+    return [`${k + 1}. ${t.toFixed(1)} s, ${what}. Said: ${said}. On screen: ${onIt}. Measured: ${measuredAt(scene, m.frame, built.theme, beat)}`, ...(meant ? [meant.lines[k]!] : [])];
   });
   const stands = still.map(([a, b]) => {
     const said = c.timing.words.filter((w) => w.start < b / fps && w.end > a / fps).map((w) => w.text);
@@ -360,12 +422,13 @@ export async function beatFrames(c: SceneContext, source: string, built: Built &
     ? `What ${beat} shows at its own moments, at phone size: ${moments.length} frames below, in this order.`
     : `The frames of ${beat} could not be made this time (${trouble || "no reason given"}), so none are below; here is what was said and measured at its own moments. look shows it as the viewer will.`;
   const slow = files && ms > SLOW_FRAMES_MS ? [`These frames took ${(ms / 1000).toFixed(1)} s to make, slower than usual.`] : [];
+  const planned = meant ? " and what its plan step meant" : "";
   const ask = files
-    ? `Does each frame show what is being said at that moment, does it look good, and does it ${follows}? Before another beat is taken, say in seen one line a frame: what it shows against what is said, and what you will change, or that it fits and why. Rewriting ${beat} needs none.`
-    : `Does each moment show what is being said, does it look good, and does it ${follows}?`;
+    ? `Does each frame show what is being said at that moment${planned}, does it look good, and does it ${follows}? Before another beat is taken, say in seen one line a frame: what it shows against what is said${meant ? " and what was meant" : ""}, and what you will change, or that it fits and why. Rewriting ${beat} needs none.`
+    : `Does each moment show what is being said${planned}, does it look good, and does it ${follows}?`;
   const images = files ? files.filter((f) => existsSync(f)).map((f) => ({ mimeType: "image/jpeg", dataBase64: jpegBase64(f) })) : [];
   return {
-    lines: [head, ...slow, ...lines, ...(stands.length ? ["Where the picture stands still:", ...stands] : []), ask],
+    lines: [head, ...slow, ...(meant ? [meant.head] : []), ...lines, ...(stands.length ? ["Where the picture stands still:", ...stands] : []), ...(o.note ? [o.note] : []), ask],
     images,
     ...(files && images.length ? { shown: { beat, writes: o.writes, frames: moments.map((m, k) => ({ t: Math.round((m.frame / fps) * 10) / 10, words: wordsAt(c, m.why === "changes" ? m.from / fps : m.frame / fps, m.frame / fps), file: files![k] })), ...(o.polish ? { polish: true } : {}), ms } } : {}),
     ms,
@@ -454,11 +517,11 @@ export function describeBeatFrames(tool: { description: string; inputSchema: Rec
   Object.defineProperty(tool, "inputSchema", { get: () => (beatFramesOn() ? { ...schema, properties: { ...schema.properties, seen: SEEN_FIELD } } : schema), enumerable: true, configurable: true });
 }
 
-/** The make-a-video page's step on looking, as it reads with the switch on, and as it reads without. */
+/** The make-a-video page's step on looking, as it reads with the switch on, and as it reads without, whatever its number. */
 export const LOOK_STEP_ON =
-  "5. **See each beat as you go.** A beat that builds comes back as frames at its own moments with what is said then; before the next, say in `seen` what each showed and what you'll change.";
+  "**See each beat as you go.** A beat that builds comes back as frames at its own moments with what is said then; before the next, say in `seen` what each showed and what you'll change.";
 export const LOOK_STEP_OFF =
-  "5. **Look at scenes as you go**, above all the one that carries the idea. A build's measures say what the engine can count; only stills and strips show whether the thing is on screen when it is named.";
+  "**Look at scenes as you go**, above all the one that carries the idea. A build's measures say what the engine can count; only stills and strips show whether the thing is on screen when it is named.";
 
 /** The make-a-video page as the switch has it: its step on looking, with or without the frames and `seen`. */
 export const withLookStep = (page: string, flags?: Partial<FeatureFlags>, env?: FeatureEnv) => (beatFramesOn(flags, env) ? page : page.replace(LOOK_STEP_ON, LOOK_STEP_OFF));

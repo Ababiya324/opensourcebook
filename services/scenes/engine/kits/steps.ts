@@ -191,7 +191,7 @@ export function stepSchedule(args: Record<string, Value>, start: number, n: numb
 //   frames=24        the longest any one change takes
 export const playSteps: Behavior = ({ target, start, args, ctx, tools }) => {
   const props = tools.props(target);
-  if (typeof props.truth !== "string" || typeof props.spec !== "string") throw new Error(`steps plays a truth thing (matrix, det, cramer, matvec, sort, trace, dijkstra), and ${target} is not one`);
+  if (typeof props.truth !== "string" || typeof props.spec !== "string") throw new Error(`steps plays a truth thing (matrix, det, cramer, matvec, sort, trace, dijkstra), and ${target} is not one in this scene. If an earlier scene wrote ${target}, write its line again in this scene, in a first state that reads "@0 carry", and play it from there`);
   const { steps } = boardFor(props.truth, target, props.spec, ctx);
   const n = steps.length;
   if (!n) throw new Error(`${target} has no steps to play; give it something to compute`);

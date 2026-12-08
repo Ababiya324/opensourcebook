@@ -4,12 +4,13 @@
  * in a turn against a stand-in model.
  */
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { classifyGemini, GEMINI_NOTE, geminiAdapter, geminiArgs, geminiEnv, geminiPolicy, geminiSettings, readGeminiLine } from "../src/agents/gemini.ts";
+import { classifyGemini, foundOn, osbScript, toolkitOpens, withOwnPath, GEMINI_FOLDER_NOTE, GEMINI_NOTE, GEMINI_OWN, geminiAdapter, geminiArgs, geminiEnv, geminiOwnPath, geminiPolicy, geminiSettings, OWN_TOOLS, pathOpens, readGeminiLine, SHELL_TOOL, writeShellLinks } from "../src/agents/gemini.ts";
 import { installForPlatform } from "../src/agents/types.ts";
+import { realPath } from "../src/box.ts";
 import { fakeCli } from "./fake-cli.ts";
 
 const base = { turnId: "t1", systemPrompt: "You are Open Sourcebook's chat.", prompt: "hi", cwd: "/tmp/opensourcebook-agent-x", mcp: { name: "opensourcebook", url: "http://127.0.0.1:8650/mcp/t1", headers: { Authorization: "Bearer s3cret" } } };
@@ -83,7 +84,7 @@ test("its environment: Open Sourcebook's system prompt, the turn's folder truste
 });
 
 test("what it says about itself: not installed, or its version and how it answers; its models, defaults, install and sign-in", async () => {
-  const adapter = geminiAdapter({ bin: "/nonexistent/gemini" });
+  const adapter = geminiAdapter({ bin: "/nonexistent/gemini", platform: "linux" });
   assert.deepEqual(await adapter.info(), { installed: false });
   assert.equal(adapter.signIn, "/nonexistent/gemini");
   assert.equal(adapter.signInCommand, undefined, "its sign-in asks in a terminal");
@@ -96,7 +97,7 @@ test("what it says about itself: not installed, or its version and how it answer
   assert.equal(installForPlatform(adapter.install!, "darwin").command, "npm install -g @google/gemini-cli");
   const cli = fakeCli([{ args: "--version", out: "0.72.0\n" }]);
   try {
-    assert.deepEqual(await geminiAdapter({ bin: cli.bin }).info(), { installed: true, version: "0.72.0", note: GEMINI_NOTE });
+    assert.deepEqual(await geminiAdapter({ bin: cli.bin, platform: "linux" }).info(), { installed: true, version: "0.72.0", note: GEMINI_NOTE });
     assert.deepEqual(cli.calls(), ["--version"], "never asked about, nor reading, its sign-in");
   } finally {
     cli.remove();
@@ -154,4 +155,118 @@ test("its events: the words since its last tool call, put together from their pi
   for (const line of QUOTA) readGeminiLine(line, failed);
   assert.equal(failed.status, "error");
   assert.equal(failed.model, "gemini-3.1-pro-preview", "no model answered, so the one it started with");
+});
+
+const ownWorkspace = (work: string, sources: string) => ({ access: "full" as const, own: true, connectorPort: 0, reach: { write: [work], folders: [sources], files: [] } });
+
+test("its policy in a workspace: its file and web tools and its shell allowed by name, its shell with redirection; nothing else of its own", () => {
+  const policy = geminiPolicy("opensourcebook", true);
+  const rules = policy.split("[[rule]]").slice(1);
+  assert.equal(rules.length, 4);
+  assert.match(rules[0]!, /toolName = "\*"\ndecision = "deny"\npriority = 100/, "every other tool still refused");
+  assert.match(rules[2]!, new RegExp(`toolName = \\[${OWN_TOOLS.map((t) => `"${t}"`).join(", ").replace(/[[\]]/g, "\\$&")}\\]\ndecision = "allow"`));
+  assert.match(rules[3]!, new RegExp(`toolName = "${SHELL_TOOL}"\ndecision = "allow"\npriority = 200\nallowRedirection = true\nallowCommandSubstitution = true`));
+  assert.ok(!OWN_TOOLS.some((tool) => /plan|ask_user|activate_skill|memory|agent/.test(tool)), "none of its plan, question, skill, memory or sub-agent tools");
+  assert.equal(geminiPolicy("opensourcebook").split("[[rule]]").length - 1, 2, "without a workspace, Open Sourcebook's tools only");
+});
+
+test("its settings in a workspace: its tool sandbox on, never the whole program in a sandbox", () => {
+  const settings = geminiSettings({ ...base, workspace: ownWorkspace("/w", "/s") });
+  assert.deepEqual(settings.security, { toolSandboxing: true });
+  assert.deepEqual(settings.tools, { sandbox: false });
+  assert.equal(geminiSettings({ ...base, workspace: { access: "full", connectorPort: 0 } }).security, undefined, "only under its own lock");
+});
+
+test("what its sandbox opens for a PATH entry: the folder above one named bin, so /bin opens the whole disk", () => {
+  const same = (p: string) => p;
+  assert.equal(pathOpens("/bin", same), "/");
+  assert.equal(pathOpens("/opt/homebrew/bin", same), "/opt/homebrew");
+  assert.equal(pathOpens("/usr/sbin", same), "/usr/sbin");
+});
+
+test("its own lock: on macOS, with no check first; never elsewhere, where its sandbox is another one", () => {
+  assert.deepEqual(geminiAdapter({ bin: "/nonexistent/gemini", platform: "darwin" }).ownLock, { note: GEMINI_OWN });
+  assert.equal(geminiAdapter({ bin: "/nonexistent/gemini", platform: "linux" }).ownLock, undefined);
+  assert.equal(geminiAdapter({ bin: "/nonexistent/gemini", platform: "win32" }).ownLock, undefined);
+});
+
+test("a workspace turn's PATH: its links first, nothing that opens the disk or the home folder, what is named beside the folder last", { skip: process.platform === "win32" && "its lock and PATH are built for macOS; Windows paths differ" }, () => {
+  const same = (p: string) => p;
+  const path = geminiOwnPath(["/Users/me/.npm-global/bin", "/bin", "/usr/bin", "/opt/homebrew/bin", "/Users/bin", "/Users", "relative/bin", "", "/usr/bin"].join(":"), "/Users/me", "/state/turn/shell", ["/job/sources", "/job/README.md", "/scenes/bin", "/scenes/node_modules"], same);
+  assert.deepEqual(path.split(":"), ["/state/turn/shell", "/usr/bin", "/opt/homebrew/bin", "/job/sources", "/job/README.md", "/scenes/node_modules"]);
+});
+
+test("the toolkit for its shell: osb as a script of the turn's own, its files opened to read, never its bin folder", { skip: process.platform === "win32" && "its lock and PATH are built for macOS; Windows paths differ" }, () => {
+  assert.equal(osbScript("/r/scenes"), `#!/bin/sh\nexec node --preserve-symlinks --preserve-symlinks-main --experimental-strip-types --no-warnings '/r/scenes/src/toolkit/cli.ts' "$@"\n`);
+  const dir = mkdtempSync(join(tmpdir(), "opensourcebook-gemini-kit-"));
+  mkdirSync(join(dir, "bin"));
+  mkdirSync(join(dir, "src"));
+  try {
+    assert.deepEqual(toolkitOpens([join(dir, "bin"), join(dir, "src"), join(dir, "missing")]), [join(dir, "src")]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a workspace turn starts through env, so its PATH is exactly its own whatever the connector puts first", { skip: process.platform === "win32" && "its lock and PATH are built for macOS; Windows paths differ" }, () => {
+  assert.deepEqual(withOwnPath("/x/gemini", ["--a", "b"], "/l:/usr/bin"), { bin: "/usr/bin/env", args: ["PATH=/l:/usr/bin", "/x/gemini", "--a", "b"] });
+});
+
+test("a workspace turn's shell links: the programs of /bin by name, and node when nothing kept has it", { skip: process.platform === "win32" && "its lock and PATH are built for macOS; Windows paths differ" }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "opensourcebook-gemini-links-"));
+  const bin = join(dir, "sysbin");
+  mkdirSync(bin);
+  writeFileSync(join(bin, "sh"), "");
+  writeFileSync(join(bin, "cat"), "");
+  try {
+    const links = writeShellLinks(join(dir, "links"), "/nonexistent/bin", "/Users/me", bin);
+    assert.ok(["sh", "cat", "node", "osb"].every((name) => readdirSync(links).includes(name)));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("its program by its full path, found on the person's PATH", { skip: process.platform === "win32" && "its lock and PATH are built for macOS; Windows paths differ" }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "opensourcebook-gemini-found-"));
+  writeFileSync(join(dir, "gemini"), "");
+  try {
+    assert.equal(foundOn("gemini", `/nonexistent:${dir}`), join(dir, "gemini"));
+    assert.equal(foundOn("/abs/gemini", dir), "/abs/gemini");
+    assert.equal(foundOn("gemini", "/nonexistent"), "gemini");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a workspace turn: refused unless under its own lock; with it, its PATH narrowed, the folder note in its prompt, its own tools logged", { skip: process.platform !== "darwin" && "its lock is built for macOS only" }, async () => {
+  const state = mkdtempSync(join(tmpdir(), "opensourcebook-gemini-state-"));
+  const job = mkdtempSync(join(tmpdir(), "opensourcebook-gemini-job-"));
+  const work = join(job, "work");
+  const sources = join(job, "sources");
+  mkdirSync(work);
+  mkdirSync(sources);
+  const own = JSON.stringify({ type: "tool_use", timestamp: at, tool_name: "run_shell_command", tool_id: "c0", parameters: { command: "ls sources" } });
+  const cli = fakeCli([{ args: "--output-format stream-json", out: `${[own, ...TURN].join("\n")}\n` }]);
+  try {
+    const boxed = await geminiAdapter({ bin: cli.bin, stateDir: state, platform: "darwin" }).run({ ...base, cwd: work, workspace: { access: "full", connectorPort: 0 } }).done;
+    assert.equal(boxed.ok, false, "never in the box: it has no boxing");
+    const lines: string[] = [];
+    const end = await geminiAdapter({ bin: cli.bin, stateDir: state, platform: "darwin" }).run({ ...base, cwd: work, onOwnTool: (what) => lines.push(what), workspace: ownWorkspace(work, sources) }).done;
+    assert.equal(end.ok, true);
+    assert.deepEqual(lines, ["run_shell_command ls sources"], "its own tools, never Open Sourcebook's");
+    const path = cli.env().find((line) => line.startsWith("PATH="))!.slice(5).split(":");
+    assert.ok(cli.calls().every((call) => call.startsWith("--output-format")), "the program itself, started through env, with no check first");
+    assert.match(path[0]!, /gemini-turn-.*shell$/);
+    assert.ok(!path.includes("/bin"), "never /bin, which opens the whole disk");
+    assert.equal(path.at(-1), realPath(sources), "what is named beside the folder, to read");
+    const prompt = cli.env().find((line) => line.startsWith("GEMINI_SYSTEM_MD="))!.slice(17);
+    assert.ok(prompt.startsWith(state), "its own files where its shell can't reach them");
+    assert.ok(!existsSync(prompt), "removed when the turn ends");
+    assert.ok(!existsSync(join(work, ".gemini")));
+    assert.ok(GEMINI_FOLDER_NOTE.includes("read it with your shell"));
+  } finally {
+    cli.remove();
+    rmSync(state, { recursive: true, force: true });
+    rmSync(job, { recursive: true, force: true });
+  }
 });

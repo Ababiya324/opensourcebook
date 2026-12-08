@@ -12,6 +12,7 @@ import { useChrome } from "../src/chrome.ts";
 import { closeRenderer } from "../pipeline/stages/scene.ts";
 import { DEFAULT_LIMITS } from "../src/script.ts";
 import { allStyles, listStyles } from "../src/styles.ts";
+import { examples, slices } from "../src/skills.ts";
 import { callTool as answer, emptyDraft, makingOf, scenesKey, stepNumber, unfinished, type ToolContext } from "../src/tools.ts";
 import { openedDraft } from "./fixtures/opened.ts";
 import { emptyMaking } from "../src/making.ts";
@@ -88,7 +89,10 @@ test("write_beat answers a pointer at the passages while the agent writes, takes
 test("read_skill reads a skill or one of its files, the scene language written for this video's style, and lists the files when one is unknown", async () => {
   assert.match((await callTool("read_skill", { skill: "make-a-video" }, ctx)).text, /^---\nname: make-a-video/);
   assert.match((await callTool("read_skill", { skill: "teaching", file: "references/demonstrate.md" }, ctx)).text, /# Showing ideas working/);
-  assert.match((await callTool("read_skill", { skill: "make-a-video", file: "references/examples/balloon.md" }, ctx)).text, /```scene\nprogram balloon/);
+  // The examples offered are the video's style's own slices, or the cookbook when that style has none.
+  const [slice] = slices(listStyles()[0]!.id);
+  const example = slice?.path ?? `references/examples/${examples()[0]!.name}.md`;
+  assert.match((await callTool("read_skill", { skill: "make-a-video", file: example }, ctx)).text, /```scene\n/);
   assert.match((await callTool("read_skill", { skill: "make-a-video", file: "references/depicting.md" }, ctx)).text, /Kinds\n\* container/);
   assert.match((await callTool("read_skill", { skill: "make-a-video", file: "references/scene-language.md" }, ctx)).text, /^# The scene language/);
   const unknown = await callTool("read_skill", { skill: "hooks" }, ctx);

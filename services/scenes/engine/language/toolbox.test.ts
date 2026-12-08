@@ -154,7 +154,8 @@ test("every whole-scene example in the toolbox parts of the guide builds, with i
   assert.ok(blocks.length >= 2, `found ${blocks.length} whole scenes`);
   assert.ok(oneBoard.length >= 1, `found ${oneBoard.length} one-board scenes`);
   const fx = (n: string) => readFileSync(new URL(`../design/depict/fixtures/${n}`, import.meta.url));
-  const spec = (desc: string): PropSpec => /kettle|jug|pot|cup|jar|glass/.test(desc)
+  const sample = (name: string) => SAMPLES.find((x) => x.name === name)!.spec;
+  const spec = (desc: string): PropSpec => /piston/.test(desc) ? sample("piston") : /thermometer/.test(desc) ? sample("thermometer") : /kettle|jug|pot|cup|jar|glass/.test(desc)
     ? { kind: "container", label: desc.split(",")[0]!, size: { w: 22, h: 24, unit: "cm" }, params: { profile: [[0.4, 0], [0.5, 0.7], [0.3, 1]], spout: "right", contents: [{ name: "water", level: 0.5, color: "water" }], bubbles: 6 }, colors: { water: "#bfe3f2cc" }, colorSources: { water: "known" }, why: "test" }
     : /tier=sprite/.test(desc)
       ? { kind: "sprite", label: "flame", tier: 2, sprite: { parts: [{ name: "tip", phrase: "the tip", changes: ["tint"] }] }, why: "test" }

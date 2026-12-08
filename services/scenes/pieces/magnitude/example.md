@@ -6,6 +6,5 @@ Narration: "A cell is a hundredth of a millimetre across. An ant is a few millim
 
 ```scene
 @0
-text t "From a cell to a whale" role=title
 run magnitude m labels="Cell|Ant|Person|Blue whale" values="0.00001,0.004,1.7,29" unit=" m" w=950 h=1350
 ```

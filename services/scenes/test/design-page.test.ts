@@ -22,6 +22,7 @@ import { DESIGN_FROM_IDEA_PAGE } from "../src/skills.ts";
 import { allStyles, listStyles } from "../src/styles.ts";
 import { callTool, emptyDraft, type Draft, type ToolContext } from "../src/tools.ts";
 import { silentVoice, voiceFromEnv } from "../src/voice.ts";
+import { PLAN_CALLS, plannedDraft } from "./fixtures/opened.ts";
 import { passages, script } from "./fixtures/scenes.ts";
 
 useChrome();
@@ -36,7 +37,8 @@ after(async () => {
 const LINE = "Before the first beat, open the page on designing from the idea once: read_skill make-a-video references/design-from-idea.md; then send this beat again.";
 const request = { id: "dp", title: script.title, brief: "", assumes: [], frame: { width: 1080, height: 1920 }, targetSeconds: 12, style: "flat", passages, limits: DEFAULT_LIMITS } as never;
 
-function context(draft: Draft = emptyDraft(), at = folder): ToolContext {
+// The video is planned already (test/teaching-plan.test.ts has the plan's refusal), so only the page's is left.
+function context(draft: Draft = { ...emptyDraft(), ...plannedDraft() }, at = folder): ToolContext {
   const ctx: ToolContext = { request, draft, folder: at, styles: listStyles(), voice: silentVoice(), step: () => undefined, save: () => writeFileSync(join(at, "draft.json"), JSON.stringify(ctx.draft)) };
   return ctx;
 }
@@ -188,6 +190,7 @@ test("a page read with the agent's own tools, passed on by the connector, opens 
   const first = await service(async (call, own) => {
     said.before = await call("write_beat", beat(0));
     said.status = await own("Read /somewhere/work/skills/make-a-video/references/design-from-idea.md");
+    for (const [name, args] of PLAN_CALLS) await call(name, args);
     said.after = await call("write_beat", beat(0));
   }, dir);
   const body = JSON.stringify({ id: "dp-own", title: "Levers", brief: "how a lever lifts a load", frame: { width: 1080, height: 1920 }, targetSeconds: 12, style: "flat", passages });

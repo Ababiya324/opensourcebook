@@ -89,7 +89,7 @@ test("the connector's file in the home folder is read where it already is", () =
     assert.equal(connectorHome(home), fresh);
     assert.equal(defaultStateDir(home), fresh);
     mkdirSync(old);
-    writeFileSync(join(old, "antigravity-check.json"), JSON.stringify({ version: "1.6.0" }));
+    writeFileSync(join(old, "antigravity-check.json"), JSON.stringify({ version: "1.6.0", check: 2 }));
     assert.equal(defaultStateDir(home), old);
     assert.equal(passedFor(defaultStateDir(home)), "1.6.0", "what an older copy's check found still counts");
     assert.deepEqual(readdirSync(home), [".re-agent-connector"], "and nothing is moved or made");

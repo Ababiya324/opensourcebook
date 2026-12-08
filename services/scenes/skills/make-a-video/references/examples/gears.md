@@ -33,5 +33,4 @@ big: t48=48 sign=÷ t16=16 eq== three=3
 run ticks dial until=@50 w=700 h=700
 @33 keep
 light three
-mark ring three
 ```

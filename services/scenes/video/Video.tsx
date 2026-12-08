@@ -30,7 +30,8 @@ export const Caption: React.FC<{ words: { text: string; highlight: boolean }[]; 
   const pad = strip ? strip.pad * look.size : 0;
   return (
     // Low and small, so the picture stays the subject. The user preferred this to big mid-screen captions. Engine
-    // scenes keep the bottom fifth clear (engine/language/build.ts), and this band sits inside it.
+    // scenes keep the bottom fifth clear (engine/language/build.ts, and the automatic camera in
+    // engine/motion/auto-camera.ts), and this band sits inside it.
     <AbsoluteFill style={{ top: 1640, height: 170, alignItems: "center", justifyContent: "center", padding: "0 160px 0 90px" }}>
       <div
         style={{

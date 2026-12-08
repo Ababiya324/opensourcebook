@@ -21,7 +21,7 @@
 import { json } from "../http";
 import type { ProviderSetting } from "../studio/repositories";
 import type { PicksByScope, ScopePick } from "../studio/types";
-import type { AgentStatus, EffortWeight, Mark, ModelTier } from "./agent/connector";
+import type { AgentHold, AgentStatus, EffortWeight, Mark, ModelTier, OpenSwitch } from "./agent/connector";
 
 export interface Pick {
   agent?: string;
@@ -99,6 +99,10 @@ export interface ProviderView {
   makers?: Record<string, { label: string; mark: Mark }>;
   /** What a chat may pick for how hard it thinks, lightest first; empty when it takes none. */
   efforts: ProviderEffort[];
+  /** What holds it to a work folder on the person's computer, when something does: its own sandbox, or Open Sourcebook's. */
+  held?: AgentHold;
+  /** When nothing holds it there: the person's switch for its full access, and what is limited while it is off. */
+  openSwitch?: OpenSwitch;
 }
 
 const PART = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
@@ -181,6 +185,8 @@ export function providerViews(
       })),
       ...(agent.makers ? { makers: agent.makers } : {}),
       efforts: agent.efforts ?? [],
+      ...(agent.hold ? { held: agent.hold } : {}),
+      ...(agent.openSwitch ? { openSwitch: agent.openSwitch } : {}),
     } satisfies ProviderView;
   });
 }

@@ -7,7 +7,8 @@ import { compile, when } from "../core/compile.ts";
 import { evaluate } from "../core/evaluate.ts";
 import { featureEnabled } from "../core/features.ts";
 import type { CompileContext, Ease, NodeSpec, Props, Resolved, SceneDoc, Step } from "../core/types.ts";
-import { CAMERA, cameraProps, frameCameraBounds, usesCamera, type CameraBounds, type CameraView } from "./camera.ts";
+import { CAMERA, cameraProps, usesCamera, type CameraBounds, type CameraView } from "./camera.ts";
+import { safeArea } from "../language/layout.ts";
 import { parseSvgPath, polyline, svgPathBounds as pathBounds, type Pt } from "./geometry.ts";
 import { apply, IDENTITY, invert, local, mul, type Mat } from "./matrix.ts";
 
@@ -155,9 +156,25 @@ function subjects(roots: Resolved[], ctx: CompileContext, births: Map<string, nu
 
 // A settled camera: where it looks, how close, and, for a projected feel, how it tips and leans.
 type View = CameraView & { pitch?: number; tilt?: number };
-const MARGIN = 0.42; // the framed half-width, as a share of the frame, that frameCameraBounds leaves
-const EDGE = 0.5;
+const MARGIN = 0.42; // the framed half-width, as a share of the frame: a margin of 8% from each edge
 const BREATH = 0.46; // how far a slow push may carry a subject toward the edge
+
+/**
+ * The parts of the screen the camera keeps to, as boxes on the screen. `frame`: what is seen at all. `clear`: the frame
+ * above the captions, the bottom of the area scene layout and the hand-written camera keep for content (safeArea), where
+ * a subject or a word shows whole. `framed`: where a framing puts what it frames, its margin from the edges inside that
+ * same area, so nothing framed lands under the captions.
+ */
+export function cameraAreas(W: number, H: number): { frame: CameraBounds; clear: CameraBounds; framed: CameraBounds } {
+  const safe = safeArea(W, H);
+  const r = (v: number) => Math.round(v * 1e6) / 1e6;
+  const [s0, s1] = [{ x: safe.x - safe.w / 2, y: safe.y - safe.h / 2 }, { x: safe.x + safe.w / 2, y: safe.y + safe.h / 2 }];
+  return {
+    frame: { x0: 0, y0: 0, x1: W, y1: H },
+    clear: { x0: 0, y0: 0, x1: W, y1: s1.y },
+    framed: { x0: r(Math.max(W * (0.5 - MARGIN), s0.x)), y0: r(Math.max(H * (0.5 - MARGIN), s0.y)), x1: r(Math.min(W * (0.5 + MARGIN), s1.x)), y1: r(Math.min(H * (0.5 + MARGIN), s1.y)) },
+  };
+}
 
 /** Returns the original document when disabled, manually framed, unmeasurable, or too short for a readable move. */
 export function planAutoCamera(doc: SceneDoc, ctx: CompileContext, style: AutoCameraStyle = {}): SceneDoc {
@@ -180,6 +197,7 @@ export function planAutoCamera(doc: SceneDoc, ctx: CompileContext, style: AutoCa
   const latest = pullback ? returnAt - spacing - move : last - move - hold;
   if (latest < 0) return doc;
   const { width: W, height: H } = ctx;
+  const { frame: FRAME, clear: CLEAR, framed: FRAMED } = cameraAreas(W, H);
 
   const births = new Map<string, number>();
   const kinds = Object.assign({}, ...(ctx.kits ?? []).map((kit) => kit.kinds)) as NonNullable<NonNullable<CompileContext["kits"]>[number]["kinds"]>;
@@ -228,10 +246,10 @@ export function planAutoCamera(doc: SceneDoc, ctx: CompileContext, style: AutoCa
     const pts = corners(box).map(([x, y]) => apply(m, [x - v.panX, y - v.panY])).map(([x, y]): Pt => [x + W / 2, y + H / 2]);
     return { x0: Math.min(...pts.map((p) => p[0])), y0: Math.min(...pts.map((p) => p[1])), x1: Math.max(...pts.map((p) => p[0])), y1: Math.max(...pts.map((p) => p[1])) };
   };
-  // Within a share of the frame around its center; `EDGE` is the frame itself.
-  const within = (box: CameraBounds, v: View, share: number, slack = 0.5) => {
+  // Wholly inside an area of the screen (cameraAreas).
+  const within = (box: CameraBounds, v: View, area: CameraBounds, slack = 0.5) => {
     const s = screen(box, v);
-    return s.x0 >= W * (0.5 - share) - slack && s.x1 <= W * (0.5 + share) + slack && s.y0 >= H * (0.5 - share) - slack && s.y1 <= H * (0.5 + share) + slack;
+    return s.x0 >= area.x0 - slack && s.x1 <= area.x1 + slack && s.y0 >= area.y0 - slack && s.y1 <= area.y1 + slack;
   };
   const overlaps = (box: CameraBounds, v: View) => {
     const s = screen(box, v);
@@ -242,23 +260,32 @@ export function planAutoCamera(doc: SceneDoc, ctx: CompileContext, style: AutoCa
     const s = screen(box, v);
     return (s.x0 <= 0.5 && s.x1 >= W - 0.5) || (s.y0 <= 0.5 && s.y1 >= H - 0.5);
   };
-  const cut = (box: CameraBounds, v: View) => overlaps(box, v) && !within(box, v, EDGE) && !spans(box, v);
+  // Seen but not whole above the captions: sliced by an edge, or reaching under the captions.
+  const cut = (box: CameraBounds, v: View) => overlaps(box, v) && !within(box, v, CLEAR) && !spans(box, v);
   const fitsBoard = (box: CameraBounds) => box.x0 >= -0.5 && box.y0 >= -0.5 && box.x1 <= W + 0.5 && box.y1 <= H + 0.5;
   const home = (): View => ({ panX: W / 2, panY: H / 2, zoom: 1, ...(choreo.projected ? { pitch: 0, tilt: 0 } : {}) });
   const flat = (v: View): View => (choreo.projected ? { ...v, pitch: 0, tilt: 0 } : v);
-  // Frame a box under a pose. A board that already fits the frame is never shown smaller than it was laid out.
+  // Frame a box under a pose: as close as fits the framed area, its middle on the framed area's middle, so the framing
+  // stays above the captions. A board that already fits the frame is never shown smaller than it was laid out, nor slid
+  // off its layout at the size it was laid out: it is shown at rest.
+  const [fw, fh] = [(FRAMED.x1 - FRAMED.x0) / 2, (FRAMED.y1 - FRAMED.y0) / 2];
+  const aimAt = (box: CameraBounds, v: View): View => {
+    const off: Pt = [(FRAMED.x0 + FRAMED.x1) / 2 - W / 2, (FRAMED.y0 + FRAMED.y1) / 2 - H / 2];
+    const [dx, dy] = v.tilt || v.pitch ? apply(invert(lens({ ...v, panX: 0, panY: 0 })), off) : [off[0] / v.zoom, off[1] / v.zoom];
+    return { ...v, panX: (box.x0 + box.x1) / 2 - dx, panY: (box.y0 + box.y1) / 2 - dy };
+  };
   const fit = (box: CameraBounds, most: number, pose: { pitch?: number; tilt?: number } = {}): View => {
-    const plain = frameCameraBounds(box, ctx, most);
-    let view: View = flat(plain);
+    const zoom = Math.min(most, fw / Math.max(0.5, (box.x1 - box.x0) / 2), fh / Math.max(0.5, (box.y1 - box.y0) / 2));
+    let view: View = aimAt(box, flat({ panX: 0, panY: 0, zoom }));
     if (choreo.projected && (pose.pitch || pose.tilt)) {
       const m = lens({ panX: 0, panY: 0, zoom: 1, ...pose });
       const [hw, hh] = [(box.x1 - box.x0) / 2, (box.y1 - box.y0) / 2];
       const pts = corners({ x0: -hw, y0: -hh, x1: hw, y1: hh }).map((p) => apply(m, p));
       const [ex, ey] = [Math.max(...pts.map((p) => Math.abs(p[0]))), Math.max(...pts.map((p) => Math.abs(p[1])))];
-      const zoom = Math.min(most, (W * MARGIN) / Math.max(0.5, ex), (H * MARGIN) / Math.max(0.5, ey));
-      if (zoom >= 1) view = { panX: plain.panX, panY: plain.panY, zoom, pitch: pose.pitch ?? 0, tilt: pose.tilt ?? 0 };
+      const zoom = Math.min(most, fw / Math.max(0.5, ex), fh / Math.max(0.5, ey));
+      if (zoom >= 1) view = aimAt(box, { panX: 0, panY: 0, zoom, pitch: pose.pitch ?? 0, tilt: pose.tilt ?? 0 });
     }
-    return view.zoom < 1 && fitsBoard(box) ? home() : view;
+    return view.zoom <= 1 + 1e-9 && fitsBoard(box) ? home() : view;
   };
   const same = (a: View, b: View) => Math.abs(a.zoom - b.zoom) <= 1e-6 && Math.abs(a.panX - b.panX) <= 1 && Math.abs(a.panY - b.panY) <= 1 && Math.abs((a.tilt ?? 0) - (b.tilt ?? 0)) <= 1e-6 && Math.abs((a.pitch ?? 0) - (b.pitch ?? 0)) <= 1e-6;
 
@@ -266,18 +293,23 @@ export function planAutoCamera(doc: SceneDoc, ctx: CompileContext, style: AutoCa
   const swingAround = (v: View, box: CameraBounds, side: number): View => {
     if (!swing || v.zoom <= 1 + 1e-9) return v;
     const s = screen(box, v);
-    const room = Math.max(0, Math.min(s.x0 - W * (0.5 - MARGIN), W * (0.5 + MARGIN) - s.x1));
+    const room = Math.max(0, Math.min(s.x0 - FRAMED.x0, FRAMED.x1 - s.x1));
     const shift = side * room * 0.6 * (Math.sin((swing * Math.PI) / 180) / Math.sin((35 * Math.PI) / 180));
     if (Math.abs(shift) < 0.5) return v;
     const [dx, dy] = apply(invert(lens(v)), [shift, 0]);
     return { ...v, panX: v.panX - dx, panY: v.panY - dy };
   };
 
-  // Nudge a flat view so a subject sliced by the edge either leaves or comes fully in, keeping the focus framed.
+  // Nudge a flat view so a subject sliced by the edge, or reaching under the captions, either leaves the frame or comes
+  // fully into the clear part of it, keeping the focus framed. On each axis, a scene value u shows on the screen at
+  // mid + (u - pan) * zoom, so each of these is a bound on the pan.
   const nudge = (v: View, focus: CameraBounds, cuts: CameraBounds[], present: CameraBounds[]): View | undefined => {
     if (v.tilt || v.pitch) return undefined;
-    const half = [(W * EDGE) / v.zoom, (H * EDGE) / v.zoom], keep = [(W * MARGIN) / v.zoom, (H * MARGIN) / v.zoom];
-    const lo = [focus.x1 - keep[0]!, focus.y1 - keep[1]!], hi = [focus.x0 + keep[0]!, focus.y0 + keep[1]!];
+    const z = v.zoom;
+    const mid = [W / 2, H / 2];
+    const side = (a: CameraBounds, axis: number) => (axis ? [a.y0, a.y1] : [a.x0, a.x1]) as [number, number];
+    const lo = [0, 1].map((axis) => side(focus, axis)[1] - (side(FRAMED, axis)[1] - mid[axis]!) / z);
+    const hi = [0, 1].map((axis) => side(focus, axis)[0] + (mid[axis]! - side(FRAMED, axis)[0]) / z);
     const pan = [v.panX, v.panY];
     for (const b of cuts) {
       const ends = [[b.x0, b.x1], [b.y0, b.y1]] as const;
@@ -286,10 +318,12 @@ export function planAutoCamera(doc: SceneDoc, ctx: CompileContext, style: AutoCa
       const options: Bound[][] = [];
       for (const axis of [0, 1]) {
         const [b0, b1] = ends[axis]!;
-        options.push([{ axis, lo: b1 + half[axis]!, hi: Infinity }]); // past it
-        options.push([{ axis, lo: -Infinity, hi: b0 - half[axis]! }]); // short of it
+        const [f0, f1] = side(FRAME, axis);
+        options.push([{ axis, lo: b1 + (mid[axis]! - f0) / z, hi: Infinity }]); // past it
+        options.push([{ axis, lo: -Infinity, hi: b0 - (f1 - mid[axis]!) / z }]); // short of it
       }
-      if (ends.every(([b0, b1], axis) => b1 - b0 <= 2 * half[axis]!)) options.push(ends.map(([b0, b1], axis) => ({ axis, lo: b1 - half[axis]!, hi: b0 + half[axis]! })));
+      const fits = ends.every(([b0, b1], axis) => (b1 - b0) * z <= side(CLEAR, axis)[1] - side(CLEAR, axis)[0]);
+      if (fits) options.push(ends.map(([b0, b1], axis) => ({ axis, lo: b1 - (side(CLEAR, axis)[1] - mid[axis]!) / z, hi: b0 + (mid[axis]! - side(CLEAR, axis)[0]) / z })));
       const viable = options
         .map((bounds) => bounds.map((o) => ({ ...o, lo: Math.max(o.lo, lo[o.axis]!), hi: Math.min(o.hi, hi[o.axis]!) })))
         .filter((bounds) => bounds.every((o) => o.lo <= o.hi + 1e-9))
@@ -303,12 +337,13 @@ export function planAutoCamera(doc: SceneDoc, ctx: CompileContext, style: AutoCa
       }
     }
     const nudged = { ...v, panX: pan[0]!, panY: pan[1]! };
-    return present.some((b) => cut(b, nudged)) || !within(focus, nudged, MARGIN) ? undefined : nudged;
+    return present.some((b) => cut(b, nudged)) || !within(focus, nudged, FRAMED) ? undefined : nudged;
   };
 
-  // Writing on screen is read whole: it stays wholly inside the frame, never sliced by an edge nor left beyond one,
-  // and a line of it grown wider than the frame is cut too, never a surface behind the subjects.
-  const unread = (lettered: CameraBounds[], v: View) => lettered.filter((b) => !within(b, v, EDGE));
+  // Writing on screen is read whole: it stays wholly inside the frame above the captions, never sliced by an edge, left
+  // beyond one or put under the captions, and a line of it grown wider than the frame is cut too, never a surface
+  // behind the subjects.
+  const unread = (lettered: CameraBounds[], v: View) => lettered.filter((b) => !within(b, v, CLEAR));
 
   // The paused-frame rule: every subject showing while the view holds is whole, and all the writing showing is in the
   // frame. A sliver is nudged out or in; failing that, what is sliced or left out joins the framing, until nothing is.
@@ -363,12 +398,12 @@ export function planAutoCamera(doc: SceneDoc, ctx: CompileContext, style: AutoCa
     const aim = (pose: { pitch?: number; tilt?: number }): View | undefined => {
       let next = fit(box, maxZoom, pose);
       const closer = next.zoom > view.zoom * ratio + 1e-9;
-      if (within(box, view, MARGIN) && !closer) return undefined;
+      if (within(box, view, FRAMED) && !closer) return undefined;
       if (!closer) {
         // Not a push-in: travel to the arrival at the zoom already set, and when it is too big for that, step back to
         // keep what is in view together with it. Framing the arrival alone would crop out the subject that stays.
-        const travel: View = { ...next, zoom: view.zoom };
-        if (within(box, travel, MARGIN)) next = travel;
+        const travel: View = aimAt(box, { ...next, zoom: view.zoom });
+        if (within(box, travel, FRAMED)) next = travel;
         else {
           const shown = new Set([...ids, ...[...samples[at]!.entries()].filter(([, b]) => overlaps(b, view)).map(([id]) => id)]);
           next = fit(envelope(shown, at, until) ?? box, maxZoom, pose);
@@ -409,17 +444,20 @@ export function planAutoCamera(doc: SceneDoc, ctx: CompileContext, style: AutoCa
     const { pitch: p, tilt: t, ...rest } = shot.view;
     const camera = choreo.projected ? { ...rest, pitch: p ?? 0, tilt: t ?? 0 } : rest;
     changes.push({ at: shot.at, move: { frames: shot.frames, ease: choreo.ease }, set: { camera } });
-    // A slow push while a long frame holds, stopping short of anything it would carry past the breathing room.
+    // A slow push while a long frame holds, stopping short of anything it would carry past the breathing room or under
+    // the captions. The push grows the view about the frame's middle.
     const land = shot.at + shot.frames;
     const end = shots[k + 1]?.at ?? last;
     const length = end - land;
     if (!drift || length < Math.max(hold, ctx.fps * 2)) return;
     let grow = Math.min(1 + (drift * length) / ctx.fps, maxZoom / shot.view.zoom);
     for (const b of each(land, end).values()) {
-      if (!overlaps(b, shot.view) || spans(b, shot.view) || !within(b, shot.view, EDGE)) continue;
+      if (!overlaps(b, shot.view) || spans(b, shot.view) || !within(b, shot.view, FRAME)) continue;
       const s = screen(b, shot.view);
-      const reach = Math.max(Math.abs(s.x0 - W / 2) / W, Math.abs(s.x1 - W / 2) / W, Math.abs(s.y0 - H / 2) / H, Math.abs(s.y1 - H / 2) / H);
-      if (reach > 1e-9) grow = Math.min(grow, BREATH / reach);
+      const room = (d: number, most: number) => (d > 1e-9 ? most / d : Infinity);
+      const below = Math.min(H * BREATH, CLEAR.y1 - H / 2);
+      const reach = Math.min(...[s.x0, s.x1].map((x) => room(Math.abs(x - W / 2), W * BREATH)), ...[s.y0, s.y1].map((y) => (y < H / 2 ? room(H / 2 - y, H * BREATH) : room(y - H / 2, below))));
+      if (Number.isFinite(reach)) grow = Math.min(grow, reach);
     }
     if (grow - 1 < 0.004) return;
     changes.push({ at: land, move: { frames: length, ease: "linear" }, set: { camera: { zoom: Math.round(shot.view.zoom * grow * 1e6) / 1e6 } } });
@@ -448,7 +486,8 @@ export function planAutoCamera(doc: SceneDoc, ctx: CompileContext, style: AutoCa
     if (!words.size || !steps.length) return true;
     const at = viewAt(steps);
     for (let f = 0; f <= last; f++) {
-      const lettered = [...samples[f]!].filter(([id]) => words.has(id)).map(([, b]) => b);
+      // Writing the scene itself lays out where it does not read is the scene's to fix, not a reason to drop a shot.
+      const lettered = [...samples[f]!].filter(([id]) => words.has(id)).map(([, b]) => b).filter((b) => within(b, home(), CLEAR));
       if (lettered.length && unread(lettered, at(f)).length) return false;
     }
     return true;

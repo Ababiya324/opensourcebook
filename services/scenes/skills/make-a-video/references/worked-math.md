@@ -5,7 +5,7 @@ For algebra, arithmetic and anything where symbols move, the strongest videos ke
 - **A thing keeps its id.** When the same value appears in a later state, give it the same id and it travels there; the viewer sees where it came from. A value that becomes something else gets a new id. With `math`, `states=[...]` and `do become` move the symbols that stay.
 - **Nothing is removed while it is still needed.** What a step depends on stays until it has been used; things leave when they are finished with.
 - **It is there before the voice uses it.**
-- **One change at a time, with the voice.** A new state whenever the voice moves to a new piece, often every 1 to 3 seconds; when the narrator reads numbers one after another, light each as it is said (`light`, `tag`, `mark ring`).
+- **One change at a time, with the voice.** A new state whenever the voice moves to a new piece, often every 1 to 3 seconds; when the narrator reads numbers one after another, light each as it is said (`light` the number or its part, or `tag` it).
 - **The given stays.** In a worked example the given problem can stay small at the top, so every number's source is visible. When a value is used in a new place while its source must stay, a copy with a new id lit together with its source shows the link.
 - **Write the calculation as it is said,** piece by piece, ending in the result; the result can then replace the working so the frame stays clean.
 - **A general rule gets its symbols too,** built up as the voice explains it, with the change happening on it. Words alone leave the screen empty when the viewer needs it most.

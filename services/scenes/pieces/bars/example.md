@@ -6,6 +6,5 @@ Narration: "Of what a household spends, rent takes the most, food less, and tran
 
 ```scene
 @0
-text t "Where the money goes" role=title
 run bars b labels="Rent|Food|Transport" values="48,30,12" unit="%" highlight=Rent w=950 h=1300
 ```

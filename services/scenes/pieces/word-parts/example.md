@@ -6,6 +6,5 @@ Narration: "Photosynthesis comes from photo, meaning light, and synthesis, meani
 
 ```scene
 @0
-text t "Where the word comes from" role=title
 run word-parts w parts="photo|synthesis" meanings="light|putting together" whole="making things with light" when="@3,@8,@14" w=1000 h=1300
 ```
