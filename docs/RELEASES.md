@@ -31,6 +31,7 @@ Every agent you might have, or an API key, and the same tools for each. Nine age
 - When your agent stops before the video is drawn, Open Sourcebook tells it once what is missing and lets it carry on.
 - A video no longer stalls after one scene is changed, a drawing where the captions go is sent back with the fix, and the engine's refusals say the fix that works. Every refusal is kept in the video's folder (`refusals.log`).
 - A video with many passages no longer drops the ones past the old limit.
+- The fourteen sounds a video can use are new and free for any use, commercial use included: nine effects made with code, and one effect and four music beds from the public domain. Where each comes from: [`docs/THIRD-PARTY.md`](THIRD-PARTY.md).
 
 **Projects and plans**
 
