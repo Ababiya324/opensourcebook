@@ -48,9 +48,16 @@ test("top bar has Open Sourcebook, Projects and Library tabs and search; Inbox l
   expect(within(nav).queryByText(/Inbox/)).not.toBeInTheDocument();
   expect(within(banner).getByRole("searchbox", { name: "Search projects" })).toBeInTheDocument();
 
-  const footer = screen.getByRole("contentinfo");
-  expect(within(footer).getByRole("button", { name: "Open on your phone" })).toBeInTheDocument();
-  expect(within(footer).getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
+  // Open on your phone and Settings are icons at the bar's right end, after search; there is no footer band.
+  const phone = within(banner).getByRole("button", { name: "Open on your phone" });
+  const settings = within(banner).getByRole("link", { name: "Settings" });
+  expect(phone).toHaveAttribute("aria-haspopup", "dialog");
+  expect(phone).toHaveAttribute("title", "Open on your phone");
+  expect(settings).toHaveAttribute("href", "/settings");
+  expect(settings).toHaveAttribute("title", "Settings");
+  const order = [within(banner).getByRole("searchbox", { name: "Search projects" }), phone, settings];
+  order.slice(1).forEach((el, i) => expect(order[i]!.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy());
+  expect(screen.queryByRole("contentinfo")).not.toBeInTheDocument();
   expect(await screen.findByRole("heading", { name: "Calculus I" })).toBeInTheDocument();
   expect(screen.queryByText(/Drop a file here to start/)).not.toBeInTheDocument();
 });

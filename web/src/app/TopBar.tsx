@@ -14,12 +14,13 @@ export interface TopSearch {
 }
 
 /**
- * The bar every top-level page wears: the mark and name, the two tabs, and
- * search at the right, which follows the tab, and Update available when a newer
- * version is out. On a phone the name goes and search folds into an icon that
- * opens it.
+ * The bar every top-level page wears: the mark and name, the two tabs, and at
+ * the right search, which follows the tab, Update available when a newer
+ * version is out, and, when `onOpenPhone` is given, Open on your phone and
+ * Settings as icons. On a phone the name goes, search folds into an icon that
+ * opens it, and Open on your phone is not shown.
  */
-export function TopBar({ search }: { search?: TopSearch }) {
+export function TopBar({ search, onOpenPhone }: { search?: TopSearch; onOpenPhone?: () => void }) {
   const { pathname } = useLocation();
   // The feed's older address still counts as the Library tab.
   const onLibrary = pathname === "/library" || pathname === "/feed";
@@ -47,7 +48,6 @@ export function TopBar({ search }: { search?: TopSearch }) {
         </NavLink>
       </nav>
       <span className="sp" />
-      <UpdateButton />
       {search && (
         <>
           <button type="button" className="ib topfind-btn" aria-label={search.label} aria-expanded={searching} onClick={() => setOpen(true)}>
@@ -69,6 +69,17 @@ export function TopBar({ search }: { search?: TopSearch }) {
             </button>
           </label>
         </>
+      )}
+      <UpdateButton />
+      {onOpenPhone && (
+        <span className="toplinks">
+          <button type="button" className="toplink toplink-phone" aria-haspopup="dialog" aria-label={t("shell.phone")} title={t("shell.phone")} onClick={onOpenPhone}>
+            <Icon name="phone" />
+          </button>
+          <NavLink to="/settings" end className="toplink" aria-label={t("shell.settings")} title={t("shell.settings")}>
+            <Icon name="settings" />
+          </NavLink>
+        </span>
       )}
     </header>
   );

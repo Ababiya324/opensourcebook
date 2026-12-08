@@ -7,10 +7,10 @@ const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 29 29"><rect w
 const iphone = { id: "ab12", name: "iPhone, Safari", pairedAt: now, lastSeenAt: now };
 const on = { on: true, address: "http://192.168.1.23:5180", code: { url: "http://192.168.1.23:5180/pair#abc", expiresAt: "2026-11-12T10:10:00.000Z", svg }, devices: [iphone] };
 
-test("the footer link opens a dialog with the real code, the three steps, the caution and the paired count", async () => {
+test("the phone icon in the top bar opens a dialog with the real code, the three steps, the caution and the paired count", async () => {
   renderApp("/", { "GET /v1/projects": { projects: [] }, "GET /phone": on });
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  await userEvent.click(within(screen.getByRole("contentinfo")).getByRole("button", { name: "Open on your phone" }));
+  await userEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "Open on your phone" }));
   const dialog = await screen.findByRole("dialog", { name: "Open on your phone" });
   const qr = await within(dialog).findByRole("img", { name: "QR code to open Open Sourcebook on your phone" });
   expect(decodeURIComponent(qr.getAttribute("src")!)).toContain("<path");
@@ -35,7 +35,7 @@ test("New code and Stop listening call the phone control; Escape closes without 
     "POST /phone/code": on,
     "POST /phone/off": { on: false, devices: [] },
   });
-  await userEvent.click(within(screen.getByRole("contentinfo")).getByRole("button", { name: "Open on your phone" }));
+  await userEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "Open on your phone" }));
   const dialog = await screen.findByRole("dialog");
   await userEvent.click(await within(dialog).findByRole("button", { name: "New code" }));
   expect(calls.some((c) => c.method === "POST" && c.path === "/phone/code")).toBe(true);
@@ -47,7 +47,7 @@ test("New code and Stop listening call the phone control; Escape closes without 
 
 test("while listening is off, nothing turns it on until the person presses the button", async () => {
   const { calls } = renderApp("/", { "GET /v1/projects": { projects: [] }, "GET /phone": { on: false, devices: [] }, "POST /phone/on": on });
-  await userEvent.click(within(screen.getByRole("contentinfo")).getByRole("button", { name: "Open on your phone" }));
+  await userEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "Open on your phone" }));
   const dialog = await screen.findByRole("dialog");
   expect(await within(dialog).findByText(/listens on this computer only/)).toBeInTheDocument();
   expect(calls.some((c) => c.path === "/phone/on")).toBe(false);
@@ -57,6 +57,6 @@ test("while listening is off, nothing turns it on until the person presses the b
 
 test("without the launcher it says how to start Open Sourcebook", async () => {
   renderApp("/", { "GET /v1/projects": { projects: [] }, "GET /phone": [503, { error: "phone_unavailable", message: "x" }] });
-  await userEvent.click(within(screen.getByRole("contentinfo")).getByRole("button", { name: "Open on your phone" }));
+  await userEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "Open on your phone" }));
   expect(await screen.findByText(/needs it started the usual way/)).toBeInTheDocument();
 });

@@ -17,11 +17,12 @@ export function UpdateButton({ className }: { className?: string }) {
   const [open, setOpen] = useState(false);
   if (!updateShown(view)) return null;
   const updating = view?.state === "updating";
+  const label = updating ? t("updateDialog.updating") : t("updateDialog.available");
   return (
     <>
-      <button type="button" className={`upd-btn${updating ? " busy" : ""}${className ? ` ${className}` : ""}`} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+      <button type="button" className={`upd-btn${updating ? " busy" : ""}${className ? ` ${className}` : ""}`} aria-haspopup="dialog" title={label} onClick={() => setOpen(true)}>
         <span className={updating ? "upd-spin" : "upd-dot"} aria-hidden="true" />
-        {updating ? t("updateDialog.updating") : t("updateDialog.available")}
+        <span className="upd-label">{label}</span>
       </button>
       {open && <UpdateDialog onClose={() => setOpen(false)} />}
     </>

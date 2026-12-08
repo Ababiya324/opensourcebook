@@ -1,11 +1,12 @@
-/* The bottom-left "Open on your phone" is a button; it wears the same plain look as the links beside it. */
-.shell-foot button.navphone {
-  display: inline-flex; align-items: center; gap: var(--space-12);
-  height: 32px; padding: 0 var(--space-12); border: 0; border-radius: 11px; background: none;
-  color: var(--mutedText); font: inherit; font-size: 14px; line-height: 20px; font-weight: 550;
-  white-space: nowrap; cursor: pointer;
+/* Open on your phone and Settings: icons at the right end of the top bar, with the tabs' radius, hover and active look. */
+.toplink {
+  display: grid; place-items: center; flex: none; width: 36px; height: 36px; padding: 0;
+  border: 0; border-radius: 11px; background: none; color: var(--mutedText); cursor: pointer;
 }
-.shell-foot button.navphone:hover { background: var(--fill); color: var(--text); }
+.toplink .ico { width: 18px; height: 18px; }
+.toplink:hover { background: var(--fill); color: var(--text); }
+.toplink.active { background: var(--surface); color: var(--text); box-shadow: 0 0 0 1px rgb(var(--edge) / .05), 0 1px 2px rgb(15 23 42 / .04); }
+.toplinks { display: flex; align-items: center; gap: 4px; flex: none; }
 
 /* Search: a field beside the tabs on a computer; an icon that opens it on a phone. */
 .topfind-btn, .topfind-close { display: none; }
@@ -16,5 +17,10 @@
   .topbar.finding .topfind { display: flex; flex: 1; margin-left: 0; }
   .topbar.finding .topfind-close { display: grid; flex: none; }
   /* The phone is the one thing to open it on. */
-  .shell-foot button.navphone { display: none; }
+  .toplink-phone { display: none; }
+  .toplink { width: 40px; height: 40px; border-radius: 9px; }
+  .topbar.finding .toplinks { display: none; }
+  /* Update available folds to its dot so the bar still fits the tabs, search and Settings; its words stay its name. */
+  .topbar .upd-btn { width: 40px; height: 40px; padding: 0; justify-content: center; }
+  .topbar .upd-btn .upd-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }

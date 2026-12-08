@@ -57,6 +57,7 @@ export const ICONS: Record<string, string> = {
   "search": `<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>`,
   "send": `<path d="M4 12l16-8-6 16-2.5-6.5z"/>`,
   "settings": `<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9L7 7M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>`,
+  "phone": `<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/>`,
   "share": `<path d="M7 17L17 7M8 7h9v9"/>`,
   "shrink": `<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>`,
   "sparkle": `<path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/>`,

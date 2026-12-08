@@ -38,3 +38,26 @@ test("the search icon opens the field (a phone shows only the icon), and closing
   expect(screen.getByRole("status")).toHaveTextContent("");
   expect(header).not.toHaveClass("finding");
 });
+
+test("phone and settings icons show only when the page passes onOpenPhone; settings is active on Settings", async () => {
+  let opened = 0;
+  const { unmount } = render(
+    <MemoryRouter initialEntries={["/settings"]}>
+      <TopBar onOpenPhone={() => (opened += 1)} />
+    </MemoryRouter>,
+  );
+  const header = within(screen.getByRole("banner"));
+  const settings = header.getByRole("link", { name: "Settings" });
+  expect(settings).toHaveAttribute("href", "/settings");
+  expect(settings).toHaveClass("active");
+  await userEvent.click(header.getByRole("button", { name: "Open on your phone" }));
+  expect(opened).toBe(1);
+  unmount();
+  render(
+    <MemoryRouter initialEntries={["/"]}>
+      <TopBar />
+    </MemoryRouter>,
+  );
+  expect(screen.queryByRole("link", { name: "Settings" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Open on your phone" })).not.toBeInTheDocument();
+});

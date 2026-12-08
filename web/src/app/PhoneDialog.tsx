@@ -10,7 +10,7 @@ import "./phoneDialog.css";
 import { t } from "../strings";
 
 /**
- * "Open on your phone", from the bottom-left link on every top-level page:
+ * "Open on your phone", from its icon at the top right of every top-level page:
  * the real pairing code, three steps, and what to know (the code works once;
  * plain HTTP on the home network). Turning listening on is the person's own
  * click here, never a side effect of opening the dialog.

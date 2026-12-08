@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { NavLink, Outlet, useLocation, useSearchParams } from "react-router";
-import { Icon } from "../design/Icon";
+import { Outlet, useLocation, useSearchParams } from "react-router";
 import { isPhone } from "../feed/phone";
 import { UsageCard } from "../usage/UsageCard";
 import { PhoneDialog } from "./PhoneDialog";
@@ -8,7 +7,7 @@ import { TopBar } from "./TopBar";
 import "./shell.css";
 import { t } from "../strings";
 
-/** Top bar with tabs and search, full-width screen body, and plain bottom-left links. */
+/** Top bar with tabs, search, and Open on your phone and Settings at its right, over the full-width screen body. */
 export function Shell() {
   const { pathname } = useLocation();
   const [params, setParams] = useSearchParams();
@@ -40,20 +39,11 @@ export function Shell() {
               },
             }
           : {})}
+        onOpenPhone={() => setPhoning(true)}
       />
       <main className="main">
         <Outlet />
       </main>
-      <footer className="shell-foot">
-        <button type="button" className="navphone" aria-haspopup="dialog" onClick={() => setPhoning(true)}>
-          <Icon name="share" />
-          <span>{t("shell.phone")}</span>
-        </button>
-        <NavLink to="/settings" end>
-          <Icon name="settings" />
-          <span>{t("shell.settings")}</span>
-        </NavLink>
-      </footer>
       {phoning && <PhoneDialog onClose={() => setPhoning(false)} />}
       <UsageCard />
     </div>
