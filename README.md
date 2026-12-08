@@ -226,4 +226,4 @@ Thank you to everyone who has helped make Open Sourcebook.
 
 ## Licence
 
-MIT. See [`LICENSE`](LICENSE). Videos are drawn with [Remotion](https://www.remotion.dev), which has its own licence: free for an individual, a non-profit and a company of up to three employees, while a larger company needs its own Remotion licence. The fourteen sound effects a video can use were generated, and until their terms are confirmed they count as non-commercial: for commercial use, replace them. That and everything else Open Sourcebook ships or depends on: [`docs/THIRD-PARTY.md`](docs/THIRD-PARTY.md).
+MIT. See [`LICENSE`](LICENSE). Videos are drawn with [Remotion](https://www.remotion.dev), which has its own licence: free for an individual, a non-profit and a company of up to three employees, while a larger company needs its own Remotion licence. That and everything else Open Sourcebook ships or depends on: [`docs/THIRD-PARTY.md`](docs/THIRD-PARTY.md).

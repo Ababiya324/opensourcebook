@@ -1,6 +1,6 @@
 # Third-party software and fonts
 
-Open Sourcebook's own code is under the MIT licence (`LICENSE`). That licence covers what was written for Open Sourcebook and nothing else: the fonts, the sound files, the map data, the logos and every dependency keep their own terms. This page lists the notable things Open Sourcebook ships in the repo or installs as a dependency, with their licences. It is a guide, not a full list: each package's own licence is the authority, and `npm ls` in a program's folder shows the rest.
+Open Sourcebook's own code is under the MIT licence (`LICENSE`). That licence covers what was written for Open Sourcebook and nothing else: the fonts, the music files, the map data, the logos and every dependency keep their own terms. This page lists the notable things Open Sourcebook ships in the repo or installs as a dependency, with their licences. It is a guide, not a full list: each package's own licence is the authority, and `npm ls` in a program's folder shows the rest.
 
 ## Remotion (videos)
 
@@ -77,17 +77,16 @@ MPL-2.0 and LGPL-3.0 are used here as unchanged packages from npm; Open Sourcebo
 
 ## Sound
 
-`services/scenes/audio/kit/src/` holds fourteen sound files that videos can use, and `services/scenes/audio/kit.json` names each one with the words it was made from, its length and its level.
+`services/scenes/audio/kit/src/` holds fourteen sound files that videos can use, and `services/scenes/audio/kit.json` names each one with a description, its length and its level.
 
-| Files | What they are |
-|---|---|
-| `curious.mp3`, `documentary.mp3`, `focus.mp3`, `tension.mp3` | Four music beds, 60 seconds each |
-| `engine-drone-fade.mp3`, `finger-tap.mp3`, `flip-blip.mp3`, `impact.mp3`, `number-tick.mp3`, `paper.mp3`, `pop.mp3`, `sorted-chime.mp3`, `whoosh.mp3`, `wobble-beat.mp3` | Ten short effects, each under two seconds |
+| Files | What they are | Where they come from | Licence |
+|---|---|---|---|
+| `engine-drone-fade.mp3`, `finger-tap.mp3`, `flip-blip.mp3`, `impact.mp3`, `number-tick.mp3`, `pop.mp3`, `sorted-chime.mp3`, `whoosh.mp3`, `wobble-beat.mp3` | Nine short effects, each under two seconds | Made for Open Sourcebook with code: tones and filtered noise, no recording and no sound generator | MIT, like the rest of the code (`LICENSE`) |
+| `paper.mp3` | One short effect | `bookPlace2` from the RPG Audio pack by Kenney (kenney.nl), trimmed and levelled | CC0 (public domain): free for any use, no credit needed |
+| `curious.mp3`, `documentary.mp3`, `focus.mp3`, `tension.mp3` | Four music beds, 60 seconds each | Made once with ElevenLabs's music generation for the owner's earlier video engine | Not covered by `LICENSE`. See below |
 
-- **Source.** They were made once with ElevenLabs's sound and music generation, from the text in `kit.json`, for the owner's earlier video engine, and came into this repository with it. They are not recordings and are not taken from a sound library.
-- **Licence.** They are not covered by `LICENSE`. Generated sound is used under ElevenLabs's terms, which depend on the plan it was made under: a free plan allows non-commercial use with credit to ElevenLabs, and a paid plan allows commercial use. Read ElevenLabs's own terms, since they can change.
-- **What is not known.** Which plan they were made under is not recorded, and nothing in the files says: they were encoded again with ffmpeg and carry no title, maker or source tag. No receipt or record of the generation is kept here.
-- **What to do until it is known.** Treat all fourteen as non-commercial and credited to ElevenLabs. For commercial use, or if you pass Open Sourcebook on to others who may use it that way, replace them: make new ones under your own account from the text in `kit.json`, or put files you have the rights to under the same names. A video made with no sound placed uses none of them.
+- **The ten effects are free for any use,** commercial use included.
+- **The four music beds are being replaced.** ElevenLabs's terms limit passing generated music on to other people as files, so these four are not cleared for anyone but the owner. Until they are replaced, treat them as not for commercial use: put music you have the rights to under the same names, or make videos with no music bed. A video made with no sound placed uses none of them.
 
 ## Tools Open Sourcebook calls but does not ship
 
