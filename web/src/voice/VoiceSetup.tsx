@@ -5,6 +5,7 @@ import { useApi } from "../app/context";
 import { useLoad } from "../app/useLoad";
 import { CopyButton } from "../design/Buttons";
 import { Icon } from "../design/Icon";
+import { KEY_GUIDES, type KeyGuide as Guide } from "./keyGuides";
 import { serviceReady as ready } from "./ready";
 import { useSample } from "./useSample";
 import "./voice.css";
@@ -97,13 +98,27 @@ export function VoiceSetup({ onDone, compact = false, start }: VoiceSetupProps) 
         ) : service.where === "local" ? (
           <LocalSetup service={service} checking={setup.loading} onCheck={() => void setup.reload()} />
         ) : service.needsKey ? (
-          <KeyField
-            key={service.id}
-            service={service}
-            onSaved={replaceService}
-            onCleared={(next) => setup.set(next)}
-            onError={setError}
-          />
+          <>
+            {!service.keySet && KEY_GUIDES[service.id] && <KeyGuide service={service} guide={KEY_GUIDES[service.id]!} />}
+            <KeyField
+              key={service.id}
+              service={service}
+              onSaved={replaceService}
+              onCleared={(next) => setup.set(next)}
+              onError={setError}
+            />
+            {!service.keySet && local && (
+              <FreeVoice
+                service={local}
+                checking={setup.loading}
+                onCheck={() => void setup.reload()}
+                onUse={() => {
+                  setTab(local.id);
+                  setError(undefined);
+                }}
+              />
+            )}
+          </>
         ) : null}
         {s.note && <p className="vs-d">{s.note}</p>}
         {error !== undefined && (
@@ -242,10 +257,12 @@ function KeyField({
 }
 
 function KeyNote({ service: s }: { service: VoiceServiceView }) {
+  // A service with a guide shows its steps above the field until a key is set; the one link is for the rest.
+  const guided = !s.keySet && Boolean(KEY_GUIDES[s.id]);
   return (
     <p className="vs-d">
       {t("voiceSetup.keptHere")}
-      {s.keyHelpUrl && (
+      {s.keyHelpUrl && !guided && (
         <>
           {" "}
           <a href={s.keyHelpUrl} target="_blank" rel="noreferrer">
@@ -257,14 +274,72 @@ function KeyNote({ service: s }: { service: VoiceServiceView }) {
   );
 }
 
+/**
+ * How to get a key for a hosted service, from its guide (`keyGuides.ts`): what it costs with a link to its own prices,
+ * then numbered steps from signing up to copying the key, the last one pointing at the key field below.
+ */
+function KeyGuide({ service: s, guide }: { service: VoiceServiceView; guide: Guide }) {
+  const heading = useId();
+  return (
+    <section className="vs-guide" aria-labelledby={heading}>
+      <span className="vs-lbl" id={heading}>
+        {t("voiceKeyGuide.title", { name: s.label })}
+      </span>
+      <p className="vs-d">
+        <b>{t("voiceKeyGuide.cost")}:</b> {t(guide.cost)}{" "}
+        <a href={guide.pricingUrl} target="_blank" rel="noreferrer">
+          {t("voiceKeyGuide.pricing", { name: s.label })}
+        </a>
+      </p>
+      <ol className="vs-steps">
+        {guide.steps.map((step) => (
+          <li key={step.text}>
+            {t(step.text)}
+            {step.link && (
+              <>
+                {" "}
+                <a href={step.link.url} target="_blank" rel="noreferrer">
+                  {t(step.link.label)}
+                </a>
+              </>
+            )}
+          </li>
+        ))}
+        <li>{t("voiceKeyGuide.pasteHere")}</li>
+      </ol>
+    </section>
+  );
+}
+
+/** The free voice beside a key: one that runs on this computer, its Install button when it isn't installed yet, else a button to use it. */
+function FreeVoice({ service: s, checking, onCheck, onUse }: { service: VoiceServiceView; checking: boolean; onCheck: () => void; onUse: () => void }) {
+  const heading = useId();
+  return (
+    <section className="vs-free" aria-labelledby={heading}>
+      <span className="vs-lbl" id={heading}>
+        {t("voiceKeyGuide.freeTitle")}
+      </span>
+      <p className="vs-d">{t("voiceKeyGuide.freeText", { name: s.label })}</p>
+      {s.installed ? (
+        <button className="mini go" type="button" onClick={onUse}>
+          {t("voiceKeyGuide.useFree")}
+        </button>
+      ) : (
+        <LocalSetup service={s} checking={checking} onCheck={onCheck} noCommand />
+      )}
+    </section>
+  );
+}
+
 /** How often the screen asks how an install is going. */
 const INSTALL_POLL_MS = 3000;
 
 /**
  * A voice that runs on this computer: installed or not. If not, a button that has the launcher install it with the
- * Node Open Sourcebook came with (cli/voice.ts), and the command that does the same in a terminal, run once.
+ * Node Open Sourcebook came with (cli/voice.ts), and the command that does the same in a terminal, run once (left out
+ * beside a key, where the button is enough).
  */
-function LocalSetup({ service: s, checking, onCheck }: { service: VoiceServiceView; checking: boolean; onCheck: () => void }) {
+function LocalSetup({ service: s, checking, onCheck, noCommand = false }: { service: VoiceServiceView; checking: boolean; onCheck: () => void; noCommand?: boolean }) {
   const client = useApi();
   const [install, setInstall] = useState<{ state: "idle" | "installing" | "failed"; message?: string }>({ state: "idle" });
   const alive = useRef(true);
@@ -316,7 +391,7 @@ function LocalSetup({ service: s, checking, onCheck }: { service: VoiceServiceVi
           {install.message}
         </p>
       )}
-      {s.install && (
+      {s.install && !noCommand && (
         <>
           <p className="vs-d">{t("voiceSetup.runOnce")}{s.install.folder ? <>{t("voiceSetup.inFolder")} <code>{s.install.folder}</code></> : ""}{t("voiceSetup.thenCheck")}</p>
           <div className="vs-cmd">

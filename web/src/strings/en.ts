@@ -408,6 +408,26 @@ export const en = {
     showFewer: "Show fewer",
     showAll: "Show all {n} voices",
   },
+  // Voice setup: getting a key for a hosted voice, step by step, and the free voice beside it
+  voiceKeyGuide: {
+    title: "Get a {name} key",
+    cost: "What it costs",
+    pricing: "See {name}'s prices",
+    elevenlabsCost: "There is a free plan with a small monthly allowance. Paid plans start at $6 a month.",
+    speechifyCost: "There is a free plan with a monthly allowance, and it needs no card. Paid plans start at $10 a month.",
+    signUpLink: "Sign up",
+    keysLink: "Open the API keys page",
+    elevenlabsSignUp: "Make a free ElevenLabs account, or sign in if you have one.",
+    speechifySignUp: "Make a free account on Speechify's developer site, or sign in if you have one.",
+    openKeys: "Open the page with your API keys.",
+    elevenlabsCreate: "Press Create Key and give it any name. If it asks what the key may do, allow Text to Speech and Voices.",
+    speechifyCreate: "Press the button to make a new key and give it any name.",
+    copyKey: "Copy the key. It may be shown only once.",
+    pasteHere: "Paste it here",
+    freeTitle: "Or use the free voice",
+    freeText: "\"{name}\" runs on this computer. It needs no key and costs nothing.",
+    useFree: "Use the free voice",
+  },
   // Voice picker: the small popover to change the voice
   voicePicker: {
     close: "Close",

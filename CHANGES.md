@@ -18,6 +18,7 @@ The lines are kept under the day they landed and are never reordered, because an
 - `opensourcebook source add --use-anyway` adds a link whose page says it is gone or broken, and a link you already saved is no longer questioned when its page has since gone.
 - The model list no longer re-checks your agent on every ask after a failure, and signing out of Claude Code or Codex shows at once.
 - French setup counts its steps right.
+- Setting up ElevenLabs or Speechify now shows what it costs (with a link to its prices), numbered steps to get a key with the pages to open, and where to paste it, with the free voice on this computer and its Install button right beside it.
 
 ## 2026-12-07
 

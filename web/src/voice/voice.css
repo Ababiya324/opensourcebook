@@ -94,3 +94,10 @@
   .vs-wave { display: none; }
   .vs-fail { margin-left: 44px; }
 }
+
+/* Getting a key, step by step, and the free voice beside it. */
+.vs-guide, .vs-free { display: flex; flex-direction: column; gap: var(--space-8); width: 100%; }
+.vs-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; color: var(--text); font-size: var(--fs-caption); line-height: 19px; }
+.vs-steps a, .vs-guide .vs-d a { color: var(--primaryText); font-weight: 600; text-decoration: none; }
+.vs-steps a:hover { text-decoration: underline; }
+.vs-free { align-items: flex-start; padding-top: var(--space-16); border-top: 1px solid var(--border); }
