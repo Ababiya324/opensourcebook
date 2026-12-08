@@ -185,6 +185,35 @@ test("a signed-out provider shows the steps to run its sign-in line by hand wher
   expect(within(how).queryByRole("button", { name: "Sign in" })).not.toBeInTheDocument();
 });
 
+test("one that can't tell whether it is signed in says so, offers its sign-in without asking for it, and is still offered", async () => {
+  const gemini = { ...claude, id: "gemini", label: "Gemini CLI", default: false, workDefault: false, state: "ready", signInUnknown: true, headline: "Installed. Can't tell if it is signed in.", detail: "x", signIn: "gemini", pick: "agent:gemini" };
+  renderApp("/settings?provider=gemini", {
+    "GET /v1/providers": listed(gemini),
+    "GET /launcher/agents/:id/sign-in": { agent: "gemini", state: "idle" },
+  });
+  const section = await screen.findByRole("region", { name: "Providers" });
+  expect(await within(section).findByRole("region", { name: "Status" })).toHaveTextContent("Installed. Can't tell if it is signed in.");
+  expect(within(section).queryByRole("region", { name: "Account" })).not.toBeInTheDocument();
+  const how = await within(section).findByRole("list", { name: "How to connect Gemini CLI" });
+  expect(section).toHaveTextContent("It may answer as it is. If it says it isn't signed in, sign in to Gemini CLI, then check again.");
+  expect(await within(how).findByRole("button", { name: "Sign in" })).toBeInTheDocument();
+  expect(how).not.toHaveTextContent("Install it");
+  // Its models are still offered.
+  expect(within(section).getByRole("region", { name: "Models" })).toHaveTextContent("Haiku");
+});
+
+test("a signed-out agent whose sign-in is only in its own terminal shows that line by hand", async () => {
+  const qwen = { ...claude, id: "qwen", label: "Qwen Code", default: false, workDefault: false, state: "signedOut", headline: "Not signed in", detail: "Run this on your computer, then check again.", signIn: "qwen", pick: "agent:qwen", models: [] };
+  renderApp("/settings?provider=qwen", {
+    "GET /v1/providers": listed(qwen),
+    "GET /launcher/agents/:id/sign-in": { agent: "qwen", state: "unsupported" },
+  });
+  const section = await screen.findByRole("region", { name: "Providers" });
+  const how = await within(section).findByRole("list", { name: "How to connect Qwen Code" });
+  await new Promise((r) => setTimeout(r, 50));
+  expect(within(how).getByRole("list", { name: "Steps to do it yourself" })).toHaveTextContent("Copy this line:qwen");
+});
+
 test("a ready provider says how it answers when its adapter says, else that it is signed in", async () => {
   const note = "Answers with the OpenAI API key in Open Sourcebook's connector settings, billed to that key, as Codex is not signed in.";
   renderApp("/settings?provider=codex", { "GET /v1/providers": listed(claude, { ...codex, state: "ready", headline: "Ready", detail: note }) });

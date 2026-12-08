@@ -1720,8 +1720,13 @@ other than the configured one runs on its own default model.
   nothing else; `defaultModel` and `defaultEffort` are what that pick names.
   With no `picks.chat`, no provider is the default. `state` is `ready`, `signedOut`, `missing` or
   `unavailable`; `headline` and `detail` say it in words. One that is not
-  signed in but answers with an API key the person gave the connector is
-  `ready`, and its adapter's `note` (how it answers) is the `detail`.
+  signed in but answers with an API key (one the person gave the connector,
+  or one set up for the agent itself) is `ready`, and its adapter's `note`
+  (how it answers) is the `detail`. One whose adapter says it needs a
+  sign-in (`signInNeeded`) but that could not tell whether it has one is
+  `ready` with `signInUnknown: true` and the headline "Installed. Can't
+  tell if it is signed in.": it is still offered, and signing in is
+  offered beside it, not asked for.
 - `added`, `enabled`, which models are `shown` and which are `favorite`
   are the person's (`provider_settings`, migrations 0013 and 0014). A
   provider the connector finds installed is in the list until they remove

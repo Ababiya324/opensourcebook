@@ -2,6 +2,8 @@
 import { delimiter, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawn, type ChildProcess } from "node:child_process";
+import { EventEmitter } from "node:events";
+import { existsSync } from "node:fs";
 import { isOwnSetting } from "../names.ts";
 import { commandFor } from "./command.ts";
 
@@ -20,7 +22,18 @@ export function run(bin: string, args: string[], options: { cwd?: string; stdin?
   const env = toolkitEnv(options.env ?? agentEnv());
   // On Windows an agent npm installed is a .cmd file, started here through the script it runs (command.ts).
   const command = commandFor(bin, args, env);
-  const child = spawn(command.bin, command.args, { cwd: options.cwd, env, stdio: ["pipe", "pipe", "pipe"], windowsHide: true, ...(command.verbatim ? { windowsVerbatimArguments: true } : {}) });
+  let child: ChildProcess;
+  try {
+    child = spawn(command.bin, command.args, { cwd: options.cwd, env, stdio: ["pipe", "pipe", "pipe"], windowsHide: true, ...(command.verbatim ? { windowsVerbatimArguments: true } : {}) });
+  } catch (error) {
+    // Some programs cannot be started at all, and Node says so by throwing rather than by an `error` event: on Windows
+    // a `.cmd` or `.bat` file it was handed as it is (one not found, so not read as a shim) is `EINVAL`. That is an
+    // answer like any other failed start, never a throw out of the caller: a child that never ran, and its end at once,
+    // `missing` when the file it names is not there.
+    const failed = error as NodeJS.ErrnoException;
+    const missing = failed.code === "ENOENT" || !existsSync(command.bin);
+    return { child: neverStarted(), exited: Promise.resolve({ code: null, stderr: failed.message ?? String(error), missing }) };
+  }
   let stderr = "";
   let buffer = "";
   let missing = false;
@@ -67,6 +80,14 @@ export function run(bin: string, args: string[], options: { cwd?: string; stdin?
     });
   });
   return { child, exited };
+}
+
+/**
+ * A child that never started: no streams, no exit, and nothing to stop. Not Node's own `ChildProcess` made by hand,
+ * whose empty handle, asked to stop, signals the connector's own process group.
+ */
+function neverStarted(): ChildProcess {
+  return Object.assign(new EventEmitter(), { stdin: null, stdout: null, stderr: null, pid: undefined, exitCode: null, signalCode: null, killed: false, kill: () => false }) as unknown as ChildProcess;
 }
 
 /** Stops a child: asks first, then insists. */

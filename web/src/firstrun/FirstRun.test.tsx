@@ -142,6 +142,30 @@ describe("step 1: providers", () => {
     expect(within(missing).getByText("npm i -g agy")).toBeInTheDocument();
   });
 
+  it("says it can't tell whether one is signed in, offers its sign-in, and lets it be connected", async () => {
+    const unsure: Providers = { ...found, providers: [{ ...base, id: "gem", label: "Gemini CLI", state: "ready", signInUnknown: true, signIn: "gemini", install: { command: "npm i -g gem", url: "https://gem.example" } }] };
+    renderApp("/welcome/providers", engineWith(fresh, unsure, { "GET /launcher/agents/:id/sign-in": { agent: "gem", state: "idle" } }));
+    const row = (await screen.findByText("Gemini CLI", { selector: "b" })).closest("li")!;
+    expect(row).toHaveTextContent("Found on this computer · can't tell if it is signed in");
+    expect(row).not.toHaveTextContent("not signed in yet");
+    const how = within(row).getByRole("group", { name: "How to connect Gemini CLI" });
+    expect(how).toHaveTextContent("If Gemini CLI isn't signed in yet");
+    expect(await within(how).findByRole("button", { name: "Sign in" })).toBeInTheDocument();
+    expect(how).not.toHaveTextContent("Install it");
+    await userEvent.click(within(row).getByRole("button", { name: "Connect Gemini CLI" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Next" })).toBeEnabled());
+  });
+
+  it("shows the Sign in step for a signed-out agent that signs in through its own protocol", async () => {
+    const out: Providers = { ...found, providers: [{ ...base, id: "vib", label: "Mistral Vibe", state: "signedOut", signIn: "vibe --setup" }] };
+    renderApp("/welcome/providers", engineWith(fresh, out, { "GET /launcher/agents/:id/sign-in": { agent: "vib", state: "idle" } }));
+    const row = (await screen.findByText("Mistral Vibe", { selector: "b" })).closest("li")!;
+    expect(row).toHaveTextContent("Found on this computer · not signed in yet");
+    const how = within(row).getByRole("group", { name: "How to connect Mistral Vibe" });
+    expect(how).toHaveTextContent("Sign in to Mistral Vibe");
+    expect(await within(how).findByRole("button", { name: "Sign in" })).toBeInTheDocument();
+  });
+
   it("links the install page when the agent has no command", async () => {
     const routes = engineWith(fresh, { ...found, providers: [{ ...found.providers[0]!, install: { url: "https://agy.example/install" }, signIn: undefined }] });
     renderApp("/welcome/providers", routes);

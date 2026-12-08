@@ -1617,7 +1617,7 @@ test("a file that can never be read offers Remove, not Try again", async () => {
   expect(await screen.findByText("Remove “scan”?")).toBeInTheDocument();
 });
 
-test("when Open Sourcebook's server does not answer, the project keeps a way home, says the work is safe, and comes back by itself", async () => {
+test("when Open Sourcebook's server does not answer, the project keeps a way home, says the work is safe, and comes back by itself", { timeout: 10_000 }, async () => {
   let down = true;
   renderApp("/projects/p1", {
     ...routes(planView()),
@@ -1628,9 +1628,16 @@ test("when Open Sourcebook's server does not answer, the project keeps a way hom
   expect(screen.queryByText(/engine/i)).not.toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute("href", "/");
   down = false;
-  window.dispatchEvent(new Event("online"));
-  // Coming back draws the whole project again; on a busy machine that can take longer than a find's second.
-  expect(await screen.findByText("Calculus I", {}, { timeout: 4000 })).toBeInTheDocument();
+  // The device comes back online. The screen starts listening for that in an effect after the notice is drawn, and on a
+  // busy machine the notice can be found before that effect has run, so a single event could come too early and leave
+  // only the ten-second timer. Saying it again until the project is back drives the retry without waiting on that timer.
+  await waitFor(
+    () => {
+      window.dispatchEvent(new Event("online"));
+      expect(screen.getByText("Calculus I")).toBeInTheDocument();
+    },
+    { timeout: 4000 },
+  );
 });
 
 test("a /plan message shows the command as a tag, not a raw slash word", async () => {

@@ -247,6 +247,7 @@ export const fr: Translation = {
     signedIn: "connecté",
     foundDot: "Trouvé sur cet ordinateur · ",
     notSignedIn: "pas encore connecté",
+    cantTell: "impossible de savoir s'il est connecté",
     notFound: "Introuvable",
     onThisComputer: " sur cet ordinateur",
     installCommand: "Installez-le :",
@@ -256,6 +257,7 @@ export const fr: Translation = {
     comeBack: "Revenez ici et appuyez sur Vérifier à nouveau.",
     howToConnectName: "Comment connecter {name}",
     signInTo: "Connectez-vous à {name}",
+    signInIfNeeded: "Si {name} n'est pas encore connecté",
     stillNotFound: "Toujours introuvable. Si vous venez de l’installer, fermez Open Sourcebook et rouvrez-le depuis son raccourci, puis revenez ici.",
     checking: "Vérification…",
     checkAgain: "Vérifier à nouveau",
@@ -1395,6 +1397,8 @@ export const fr: Translation = {
   // Model pickers: a provider's default model, and rough time and plan use for longer work
   providers: {
     defaultModel: "Modèle par défaut",
+    signInUnknown: "Installé. Impossible de savoir s'il est connecté.",
+    signInUnknownDetail: "Il peut répondre tel quel. S'il indique qu'il n'est pas connecté, connectez-vous à {label}, puis vérifiez à nouveau.",
     fastHigh: "Environ 5 à 10 minutes · utilisation légère à modérée de votre abonnement.",
     fast: "Environ 3 à 5 minutes · utilisation légère de votre abonnement.",
     balancedMax: "Environ 15 à 25 minutes · utilisation plus importante de votre abonnement.",

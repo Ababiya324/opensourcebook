@@ -248,6 +248,7 @@ export const ptBR: Translation = {
     signedIn: "conectado",
     foundDot: "Encontrado neste computador · ",
     notSignedIn: "ainda não conectado",
+    cantTell: "não dá para saber se está conectado",
     notFound: "Não encontrado",
     onThisComputer: " neste computador",
     installCommand: "Instale:",
@@ -257,6 +258,7 @@ export const ptBR: Translation = {
     comeBack: "Volte aqui e clique em Verificar novamente.",
     howToConnectName: "Como conectar {name}",
     signInTo: "Entrar no {name}",
+    signInIfNeeded: "Se o {name} ainda não estiver conectado",
     stillNotFound: "Ainda não encontrado. Se você acabou de instalar, feche o Open Sourcebook, abra-o novamente pelo atalho e volte aqui.",
     checking: "Verificando…",
     checkAgain: "Verificar novamente",
@@ -1396,6 +1398,8 @@ export const ptBR: Translation = {
   // Model pickers: a provider's default model, and rough time and plan use for longer work
   providers: {
     defaultModel: "Modelo padrão",
+    signInUnknown: "Instalado. Não dá para saber se está conectado.",
+    signInUnknownDetail: "Ele pode responder assim mesmo. Se disser que não está conectado, entre no {label} e verifique novamente.",
     fastHigh: "Cerca de 5 a 10 minutos · uso leve a moderado do seu plano.",
     fast: "Cerca de 3 a 5 minutos · uso leve do seu plano.",
     balancedMax: "Cerca de 15 a 25 minutos · uso intenso do seu plano.",

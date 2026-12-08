@@ -10,8 +10,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { classifyCopilot, COPILOT_FILE_TOOLS, COPILOT_FILES, COPILOT_LOCKED_OFF, COPILOT_MODELS, COPILOT_NOTE, COPILOT_OWN, COPILOT_OWN_TOOLS, copilotAdapter, copilotAgent, copilotArgs, copilotEnv, copilotLockHome, copilotLocks, copilotLockSettings, copilotMcpConfig, copilotReach, readCopilotLine, readCopilotModels, readUsage } from "../src/agents/copilot.ts";
-import { fakeCli } from "./fake-cli.ts";
+import { classifyCopilot, COPILOT_FILE_TOOLS, COPILOT_FILES, COPILOT_LOCKED_OFF, COPILOT_MODELS, COPILOT_NOTE, COPILOT_OWN, COPILOT_OWN_TOOLS, copilotAdapter, copilotAgent, copilotArgs, copilotEnv, copilotLockHome, copilotLocks, copilotLockSettings, copilotMcpConfig, copilotReach, copilotSignIn, readCopilotLine, readCopilotModels, readUsage } from "../src/agents/copilot.ts";
+import { fakeCli, nodeProgram } from "./fake-cli.ts";
 
 const base = { turnId: "t1", systemPrompt: "You are Open Sourcebook's chat.", prompt: "hi", cwd: "/tmp/opensourcebook-agent-x", mcp: { name: "opensourcebook", url: "http://127.0.0.1:8650/mcp/t1", headers: { Authorization: "Bearer s3cret" } } };
 const files = { mcp: "/tmp/c/mcp.json", agentRoot: "/tmp/c/agent", agent: "opensourcebook-turn-abc", usage: "/tmp/c/usage.json" };
@@ -81,12 +81,15 @@ test("what it says about itself: not installed, or ready with how it answers; it
   assert.ok(adapter.models!.some((m) => m.id === "auto"));
   for (const model of Object.values(adapter.defaultModels!)) assert.ok(adapter.models!.some((m) => m.id === model), model);
   assert.deepEqual(adapter.efforts?.map((e) => e.id), ["low", "medium", "high", "xhigh"]);
+  assert.equal(adapter.signInNeeded, true, "it answers only once signed in");
   const cli = fakeCli([{ args: "--version", out: "GitHub Copilot CLI 1.0.114.\nRun 'copilot update' to check for updates.\n" }]);
+  const home = mkdtempSync(join(tmpdir(), "opensourcebook-copilot-home-"));
   try {
-    assert.deepEqual(await copilotAdapter({ bin: cli.bin }).info(), { installed: true, version: "1.0.114", note: COPILOT_NOTE });
-    assert.deepEqual(cli.calls(), ["--version", "help config"], "asked for its models; never asked about, nor reading, its sign-in");
+    assert.deepEqual(await copilotAdapter({ bin: cli.bin, home, env: {}, gh: join(home, "no-gh") }).info(), { installed: true, version: "1.0.114", signedIn: false, note: COPILOT_NOTE }, "no token, no account listed, no GitHub CLI: signed out");
+    assert.deepEqual(cli.calls(), ["--version", "help config"], "asked for its models; its sign-in is looked for, never asked of it");
   } finally {
     cli.remove();
+    rmSync(home, { recursive: true, force: true });
   }
 });
 
@@ -218,7 +221,7 @@ test("its models: the ids its config help lists, auto first, with the names and 
   assert.deepEqual(readCopilotModels(["no settings here"]), []);
   const cli = fakeCli([{ args: "--version", out: "GitHub Copilot CLI 1.0.121.\n" }, { args: "help config", out: `${help.join("\n")}\n` }]);
   try {
-    const info = await copilotAdapter({ bin: cli.bin }).info();
+    const info = await copilotAdapter({ bin: cli.bin, env: { GH_TOKEN: "t" } }).info();
     assert.deepEqual(info.models!.map((m) => m.id), ["auto", "claude-sonnet-5.5", "mai-code-2-flash", "claude-haiku-5.5"]);
   } finally {
     cli.remove();
@@ -355,5 +358,45 @@ test("a locked turn for real files: its rules written in a settings folder of it
   } finally {
     cli.remove();
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+/** A stand-in for GitHub CLI in `dir`: it records its arguments, says `said` on stderr and exits with `code`. */
+function fakeGh(dir: string, code: number, said = ""): { bin: string; calls: () => string[] } {
+  const log = join(dir, "gh-calls");
+  const bin = nodeProgram(dir, "gh", `require("node:fs").appendFileSync(${JSON.stringify(log)}, process.argv.slice(2).join(" ") + "\\n");\nprocess.stderr.write(${JSON.stringify(said)});\nprocess.exitCode = ${code};\n`);
+  return { bin, calls: () => (existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : []) };
+}
+
+test("whether it is signed in: a token in its environment, an account it lists, or GitHub CLI's own word, only by presence", async () => {
+  const home = mkdtempSync(join(tmpdir(), "opensourcebook-copilot-signin-"));
+  const own = join(home, ".copilot");
+  mkdirSync(own);
+  try {
+    const signedInGh = fakeGh(home, 0);
+    const outGh = fakeGh(mkdtempSync(join(home, "out-")), 1, "You are not logged into any accounts on github.com\n");
+    const oddGh = fakeGh(mkdtempSync(join(home, "odd-")), 1, "X Failed to log in to github.com: the token is invalid\n");
+    const missing = join(home, "no-gh");
+    assert.deepEqual(await copilotSignIn({ GH_TOKEN: "t" }, home, signedInGh.bin), { signedIn: true }, "a token in its environment");
+    assert.deepEqual(signedInGh.calls(), [], "GitHub CLI not asked when a token is there");
+    assert.deepEqual(await copilotSignIn({ COPILOT_PROVIDER_BASE_URL: "http://127.0.0.1:1/v1" }, home, missing), { apiKey: true }, "its own model provider, no GitHub");
+    assert.deepEqual(await copilotSignIn({}, home, missing), { signedIn: false }, "nothing, and no GitHub CLI");
+    assert.deepEqual(await copilotSignIn({}, home, outGh.bin), { signedIn: false }, "GitHub CLI says it is not signed in");
+    assert.deepEqual(outGh.calls(), ["auth status --hostname github.com"]);
+    assert.deepEqual(await copilotSignIn({}, home, signedInGh.bin), { signedIn: true }, "GitHub CLI says it is signed in");
+    assert.deepEqual(await copilotSignIn({}, home, oddGh.bin), {}, "GitHub CLI says neither: not known");
+    await copilotSignIn({ COPILOT_GH_HOST: "https://example.ghe.com/" }, home, outGh.bin);
+    assert.equal(outGh.calls().at(-1), "auth status --hostname example.ghe.com", "the host it signs in to");
+    writeFileSync(join(own, "config.json"), `// its own comments\n${JSON.stringify({ firstLaunchAt: "x", loggedInUsers: [{ host: "https://github.com", login: "someone" }], copilotTokens: { "https://github.com:someone": "gho_SECRET" } })}`);
+    const listed = await copilotSignIn({}, home, missing);
+    assert.deepEqual(listed, { signedIn: true }, "an account it lists as signed in");
+    assert.ok(!JSON.stringify(listed).includes("gho_SECRET") && !JSON.stringify(listed).includes("someone"), "nothing of the account");
+    writeFileSync(join(own, "config.json"), JSON.stringify({ firstLaunchAt: "x", loggedInUsers: [] }));
+    assert.deepEqual(await copilotSignIn({}, home, outGh.bin), { signedIn: false }, "an empty list");
+    writeFileSync(join(own, "config.json"), "{ nope");
+    assert.deepEqual(await copilotSignIn({}, home, outGh.bin), {}, "a config it could not read: only a yes is an answer");
+    assert.deepEqual(await copilotSignIn({ COPILOT_HOME: join(home, "elsewhere") }, home, missing), { signedIn: false }, "its folder where COPILOT_HOME says");
+  } finally {
+    rmSync(home, { recursive: true, force: true });
   }
 });

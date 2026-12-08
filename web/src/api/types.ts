@@ -1037,6 +1037,8 @@ export interface Provider {
   detail?: string;
   /** The command that signs in to it, run on the person's computer. */
   signIn?: string;
+  /** Ready, but whether it is signed in can't be told: still offered, with signing in offered beside it, not asked for. */
+  signInUnknown?: boolean;
   /** How to install it: its own install page, and its one-line install command when it has one. */
   install?: { command?: string; url: string };
   /** It runs on an API key pasted into the app: shown with a box for the key (`KeyForm`), not install and sign-in steps. */

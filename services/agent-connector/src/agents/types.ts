@@ -16,11 +16,17 @@ export type Problem = "agentMissing" | "agentSignedOut" | "agentLimit" | "timedO
 export interface AgentInfo {
   installed: boolean;
   version?: string;
-  /** Undefined when the CLI cannot say without reading its credentials. */
+  /**
+   * Whether it is signed in, as the agent itself says or as far as the presence of its own sign-in tells
+   * (`./present.ts`). Undefined when that cannot be told without reading its credentials.
+   */
   signedIn?: boolean;
   /** Set when the adapter cannot run turns yet, in plain words. */
   unavailable?: string;
-  /** It answers with the API key the person gave the connector, as it is not signed in itself. */
+  /**
+   * It answers with an API key rather than an account: the one the person gave the connector, as it is not signed in
+   * itself, or one set up for the agent itself (in its environment or its own settings), which is never read out.
+   */
   apiKey?: boolean;
   /** How it answers, in one plain sentence, when that is worth telling the person (e.g. "with your API key"). */
   note?: string;
@@ -267,6 +273,12 @@ export interface AgentAdapter {
   readonly replacesWorkPrompt?: boolean;
   /** What to run on this computer to sign in to it, shown in its "How to connect" and when it is signed out. */
   readonly signIn?: string;
+  /**
+   * True when it answers only once it is signed in or has a key of its own, so a sign-in its `info()` cannot confirm
+   * (`signedIn` left out) is shown as not known rather than as ready. Left out for an agent that answers without an
+   * account (free models).
+   */
+  readonly signInNeeded?: boolean;
   /**
    * Set when it runs on an API key the person pastes into Open Sourcebook (`./apikey.ts`): the app shows a box for the
    * key instead of install and sign-in steps.

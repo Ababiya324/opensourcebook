@@ -27,6 +27,14 @@ function Status({ p }: { p: Provider }): ReactNode {
       </>
     );
   }
+  if (p.state === "ready" && p.signInUnknown) {
+    return (
+      <>
+        <span className="fr-long">{t("providersStep.foundDot")}</span>
+        <span className="fr-cap">{t("providersStep.cantTell")}</span>
+      </>
+    );
+  }
   if (p.state === "ready") {
     return (
       <>
@@ -53,10 +61,13 @@ function Status({ p }: { p: Provider }): ReactNode {
   return <>{p.headline}</>;
 }
 
-/** What to run to connect one the person has not installed, from the engine, with nothing assumed. */
+/**
+ * What to run to connect one the person has not installed, from the engine, with nothing assumed. One that is installed
+ * but can't tell whether it is signed in gets only the sign-in, offered in case it is needed.
+ */
 function HowTo({ p, onCheck, checking, checked }: { p: Provider; onCheck: () => void; checking: boolean; checked: boolean }) {
   const steps: ReactNode[] = [];
-  if (p.state !== "signedOut") {
+  if (p.state !== "signedOut" && !p.signInUnknown) {
     const asBefore = p.install?.command ? (
       <>
         {t("providersStep.installCommand")} <code>{p.install.command}</code>
@@ -79,7 +90,11 @@ function HowTo({ p, onCheck, checking, checked }: { p: Provider; onCheck: () => 
   return (
     <div className="fr-how" role="group" aria-label={t("providersStep.howToConnectName", { name: p.label })}>
       <b>
-        {p.state === "signedOut" ? t("providersStep.signInTo", { name: p.label }) : t("providersStep.howToConnectName", { name: p.label })}
+        {p.state === "signedOut"
+          ? t("providersStep.signInTo", { name: p.label })
+          : p.signInUnknown
+            ? t("providersStep.signInIfNeeded", { name: p.label })
+            : t("providersStep.howToConnectName", { name: p.label })}
       </b>
       <ol>
         {steps.map((s, i) => (
@@ -204,8 +219,9 @@ export function ProvidersStep({ onNext, onConnected, onChecked }: { onNext: () =
           {list.map((p) => {
             const on = isConnected(p);
             const expanded = open.includes(p.id);
-            // Installed but not signed in: the one thing left, signing in, shows at once, connected or not.
-            const howTo = p.takesKey ? false : p.state === "signedOut" ? true : !on && expanded;
+            // Installed but not signed in: the one thing left, signing in, shows at once, connected or not. One that can't
+            // tell whether it is signed in shows the same sign-in, offered in case it is needed; it can be connected anyway.
+            const howTo = p.takesKey ? false : p.state === "signedOut" || p.signInUnknown ? true : !on && expanded;
             const keyBox = p.takesKey && (expanded || (!on && p.state === "ready"));
             return (
               <li key={p.id}>

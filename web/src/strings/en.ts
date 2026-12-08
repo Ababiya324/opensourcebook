@@ -246,6 +246,7 @@ export const en = {
     signedIn: "signed in",
     foundDot: "Found on this computer · ",
     notSignedIn: "not signed in yet",
+    cantTell: "can't tell if it is signed in",
     notFound: "Not found",
     onThisComputer: " on this computer",
     installCommand: "Install it:",
@@ -255,6 +256,7 @@ export const en = {
     comeBack: "Come back here and press Check again.",
     howToConnectName: "How to connect {name}",
     signInTo: "Sign in to {name}",
+    signInIfNeeded: "If {name} isn't signed in yet",
     stillNotFound: "Still not found. If you just installed it, close Open Sourcebook and open it again from its shortcut, then come back here.",
     checking: "Checking…",
     checkAgain: "Check again",
@@ -1394,6 +1396,8 @@ export const en = {
   // Model pickers: a provider's default model, and rough time and plan use for longer work
   providers: {
     defaultModel: "Default model",
+    signInUnknown: "Installed. Can't tell if it is signed in.",
+    signInUnknownDetail: "It may answer as it is. If it says it isn't signed in, sign in to {label}, then check again.",
     fastHigh: "Roughly 5 to 10 minutes · light to moderate use of your plan.",
     fast: "Roughly 3 to 5 minutes · light use of your plan.",
     balancedMax: "Roughly 15 to 25 minutes · heavier use of your plan.",

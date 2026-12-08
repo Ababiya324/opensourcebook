@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { SANDBOX_EXEC } from "../src/box.ts";
-import { classifyQwen, QWEN_LOCK_BROKE, QWEN_LOCK_PROFILE, QWEN_NO_LOCK, QWEN_NOTE, QWEN_OWN, QWEN_OWN_TOOLS, QWEN_WORK_TOOLS, qwenAdapter, qwenArgs, qwenEffortSettings, qwenEnv, qwenLockEnv, qwenLockFile, qwenLockHere, qwenLockProfile, qwenMcpConfig, qwenSystemSettingsInPlace, readQwenLine } from "../src/agents/qwen.ts";
+import { classifyQwen, QWEN_LOCK_BROKE, QWEN_LOCK_PROFILE, QWEN_NO_LOCK, QWEN_NOTE, QWEN_OWN, QWEN_OWN_TOOLS, QWEN_WORK_TOOLS, qwenAdapter, qwenArgs, qwenEffortSettings, qwenEnv, qwenLockEnv, qwenLockFile, qwenLockHere, qwenLockProfile, qwenMcpConfig, qwenSignIn, qwenSystemSettingsInPlace, readQwenLine } from "../src/agents/qwen.ts";
 import { installForPlatform } from "../src/agents/types.ts";
 import { fakeCli } from "./fake-cli.ts";
 
@@ -64,12 +64,15 @@ test("what it says about itself: not installed, or its version and how it answer
   assert.deepEqual(adapter.efforts!.map((e) => e.id), ["low", "medium", "high", "xhigh", "max"]);
   assert.match(installForPlatform(adapter.install!, "darwin").command!, /install-qwen-standalone\.sh \| bash$/);
   assert.match(installForPlatform(adapter.install!, "win32").command!, /^irm .*install-qwen-standalone\.ps1 \| iex$/);
+  assert.equal(adapter.signInNeeded, true, "it answers only once its provider is set up");
   const cli = fakeCli([{ args: "--version", out: "0.29.4\n" }]);
+  const home = mkdtempSync(join(tmpdir(), "opensourcebook-qwen-home-"));
   try {
-    assert.deepEqual(await qwenAdapter({ bin: cli.bin }).info(), { installed: true, version: "0.29.4", note: QWEN_NOTE });
+    assert.deepEqual(await qwenAdapter({ bin: cli.bin, home, env: {} }).info(), { installed: true, version: "0.29.4", signedIn: false, note: QWEN_NOTE }, "no provider set up: signed out");
     assert.deepEqual(cli.calls(), ["--version"]);
   } finally {
     cli.remove();
+    rmSync(home, { recursive: true, force: true });
   }
 });
 
@@ -303,4 +306,70 @@ test("its own tools in the log: each call with what it touched, never Open Sourc
   readQwenLine(JSON.stringify(calls), {}, (what) => own.push(what));
   assert.deepEqual(own, ["run_shell_command ls -la", "read_file /w/notes.md"]);
   readQwenLine(JSON.stringify(calls), {});
+});
+
+/** A home folder of the test's own, with `files` (paths under it, joined with node:path) written in it. */
+function qwenHome(files: Record<string, string>): string {
+  const home = mkdtempSync(join(tmpdir(), "opensourcebook-qwen-signin-"));
+  for (const [path, text] of Object.entries(files)) {
+    const parts = path.split("/");
+    mkdirSync(join(home, ...parts.slice(0, -1)), { recursive: true });
+    writeFileSync(join(home, ...parts), text);
+  }
+  return home;
+}
+
+test("whether it can answer: the provider its settings name and that provider's key or sign-in, only by presence", () => {
+  const onModel = (env: Record<string, string> = {}) => JSON.stringify({ security: { auth: { selectedType: "openai" } }, model: { name: "deepseek-v4-pro", baseUrl: "https://api.deepseek.com/v1" }, modelProviders: { openai: [{ id: "deepseek-v4-pro", envKey: "DEEPSEEK_API_KEY", baseUrl: "https://api.deepseek.com/v1" }] }, env });
+  const picked = (way: string) => JSON.stringify({ security: { auth: { selectedType: way } } });
+  const cases: Array<[string, Record<string, string>, NodeJS.ProcessEnv, ReturnType<typeof qwenSignIn>]> = [
+    ["nothing set up", {}, {}, { signedIn: false }],
+    ["its model's key in its settings' env", { ".qwen/settings.json": onModel({ DEEPSEEK_API_KEY: "k" }) }, {}, { apiKey: true }],
+    ["its model's key left empty", { ".qwen/settings.json": onModel({ DEEPSEEK_API_KEY: " " }) }, {}, { signedIn: false }],
+    ["its model's key in the environment", { ".qwen/settings.json": onModel() }, { DEEPSEEK_API_KEY: "k" }, { apiKey: true }],
+    ["its model's key in its .env", { ".qwen/settings.json": onModel(), ".qwen/.env": "DEEPSEEK_API_KEY=\"k\"\n" }, {}, { apiKey: true }],
+    ["its model's key in ~/.env", { ".qwen/settings.json": onModel(), ".env": "DEEPSEEK_API_KEY=k\n" }, {}, { apiKey: true }],
+    ["its model's key nowhere, another key set", { ".qwen/settings.json": onModel() }, { OPENAI_API_KEY: "k" }, { signedIn: false }],
+    ["an OpenAI-style provider on its usual key", { ".qwen/settings.json": picked("openai") }, { OPENAI_API_KEY: "k" }, { apiKey: true }],
+    ["a key in its settings", { ".qwen/settings.json": JSON.stringify({ security: { auth: { selectedType: "anthropic", apiKey: "k" } } }) }, {}, { apiKey: true }],
+    ["Qwen's subscription, signed in", { ".qwen/settings.json": picked("qwen-subscription"), ".qwen/subscription_credentials.json": "{\"tokens\":{}}" }, {}, { signedIn: true }],
+    ["Qwen's subscription, not signed in", { ".qwen/settings.json": picked("qwen-subscription") }, {}, { signedIn: false }],
+    ["Qwen's free sign-in, which it ended", { ".qwen/settings.json": picked("qwen-oauth") }, {}, { signedIn: false }],
+    ["a provider not known here", { ".qwen/settings.json": picked("something-new") }, {}, {}],
+    ["settings that are not JSON", { ".qwen/settings.json": "{ nope" }, {}, {}],
+    ["no settings, a provider in the environment", {}, { OPENAI_API_KEY: "k", OPENAI_MODEL: "m", OPENAI_BASE_URL: "https://x" }, { apiKey: true }],
+  ];
+  for (const [what, files, env, expected] of cases) {
+    const home = qwenHome(files);
+    try {
+      assert.deepEqual(qwenSignIn(env, home), expected, what);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  }
+  const other = qwenHome({ "elsewhere/settings.json": JSON.stringify({ security: { auth: { selectedType: "qwen-subscription" } } }), "elsewhere/subscription_credentials.json": "{}" });
+  try {
+    assert.deepEqual(qwenSignIn({ QWEN_HOME: join(other, "elsewhere") }, other), { signedIn: true }, "its folder where QWEN_HOME says");
+  } finally {
+    rmSync(other, { recursive: true, force: true });
+  }
+});
+
+test("its info says on a key, signed in, signed out or not known, and nothing it signs in with", async () => {
+  const cli = fakeCli([{ args: "--version", out: "0.29.4\n" }]);
+  const secret = "sk-qwen-SECRET-5678";
+  const onKey = qwenHome({ ".qwen/settings.json": JSON.stringify({ security: { auth: { selectedType: "openai" } }, env: { OPENAI_API_KEY: secret } }) });
+  const signedIn = qwenHome({ ".qwen/settings.json": JSON.stringify({ security: { auth: { selectedType: "qwen-subscription" } } }), ".qwen/subscription_credentials.json": JSON.stringify({ tokens: { access_token: secret } }) });
+  const unknown = qwenHome({ ".qwen/settings.json": JSON.stringify({ security: { auth: { selectedType: "something-new" } } }) });
+  try {
+    const info = async (home: string) => qwenAdapter({ bin: cli.bin, home, env: {} }).info();
+    assert.equal((await info(onKey)).apiKey, true);
+    assert.equal((await info(signedIn)).signedIn, true);
+    const told = await info(unknown);
+    assert.ok(!("signedIn" in told) && !("apiKey" in told), "not known");
+    for (const home of [onKey, signedIn]) assert.ok(!JSON.stringify(await info(home)).includes(secret), "never what it signs in with");
+  } finally {
+    cli.remove();
+    for (const home of [onKey, signedIn, unknown]) rmSync(home, { recursive: true, force: true });
+  }
 });

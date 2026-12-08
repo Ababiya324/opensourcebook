@@ -8,12 +8,12 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { installForPlatform } from "../src/agents/types.ts";
 import { workspaceAccess } from "../src/turns.ts";
-import { classifyVibe, mcpToolNames, READ_DEPTH, readVibeExport, readVibeLine, VIBE_FILES, VIBE_NOTE, VIBE_OWN_TOOLS, VIBE_RUNNER_TOOLS, VIBE_WEB_TOOLS, vibeAdapter, vibeArgs, vibeEnv, vibeReads, vibeSettings } from "../src/agents/vibe.ts";
-import { fakeCli } from "./fake-cli.ts";
+import { classifyVibe, mcpToolNames, READ_DEPTH, readVibeExport, readVibeLine, VIBE_FILES, VIBE_NOTE, VIBE_OWN_TOOLS, VIBE_RUNNER_TOOLS, VIBE_WEB_TOOLS, vibeAdapter, vibeArgs, vibeEnv, vibeReads, vibeSettings, vibeSignedIn } from "../src/agents/vibe.ts";
+import { fakeCli, nodeProgram } from "./fake-cli.ts";
 
 const base = { turnId: "t1", systemPrompt: "You are Open Sourcebook's chat.", prompt: "hi", cwd: "/tmp/opensourcebook-agent-x", mcp: { name: "opensourcebook", url: "http://127.0.0.1:9/mcp/t1", headers: { Authorization: "Bearer s3cret" } } };
 
@@ -97,8 +97,9 @@ test("what it says about itself: not installed, or its version and how it answer
   assert.equal(installForPlatform(adapter.install!, "win32").command, "uv tool install --python 3.14 mistral-vibe");
   const cli = fakeCli([{ args: "--version", out: "vibe 3.2.1\n" }]);
   try {
-    assert.deepEqual(await vibeAdapter({ bin: cli.bin }).info(), { installed: true, version: "3.2.1", note: VIBE_NOTE });
+    assert.deepEqual(await vibeAdapter({ bin: cli.bin }).info(), { installed: true, version: "3.2.1", note: VIBE_NOTE }, "no protocol program beside it to ask: not known");
     assert.deepEqual(cli.calls(), ["--version"]);
+    assert.equal(adapter.signInNeeded, true, "it answers only once signed in");
   } finally {
     cli.remove();
   }
@@ -225,3 +226,51 @@ test("a workspace: its file tools and web, with what is beside the folder to rea
   }
 });
 
+
+/**
+ * A stand-in for its Agent Client Protocol program in `dir`: it answers `initialize`, then its `_auth/status` with
+ * `status` (as JSON; `null` never answers it), the way Vibe 3.2.1 does.
+ */
+function fakeAcp(dir: string, status: unknown): string {
+  return nodeProgram(
+    dir,
+    "vibe-acp",
+    `const out = (m) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...m }) + "\\n");
+require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+  const m = JSON.parse(line);
+  if (m.method === "initialize") out({ id: m.id, result: { protocolVersion: 1, authMethods: [{ id: "browser-auth" }] } });
+  else if (m.method === "_auth/status" && ${JSON.stringify(status)} !== null) out({ id: m.id, result: ${JSON.stringify(status)} });
+});
+`,
+  );
+}
+
+test("whether it is signed in, in its own words: its protocol program's _auth/status, only authenticated read", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "opensourcebook-vibe-acp-"));
+  try {
+    const at = (name: string) => mkdtempSync(join(dir, `${name}-`));
+    assert.equal(await vibeSignedIn(fakeAcp(at("in"), { authenticated: true, authState: "os_keyring", signOutAvailable: true })), true);
+    assert.equal(await vibeSignedIn(fakeAcp(at("out"), { authenticated: false, authState: "signed_out", signOutAvailable: false })), false);
+    assert.equal(await vibeSignedIn(fakeAcp(at("odd"), { authState: "signed_out" })), undefined, "an answer of another shape: not known");
+    assert.equal(await vibeSignedIn(fakeAcp(at("slow"), null), 1_500), undefined, "no answer in time: not known");
+    assert.equal(await vibeSignedIn(join(dir, "nowhere", "vibe-acp")), undefined, "not there: not known");
+    // Beside a `vibe.cmd`, as on Windows: a `.cmd` that is not there is refused by Node at once (EINVAL), not reported.
+    assert.equal(await vibeSignedIn(join(dir, "nowhere", "vibe-acp.cmd")), undefined, "a .cmd that is not there: not known");
+    // A name no system can start, which Node refuses by throwing on every platform.
+    assert.equal(await vibeSignedIn("vibe-acp\0"), undefined, "a program that cannot be started: not known, never a throw");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("its info says signed in or not from its protocol program beside it, and nothing it signs in with", async () => {
+  const cli = fakeCli([{ args: "--version", out: "vibe 3.2.1\n" }]);
+  try {
+    fakeAcp(dirname(cli.bin), { authenticated: false, authState: "signed_out", customDomain: "sk-vibe-SECRET-9" });
+    const info = await vibeAdapter({ bin: cli.bin }).info();
+    assert.deepEqual(info, { installed: true, version: "3.2.1", signedIn: false, note: VIBE_NOTE });
+    assert.ok(!JSON.stringify(info).includes("SECRET"), "only authenticated is read");
+  } finally {
+    cli.remove();
+  }
+});

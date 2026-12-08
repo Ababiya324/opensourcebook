@@ -22,15 +22,27 @@ export function usable(p: Provider): boolean {
   return onRail(p) && p.state === "ready";
 }
 
-/** The dot beside a provider: ready, needs something, or turned off. */
+/** The dot beside a provider: ready, needs something (or can't tell whether it is signed in), or turned off. */
 export function tone(p: Provider): "on" | "warn" | "off" {
   if (!p.enabled) return "off";
-  return p.state === "ready" ? "on" : "warn";
+  return p.state === "ready" && !p.signInUnknown ? "on" : "warn";
+}
+
+/** One line on its state: the engine's, or, when it can't tell whether it is signed in, that in the app's own words. */
+export function headlineOf(p: Provider): string {
+  return p.signInUnknown ? t("providers.signInUnknown") : p.headline;
+}
+
+/** What to do about its state, when there is something to do: the engine's words, or the app's own for a sign-in it can't tell. */
+export function detailOf(p: Provider): string | undefined {
+  return p.signInUnknown ? t("providers.signInUnknownDetail", { label: p.label }) : p.detail;
 }
 
 /** One line on a provider's state, with what to do when there is something to do. */
 export function said(p: Provider): string {
-  return p.detail ? `${p.headline}. ${p.detail}` : p.headline;
+  const detail = detailOf(p);
+  const headline = headlineOf(p).replace(/\.$/, "");
+  return detail ? `${headline}. ${detail}` : headline;
 }
 
 /** Who made a choice's model, with their logo, when its provider says. */

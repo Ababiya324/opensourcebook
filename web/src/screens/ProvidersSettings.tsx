@@ -7,7 +7,7 @@ import { ProviderMark } from "../design/ProviderMark";
 import { AgentAccess } from "./AgentAccess";
 import { Switch } from "../design/ui";
 import { aToZ } from "../make/makerKey";
-import { said, tone } from "../project/providers";
+import { detailOf, headlineOf, said, tone } from "../project/providers";
 import { KeyForm } from "../firstrun/KeyForm";
 import { InstallStep } from "../firstrun/InstallStep";
 import { SignInStep } from "../firstrun/SignInStep";
@@ -175,12 +175,13 @@ function Setup({ provider: p, checking, onCheck }: { provider: Provider; checkin
       </div>
     );
   }
-  if (p.state === "ready") return null;
+  // Ready: nothing to set up, unless it can't tell whether it is signed in; then signing in is offered, not asked for.
+  if (p.state === "ready" && !p.signInUnknown) return null;
   const install = p.state === "missing" ? p.install : undefined;
-  const signIn = Boolean(p.signIn) || p.state === "signedOut";
+  const signIn = Boolean(p.signIn) || p.state === "signedOut" || Boolean(p.signInUnknown);
   return (
     <div className="pv-setup">
-      <p>{p.detail ?? p.headline}</p>
+      <p>{detailOf(p) ?? headlineOf(p)}</p>
       {(install || signIn) && (
         <ol className="pv-how" aria-label={t("providersSettings.howToConnect", { label: p.label })}>
           {install && (
@@ -235,13 +236,14 @@ function ProviderDetail({ provider: p, chatPick, checking, onChange, onCheck }: 
           <h4>{t("providersSettings.status")}</h4>
           <p className="pv-state">
             <span className={`dot ${tone(p)}`} aria-hidden="true" />
-            {p.enabled ? p.headline : t("providersSettings.offNotUsed", { label: p.label })}
+            {p.enabled ? headlineOf(p) : t("providersSettings.offNotUsed", { label: p.label })}
             {chatPick && p.enabled && <small>{t("providersSettings.pickedForChat")}</small>}
             {p.workDefault && p.enabled && <small> · {t("providersSettings.defaultLonger")}</small>}
           </p>
         </section>
 
-        {(p.state === "ready" || p.state === "signedOut") && (
+        {/* One that can't tell whether it is signed in says so in its status, and offers signing in below. */}
+        {((p.state === "ready" && !p.signInUnknown) || p.state === "signedOut") && (
           <section className="pv-sec" aria-label={t("providersSettings.account")}>
             <h4>{t("providersSettings.account")}</h4>
             <p className="pv-d">
@@ -255,7 +257,7 @@ function ProviderDetail({ provider: p, chatPick, checking, onChange, onCheck }: 
       <Setup provider={p} checking={checking} onCheck={onCheck} />
 
       {/* A ready agent that can also sign in to other accounts, as the launcher says: optional, each adds its models. */}
-      {p.state === "ready" && !p.takesKey && (
+      {p.state === "ready" && !p.takesKey && !p.signInUnknown && (
         <SignInStep
           p={p}
           onSignedIn={onCheck}
@@ -416,7 +418,7 @@ function AddProvider({
               >
                 <ProviderMark mark={p.mark} label={p.label} size={18} />
                 <span>{p.label}</span>
-                <small>{p.state === "ready" ? t("providersSettings.ready") : p.headline}</small>
+                <small>{p.state === "ready" && !p.signInUnknown ? t("providersSettings.ready") : headlineOf(p)}</small>
                 {p.id === pickedId && <Icon name="check" />}
               </button>
             ))}
@@ -428,12 +430,12 @@ function AddProvider({
                 <ProviderMark mark={picked.mark} label={picked.label} size={22} />
                 <h3>{picked.label}</h3>
                 {picked.version && <code>v{picked.version}</code>}
-                <span className={`pv-chip ${picked.state === "ready" ? "on" : "warn"}`}>
+                <span className={`pv-chip ${tone(picked) === "on" ? "on" : "warn"}`}>
                   <span className="dot" aria-hidden="true" />
-                  {picked.state === "ready" ? t("providersSettings.ready") : picked.headline}
+                  {picked.state === "ready" && !picked.signInUnknown ? t("providersSettings.ready") : headlineOf(picked)}
                 </span>
               </div>
-              {picked.state === "ready" && <p className="pv-d">{picked.detail ?? t("providersSettings.installedReady")}</p>}
+              {picked.state === "ready" && !picked.signInUnknown && <p className="pv-d">{picked.detail ?? t("providersSettings.installedReady")}</p>}
               <Setup provider={picked} checking={checking} onCheck={onCheck} />
             </div>
           )

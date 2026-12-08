@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { cmdArgument, commandFor, findOnWindows, shimTarget } from "../src/agents/command.ts";
+import { allLines, firstLine, run, stop } from "../src/agents/process.ts";
 
 /** npm's .cmd shim for a package's script, as it writes it today. */
 const shim = (script: string) =>
@@ -63,4 +64,15 @@ test("another batch file runs through cmd.exe, each argument quoted and escaped 
 test("a shim's target is the last %dp0% path in it that is not Node", () => {
   assert.equal(shimTarget("C:\\npm\\x.cmd", shim("node_modules\\x\\bin\\x.js")), "C:\\npm\\node_modules\\x\\bin\\x.js");
   assert.equal(shimTarget("C:\\npm\\x.cmd", "@echo off\r\necho hello\r\n"), undefined);
+});
+
+test("a program Node refuses to start (a .cmd it was handed as it is, on Windows) ends as a failed start, never a throw", async () => {
+  // A name with a NUL in it is refused by throwing on every platform, as a `.cmd` that is not there is on Windows.
+  const spawned = run("agent\0", ["--version"], {});
+  stop(spawned.child);
+  const end = await spawned.exited;
+  assert.equal(end.code, null);
+  assert.equal(end.missing, true, "nothing there by that name");
+  assert.deepEqual(await firstLine("agent\0", ["--version"]), { missing: true });
+  assert.deepEqual(await allLines("agent\0", ["help"]), { lines: [], code: null, missing: true });
 });

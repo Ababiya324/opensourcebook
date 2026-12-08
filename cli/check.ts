@@ -23,7 +23,7 @@ export interface AgentFacts {
   signedIn?: boolean;
   unavailable?: string;
   signIn?: string;
-  /** Not signed in, but it answers with an API key the person gave the connector. */
+  /** It answers with an API key rather than an account: one the person gave the connector, or one set up for the agent itself. */
   apiKey?: boolean;
   /** How it answers, in the adapter's own words, when that is worth saying. */
   note?: string;

@@ -53,7 +53,9 @@
  * out of it is refused at the start.
  *
  * It has no command that says whether it is signed in, and its credentials are the keychain's or its own files, which
- * Open Sourcebook does not read, so it is shown as ready until a turn says otherwise. Hooks the person set up in their own
+ * Open Sourcebook does not read. So whether it is signed in comes from the sign-ins it looks for itself, as Copilot's CLI
+ * 1.0.121 does, each only by its presence (`copilotSignIn`): a token in its environment, an account it lists as signed
+ * in, or GitHub CLI's own sign-in, which it falls back on. Hooks the person set up in their own
  * `~/.copilot` still run, as in every session of theirs: no flag turns them off for one run. Its JSON events give each
  * tool call once it is made, not while it is written, so there are no drafts; each call to a tool of its own in a
  * folder goes to the log as it starts (`tool.execution_start`).
@@ -77,6 +79,7 @@ import { within, type Reach } from "../box.ts";
 import { connectorHome } from "../names.ts";
 import { linksOut } from "./folder.ts";
 import { heardLimit } from "./limit.ts";
+import { envSet, readSettings, setting, type SignInFound } from "./present.ts";
 import { agentEnv, allLines, firstLine, ownToolLine, Remembered, run, saidOf, stop } from "./process.ts";
 import { marks } from "./marks.ts";
 import type { AgentAdapter, AgentInfo, AgentModel, Problem, RunningTurn, TurnEnd, TurnSpec } from "./types.ts";
@@ -88,6 +91,10 @@ export interface CopilotOptions {
   release?: string;
   /** The connector's own folder, where the settings folders of kept sessions are; only changed by tests. */
   stateDir?: string;
+  /** The home folder and environment its sign-in is looked for in, and GitHub CLI's program; only changed by tests. */
+  home?: string;
+  env?: NodeJS.ProcessEnv;
+  gh?: string;
 }
 
 export const COPILOT_NOTE = "Answers with the GitHub account Copilot's CLI is signed in with on this computer, on that account's Copilot plan.";
@@ -135,6 +142,49 @@ export function copilotLocks(platform: NodeJS.Platform = process.platform, _vers
   return platform === "darwin" || platform === "linux" || platform === "win32";
 }
 
+/** The variables it takes a GitHub token from, in its order (`copilot login --help`). */
+const COPILOT_TOKEN_VARS = ["COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"];
+
+/** How long GitHub CLI's own status may take; it asks GitHub whether its sign-in still works. */
+const GH_STATUS_MS = 8_000;
+
+/**
+ * Whether it is signed in, from the sign-ins Copilot's CLI 1.0.121 looks for, in its order, each only by its presence:
+ * - a GitHub token in its environment (`COPILOT_GITHUB_TOKEN`, `GH_TOKEN`, `GITHUB_TOKEN`) is signed in; a model
+ *   provider of the person's own (`COPILOT_PROVIDER_BASE_URL`) answers without GitHub, as on a key;
+ * - an account it lists as signed in (`loggedInUsers` in `config.json` in its folder, `COPILOT_HOME` or `~/.copilot`):
+ *   only the list is looked at, never the token kept in the keychain or beside it;
+ * - GitHub CLI's own sign-in, which it falls back on (`gh auth token`): asked with GitHub CLI's own status
+ *   (`gh auth status --hostname`, for the host it signs in to), which says signed in or not and is never asked for a
+ *   token. No GitHub CLI, or one that says it is not signed in, is signed out; an answer that says neither (no network,
+ *   a sign-in GitHub refused, too slow) is not known.
+ */
+export async function copilotSignIn(env: NodeJS.ProcessEnv, home: string, gh: string): Promise<SignInFound> {
+  if (COPILOT_TOKEN_VARS.some((name) => envSet(name, env))) return { signedIn: true };
+  if (envSet("COPILOT_PROVIDER_BASE_URL", env)) return { apiKey: true };
+  const own = env.COPILOT_HOME?.trim() || join(home, ".copilot");
+  const config = readSettings(join(own, "config.json"));
+  const users = "read" in config ? setting(config.read, ["loggedInUsers"]) : undefined;
+  if (Array.isArray(users) && users.length > 0) return { signedIn: true };
+  const host = (env.COPILOT_GH_HOST?.trim() || env.GH_HOST?.trim() || "github.com").replace(/^https?:\/\//, "").replace(/\/+$/, "");
+  const said = await ghSignedIn(gh, host, env);
+  // A config file it could not read may still list an account: then only a yes is an answer.
+  if ("broken" in config && said !== true) return {};
+  return said === undefined ? {} : { signedIn: said };
+}
+
+/** GitHub CLI's own word on whether it is signed in to `host`: its exit code, and its words when it says it is not. */
+async function ghSignedIn(gh: string, host: string, env: NodeJS.ProcessEnv): Promise<boolean | undefined> {
+  const spawned = run(gh, ["auth", "status", "--hostname", host], { env: agentEnv(env, { GH_PROMPT_DISABLED: "1", NO_COLOR: "1" }) });
+  const timer = setTimeout(() => stop(spawned.child), GH_STATUS_MS);
+  const { code, stderr, missing } = await spawned.exited;
+  clearTimeout(timer);
+  if (missing) return false;
+  if (code === 0) return true;
+  if (code !== null && /not logged in/i.test(stderr)) return false;
+  return undefined;
+}
+
 /** Its environment variables that would widen a run (allow everything, trust the folder, add instructions or skills). */
 const WIDENING_ENV = ["COPILOT_ALLOW_ALL", "COPILOT_ASSISTED_APPROVAL", "COPILOT_PLAN_THEN_AUTOPILOT", "COPILOT_CUSTOM_INSTRUCTIONS_DIRS", "COPILOT_SKILLS_DIRS"];
 
@@ -159,6 +209,7 @@ export function copilotAdapter(options: CopilotOptions = {}): AgentAdapter {
     mark: marks.githubcopilot,
     // Its own sign-in: a GitHub account in the browser.
     signIn: `${name} login`,
+    signInNeeded: true,
     // Its login opens the browser and takes the answer back by itself: nothing is typed back.
     signInCommand: () => ({ bin: where(), args: ["login"] }),
     // From its own install page.
@@ -189,8 +240,8 @@ export function copilotAdapter(options: CopilotOptions = {}): AgentAdapter {
       const version = await firstLine(bin, ["--version"]);
       if (version.missing || !version.text) return { installed: false };
       const number = /\d+\.\d+\.\d+(?:-[\w.]+)?/.exec(version.text)?.[0] ?? version.text;
-      const models = await catalog.get(() => copilotModels(bin));
-      return { installed: true, version: number, note: COPILOT_NOTE, ...(models.length ? { models } : {}) };
+      const [models, signIn] = await Promise.all([catalog.get(() => copilotModels(bin)), copilotSignIn(options.env ?? process.env, options.home ?? homedir(), options.gh ?? programOf("gh"))]);
+      return { installed: true, version: number, ...signIn, note: COPILOT_NOTE, ...(models.length ? { models } : {}) };
     },
     run(spec: TurnSpec): RunningTurn {
       const bin = where();

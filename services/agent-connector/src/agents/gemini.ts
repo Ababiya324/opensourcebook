@@ -23,8 +23,10 @@
  * picked level or budget. Gemini 3 Pro takes only low and high, so those are the two offered; high is its own default.
  *
  * A prompt that starts with `/` would be read as one of its commands, so such a prompt is sent with a space before it.
- * It has no command that says whether it is signed in, so that is left unsaid until a turn says otherwise; a turn
- * that finds no login makes it ask, on its output, to open a browser, and that turn is stopped and called signed out.
+ * It has no command that says whether it is signed in, so whether it is comes from what it would use itself, as Gemini
+ * CLI 0.72.0 decides it (`geminiSignIn`): the way of signing in its settings name, and whether what that way needs is
+ * there, only by its presence. A turn that still finds no login makes it ask, on its output, to open a browser, and
+ * that turn is stopped and called signed out.
  * Its JSON events give each tool call once it is made, not while it is written, so there are no drafts.
  *
  * A turn that asks for a workspace (a folder of its own, e.g. a video's) gets its shell, file tools and the web there on
@@ -68,6 +70,7 @@ import { connectorHome } from "../names.ts";
 import { heardLimit } from "./limit.ts";
 import { programOf } from "./locate.ts";
 import { marks } from "./marks.ts";
+import { envFileSets, envSet, filled, firstFile, readSettings, textSetting, type SignInFound } from "./present.ts";
 import { agentEnv, firstLine, ownToolLine, run, saidOf, slashSafe, stop, toolkitReads, toolkitRoot } from "./process.ts";
 import type { AgentAdapter, AgentInfo, Problem, RunningTurn, TurnEnd, TurnSpec } from "./types.ts";
 
@@ -77,6 +80,9 @@ export interface GeminiOptions {
   stateDir?: string;
   /** The system it runs on, for whether its lock is built there; only changed by tests. */
   platform?: NodeJS.Platform;
+  /** The home folder and environment its sign-in is looked for in; only changed by tests. */
+  home?: string;
+  env?: NodeJS.ProcessEnv;
 }
 
 export const GEMINI_OWN = "Works in each piece of work's own folder with its own shell, files and web, on your own Gemini CLI sign-in, held to that folder by Gemini CLI's own sandbox.";
@@ -120,6 +126,7 @@ export function geminiAdapter(options: GeminiOptions = {}): AgentAdapter {
     replacesWorkPrompt: true,
     // Its first run in a terminal asks how to sign in (an API key, Vertex AI or a Google account).
     signIn: name,
+    signInNeeded: true,
     // Its Google sign-in, through its own Agent Client Protocol program (0.72.0): there it asks no Y/n first, opens the
     // browser itself and answers once the browser step is done (`authenticate` waits on its own sign-in), then keeps the
     // login and the choice of it itself.
@@ -146,7 +153,7 @@ export function geminiAdapter(options: GeminiOptions = {}): AgentAdapter {
     async info(): Promise<AgentInfo> {
       const version = await firstLine(where(), ["--version"]);
       if (version.missing || !version.text) return { installed: false };
-      return { installed: true, version: version.text.replace(/^gemini\s+v?/i, ""), note: GEMINI_NOTE };
+      return { installed: true, version: version.text.replace(/^gemini\s+v?/i, ""), ...geminiSignIn(options.env ?? process.env, options.home ?? homedir()), note: GEMINI_NOTE };
     },
     run(spec: TurnSpec): RunningTurn {
       const bin = where();
@@ -212,6 +219,54 @@ export function geminiAdapter(options: GeminiOptions = {}): AgentAdapter {
       };
     },
   };
+}
+
+/**
+ * Whether it can answer, as Gemini CLI 0.72.0 decides how it signs in, read from what it reads and only by presence:
+ * - the way named in its settings (`security.auth.selectedType` in `~/.gemini/settings.json`, its folder being
+ *   `GEMINI_CLI_HOME` when that is set), else the one its environment names (`GOOGLE_GENAI_USE_GCA`,
+ *   `GOOGLE_GENAI_USE_VERTEXAI`, `GOOGLE_GEMINI_BASE_URL`, `GEMINI_API_KEY`); none is signed out, as it refuses to start;
+ * - a Google account: its saved sign-in file (`oauth_creds.json`) or the credentials file `GOOGLE_APPLICATION_CREDENTIALS`
+ *   names, there and not empty. Kept in the system keychain instead (`GEMINI_FORCE_ENCRYPTED_FILE_STORAGE`), it is not
+ *   known, as the keychain is never asked;
+ * - a Gemini API key: `GEMINI_API_KEY` set, in the environment or the `.env` file it reads (`~/.gemini/.env`, else
+ *   `~/.env`), is a key; with none there it may be in its own keychain store, so not known;
+ * - Vertex AI: a project and location, or `GOOGLE_API_KEY`, set as above; neither is signed out, as it refuses then;
+ * - any other way (a cloud machine's own credentials, a gateway) is not known.
+ * A `.env` file in a work folder is not looked at: its turns run in a folder of their own.
+ */
+export function geminiSignIn(env: NodeJS.ProcessEnv, home: string): SignInFound {
+  const root = env.GEMINI_CLI_HOME?.trim() || home;
+  const dir = join(root, ".gemini");
+  const settings = readSettings(join(dir, "settings.json"));
+  if ("broken" in settings) return {};
+  const envFile = firstFile([join(dir, ".env"), join(root, ".env")]);
+  const has = (name: string) => envSet(name, env) || (envFile !== undefined && envFileSets(envFile, name));
+  const selected = "read" in settings ? textSetting(settings.read, ["security", "auth", "selectedType"]) : undefined;
+  const way =
+    selected ??
+    (env.GOOGLE_GENAI_USE_GCA === "true"
+      ? "oauth-personal"
+      : env.GOOGLE_GENAI_USE_VERTEXAI === "true"
+        ? "vertex-ai"
+        : has("GOOGLE_GEMINI_BASE_URL")
+          ? "gateway"
+          : has("GEMINI_API_KEY")
+            ? "gemini-api-key"
+            : undefined);
+  if (!way) return { signedIn: false };
+  if (way === "oauth-personal") {
+    if (envSet("GOOGLE_GENAI_USE_GCA", env) && envSet("GOOGLE_CLOUD_ACCESS_TOKEN", env)) return { signedIn: true };
+    if (env.GEMINI_FORCE_ENCRYPTED_FILE_STORAGE === "true") return {};
+    const credentials = env.GOOGLE_APPLICATION_CREDENTIALS?.trim();
+    return { signedIn: filled(join(dir, "oauth_creds.json")) || (!!credentials && filled(credentials)) };
+  }
+  if (way === "gemini-api-key") return has("GEMINI_API_KEY") ? { apiKey: true } : {};
+  if (way === "vertex-ai") {
+    if (has("GOOGLE_API_KEY")) return { apiKey: true };
+    return { signedIn: has("GOOGLE_CLOUD_PROJECT") && has("GOOGLE_CLOUD_LOCATION") };
+  }
+  return {};
 }
 
 /** The command line for one turn. The prompt goes on stdin; the settings in the turn's folder. */

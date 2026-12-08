@@ -75,6 +75,12 @@ export interface ProviderView {
   detail?: string;
   /** The command that signs in to it, run on the person's computer: one step of its "How to connect". */
   signIn?: string;
+  /**
+   * It is ready, but whether it is signed in can't be told: it needs a sign-in (its adapter says so) and neither said it
+   * is signed in nor that it is not. It is still offered, as a turn that finds no sign-in says so; signing in is offered
+   * beside it, not asked for.
+   */
+  signInUnknown?: boolean;
   /** Where it is installed from: its own install page, and its one-line install command when it has one. */
   install?: { command?: string; url: string };
   /** It runs on an API key the person pastes into the app: the app shows a box for the key instead of install and sign-in steps. */
@@ -140,8 +146,10 @@ export function providerViews(
     const setting = byId.get(agent.id);
     const hidden = new Set(setting?.hiddenModels ?? []);
     const favorites = new Set(setting?.favoriteModels ?? []);
-    // Not signed in but answering with an API key the person gave the connector is ready; its note says so.
+    // Not signed in but answering with an API key is ready; its note says so.
     const state: ProviderState = !agent.installed ? "missing" : agent.unavailable ? "unavailable" : agent.signedIn === false && !agent.apiKey ? "signedOut" : "ready";
+    // Ready, but one that needs a sign-in said neither that it has one nor that it hasn't: said so, and still offered.
+    const unknown = state === "ready" && agent.signInNeeded === true && agent.signedIn === undefined && !agent.apiKey;
     const said =
       state === "missing"
         ? { headline: "Not installed", detail: `Install ${agent.label} on your computer, then check again.` }
@@ -149,7 +157,9 @@ export function providerViews(
           ? { headline: "Can't run yet", detail: agent.unavailable! }
           : state === "signedOut"
             ? { headline: "Not signed in", detail: agent.signIn ? "Run this on your computer, then check again." : `Sign in to ${agent.label} on your computer, then check again.` }
-            : { headline: "Ready", ...(agent.note ? { detail: agent.note } : {}) };
+            : unknown
+              ? { headline: "Installed. Can't tell if it is signed in.", detail: `It may answer as it is. If it says it isn't signed in, sign in to ${agent.label}, then check again.` }
+              : { headline: "Ready", ...(agent.note ? { detail: agent.note } : {}) };
     const isDefault = Boolean(chat?.agent && agent.id === chat.agent);
     const isWorkDefault = Boolean(work?.agent && agent.id === work.agent);
     const workModel = (isWorkDefault ? work?.model : undefined) ?? agent.defaultModels?.work;
@@ -164,6 +174,7 @@ export function providerViews(
       state,
       ...said,
       ...(agent.signIn ? { signIn: agent.signIn } : {}),
+      ...(unknown ? { signInUnknown: true } : {}),
       ...(agent.install ? { install: agent.install } : {}),
       ...(agent.takesKey ? { takesKey: true } : {}),
       ...(agent.version ? { version: agent.version } : {}),

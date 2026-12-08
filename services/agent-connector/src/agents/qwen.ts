@@ -50,17 +50,19 @@
  * (`--append-system-prompt`); otherwise they replace them (`QWEN_SYSTEM_MD`).
  *
  * A prompt that starts with `/` would be read as one of its commands, so such a prompt is sent with a space before it.
- * It has no command that says whether it is signed in (its `auth` command was removed), so that is left unsaid until a
- * turn says otherwise. Its JSON events give each tool call once it is made, not while it is written, so there are no
- * drafts.
+ * It has no command that says whether it is signed in (its `auth` command was removed), so whether it can answer comes
+ * from what it would use itself, as Qwen Code 0.29.4 decides it (`qwenSignIn`): the provider its settings name, and
+ * whether that provider's key or sign-in is there, only by its presence. Its JSON events give each tool call once it is
+ * made, not while it is written, so there are no drafts.
  */
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { programReads, readsOf, realPath, SANDBOX_EXEC, seatbeltProfile, toolReads, type Reach } from "../box.ts";
 import { heardLimit } from "./limit.ts";
 import { programOf } from "./locate.ts";
 import { marks } from "./marks.ts";
+import { envFileSets, envSet, filled, readSettings, setting, textSetting, type SignInFound } from "./present.ts";
 import { agentEnv, firstLine, ownToolLine, run, saidOf, slashSafe, stop, toolkitReads } from "./process.ts";
 import type { AgentAdapter, AgentInfo, Problem, RunningTurn, TurnEnd, TurnSpec } from "./types.ts";
 
@@ -70,6 +72,9 @@ export interface QwenOptions {
   platform?: NodeJS.Platform;
   /** Whether macOS's sandbox program is there; only changed by tests. */
   sandboxExec?: boolean;
+  /** The home folder and environment its sign-in is looked for in; only changed by tests. */
+  home?: string;
+  env?: NodeJS.ProcessEnv;
 }
 
 export const QWEN_NOTE = "Answers with the provider Qwen Code is set up with on this computer (its /auth): Qwen's own sign-in, a coding plan or an API key of yours.";
@@ -109,6 +114,69 @@ const ENTERED_LOCK = `using macos seatbelt (profile: ${QWEN_LOCK_PROFILE})`;
  */
 const WIDENING_ENV = ["QWEN_CODE_TRUSTED_FOLDERS_PATH", "QWEN_SANDBOX", "SANDBOX", "SEATBELT_PROFILE", "QWEN_SANDBOX_PROXY_COMMAND", "QWEN_SANDBOX_NET", "QWEN_SANDBOX_IMAGE", "BUILD_SANDBOX", "QWEN_RUNTIME_DIR"];
 
+/** The variable each of its providers reads its key from when its model's settings name none (its `DEFAULT_ENV_KEYS`). */
+const QWEN_KEY_VARS: Record<string, string> = { openai: "OPENAI_API_KEY", "openai-responses": "OPENAI_API_KEY", anthropic: "ANTHROPIC_API_KEY", gemini: "GEMINI_API_KEY", "vertex-ai": "GOOGLE_API_KEY" };
+
+/**
+ * Whether it can answer, as Qwen Code 0.29.4 decides it before a headless run, read from what it reads and only by
+ * presence (its folder is `QWEN_HOME` when that is set, else `~/.qwen`):
+ * - the provider named in its settings (`security.auth.selectedType`), else the one its environment names; none is
+ *   signed out, as it refuses to start;
+ * - Qwen's paid subscription: its own sign-in file (`subscription_credentials.json`) there and not empty;
+ * - Qwen's own free sign-in: signed out, as Qwen ended it on 2026-04-15 and refuses it;
+ * - a provider on a key (OpenAI-style, Anthropic, Gemini, Vertex AI): the variable its model's settings name
+ *   (`modelProviders`), else the provider's usual one, set in the environment, in its settings' `env`, or in a `.env`
+ *   file it reads (its folder's, `~/.env`), or a key in its settings (`security.auth.apiKey`), is a key; none is signed
+ *   out, as it refuses then. Vertex AI without a key but with a project is signed in;
+ * - any other provider is not known.
+ * A `.env` file in a work folder is not looked at: its turns run in a folder of their own.
+ */
+export function qwenSignIn(env: NodeJS.ProcessEnv, home: string): SignInFound {
+  const own = env.QWEN_HOME?.trim() ? resolve(env.QWEN_HOME.trim()) : join(home, ".qwen");
+  const read = readSettings(join(own, "settings.json"));
+  if ("broken" in read) return {};
+  const settings = "read" in read ? read.read : {};
+  const envFiles = [...new Set([join(own, ".env"), join(home, ".qwen", ".env"), join(home, ".env")])];
+  const has = (name: string) => envSet(name, env) || textSetting(settings, ["env", name]) !== undefined || envFiles.some((file) => envFileSets(file, name));
+  const way = textSetting(settings, ["security", "auth", "selectedType"]) ?? qwenWayFromEnv(has, env);
+  if (!way) return { signedIn: false };
+  if (way === "qwen-subscription") return { signedIn: filled(join(own, "subscription_credentials.json")) };
+  if (way === "qwen-oauth") return { signedIn: false };
+  const usual = QWEN_KEY_VARS[way];
+  if (!usual) return {};
+  const named = qwenModelKeyVar(settings, way);
+  if (named) return has(named) ? { apiKey: true } : { signedIn: false };
+  if (has(usual) || textSetting(settings, ["security", "auth", "apiKey"]) !== undefined) return { apiKey: true };
+  if (way === "vertex-ai" && has("GOOGLE_CLOUD_PROJECT")) return { signedIn: true };
+  return { signedIn: false };
+}
+
+/** The provider its environment names when its settings name none (its `getAuthTypeFromEnv`). */
+function qwenWayFromEnv(has: (name: string) => boolean, env: NodeJS.ProcessEnv): string | undefined {
+  if (has("QWEN_OAUTH")) return "qwen-oauth";
+  const responses = env.OPENAI_WIRE_API?.trim().toLowerCase() === "responses";
+  if (has("OPENAI_API_KEY") && (has("OPENAI_MODEL") || has("QWEN_MODEL")) && (has("OPENAI_BASE_URL") || responses)) return responses ? "openai-responses" : "openai";
+  if (has("GEMINI_API_KEY") && has("GEMINI_MODEL")) return "gemini";
+  if ((has("GOOGLE_API_KEY") || has("GOOGLE_CLOUD_PROJECT")) && has("GOOGLE_MODEL")) return "vertex-ai";
+  if (has("ANTHROPIC_API_KEY") && has("ANTHROPIC_MODEL") && has("ANTHROPIC_BASE_URL")) return "anthropic";
+  return undefined;
+}
+
+/** The variable the settings of its chosen model name for its key (`modelProviders`, matched by id and address); undefined when none does. */
+function qwenModelKeyVar(settings: Record<string, unknown>, way: string): string | undefined {
+  const model = textSetting(settings, ["model", "name"]);
+  if (!model) return undefined;
+  const address = textSetting(settings, ["model", "baseUrl"]);
+  const lists = setting(settings, ["modelProviders"]);
+  if (!lists || typeof lists !== "object") return undefined;
+  const all = Object.entries(lists as Record<string, unknown>);
+  // Its own provider's list first, then the others, as a model may be listed under a related one.
+  const ordered = [...all.filter(([kind]) => kind === way), ...all.filter(([kind]) => kind !== way)];
+  const entries = ordered.flatMap(([, list]) => (Array.isArray(list) ? list : [])).filter((entry): entry is Record<string, unknown> => !!entry && typeof entry === "object");
+  const match = entries.find((entry) => entry.id === model && (!address || entry.baseUrl === address)) ?? entries.find((entry) => entry.id === model);
+  return match && typeof match.envKey === "string" && match.envKey.trim() ? match.envKey.trim() : undefined;
+}
+
 /** Where Qwen Code's own sandbox can hold a workspace: a Mac with the system's sandbox program. */
 export function qwenLockHere(platform: NodeJS.Platform = process.platform, exists: (path: string) => boolean = existsSync): boolean {
   return platform === "darwin" && exists(SANDBOX_EXEC);
@@ -125,6 +193,7 @@ export function qwenAdapter(options: QwenOptions = {}): AgentAdapter {
     mark: marks.qwen,
     // Its own sign-in: `/auth` in its first run in a terminal.
     signIn: name,
+    signInNeeded: true,
     // From its own install page (its README): a standalone install, or npm.
     install: {
       command: "curl -fsSL https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/installation/install-qwen-standalone.sh | bash",
@@ -147,7 +216,7 @@ export function qwenAdapter(options: QwenOptions = {}): AgentAdapter {
     async info(): Promise<AgentInfo> {
       const version = await firstLine(where(), ["--version"]);
       if (version.missing || !version.text) return { installed: false };
-      return { installed: true, version: version.text.replace(/^qwen(\s+code)?\s+v?/i, ""), note: QWEN_NOTE };
+      return { installed: true, version: version.text.replace(/^qwen(\s+code)?\s+v?/i, ""), ...qwenSignIn(options.env ?? process.env, options.home ?? homedir()), note: QWEN_NOTE };
     },
     run(spec: TurnSpec): RunningTurn {
       const bin = where();

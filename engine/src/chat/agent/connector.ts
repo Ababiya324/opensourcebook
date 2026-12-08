@@ -43,8 +43,10 @@ export interface ConnectorAgent {
   version?: string;
   /** Why the connector can't run it yet, in plain words. */
   unavailable?: string;
-  /** It is not signed in and answers with an API key the person gave the connector. */
+  /** It answers with an API key rather than an account: one the person gave the connector, or one set up for the agent itself. */
   apiKey?: boolean;
+  /** It answers only once signed in or on a key, so a `signedIn` left out means not known rather than ready. */
+  signInNeeded?: boolean;
   /** How it answers, in one plain sentence from its adapter, when that is worth saying. */
   note?: string;
   /** Its logo, from its adapter. */
@@ -190,6 +192,7 @@ export class ConnectorClient {
         ...(defaultsOf(agent.defaultEfforts) ? { defaultEfforts: defaultsOf(agent.defaultEfforts) } : {}),
         ...(Array.isArray(agent.efforts) ? { efforts: effortsOf(agent.efforts) } : {}),
         ...(typeof agent.signIn === "string" && agent.signIn.trim() ? { signIn: agent.signIn.trim().slice(0, 200) } : {}),
+        ...(agent.signInNeeded === true ? { signInNeeded: true } : {}),
         ...(agent.takesKey === true ? { takesKey: true } : {}),
         ...installOf(agent.install),
         ...(isRecord(agent.limit) ? { limit: readLimit(agent.limit) } : {}),

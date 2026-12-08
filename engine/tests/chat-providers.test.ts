@@ -19,7 +19,7 @@ import { authed, bodyOf, createTestEngine } from "./support/engine-harness";
 const CODEX_UNAVAILABLE = "Open Sourcebook can't run Codex yet: it can't be started with its own shell turned off.";
 
 /** A connector with Claude Code, Codex and an agent that isn't installed; records the turns it is handed and how often it was asked fresh. */
-function fakeConnector(claude: { signedIn?: boolean; apiKey?: boolean; note?: string } = {}) {
+function fakeConnector(claude: { signedIn?: boolean | null; apiKey?: boolean; note?: string; signInNeeded?: boolean } = {}) {
   const started: Array<{ agent?: string; model?: string; effort?: string }> = [];
   const asked = { fresh: 0 };
   const fetch: FetchLike = async (input, init) => {
@@ -34,8 +34,10 @@ function fakeConnector(claude: { signedIn?: boolean; apiKey?: boolean; note?: st
             id: "claude",
             label: "Claude Code",
             installed: true,
-            signedIn: claude.signedIn ?? true,
+            // null: the connector could not tell, so it leaves signedIn out.
+            ...(claude.signedIn === null ? {} : { signedIn: claude.signedIn ?? true }),
             ...(claude.apiKey ? { apiKey: true } : {}),
+            ...(claude.signInNeeded ? { signInNeeded: true } : {}),
             ...(claude.note ? { note: claude.note } : {}),
             version: "2.1.0",
             signIn: "claude auth login",
@@ -185,6 +187,30 @@ describe("providers", () => {
     expect(claude.signIn).toBe("claude auth login");
     const plain = await setup();
     expect((await plain.call("/v1/providers")).body.providers[0].detail).toBeUndefined();
+  });
+
+  it("says it can't tell whether one that needs a sign-in is signed in, and still offers it", async () => {
+    const t = await setup({ connector: fakeConnector({ signedIn: null, signInNeeded: true, note: "How it answers." }) });
+    const [claude] = (await t.call("/v1/providers")).body.providers;
+    expect(claude).toMatchObject({ state: "ready", signInUnknown: true, headline: "Installed. Can't tell if it is signed in.", signIn: "claude auth login" });
+    expect(claude.detail).toBe("It may answer as it is. If it says it isn't signed in, sign in to Claude Code, then check again.");
+    // Still usable: a chat that picks it is handed to it.
+    const sent = await t.call(`/v1/chats/${t.chat.id}/messages`, "POST", { text: "hi", answerer: "agent:claude:haiku" });
+    expect(sent.status).toBeLessThan(300);
+    expect(t.started.at(-1)).toMatchObject({ agent: "claude", model: "haiku" });
+    // One that does not need a sign-in, or said it is signed in, signed out, or on a key, is as before.
+    const free = (await (await setup({ connector: fakeConnector({ signedIn: null }) })).call("/v1/providers")).body.providers[0];
+    expect(free).toMatchObject({ state: "ready", headline: "Ready" });
+    expect(free.signInUnknown).toBeUndefined();
+    const signedIn = (await (await setup({ connector: fakeConnector({ signedIn: true, signInNeeded: true }) })).call("/v1/providers")).body.providers[0];
+    expect(signedIn).toMatchObject({ state: "ready", headline: "Ready" });
+    expect(signedIn.signInUnknown).toBeUndefined();
+    const signedOut = (await (await setup({ connector: fakeConnector({ signedIn: false, signInNeeded: true }) })).call("/v1/providers")).body.providers[0];
+    expect(signedOut).toMatchObject({ state: "signedOut", headline: "Not signed in" });
+    expect(signedOut.signInUnknown).toBeUndefined();
+    const onKey = (await (await setup({ connector: fakeConnector({ signedIn: null, apiKey: true, signInNeeded: true, note: "On a key." }) })).call("/v1/providers")).body.providers[0];
+    expect(onKey).toMatchObject({ state: "ready", headline: "Ready", detail: "On a key." });
+    expect(onKey.signInUnknown).toBeUndefined();
   });
 
   it("keeps which providers are on and which models show", async () => {

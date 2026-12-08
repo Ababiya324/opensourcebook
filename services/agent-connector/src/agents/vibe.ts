@@ -48,8 +48,8 @@
  *
  * What the run ended with (its outcome, error, token use and cost) it writes to a folder of the turn's own
  * (`--output-dir`, `export.json`). A prompt that starts with `/` would be read as one of its commands, so such a prompt
- * is sent with a space before it. It has no command that says whether it is signed in, so that is left unsaid until a
- * turn says otherwise. Its events give each tool call once it is made, so there are no drafts.
+ * is sent with a space before it. Whether it is signed in it says itself, through its own Agent Client Protocol program
+ * (`vibeSignedIn`). Its events give each tool call once it is made, so there are no drafts.
  */
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -63,6 +63,8 @@ import type { AgentAdapter, AgentInfo, Problem, RunningTurn, TurnEnd, TurnSpec }
 
 export interface VibeOptions {
   bin?: string;
+  /** How long its own word on its sign-in may take; only changed by tests. */
+  statusMs?: number;
 }
 
 export const VIBE_FILES = "Works in each piece of work's own folder with its file tools (read, write, edit) and web search and fetch, on your own Mistral sign-in, held to that folder by Vibe's own path rule; no shell, as Vibe has nothing to hold one.";
@@ -98,6 +100,47 @@ export function acpProgram(vibe: string): string {
   return vibe.includes("/") || vibe.includes("\\") ? join(dirname(vibe), `vibe-acp${extname(vibe)}`) : programOf("vibe-acp");
 }
 
+/** How long its own word on its sign-in may take: its program starts in a few seconds. */
+const VIBE_STATUS_MS = 15_000;
+
+/**
+ * Whether it is signed in, in its own words: its Agent Client Protocol program (`vibe-acp`, 3.2.1) is started, asked
+ * `initialize` and then its own `_auth/status`, and stopped. Only `authenticated` is read from the answer: true when it
+ * has what it signs in with (a key its browser sign-in or its setup saved, in its keyring or its `.env`, or one in its
+ * environment), false when it has none. It looks for that itself, the way it does on every start, so nothing of it is
+ * read here. Undefined when it could not say (not there, too slow, an answer of another shape); never a throw.
+ */
+export async function vibeSignedIn(acp: string, timeoutMs: number = VIBE_STATUS_MS): Promise<boolean | undefined> {
+  let answer: boolean | undefined;
+  const send = (child: ReturnType<typeof run>["child"], id: number, method: string, params: Record<string, unknown>) => child.stdin?.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
+  const spawned = run(acp, [], {
+    cwd: tmpdir(),
+    keepStdin: true,
+    env: agentEnv(),
+    onLine: (line) => {
+      let message: { id?: unknown; result?: unknown };
+      try {
+        message = JSON.parse(line) as { id?: unknown; result?: unknown };
+      } catch {
+        return;
+      }
+      if (message.id === 1) {
+        if (message.result && typeof message.result === "object") send(spawned.child, 2, "_auth/status", {});
+        else stop(spawned.child);
+      } else if (message.id === 2) {
+        const said = message.result && typeof message.result === "object" ? (message.result as { authenticated?: unknown }).authenticated : undefined;
+        if (typeof said === "boolean") answer = said;
+        stop(spawned.child);
+      }
+    },
+  });
+  send(spawned.child, 1, "initialize", { protocolVersion: 1, clientCapabilities: {}, clientInfo: { name: "opensourcebook", version: "1" } });
+  const timer = setTimeout(() => stop(spawned.child), timeoutMs);
+  await spawned.exited;
+  clearTimeout(timer);
+  return answer;
+}
+
 export function vibeAdapter(options: VibeOptions = {}): AgentAdapter {
   const name = options.bin ?? "vibe";
   // Looked for again at each check and turn, also where it installs itself when that is not on the PATH (./locate.ts).
@@ -109,6 +152,7 @@ export function vibeAdapter(options: VibeOptions = {}): AgentAdapter {
     maker: "mistral",
     // Its own setup asks how to sign in (the browser or an API key) in a terminal.
     signIn: `${name} --setup`,
+    signInNeeded: true,
     // Its browser sign-in, through its own Agent Client Protocol program (`vibe-acp`, installed beside it; 3.2.1): it
     // opens the browser itself, answers once the person has signed in there, and keeps the key that makes itself. A
     // setup whose provider has no browser sign-in does not offer the method, and the terminal line stays.
@@ -136,7 +180,8 @@ export function vibeAdapter(options: VibeOptions = {}): AgentAdapter {
     async info(): Promise<AgentInfo> {
       const version = await firstLine(where(), ["--version"]);
       if (version.missing || !version.text) return { installed: false };
-      return { installed: true, version: version.text.replace(/^vibe\s+v?/i, ""), note: VIBE_NOTE };
+      const signedIn = await vibeSignedIn(acpProgram(where()), options.statusMs);
+      return { installed: true, version: version.text.replace(/^vibe\s+v?/i, ""), ...(signedIn !== undefined ? { signedIn } : {}), note: VIBE_NOTE };
     },
     run(spec: TurnSpec): RunningTurn {
       const bin = where();

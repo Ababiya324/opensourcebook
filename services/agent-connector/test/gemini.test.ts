@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { classifyGemini, foundOn, osbScript, toolkitOpens, withOwnPath, GEMINI_FOLDER_NOTE, GEMINI_NOTE, GEMINI_OWN, geminiAdapter, geminiArgs, geminiEnv, geminiOwnPath, geminiPolicy, geminiSettings, OWN_TOOLS, pathOpens, readGeminiLine, SHELL_TOOL, writeShellLinks } from "../src/agents/gemini.ts";
+import { classifyGemini, foundOn, geminiSignIn, osbScript, toolkitOpens, withOwnPath, GEMINI_FOLDER_NOTE, GEMINI_NOTE, GEMINI_OWN, geminiAdapter, geminiArgs, geminiEnv, geminiOwnPath, geminiPolicy, geminiSettings, OWN_TOOLS, pathOpens, readGeminiLine, SHELL_TOOL, writeShellLinks } from "../src/agents/gemini.ts";
 import { installForPlatform } from "../src/agents/types.ts";
 import { realPath } from "../src/box.ts";
 import { fakeCli } from "./fake-cli.ts";
@@ -96,12 +96,15 @@ test("what it says about itself: not installed, or its version and how it answer
   assert.equal(adapter.defaultEfforts, undefined, "none passed unless picked");
   assert.equal(installForPlatform(adapter.install!, "win32").command, "npm install -g @google/gemini-cli");
   assert.equal(installForPlatform(adapter.install!, "darwin").command, "npm install -g @google/gemini-cli");
+  assert.equal(adapter.signInNeeded, true, "it answers only once signed in or on a key");
   const cli = fakeCli([{ args: "--version", out: "0.72.0\n" }]);
+  const home = mkdtempSync(join(tmpdir(), "opensourcebook-gemini-home-"));
   try {
-    assert.deepEqual(await geminiAdapter({ bin: cli.bin, platform: "linux" }).info(), { installed: true, version: "0.72.0", note: GEMINI_NOTE });
-    assert.deepEqual(cli.calls(), ["--version"], "never asked about, nor reading, its sign-in");
+    assert.deepEqual(await geminiAdapter({ bin: cli.bin, platform: "linux", home, env: {} }).info(), { installed: true, version: "0.72.0", signedIn: false, note: GEMINI_NOTE }, "no way of signing in set up: signed out");
+    assert.deepEqual(cli.calls(), ["--version"], "its sign-in is looked for, never asked of it");
   } finally {
     cli.remove();
+    rmSync(home, { recursive: true, force: true });
   }
 });
 
@@ -269,5 +272,70 @@ test("a workspace turn: refused unless under its own lock; with it, its PATH nar
     cli.remove();
     rmSync(state, { recursive: true, force: true });
     rmSync(job, { recursive: true, force: true });
+  }
+});
+
+/** A home folder of the test's own, with `files` (paths under it, joined with node:path) written in it. */
+function homeWith(files: Record<string, string>): string {
+  const home = mkdtempSync(join(tmpdir(), "opensourcebook-gemini-signin-"));
+  for (const [path, text] of Object.entries(files)) {
+    const parts = path.split("/");
+    mkdirSync(join(home, ...parts.slice(0, -1)), { recursive: true });
+    writeFileSync(join(home, ...parts), text);
+  }
+  return home;
+}
+
+test("whether it is signed in: the way its settings name and what that way needs, only by presence", () => {
+  const cases: Array<[string, Record<string, string>, NodeJS.ProcessEnv, ReturnType<typeof geminiSignIn>]> = [
+    ["nothing set up", {}, {}, { signedIn: false }],
+    ["a Google account with its sign-in file", { ".gemini/settings.json": JSON.stringify({ security: { auth: { selectedType: "oauth-personal" } } }), ".gemini/oauth_creds.json": "{\"refresh_token\":\"x\"}" }, {}, { signedIn: true }],
+    ["a Google account picked, no sign-in file", { ".gemini/settings.json": JSON.stringify({ security: { auth: { selectedType: "oauth-personal" } } }) }, {}, { signedIn: false }],
+    ["a Google account picked, an empty sign-in file", { ".gemini/settings.json": JSON.stringify({ security: { auth: { selectedType: "oauth-personal" } } }), ".gemini/oauth_creds.json": "" }, {}, { signedIn: false }],
+    ["a Google account kept in the keychain", { ".gemini/settings.json": JSON.stringify({ security: { auth: { selectedType: "oauth-personal" } } }) }, { GEMINI_FORCE_ENCRYPTED_FILE_STORAGE: "true" }, {}],
+    ["a key picked, in the environment", { ".gemini/settings.json": JSON.stringify({ security: { auth: { selectedType: "gemini-api-key" } } }) }, { GEMINI_API_KEY: "k" }, { apiKey: true }],
+    ["a key picked, in its .env", { ".gemini/settings.json": JSON.stringify({ security: { auth: { selectedType: "gemini-api-key" } } }), ".gemini/.env": "# mine\nexport GEMINI_API_KEY='k'\n" }, {}, { apiKey: true }],
+    ["a key picked, none found (it may be in its keychain)", { ".gemini/settings.json": JSON.stringify({ security: { auth: { selectedType: "gemini-api-key" } } }), ".gemini/.env": "GEMINI_API_KEY=\n" }, {}, {}],
+    ["no way picked, a key in ~/.env", { ".env": "GEMINI_API_KEY=k\n" }, {}, { apiKey: true }],
+    ["Vertex AI with nothing", { ".gemini/settings.json": JSON.stringify({ security: { auth: { selectedType: "vertex-ai" } } }) }, {}, { signedIn: false }],
+    ["Vertex AI with a project and location", { ".gemini/settings.json": JSON.stringify({ security: { auth: { selectedType: "vertex-ai" } } }) }, { GOOGLE_CLOUD_PROJECT: "p", GOOGLE_CLOUD_LOCATION: "us" }, { signedIn: true }],
+    ["a way not known here", { ".gemini/settings.json": JSON.stringify({ security: { auth: { selectedType: "compute-default-credentials" } } }) }, {}, {}],
+    ["settings that are not JSON", { ".gemini/settings.json": "{ nope" }, {}, {}],
+    ["settings with comments", { ".gemini/settings.json": `// mine\n${JSON.stringify({ security: { auth: { selectedType: "oauth-personal" } } })}`, ".gemini/oauth_creds.json": "{}" }, {}, { signedIn: true }],
+  ];
+  for (const [what, files, env, expected] of cases) {
+    const home = homeWith(files);
+    try {
+      assert.deepEqual(geminiSignIn(env, home), expected, what);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  }
+  const other = homeWith({ "elsewhere/.gemini/oauth_creds.json": "{}", "elsewhere/.gemini/settings.json": JSON.stringify({ security: { auth: { selectedType: "oauth-personal" } } }) });
+  try {
+    assert.deepEqual(geminiSignIn({ GEMINI_CLI_HOME: join(other, "elsewhere") }, other), { signedIn: true }, "its folder where GEMINI_CLI_HOME says");
+  } finally {
+    rmSync(other, { recursive: true, force: true });
+  }
+});
+
+test("its info says signed in, signed out, on a key or not known, and nothing it signs in with", async () => {
+  const cli = fakeCli([{ args: "--version", out: "0.72.0\n" }]);
+  const secret = "sk-gemini-SECRET-1234";
+  const signedIn = homeWith({ ".gemini/settings.json": JSON.stringify({ security: { auth: { selectedType: "oauth-personal" } } }), ".gemini/oauth_creds.json": JSON.stringify({ access_token: secret }) });
+  const onKey = homeWith({ ".gemini/settings.json": JSON.stringify({ security: { auth: { selectedType: "gemini-api-key" } } }), ".gemini/.env": `GEMINI_API_KEY=${secret}\n` });
+  const unknown = homeWith({ ".gemini/settings.json": JSON.stringify({ security: { auth: { selectedType: "gemini-api-key" } } }) });
+  try {
+    const info = async (home: string) => geminiAdapter({ bin: cli.bin, platform: "linux", home, env: {} }).info();
+    assert.equal((await info(signedIn)).signedIn, true);
+    const key = await info(onKey);
+    assert.equal(key.apiKey, true);
+    assert.equal(key.signedIn, undefined);
+    const told = await info(unknown);
+    assert.ok(!("signedIn" in told) && !("apiKey" in told), "not known");
+    for (const home of [signedIn, onKey]) assert.ok(!JSON.stringify(await info(home)).includes(secret), "never what it signs in with");
+  } finally {
+    cli.remove();
+    for (const home of [signedIn, onKey, unknown]) rmSync(home, { recursive: true, force: true });
   }
 });
