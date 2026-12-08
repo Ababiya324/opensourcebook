@@ -30,6 +30,7 @@ import { buildPassages, cutNotes, promptLabelLeaks, quoteInPassage, sentenceSpot
 import type { Citation, EngineContext, EngineOutput, JsonValue, NodeSource, OutputEngine, ValidationIssue, ValidationReport } from "../../studio/types";
 import type { ItemMaker } from "../makers";
 import { PipelineError } from "../retry";
+import { checkMadeCites, madeCite, supportProblems, type ChecksCites, type MadeCite } from "../cite-support";
 import { AUDIO_LIMITS, AUDIO_SCHEMA_VERSION, clock, minutesWords, spokenSeconds, spokenWords, type AudioCite, type AudioPart, type AudioPayload } from "./contract";
 import type { AudioSettings } from "./settings";
 import { fitMinutes } from "./settings";
@@ -44,6 +45,8 @@ export interface AgentAudioBlueprint {
 
 export interface AgentAudioMakerOptions {
   work: AgentWork;
+  /** Whether the person turned on checking that cites support what they are cited for. */
+  checksCites?: ChecksCites;
   voice: AudioVoiceClient;
   /** Wait between reads of the voicing. */
   pollMs?: number;
@@ -125,12 +128,14 @@ class AgentAudioEngine implements OutputEngine<AudioSettings, AgentAudioBlueprin
 
   async validate(ctx: EngineContext<AudioSettings>, made: EngineOutput<AudioPayload>, blueprint: AgentAudioBlueprint): Promise<ValidationReport> {
     const work = this.workFor(ctx, blueprint);
-    return report(checkScript(work, made.payload.parts, made.payload.title));
+    // Whether each quote supports its part, when the person asked for it: told to the fix round, never blocking.
+    const support = await checkMadeCites(ctx, { work: this.options.work, agent: this.options.work.agent, checksCites: this.options.checksCites, pick: () => workPickFor(ctx) }, scriptCites(made.payload.parts, work.passages));
+    return { ...report([...checkScript(work, made.payload.parts, made.payload.title), ...support.issues]), ...(support.revise ? { revise: true } : {}) };
   }
 
   async repair(ctx: EngineContext<AudioSettings>, made: EngineOutput<AudioPayload>, validation: ValidationReport, blueprint: AgentAudioBlueprint): Promise<EngineOutput<AudioPayload>> {
     const work = this.workFor(ctx, blueprint);
-    const problems = validation.issues.filter((issue) => issue.severity === "error").map((issue) => `${issue.path === "$" ? "The script" : issue.path}: ${issue.message}`);
+    const problems = [...validation.issues.filter((issue) => issue.severity === "error").map((issue) => `${issue.path === "$" ? "The script" : issue.path}: ${issue.message}`), ...supportProblems(validation.issues)];
     work.draft.finished = false;
     await work.save();
     await this.turn(ctx, work, [...itemParts(ctx, work), `You wrote this script (read_script shows it), and Open Sourcebook's last check of the whole found:\n${problems.map((line) => `- ${line}`).join("\n")}\nFix those parts, then call finish_audio again.`].join("\n\n"));
@@ -615,6 +620,11 @@ function parseList(value: string): unknown[] {
 
 function refuse(problems: string[]): { text: string; isError: true } {
   return { text: `Not kept. Fix this and send it again:\n${problems.map((line) => `- ${line}`).join("\n")}`, isError: true };
+}
+
+/** Each part's cites that quote words, with the part's words. */
+function scriptCites(parts: readonly AudioPart[], passages: readonly Passage[]): MadeCite[] {
+  return (parts ?? []).flatMap((part, index) => (part.background ? [] : (part.cites ?? []).flatMap((cite) => madeCite(`part ${index + 1}`, part.text, cite, passages) ?? [])));
 }
 
 function report(issues: ValidationIssue[]): ValidationReport {

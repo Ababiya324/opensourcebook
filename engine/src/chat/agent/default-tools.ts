@@ -6,6 +6,8 @@
  * checked by the answer's own reader. Nothing here names a format, a
  * subject or a plan shape.
  */
+import { checksBeforeShown, supportBeforeShown } from "../support-before";
+import type { CiteCheck } from "../cite-support";
 import { isRecord } from "../../net";
 import { progressView } from "../../routes/plans";
 import { approve } from "../../routes/plan-edits";
@@ -753,7 +755,8 @@ const reply: AgentTool = {
     const earlier = turn.steps.filter((step) => step.tool === "reply");
     // Tries since the last call that was shown: each call gets its own repairs.
     const lastShown = earlier.map((step) => step.state).lastIndexOf("done");
-    const tries = earlier.slice(lastShown + 1).filter((step) => step.state === "failed").length;
+    // The one send-back for cites judged weak (support-before.ts) is not one of these.
+    const tries = earlier.slice(lastShown + 1).filter((step) => step.state === "failed" && (step.result as { note?: StepNote } | undefined)?.note?.fixed !== "support").length;
     const more = input.more === true;
     // The reply was already shown whole: a second one would only repeat it.
     if (shown.length > 0 && shown.at(-1)!.more !== true) return refuse("Your reply is already shown in full. Your turn is over: stop now.", { group: "reply", fixed: "again" });
@@ -782,6 +785,17 @@ const reply: AgentTool = {
         { group: "reply", fixed: "uncited" },
       );
     }
+    // With the person's setting on, a reply written in one call has its cites judged for support before it is shown.
+    let cites = read.reply.cites;
+    let citeCheck: CiteCheck | undefined;
+    if (!more && shown.length === 0 && cites?.length) {
+      const before = await supportBeforeShown(turn, { pieces: blocks, cites }, (await turn.sources()).passages());
+      if (before.kind === "send-back") return { text: before.text, isError: true, note: before.note };
+      if (before.kind === "show") {
+        cites = before.cites;
+        citeCheck = before.check;
+      }
+    }
     const after = !more && typeof input.after === "string" && input.after.trim() ? [say(input.after.trim())] : [];
     const kept = read.badQuotes.length > 0 ? ` ${read.badQuotes.length} cite${read.badQuotes.length === 1 ? "" : "s"} still failed the check and ${read.badQuotes.length === 1 ? "was" : "were"} left out; blocks left with none are marked as not checked.` : "";
     return {
@@ -792,7 +806,8 @@ const reply: AgentTool = {
         after,
         ...(more ? { more: true } : {}),
         ...(uncited ? { uncited: true } : {}),
-        ...(read.reply.cites ? { cites: read.reply.cites } : {}),
+        ...(cites ? { cites } : {}),
+        ...(citeCheck ? { citeCheck } : {}),
         ...(typeof input.covered === "boolean" ? { covered: input.covered } : {}),
       },
       note: { group: "reply", blocks: blocks.length },
@@ -804,6 +819,8 @@ const reply: AgentTool = {
     const { read, blocks, shown } = await readReply(input, turn);
     // A reply already shown whole is not added to (run sends a second one back).
     if (blocks.length === 0 || (shown.length > 0 && shown.at(-1)!.more !== true)) return undefined;
+    // A reply whose cites are checked before it is shown is not shown while it is written either: it appears once, checked.
+    if (input.more !== true && shown.length === 0 && (await checksBeforeShown(turn))) return undefined;
     return { final: true, pieces: blocks.map(unmarked) as OtherPiece[], ...(read.reply.cites ? { cites: read.reply.cites } : {}) };
   },
   said(steps) {
@@ -814,6 +831,7 @@ const reply: AgentTool = {
       fixed.has("quotes") ? "fixing quotes that weren't word for word" : "",
       fixed.has("uncited") ? "adding the passages it came from" : "",
       fixed.has("shape") ? "fixing its layout" : "",
+      fixed.has("support") ? "checking that its quotes support what they say" : "",
     ].filter(Boolean);
     const wrote = steps.some((step) => !step.failed) ? "Wrote the reply" : "Tried to write the reply";
     return parts.length ? `${wrote}, after ${parts.join(" and ")}` : wrote;

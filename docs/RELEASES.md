@@ -45,6 +45,11 @@ Every agent you might have, or an API key, and the same tools for each. Nine age
 - A web page keeps its figures and pictures. Large PDFs, spreadsheets and uploads (up to 512 MB) are read further.
 - A link whose page is not found asks "Use it anyway?", a page with little readable text says so, a blocked page is no longer saved as if it were read, and a Reddit post that only gives its title suggests pasting the text.
 
+**Cites**
+
+- **Check the cites** under a chat answer: a fresh turn of your agent says whether each quote supports the sentence it sits on, and marks the ones that may not, with a reason. With Settings › What makes what › Check that cites support what they say on (off by default), each answer is checked before you see it and your agent gets one go at fixing what was flagged; it can be wrong ([How cite-checking works](guide/cite-checking.md#does-the-quote-support-the-sentence)).
+- With that switch on, flashcards, quizzes, guides and audio are checked the same way at the end: a cite that may not support its line goes to the maker's one fix round, never blocks the item, and what stays marked shows on the cite.
+
 **The app**
 
 - Every word the app shows is in one file, so it can be translated ([how](TRANSLATING.md)). Settings › Appearance › Language picks one. Brazilian Portuguese was the first, then French.

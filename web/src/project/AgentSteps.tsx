@@ -17,9 +17,10 @@ export function AgentSteps({ steps, lines, running, startedAt, onStop }: { steps
   const [open, setOpen] = useState(false);
   if (!running && steps.length === 0) return null;
   const current = steps.at(-1);
+  const label = (step: Step) => (step.tool === "check_cites" ? t("agentSteps.checkingCites") : step.label);
   const seconds = Math.max(0, Math.round(((running ? now : Date.parse(current?.endedAt ?? current?.startedAt ?? startedAt)) - Date.parse(startedAt)) / 1000));
-  const shown = !running && lines?.length ? lines : sameInARow(steps);
-  const line = running ? t("agentSteps.running", { label: current?.label ?? t("agentSteps.gettingStarted") }) : steps.length === 1 ? t("agentSteps.workedOne", { n: steps.length }) : t("agentSteps.workedMany", { n: steps.length });
+  const shown = !running && lines?.length ? lines : sameInARow(steps.map((step) => ({ ...step, label: label(step) })));
+  const line = running ? t("agentSteps.running", { label: current ? label(current) : t("agentSteps.gettingStarted") }) : steps.length === 1 ? t("agentSteps.workedOne", { n: steps.length }) : t("agentSteps.workedMany", { n: steps.length });
   return (
     <div className={`steps${running ? " live" : ""}`} data-copy="skip">
       <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>

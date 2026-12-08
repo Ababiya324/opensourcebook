@@ -274,6 +274,8 @@ export const redesignRoutes: Record<string, Handler> = {
     };
   },
   "GET /v1/drawing": { faster: false },
+  "GET /v1/cite-checking": { everyAnswer: false },
+  "PUT /v1/cite-checking": (req: FakeRequest) => ({ everyAnswer: (req.body as { everyAnswer: boolean }).everyAnswer }),
   "PUT /v1/drawing": (req: FakeRequest) => ({ faster: (req.body as { faster: boolean }).faster }),
   "GET /v1/uploads/types": sampleUploadTypes,
   "POST /v1/chats/:id/messages/:messageId/pieces/:piece/close": (req: FakeRequest) => ({ message: { id: req.params.messageId, chatId: req.params.id, pieces: [{ ...sampleMakePiece, state: "closed" }] } }),

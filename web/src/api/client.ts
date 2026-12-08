@@ -72,6 +72,7 @@ import type {
   ApiKeyView,
   SetupCheck,
   SetupState,
+  CiteCheckingSettings,
   DrawingSettings,
   UploadType,
   RestoreChoice,
@@ -498,6 +499,17 @@ export class ApiClient {
   }
   setDrawing(faster: boolean): Promise<DrawingSettings> {
     return this.request("PUT", "/v1/drawing", { json: { faster } });
+  }
+  // Checking that cited quotes support their sentences
+  citeChecking(): Promise<CiteCheckingSettings> {
+    return this.request("GET", "/v1/cite-checking");
+  }
+  setCiteChecking(everyAnswer: boolean): Promise<CiteCheckingSettings> {
+    return this.request("PUT", "/v1/cite-checking", { json: { everyAnswer } });
+  }
+  /** Starts checking a finished reply's cites; the reply comes back marked as being checked. */
+  checkCites(chatId: string, messageId: string): Promise<{ message: Message }> {
+    return this.request("POST", `/v1/chats/${enc(chatId)}/messages/${enc(messageId)}/check-cites`);
   }
   /** Who can make videos on this engine, and whether each can now. */
   async videoMakers(): Promise<VideoMaker[]> {

@@ -1414,6 +1414,7 @@ export const ptBR: Translation = {
   },
   // Chat: what the person's agent is doing, above its reply
   agentSteps: {
+    checkingCites: "Verificando as citações",
     running: "{label}…",
     gettingStarted: "Começando",
     workedOne: "Trabalhou em {n} passo",
@@ -1605,6 +1606,27 @@ export const ptBR: Translation = {
     changed: "O que mudou",
     pickAny: "Escolha todas as que fizerem sentido.",
     unknown: "Esta parte da resposta ainda não pode ser exibida aqui.",
+    supportPartly: "Apoia só em parte aquilo para que é citada",
+    supportNot: "Pode não apoiar aquilo para que é citada",
+    supportUnjudged: "Seu agente não conseguiu avaliar esta citação",
+  },
+  // Abaixo de uma resposta pronta do chat: pergunta ao seu agente se cada citação apoia a frase em que está
+  checkCites: {
+    fixedOne: "1 citação foi corrigida depois da verificação.",
+    fixedMany: "{n} citações foram corrigidas depois da verificação.",
+    check: "Verificar as citações",
+    about: "Seu agente relê cada citação e seu trecho, em um novo turno, e marca uma citação que pode não apoiar a frase. Leva um turno de tempo e de uso, e ele pode errar.",
+    checking: "Verificando as citações…",
+    done: "Citações verificadas pelo seu agente, que pode errar.",
+    failed: "Seu agente não conseguiu verificar as citações.",
+    tryAgain: "Tentar de novo",
+  },
+  // Configurações › Quem faz o quê: o botão para verificar as citações de cada resposta
+  citeCheckSetting: {
+    everyAnswer: "Verificar se as citações apoiam o que dizem",
+    on: "Antes de você ver uma resposta do chat, e ao final da criação de flashcards, de um quiz, de um guia ou de um áudio, seu agente verifica se cada citação apoia aquilo para que é citada e tem uma chance de corrigir o que pode não apoiar. As respostas demoram mais, e isso adiciona um turno de uso.",
+    off: "Desligado. Você ainda pode verificar uma resposta do chat por vez com Verificar as citações, abaixo dela.",
+    didntSave: "Não foi salvo. Tente de novo.",
   },
 
   // ============================================================

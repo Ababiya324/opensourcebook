@@ -11,6 +11,7 @@
  * question, the reply's text) is its step's `result`, assembled into the
  * reply's pieces when the turn ends (turn.ts).
  */
+import type { CiteCheck } from "../cite-support";
 import type { Cite } from "../../cards/contract";
 import type { Passage } from "../../sources/passages";
 import type { AgentStep, AgentTurn, Mention, Project, Session, Source } from "../../studio/repositories";
@@ -86,6 +87,8 @@ export interface StepResult {
   after?: OtherPiece[];
   cites?: Cite[];
   covered?: boolean;
+  /** The reply's cites were judged for support before it was shown (support-before.ts). */
+  citeCheck?: CiteCheck;
   /** What the step did, for the steps list once the turn ends (AgentTool.said). */
   note?: StepNote;
 }

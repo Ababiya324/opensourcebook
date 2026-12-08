@@ -12,6 +12,8 @@
  * take the client token, and the connector never sees it.
  */
 import { asProblem, readLimit } from "../chat/agent/connector";
+import { checksEveryAnswer, startCiteCheck } from "../chat/cite-support";
+import type { WorkerExecutionContext } from "../types";
 import type { TurnReport } from "../chat/agent/turn";
 import { authenticate, errorResponse, json, readJsonObject } from "../http";
 import { chatTimingKey } from "../studio/timing";
@@ -79,7 +81,7 @@ export async function agentDraft(request: Request, turnId: string, deps: EngineD
   return json({ ok: true }, result.status);
 }
 
-export async function agentFinish(request: Request, turnId: string, deps: EngineDeps): Promise<Response> {
+export async function agentFinish(request: Request, turnId: string, deps: EngineDeps, ctx?: WorkerExecutionContext): Promise<Response> {
   const agent = deps.chat?.agent;
   if (!agent) return errorResponse("agent_unavailable", "No agent is set up on this engine", 503);
   const read = await readJsonObject(request);
@@ -102,7 +104,26 @@ export async function agentFinish(request: Request, turnId: string, deps: Engine
   const result = await agent.finish(deps, turnId, bearer(request), report);
   if (result.status === 404) return errorResponse("not_found", "No such turn", 404);
   await keepReplyTime(deps, turnId, report);
+  await checkAfterReply(deps, turnId, ctx);
   return json({ ok: true });
+}
+
+/**
+ * With "Check that cites support what they say" on, starts checking a reply that just finished. The reply is already kept
+ * and shown; the check runs in the background and its marks arrive after. Never fails the turn's end.
+ */
+async function checkAfterReply(deps: EngineDeps, turnId: string, ctx: WorkerExecutionContext | undefined): Promise<void> {
+  try {
+    if (!deps.work) return;
+    const turn = await deps.repos.agentTurns.get(turnId);
+    if (!turn || turn.state !== "done" || !(await checksEveryAnswer(deps.repos, turn.ownerId))) return;
+    const [chat, message] = await Promise.all([deps.repos.sessions.get(turn.sessionId), deps.repos.sessions.getMessage(turn.messageId)]);
+    // A reply judged before it was shown (chat/support-before.ts) is not checked again.
+    if (!chat || !message || (message.content && typeof message.content === "object" && !Array.isArray(message.content) && "citeCheck" in message.content)) return;
+    await startCiteCheck(deps, { ownerId: turn.ownerId, chat, message }, (work) => ctx?.waitUntil(work));
+  } catch (error) {
+    console.warn(`Could not start checking the cites of turn ${turnId}: ${error instanceof Error ? error.message : String(error)}`);
+  }
 }
 
 /**

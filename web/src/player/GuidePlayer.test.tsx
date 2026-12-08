@@ -197,4 +197,28 @@ describe("GuidePlayer", () => {
     draw({ output: output(back) });
     expect(screen.queryByText(/Changed by you on/)).not.toBeInTheDocument();
   });
+
+  it("marks a cite the maker's check judged weak, with the reason, and says when one couldn't be judged; a supported one shows nothing new", async () => {
+    const checked: JsonObject = {
+      ...payload,
+      sections: [
+        {
+          id: "s1",
+          title: "What it is",
+          points: [
+            { id: "p1", text: "One nucleus into two.", background: false, cites: [{ sourceId: "s1", quote: "one nucleus", locator: { charStart: 0, charEnd: 10 }, support: { verdict: "supports" } }] },
+            { id: "p2", text: "It takes an hour.", background: false, cites: [{ sourceId: "s1", quote: "the division", locator: { charStart: 11, charEnd: 20 }, support: { verdict: "not", reason: "It never says how long." } }] },
+            { id: "p3", text: "It has four stages.", background: false, cites: [{ sourceId: "s1", quote: "four stages", locator: { charStart: 21, charEnd: 30 }, support: { verdict: "unjudged" } }] },
+          ],
+        },
+      ],
+    };
+    draw({ output: output(checked) });
+    const weak = screen.getAllByRole("link", { name: /May not support what it is cited for\. It never says how long\./ })[0]!;
+    expect(weak).toHaveTextContent("2!");
+    expect(screen.getAllByRole("link", { name: /^Source 1: Cell notes, “one nucleus”$/ })[0]).toHaveTextContent(/^1$/);
+    expect(screen.getAllByRole("link", { name: /Your agent couldn't judge this cite$/ })[0]).toHaveTextContent(/^3$/);
+    await userEvent.hover(weak);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("May not support what it is cited for: It never says how long.");
+  });
 });

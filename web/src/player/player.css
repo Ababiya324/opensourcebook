@@ -46,6 +46,13 @@ kbd { display: inline-block; padding: 0 var(--space-4); border: 1px solid var(--
 .pcite { display: inline-grid; place-items: center; min-width: 20px; height: 19px; padding: 0 6px; border: 0; border-radius: 6px; background: var(--primarySoft); color: var(--primaryText); font-size: 11.5px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; text-decoration: none; cursor: pointer; user-select: none; }
 .pcite:hover, .pcite:focus-visible { background: var(--primary); color: var(--onPrimary); }
 @media (pointer: coarse) { .pcite { min-width: 28px; height: 26px; font-size: 13px; } }
+/* A cite judged to only partly support what it is cited for, or maybe not: the chat's mark (project.css). */
+.pcite .citemark { margin-left: 2px; font-weight: 800; }
+.pcite.support-partly, .pcite.support-not { background: var(--accentSoft); color: var(--accentText); }
+.pcite.support-partly:hover, .pcite.support-partly:focus-visible, .pcite.support-not:hover, .pcite.support-not:focus-visible { background: var(--accentText); color: var(--surface); }
+.pcitetip .citesupport { color: var(--accentText); }
+.pcitetip .citesupport.unjudged { color: var(--muted); }
+.pcitetip .citesupport b { font-weight: 650; }
 .bmarks { margin: 4px 0 0; text-align: right; }
 .bmarks .pcites { margin: 0; }
 .pcitetip { position: fixed; z-index: 60; width: max-content; max-width: 300px; transform: translate(-50%, -100%); display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: var(--r-12); background: var(--surface); box-shadow: 0 0 0 1px rgb(15 23 42 / .08), 0 10px 28px rgb(15 23 42 / .14); color: var(--text); font-size: var(--fs-caption); line-height: var(--lh-caption); white-space: normal; pointer-events: none; }

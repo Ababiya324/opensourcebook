@@ -17,6 +17,7 @@ import { parsePick, PickNeededError, pickId, providerViews, resolvePick, type Pi
 import type { ChatSkill, SkillRegistry, SkillReply } from "./skills";
 import type { KnownSkill } from "./about-opensourcebook";
 import type { ThreadAbout } from "./threads";
+import type { CiteCheck } from "./cite-support";
 
 export class ChatUnavailableError extends Error {
   constructor() {
@@ -105,6 +106,8 @@ export interface ReplyFailure {
 
 export type ReplyContent = SkillReply & {
   skill?: string;
+  /** The reply's cites were judged for support (chat/cite-support.ts): how that went. */
+  citeCheck?: CiteCheck;
   /** Set only on a reply the engine could not write; its pieces say so in words. */
   failed?: ReplyFailure;
 };

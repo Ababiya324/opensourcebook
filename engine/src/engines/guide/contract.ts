@@ -7,6 +7,7 @@
  * own pictures (a PDF's figure, a slide), shown under it with where it is
  * from.
  */
+import type { CiteSupport } from "../../chat/cite-support";
 import type { Citation, SourceLocator } from "../../studio/types";
 
 export const GUIDE_SCHEMA_VERSION = 1;
@@ -42,6 +43,8 @@ export interface GuideCite {
   chunkId?: string;
   locator?: SourceLocator;
   quote: string;
+  /** Whether the passage supports what it is cited for, in the person's agent's judgement, when they turned on checking cites. */
+  support?: CiteSupport;
 }
 
 /**

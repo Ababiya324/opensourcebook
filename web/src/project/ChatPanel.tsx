@@ -17,6 +17,8 @@ import { agentProblem, answerText, canRetry, citeNumbers, copyText, failedReply,
 import { useRightPanel, useRightViewRenderer } from "./rightPanel";
 import { loadNewChatTicks, saveNewChatTicks, tickedIds, usable } from "./ticks";
 import { ChatActionsContext, type ChatActions } from "./chat/actions";
+import { CheckCites } from "./chat/CheckCites";
+import { canCheckCites, citeCheckState } from "./chat/citeCheck";
 import { ChatMenu } from "./chat/ChatMenu";
 import { ChatPicker } from "./chat/ChatPicker";
 import { chatShownPick, LAST_CHAT_PICK, newChatStart, pickToKeep } from "./providers";
@@ -78,6 +80,8 @@ function mergeMessages(list: Shown[], fresh: Message[]): Shown[] {
  * D1), so polling a small read is as fresh as a stream and simpler through the proxy.
  */
 const POLL_MS = 600;
+/** How often a chat is read again while a reply's cites are being checked: slower, as nothing is shown until it ends. */
+const CHECK_POLL_MS = 1_500;
 
 /**
  * Indexes of tries that failed and were then sent again with the same words: the
@@ -235,6 +239,8 @@ export function ChatPanel({
   const runningIds = messages.flatMap((m) => (!("pending" in m) && runningReply(m) ? [m.id] : []));
   const runningKey = runningIds.join(",");
   const busy = writing || runningIds.length > 0;
+  // Replies whose cites are being checked: read again until the marks land.
+  const checkingKey = messages.flatMap((m) => (!("pending" in m) && citeCheckState(m) === "running" ? [m.id] : [])).join(",");
 
   useEffect(() => {
     let live = true;
@@ -358,6 +364,30 @@ export function ChatPanel({
     // Only which replies are running restarts the polling.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, chatId, runningKey]);
+
+  useEffect(() => {
+    if (!chatId || !checkingKey) return;
+    const waiting = new Set(checkingKey.split(","));
+    const seqs = messages.flatMap((m) => (!("pending" in m) && waiting.has(m.id) ? [m.seq] : []));
+    const after = seqs.length ? Math.min(...seqs) - 1 : undefined;
+    let live = true;
+    let reading = false;
+    const timer = setInterval(() => {
+      if (reading) return;
+      reading = true;
+      client
+        .getChat(chatId, after)
+        .then((r) => live && setMessages((m) => mergeMessages(m, r.messages)))
+        .catch(() => undefined)
+        .finally(() => (reading = false));
+    }, CHECK_POLL_MS);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+    // Only which replies are being checked restarts the polling.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [client, chatId, checkingKey]);
 
   // While a reply arrives, the view stays at the end unless the person scrolled up to read.
   useEffect(() => {
@@ -679,6 +709,10 @@ export function ChatPanel({
       const v = byId.get(planId);
       return v ? made(v) : null;
     },
+    checkCites: async (reply) => {
+      const r = await client.checkCites(reply.chatId, reply.id);
+      setMessages((m) => mergeMessages(m, [r.message]));
+    },
   };
 
   // Another panel's message is sent once, when the chat is free.
@@ -788,7 +822,7 @@ export function ChatPanel({
             return (
               <Fragment key={m.id}>
                 <AgentSteps steps={m.steps ?? []} running startedAt={m.createdAt} onStop={() => void stop()} />
-                {(m.pieces?.length ?? 0) > 0 && <Reply message={m} sourceById={sourceById} onOpenCite={onOpenCite} planCard={() => null} picked={() => []} onPick={() => undefined} onSendPicks={() => undefined} disabled writing />}
+                {(m.pieces?.length ?? 0) > 0 && !checkingFirst(m) && <Reply message={m} sourceById={sourceById} onOpenCite={onOpenCite} planCard={() => null} picked={() => []} onPick={() => undefined} onSendPicks={() => undefined} disabled writing />}
               </Fragment>
             );
           }
@@ -1103,18 +1137,20 @@ export function Reply({
           {t("chatPanel.citeHint")}
         </small>
       )}
-      {copied && <CopyReply text={copied} />}
+      {(copied || (!writing && canCheckCites(message))) && (
+        <div className="replytools" data-copy="skip">
+          {/* Copies a whole reply as plain text: lists as lists, tables as rows, no cite numbers. */}
+          {copied && <CopyButton text={copied} label={t("chatPanel.copyReply")} className="ghost" />}
+          {!writing && <CheckCites message={message} />}
+        </div>
+      )}
     </div>
   );
 }
 
-/** Copies a whole reply as plain text: lists as lists, tables as rows, no cite numbers. */
-function CopyReply({ text }: { text: string }) {
-  return (
-    <div className="replytools" data-copy="skip">
-      <CopyButton text={text} label={t("chatPanel.copyReply")} className="ghost" />
-    </div>
-  );
+/** A running reply whose cites are being checked before it is shown: only its steps show, never words that may change. */
+function checkingFirst(m: Message): boolean {
+  return (m.steps ?? []).some((step) => step.tool === "check_cites" && step.state === "running");
 }
 
 const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);

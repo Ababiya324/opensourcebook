@@ -78,6 +78,11 @@ export interface Cite {
    * turned over. Absent for the whole card.
    */
   block?: number;
+  /**
+   * Whether the passage supports what it is cited for, in the person's agent's judgement, when the person turned on
+   * checking cites (chat/cite-support.ts). Absent when not checked. Never blocks a card.
+   */
+  support?: { verdict: "supports" | "partly" | "not" | "unjudged"; reason?: string };
 }
 
 /** Most units one side of a card may cost: one screen (engine/docs/flashcards.md, "Fits one screen"). */

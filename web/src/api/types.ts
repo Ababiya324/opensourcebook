@@ -709,6 +709,25 @@ export interface Cite {
   locator?: SourceLocator;
   assetId?: string;
   quote?: string;
+  /** On a chat reply's cite once its cites were checked: whether the passage backs up the sentence it sits on. */
+  support?: CiteSupport;
+}
+
+/** How a cited passage stands with its sentence, in the person's agent's judgement; `unjudged` when it gave none that could be read. */
+export interface CiteSupport {
+  verdict: "supports" | "partly" | "not" | "unjudged";
+  /** One short line, in the agent's words. */
+  reason?: string;
+}
+
+/** Where checking a reply's cites stands (POST /v1/chats/:id/messages/:messageId/check-cites). */
+export interface CiteCheck {
+  state: "running" | "done" | "failed";
+  startedAt: string;
+  endedAt?: string;
+  problem?: string;
+  /** Checked before the answer was shown: how many cites the agent fixed after hearing the verdicts. */
+  fixed?: number;
 }
 
 export interface Chat {
@@ -885,6 +904,8 @@ export interface Message {
   stepLines?: StepLine[];
   /** Written in the thread on a made thing, or a reply to such a message: which thing and where in it. */
   about?: ThreadAbout;
+  /** Once its cites were checked, or while they are: the verdicts are on `cites`. */
+  citeCheck?: CiteCheck;
   createdAt: string;
 }
 
@@ -1268,6 +1289,13 @@ export interface SetupState {
 export interface DrawingSettings {
   /** "Use more of my computer to make videos faster": most of the computer at normal priority; off, about half of it at low priority. */
   faster: boolean;
+}
+
+// Checking cites (GET /v1/cite-checking)
+
+export interface CiteCheckingSettings {
+  /** "Check that cites support what they say": off by default; each check is a turn of the person's own agent. */
+  everyAnswer: boolean;
 }
 
 // Sources (GET /v1/uploads/types)

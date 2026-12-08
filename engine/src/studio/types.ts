@@ -288,6 +288,8 @@ export interface ValidationReport {
   /** False when at least one issue is an error. Warnings never block. */
   valid: boolean;
   issues: ValidationIssue[];
+  /** Valid, but with warnings worth the repair round the engine already has (cites judged weak): used once, never blocks. */
+  revise?: boolean;
 }
 
 /**

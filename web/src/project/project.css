@@ -172,6 +172,15 @@
 .citetip small { color: var(--muted); font-size: var(--fs-label); }
 .citetip q { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; color: var(--mutedText); font-family: var(--font-serif); font-variant-numeric: lining-nums; }
 .citetip .go { margin-top: 2px; }
+/* A checked cite whose passage only partly supports its sentence, or may not: a small mark, the reason in the tip. */
+.cite .citemark { margin-left: 2px; font-weight: 800; }
+.cite.support-partly, .cite.support-not { background: var(--accentSoft); color: var(--accentText); }
+.cite.support-partly:hover, .cite.support-partly:focus-visible, .cite.support-not:hover, .cite.support-not:focus-visible { background: var(--accentText); color: var(--surface); }
+.citetip .citesupport { color: var(--accentText); }
+.citetip .citesupport.unjudged { color: var(--muted); }
+.citetip .citesupport b { font-weight: 650; }
+.replytools .citecheck { align-self: center; color: var(--muted); font-size: var(--fs-label); }
+.replytools .citecheck.failed { color: var(--accentText); }
 .reply > .changes { margin: 0; padding-left: 18px; color: var(--mutedText); font-size: var(--fs-caption); }
 .ai .ask { margin-top: 14px; }
 .ai .ask .q { font-weight: 600; }

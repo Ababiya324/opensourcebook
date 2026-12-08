@@ -10,6 +10,7 @@
  *   GET   /v1/chats/:id/usage        → 200 { usage }
  *   GET   /v1/skills                 → 200 { skills, commands }
  *   POST  /v1/chats/:id/messages/:messageId/pieces/:piece/close → 200 { message }   (the make sheet's Cancel)
+ *   POST  /v1/chats/:id/messages/:messageId/check-cites → 202 { message }   (whether its quotes support their sentences)
  *
  * Another owner's chat is a 404, like one that does not exist.
  *
@@ -18,6 +19,8 @@
  * far, and fills in when the agent ends; GET shows it as it goes.
  */
 import { isDay } from "../studio/days";
+import { startCiteCheck } from "../chat/cite-support";
+import type { WorkerExecutionContext } from "../types";
 import { claimProposal, proposalOf } from "../chat/making/direct";
 import { parseEffort, parsePick } from "../chat/providers";
 import type { Picks } from "../chat/pieces";
@@ -233,6 +236,25 @@ export async function closeProposal(request: Request, chatId: string, messageId:
     message = now.message;
   }
   return json({ message: (await messageViews(deps, [message]))[0] });
+}
+
+/**
+ * Starts checking whether a finished reply's quotes support the sentences they sit on (chat/cite-support.ts). Answers
+ * at once with the reply marked `citeCheck: { state: "running" }`; the verdicts land on its cites when the check ends.
+ */
+export async function checkCites(request: Request, chatId: string, messageId: string, deps: EngineDeps, ctx: WorkerExecutionContext): Promise<Response> {
+  const owned = await ownedChat(request, chatId, deps);
+  if ("response" in owned) return owned.response;
+  const message = await deps.repos.sessions.getMessage(messageId);
+  if (!message || message.sessionId !== chatId || message.role !== "assistant") return notFound("No such reply in this chat");
+  const started = await startCiteCheck(deps, { ownerId: owned.ownerId, chat: owned.chat, message }, (work) => ctx.waitUntil(work));
+  if ("problem" in started) {
+    if (started.problem === "unavailable") return errorResponse("agent_unavailable", "No agent is set up on this engine to check the cites", 503);
+    if (started.problem === "writing") return errorResponse("reply_running", "This reply is still being written", 409);
+    if (started.problem === "running") return errorResponse("check_running", "This reply's cites are already being checked", 409);
+    return errorResponse("nothing_to_check", "This reply has no quoted cites to check", 409);
+  }
+  return json({ message: (await messageViews(deps, [started.message]))[0] }, 202);
 }
 
 export async function listSkills(request: Request, deps: EngineDeps): Promise<Response> {

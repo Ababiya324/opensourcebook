@@ -2322,3 +2322,131 @@ test("Download the original is the label for an uploaded source the engine sends
   expect(await within(reader).findByRole("link", { name: "Download the original" })).toHaveAttribute("href", "/api/v1/sources/s1/file");
   expect(within(reader).queryByRole("link", { name: "Open the original" })).not.toBeInTheDocument();
 });
+
+describe("checking that a reply's quotes support their sentences", () => {
+  const cite = (quote: string, support?: Record<string, unknown>) => ({ sourceId: "s1", spot: "passage", chunkId: "k1", quote, ...(support ? { support } : {}) });
+  const answer = (extra: Record<string, unknown> = {}) =>
+    message(1, "assistant", "Both sides must agree.", {
+      covered: true,
+      pieces: [say("Both sides must agree.", [0]), say("There is no limit there.", [1]), say("Every limit exists.", [2]), say("Limits are hard.", [3])],
+      cites: [cite("both one-sided limits agree"), cite("there is no limit"), cite("a limit exists"), cite("limits")],
+      ...extra,
+    });
+  const chatRoutes = (get: () => unknown, more: Record<string, unknown> = {}) =>
+    routes(planView(), {
+      "GET /v1/projects/:id/chats": { chats: [{ ...chat, title: "Limits", messageCount: 2 }] },
+      "GET /v1/chats/:id": () => ({ chat: { ...chat, title: "Limits", messageCount: 2 }, messages: [message(0, "user", "When does a limit exist?"), get()] }),
+      ...more,
+    });
+
+  test("marks a cite that only partly or may not support its sentence, with the reason, and says when one couldn't be judged", async () => {
+    const checked = answer({
+      citeCheck: { state: "done", startedAt: now, endedAt: now },
+      cites: [
+        cite("both one-sided limits agree", { verdict: "supports", reason: "It says exactly this." }),
+        cite("there is no limit", { verdict: "partly", reason: "It says there is no limit, not why." }),
+        cite("a limit exists", { verdict: "not", reason: "It says a limit exists only sometimes." }),
+        cite("limits", { verdict: "unjudged" }),
+      ],
+    });
+    renderApp("/projects/p1", chatRoutes(() => checked));
+    // A supported cite shows nothing new.
+    const supported = await screen.findByRole("button", { name: "Source 1: Week 3" });
+    expect(supported).toHaveTextContent(/^1$/);
+    const partly = screen.getByRole("button", { name: "Source 2: Week 3. Only partly supports what it is cited for. It says there is no limit, not why." });
+    expect(partly).toHaveTextContent("2~");
+    expect(screen.getByRole("button", { name: "Source 3: Week 3. May not support what it is cited for. It says a limit exists only sometimes." })).toHaveTextContent("3!");
+    const unjudged = screen.getByRole("button", { name: "Source 4: Week 3. Your agent couldn't judge this cite" });
+    expect(unjudged).toHaveTextContent(/^4$/);
+    await userEvent.hover(partly);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Only partly supports what it is cited for: It says there is no limit, not why.");
+    await userEvent.unhover(partly);
+    await userEvent.hover(unjudged);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Your agent couldn't judge this cite");
+    // Nothing is taken out of the reply.
+    expect(screen.getByText("Every limit exists.")).toBeInTheDocument();
+    expect(screen.getByText("Cites checked by your agent, which can be wrong.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Check the cites" })).not.toBeInTheDocument();
+  });
+
+  test("an answer checked before it was shown says quietly how many cites were fixed, and the check shows as a step", async () => {
+    const checked = answer({ citeCheck: { state: "done", startedAt: now, endedAt: now, fixed: 2 }, steps: [{ tool: "search_passages", label: "Searching your sources", state: "done", startedAt: now, endedAt: now }, { tool: "check_cites", label: "Checking the cites", state: "done", startedAt: now, endedAt: now }] });
+    renderApp("/projects/p1", chatRoutes(() => checked));
+    expect(await screen.findByText("2 cites were fixed after checking. Cites checked by your agent, which can be wrong.")).toBeInTheDocument();
+    await userEvent.click(screen.getByText("Worked in 2 steps"));
+    expect(within(screen.getByRole("list", { name: /did/i })).getByText("Checking the cites")).toBeInTheDocument();
+  });
+
+  test("with the check before the answer, the reply is never drawn and then taken away: steps only while it is checked, then the answer once", async () => {
+    const step = (tool: string, label: string, state: string) => ({ tool, label, state, startedAt: now, ...(state === "running" ? {} : { endedAt: now }) });
+    const searched = step("search_passages", "Searching your sources", "done");
+    const stages = [
+      answer({ state: "running", pieces: [], cites: [], text: "", steps: [searched, step("reply", "Writing the reply", "running")] }),
+      // Even words the engine passes on while the check runs are not drawn.
+      answer({ state: "running", steps: [searched, step("reply", "Writing the reply", "running"), step("check_cites", "Checking the cites", "running")] }),
+      answer({ citeCheck: { state: "done", startedAt: now, endedAt: now }, steps: [searched, step("reply", "Writing the reply", "done"), step("check_cites", "Checking the cites", "done")] }),
+    ];
+    let stage = 0;
+    let seen = false;
+    let vanished = false;
+    const observer = new MutationObserver(() => {
+      const there = document.body.textContent?.includes("Every limit exists.") ?? false;
+      if (seen && !there) vanished = true;
+      seen ||= there;
+    });
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    renderApp("/projects/p1", chatRoutes(() => stages[stage]));
+    expect(await screen.findByText("Writing the reply…")).toBeInTheDocument();
+    expect(screen.queryByText("Every limit exists.")).not.toBeInTheDocument();
+    stage = 1;
+    expect(await screen.findByText("Checking the cites…", {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(screen.queryByText("Every limit exists.")).not.toBeInTheDocument();
+    stage = 2;
+    expect(await screen.findByText("Every limit exists.", {}, { timeout: 3000 })).toBeInTheDocument();
+    observer.disconnect();
+    expect(vanished).toBe(false);
+  });
+
+  test("Check the cites shows that it is running, then the marks once the check ends", async () => {
+    let shown: Record<string, unknown> = answer();
+    const { calls } = renderApp(
+      "/projects/p1",
+      chatRoutes(() => shown, {
+        "POST /v1/chats/:id/messages/:messageId/check-cites": () => {
+          shown = answer({ citeCheck: { state: "running", startedAt: new Date().toISOString() } });
+          return [202, { message: shown }];
+        },
+      }),
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Check the cites" }));
+    expect(calls.some((c) => c.method === "POST" && c.path === "/v1/chats/c1/messages/m1/check-cites")).toBe(true);
+    expect(await screen.findByRole("button", { name: "Checking the cites…" })).toBeDisabled();
+    shown = answer({ citeCheck: { state: "done", startedAt: now, endedAt: now }, cites: [cite("both one-sided limits agree", { verdict: "not", reason: "It never says that." }), cite("there is no limit"), cite("a limit exists"), cite("limits")] });
+    expect(await screen.findByRole("button", { name: "Source 1: Week 3. May not support what it is cited for. It never says that." }, { timeout: 4000 })).toBeInTheDocument();
+    expect(screen.getByText("Cites checked by your agent, which can be wrong.")).toBeInTheDocument();
+  });
+
+  test("says plainly when the check could not run or failed, and lets the person try again", async () => {
+    let shown: Record<string, unknown> = answer();
+    let refuse = true;
+    const { calls } = renderApp(
+      "/projects/p1",
+      chatRoutes(() => shown, {
+        "POST /v1/chats/:id/messages/:messageId/check-cites": () => {
+          if (refuse) return [503, { error: "agent_unavailable", message: "No agent is set up on this engine to check the cites" }];
+          shown = answer({ citeCheck: { state: "failed", startedAt: now, endedAt: now, problem: "agentLimit" } });
+          return [202, { message: shown }];
+        },
+      }),
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Check the cites" }));
+    expect(await screen.findByText("Your agent couldn't check the cites.")).toBeInTheDocument();
+    refuse = false;
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(calls.filter((c) => c.method === "POST" && c.path === "/v1/chats/c1/messages/m1/check-cites")).toHaveLength(2));
+    expect(await screen.findByText("Your agent couldn't check the cites.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
+    // The reply itself is as it was: its cites unmarked.
+    expect(screen.getByRole("button", { name: "Source 1: Week 3" })).toBeInTheDocument();
+  });
+});

@@ -40,7 +40,7 @@ const SET_KEYS = new Set([
   "upgradedFrom",
 ]);
 const CARD_KEYS = new Set(["id", "kind", "section", "front", "back", "cites"]);
-const CITE_KEYS = new Set(["sourceId", "spot", "chunkId", "locator", "assetId", "quote", "block"]);
+const CITE_KEYS = new Set(["sourceId", "spot", "chunkId", "locator", "assetId", "quote", "block", "support"]);
 const LOCATOR_KEYS = new Set(["page", "endPage", "slide", "endSlide", "startMs", "endMs", "charStart", "charEnd", "cell"]);
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const OPEN_NAME_PATTERN = /^[a-z][A-Za-z0-9]{0,39}$/;
@@ -191,6 +191,9 @@ function validateCite(value: unknown, path: string, blockCount: number, errors: 
   optionalString(value.quote, `${path}.quote`, errors);
   if (value.block !== undefined && !(Number.isInteger(value.block) && (value.block as number) >= 0 && (value.block as number) < blockCount)) {
     errors.push(error(`${path}.block`, "range", `block must be the index of one of this card's ${blockCount} blocks, front first, then back`));
+  }
+  if (value.support !== undefined && !(isRecord(value.support) && ["supports", "partly", "not", "unjudged"].includes(String(value.support.verdict)))) {
+    errors.push(error(`${path}.support`, "type", "support must be { verdict, reason? }, verdict one of supports, partly, not, unjudged"));
   }
   if (value.locator !== undefined) {
     if (!isRecord(value.locator)) {

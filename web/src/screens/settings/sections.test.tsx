@@ -103,3 +103,15 @@ test("Videos shows the switch on when the engine says it is", async () => {
   const section = await screen.findByRole("region", { name: "Videos" });
   await vi.waitFor(() => expect(within(section).getByRole("switch", { name: "Use more of my computer to make videos faster" })).toHaveAttribute("aria-checked", "true"));
 });
+
+test("What makes what has a switch to check the cites of every answer, off by default, kept by the engine", async () => {
+  const app = renderApp("/settings#makers", redesignRoutes);
+  const section = await screen.findByRole("region", { name: "What makes what" });
+  const every = await within(section).findByRole("switch", { name: "Check that cites support what they say" });
+  expect(every).toHaveAttribute("aria-checked", "false");
+  expect(section).toHaveTextContent("Off. You can still check one chat answer at a time with Check the cites under it.");
+  await userEvent.click(every);
+  expect(await within(section).findByRole("switch", { name: "Check that cites support what they say" })).toHaveAttribute("aria-checked", "true");
+  expect(section).toHaveTextContent("Answers take longer, and it adds a turn of usage.");
+  expect(app.calls.find((c) => c.method === "PUT" && c.path === "/v1/cite-checking")?.body).toEqual({ everyAnswer: true });
+});

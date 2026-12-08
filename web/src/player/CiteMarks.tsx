@@ -5,6 +5,7 @@ import { citeLink } from "./progress";
 import type { Cite } from "./blockData";
 import { quoteWords } from "./inlineMarks";
 import { t } from "../strings";
+import { supportOf } from "../project/chat/citeCheck";
 
 /** Opens a cited spot where the player is shown (a project opens it beside the Studio); without it a mark is a link. */
 export type OpenCite = (cite: Cite) => void;
@@ -24,14 +25,27 @@ export function CiteMark({ n, cite, name, onOpen }: { n: number; cite: Cite; nam
   const hide = () => setTip(undefined);
   const page = cite.locator?.page;
   const quote = cite.quote ? quoteWords(cite.quote) : "";
-  const label = quote ? t("citeMarks.labelQuote", { n, name, quote }) : t("citeMarks.label", { n, name });
+  const support = supportOf(cite);
+  const reason = support && support.verdict !== "unjudged" ? cite.support?.reason : undefined;
+  const label = `${quote ? t("citeMarks.labelQuote", { n, name, quote }) : t("citeMarks.label", { n, name })}${support ? `. ${support.words}${reason ? `. ${reason}` : ""}` : ""}`;
+  const shown = (
+    <>
+      {n}
+      {support?.mark && (
+        <span className="citemark" aria-hidden="true">
+          {support.mark}
+        </span>
+      )}
+    </>
+  );
+  const className = `pcite${support?.mark ? ` support-${support.verdict}` : ""}`;
   const events = { onMouseEnter: show, onMouseLeave: hide, onFocus: show, onBlur: hide };
   return (
     <>
       {onOpen ? (
         <button
           type="button"
-          className="pcite"
+          className={className}
           aria-label={label}
           {...events}
           onClick={(e) => {
@@ -40,11 +54,11 @@ export function CiteMark({ n, cite, name, onOpen }: { n: number; cite: Cite; nam
             onOpen(cite);
           }}
         >
-          {n}
+          {shown}
         </button>
       ) : (
-        <Link className="pcite" to={citeLink(cite.sourceId, cite.quote, cite.locator)} aria-label={label} {...events} onClick={(e) => e.stopPropagation()}>
-          {n}
+        <Link className={className} to={citeLink(cite.sourceId, cite.quote, cite.locator)} aria-label={label} {...events} onClick={(e) => e.stopPropagation()}>
+          {shown}
         </Link>
       )}
       {tip &&
@@ -53,6 +67,12 @@ export function CiteMark({ n, cite, name, onOpen }: { n: number; cite: Cite; nam
             <b>{name}</b>
             {page !== undefined && <small>{t("citeMarks.page", { page })}</small>}
             {quote && <q>{quote}</q>}
+            {support && (
+              <span className={`citesupport ${support.verdict}`}>
+                <b>{support.words}</b>
+                {reason && `: ${reason}`}
+              </span>
+            )}
             <small className="go">{t("citeMarks.open")}</small>
           </span>,
           document.body,

@@ -36,6 +36,7 @@ import type { URLVerificationReport } from "../../types/verification";
 import { verifyPayloadURLs } from "../../verify";
 import type { ItemMaker } from "../makers";
 import { PipelineError } from "../retry";
+import { checkMadeCites, madeCite, supportProblems, wordsIn, type ChecksCites, type MadeCite } from "../cite-support";
 import { setOutput, verificationIssues } from "./output";
 import { allowedEvidenceURLs, inferSourceKind, nextCardNumber, prepareSet, validateCandidate, type ItemEvidence } from "./pipeline";
 import { buildAssetManifestGuidance, buildMetadataFromSource } from "./prompts";
@@ -53,6 +54,8 @@ export interface AgentFlashcardsMakerOptions {
   verify?: (set: CardSet, ctx: EngineContext<FlashcardSettings>, warningURLs: string[]) => Promise<URLVerificationReport>;
   /** The kinds of card; the ones Open Sourcebook ships when absent. */
   kinds?: CardKindRegistry;
+  /** Whether the person turned on checking that cites support what they are cited for. */
+  checksCites?: ChecksCites;
 }
 
 /** What the agent has written so far, kept on the job after every change. */
@@ -133,18 +136,20 @@ class AgentFlashcardsEngine implements OutputEngine<FlashcardSettings, AgentSetB
   async validate(ctx: EngineContext<FlashcardSettings>, output: EngineOutput<CardSet>, blueprint: AgentSetBlueprint): Promise<ValidationReport> {
     const work = this.workFor(ctx, blueprint);
     const local = validateCandidate(output.payload, work.allowed, work.item, { kinds: work.kinds, allowedKinds: work.allowedKinds });
-    const warnings = local.warnings.map((entry) => issueOf(entry, "warning"));
+    // Whether each quote supports its card, when the person asked for it: told to the fix round, never blocking.
+    const support = await checkMadeCites(ctx, { work: this.options.work, agent: this.options.work.agent, checksCites: this.options.checksCites, pick: () => workPickFor(ctx) }, setCites(output.payload, work.passages));
+    const warnings = [...local.warnings.map((entry) => issueOf(entry, "warning")), ...support.issues];
     if (local.errors.length > 0) return report([...local.errors.map((entry) => issueOf(entry, "error")), ...warnings]);
     const warningURLs = work.source.originalURL ? [work.source.originalURL] : [];
     const verification = this.options.verify
       ? await this.options.verify(output.payload, ctx, warningURLs)
       : await verifyPayloadURLs(output.payload, { fetchImpl: ctx.services.sourceFetch ?? ctx.services.fetch, warningURLs });
-    return report([...verificationIssues(verification), ...warnings]);
+    return { ...report([...verificationIssues(verification), ...warnings]), ...(support.revise ? { revise: true } : {}) };
   }
 
   async repair(ctx: EngineContext<FlashcardSettings>, output: EngineOutput<CardSet>, validation: ValidationReport, blueprint: AgentSetBlueprint): Promise<EngineOutput<CardSet>> {
     const work = this.workFor(ctx, blueprint);
-    const problems = validation.issues.filter((issue) => issue.severity === "error").map((issue) => problemLine(issue, output.payload, work.draft));
+    const problems = [...validation.issues.filter((issue) => issue.severity === "error").map((issue) => problemLine(issue, output.payload, work.draft)), ...supportProblems(validation.issues)];
     work.draft.finished = false;
     await work.save();
     await this.turn(ctx, work, repairPrompt(ctx, work, problems));
@@ -635,6 +640,14 @@ function readDraft(value: JsonValue | undefined): SetDraft {
 /** The sources whose text was read; one that gave only its title and details has nothing to make cards from. */
 function readSources(sources: NodeSource[]): NodeSource[] {
   return sources.filter((source) => source.envelope.accessLevel !== "metadata" && source.envelope.accessLevel !== "none");
+}
+
+/** Each card's cites that quote words, with the words of the block it grounds (or the whole card). */
+function setCites(set: CardSet, passages: readonly Passage[]): MadeCite[] {
+  return (set.cards ?? []).flatMap((card, index) => {
+    const blocks = cardBlocks(card);
+    return (card.cites ?? []).flatMap((cite) => madeCite(`card ${index + 1}`, wordsIn(cite.block !== undefined && blocks[cite.block] ? blocks[cite.block] : blocks), cite, passages) ?? []);
+  });
 }
 
 function requirePassages(ctx: EngineContext<FlashcardSettings>): Passage[] {

@@ -4,6 +4,7 @@ import { Inline } from "../player/inline";
 import { quoteWords } from "../player/inlineMarks";
 import { TeX } from "../player/TeX";
 import type { PieceProps } from "./pieces";
+import { supportOf } from "./chat/citeCheck";
 import { t } from "../strings";
 
 /**
@@ -36,6 +37,8 @@ function CiteChip({ index, cite, number, message, sourceById, onOpenCite }: { in
   const name = source ? source.title : t("pieceViews.aSource");
   const quote = cite.quote ? quoteWords(cite.quote) : "";
   const tipId = `cite-${message.id}-${index}`;
+  const support = supportOf(cite);
+  const reason = support && support.verdict !== "unjudged" ? cite.support?.reason : undefined;
   const show = (e: { currentTarget: HTMLElement }) => {
     const r = e.currentTarget.getBoundingClientRect();
     const below = r.top < 160;
@@ -46,8 +49,8 @@ function CiteChip({ index, cite, number, message, sourceById, onOpenCite }: { in
     <>
       <button
         type="button"
-        className="cite"
-        aria-label={t("pieceViews.citeLabel", { n: String(number), name })}
+        className={`cite${support?.mark ? ` support-${support.verdict}` : ""}`}
+        aria-label={`${t("pieceViews.citeLabel", { n: String(number), name })}${support ? `. ${support.words}${reason ? `. ${reason}` : ""}` : ""}`}
         aria-describedby={tip ? tipId : undefined}
         onMouseEnter={show}
         onMouseLeave={hide}
@@ -59,12 +62,23 @@ function CiteChip({ index, cite, number, message, sourceById, onOpenCite }: { in
         }}
       >
         {number}
+        {support?.mark && (
+          <span className="citemark" aria-hidden="true">
+            {support.mark}
+          </span>
+        )}
       </button>
       {tip && (
         <span id={tipId} role="tooltip" className={`citetip${tip.below ? " below" : ""}`} style={{ left: tip.x, top: tip.y }}>
           <b>{name}</b>
           {cite.locator?.page !== undefined && <small>{t("pieceViews.page", { page: cite.locator.page })}</small>}
           {quote && <q>{quote}</q>}
+          {support && (
+            <span className={`citesupport ${support.verdict}`}>
+              <b>{support.words}</b>
+              {reason && `: ${reason}`}
+            </span>
+          )}
           <small className="go">{t("pieceViews.openSpot")}</small>
         </span>
       )}

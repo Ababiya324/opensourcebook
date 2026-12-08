@@ -18,6 +18,8 @@ export interface ChatActions {
   openMake: (piece: MakePiece, messageId: string, index: number) => void;
   /** The card of the thing a proposal made, once its plan is known. */
   madeCard: (planId: string) => ReactNode;
+  /** Starts checking whether a finished reply's quotes support their sentences; throws when it could not start. */
+  checkCites?: (reply: Message) => Promise<void>;
 }
 
 export const ChatActionsContext = createContext<ChatActions | null>(null);

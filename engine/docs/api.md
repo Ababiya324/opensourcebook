@@ -1350,6 +1350,8 @@ logged per call in `usage` with the chat's id (`session_id`) and project.
   words, at most 400 characters (a sentence too long to fit leaves the
   quote as written). A line with no stop, such as a list item, ends where
   the line does.
+- `citeCheck` and each cite's `support`: set once the reply's cites were checked for support
+  ("Checking that quotes support their sentences" below).
 - `covered` is `false` when the sources did not hold the answer; the reply
   says so instead of answering from elsewhere. Absent on replies that make
   no claim from a source (a greeting, a skill's reply).
@@ -1827,6 +1829,39 @@ interface SetupState {
   `video.draw-faster`); `false` clears it.
 - Each video the scenes maker starts carries it as `faster: true` in its
   request; a video already started keeps what it was started with.
+
+### Checking that quotes support their sentences (Dec 8, 2026)
+
+| Route | Request | Response | Errors |
+|---|---|---|---|
+| `POST /v1/chats/:id/messages/:messageId/check-cites` | | `202 { message }` | `404 not_found`, `409 reply_running`, `409 check_running`, `409 nothing_to_check`, `503 agent_unavailable` |
+| `GET /v1/cite-checking` | | `200 { everyAnswer: boolean }` | |
+| `PUT /v1/cite-checking` | `{ everyAnswer: boolean }` | `200 { everyAnswer: boolean }` | `400 invalid_request` |
+
+- The POST starts a fresh turn of the person's own agent (`chat/cite-support.ts`), on the chat's
+  answerer, model and effort, with no tools and no sight of the chat. It is shown, for each cite of
+  the reply that has a quote, the sentence the cite sits on, the quote and the whole passage, and
+  answers one verdict each: `supports`, `partly` or `not`, with a one-line `reason`. An item
+  whose verdict can't be read is `unjudged`.
+- It answers at once with the reply marked `citeCheck: { state: "running", startedAt }`. When the
+  turn ends, each judged cite gets `support: { verdict, reason? }` and `citeCheck.state` is
+  `done`; a turn that fails leaves the cites as they were and sets `failed` with `problem`.
+  Nothing else on the reply changes. A check still running after 15 minutes may be started again.
+- `everyAnswer` (Settings' "Check that cites support what they say", off by default; `owner_settings`
+  key `chat.check-cites`) runs the same check inside the reply tool, before a reply written in one
+  call is shown (`chat/support-before.ts`), as a step of tool `check_cites`. Cites judged `partly`
+  or `not` send the call back once (not one of its word-for-word repairs); the next call is shown
+  with the first verdicts on cites it left as they were, and `citeCheck.fixed` counts the flagged
+  ones it changed. A checker turn that fails shows the reply as it is with `citeCheck.state`
+  `failed`. A reply written in several calls is checked after it is done, as by the POST.
+- The checker reads each passage with the passage before and after it in the same source, as
+  context. A `partly` or `not` with no concrete reason, or an unsure verdict, reads as `supports`.
+- With it on, the agent makers of flashcards, quizzes, guides and audio judge their item's quoted
+  cites the same way at their end-of-work check (`engines/cite-support.ts`), once per job. A cite
+  judged `partly` or `not` is a `cite_support` warning, told to the maker in its one repair round
+  (`ValidationReport.revise` asks for that round when the item is otherwise valid); it never makes
+  the item invalid. The verdict is kept on the payload's cite as `support`; a cite changed in the
+  repair round has none.
 
 ### Open Sourcebook's tools
 

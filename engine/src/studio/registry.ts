@@ -314,7 +314,7 @@ export async function runEngine<Settings, Blueprint, Payload>(
   let report = await engine.validate(ctx, output, blueprint);
   await options.onReport?.(report, repairRounds);
 
-  while (!report.valid && repairRounds < maxRepairRounds) {
+  while ((!report.valid || report.revise) && repairRounds < maxRepairRounds) {
     stopIfCancelled();
     output = await engine.repair(ctx, output, report, blueprint);
     repairRounds += 1;

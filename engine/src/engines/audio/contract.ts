@@ -4,6 +4,7 @@
  * on, or background said aloud as the maker's own; and the voiced file with a
  * time for every word.
  */
+import type { CiteSupport } from "../../chat/cite-support";
 import type { SourceLocator } from "../../studio/types";
 
 export const AUDIO_SCHEMA_VERSION = 1;
@@ -34,6 +35,8 @@ export interface AudioCite {
   chunkId?: string;
   locator?: SourceLocator;
   quote: string;
+  /** Whether the passage supports what it is cited for, in the person's agent's judgement, when they turned on checking cites. */
+  support?: CiteSupport;
 }
 
 export interface AudioWord {

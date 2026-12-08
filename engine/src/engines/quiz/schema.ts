@@ -49,6 +49,7 @@
  * `correct`), so the existing `metric` condition branches on any of them. A
  * later item receives the whole result as `NodeInput.result`.
  */
+import type { CiteSupport } from "../../chat/cite-support";
 import type { SourceLocator } from "../../studio/types";
 
 export const QUIZ_SCHEMA_VERSION = 1;
@@ -65,6 +66,8 @@ export interface QuestionCite {
   locator?: SourceLocator;
   /** Copied word for word from the passage; validation checks it is there. */
   quote: string;
+  /** Whether the passage supports what it is cited for, in the person's agent's judgement, when they turned on checking cites. */
+  support?: CiteSupport;
 }
 
 export interface QuestionFeedback {

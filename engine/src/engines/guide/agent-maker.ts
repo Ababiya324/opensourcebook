@@ -31,6 +31,7 @@ import { pictureSpot, sourcePictures, type SourcePicture } from "../../sources/p
 import type { EngineContext, EngineOutput, JsonValue, NodeSource, OutputEngine, ValidationIssue, ValidationReport } from "../../studio/types";
 import type { ItemMaker } from "../makers";
 import { PipelineError } from "../retry";
+import { checkMadeCites, madeCite, supportProblems, type ChecksCites, type MadeCite } from "../cite-support";
 import { GUIDE_LIMITS, GUIDE_SCHEMA_VERSION, WORDS_PER_PAGE, guideWords, pagesOf, pagesWords, guideCitations, type GuideCite, type GuideFigure, type GuidePayload, type GuidePoint, type GuideSection } from "./contract";
 import { fitPages, type GuideSettings } from "./settings";
 
@@ -43,6 +44,8 @@ export interface AgentGuideBlueprint {
 
 export interface AgentGuideMakerOptions {
   work: AgentWork;
+  /** Whether the person turned on checking that cites support what they are cited for. */
+  checksCites?: ChecksCites;
 }
 
 /** What the agent has written so far, kept on the job after every change. */
@@ -128,12 +131,14 @@ class AgentGuideEngine implements OutputEngine<GuideSettings, AgentGuideBlueprin
 
   async validate(ctx: EngineContext<GuideSettings>, made: EngineOutput<GuidePayload>, blueprint: AgentGuideBlueprint): Promise<ValidationReport> {
     const work = this.workFor(ctx, blueprint);
-    return report(checkGuide(work, made.payload.sections, made.payload.title));
+    // Whether each quote supports its point, when the person asked for it: told to the fix round, never blocking.
+    const support = await checkMadeCites(ctx, { work: this.options.work, agent: this.options.work.agent, checksCites: this.options.checksCites, pick: () => workPickFor(ctx) }, guideCites(made.payload.sections, work.passages));
+    return { ...report([...checkGuide(work, made.payload.sections, made.payload.title), ...support.issues]), ...(support.revise ? { revise: true } : {}) };
   }
 
   async repair(ctx: EngineContext<GuideSettings>, made: EngineOutput<GuidePayload>, validation: ValidationReport, blueprint: AgentGuideBlueprint): Promise<EngineOutput<GuidePayload>> {
     const work = this.workFor(ctx, blueprint);
-    const problems = validation.issues.filter((issue) => issue.severity === "error").map((issue) => `${issue.path === "$" ? "The guide" : issue.path}: ${issue.message}`);
+    const problems = [...validation.issues.filter((issue) => issue.severity === "error").map((issue) => `${issue.path === "$" ? "The guide" : issue.path}: ${issue.message}`), ...supportProblems(validation.issues)];
     work.draft.finished = false;
     await work.save();
     await this.turn(ctx, work, [...itemParts(ctx, work), `You wrote this guide (read_guide shows it), and Open Sourcebook's last check of the whole found:\n${problems.map((line) => `- ${line}`).join("\n")}\nFix those sections, then call finish_guide again.`].join("\n\n"));
@@ -637,6 +642,16 @@ function parseList(value: string): unknown[] {
 
 function refuse(problems: string[]): { text: string; isError: true } {
   return { text: `Not kept. Fix this and send it again:\n${problems.map((line) => `- ${line}`).join("\n")}`, isError: true };
+}
+
+/** Each point's cites that quote words, with the point's own words. */
+function guideCites(sections: readonly GuideSection[], passages: readonly Passage[]): MadeCite[] {
+  return (sections ?? []).flatMap((section, s) =>
+    (section.points ?? []).flatMap((point, p) => {
+      const words = [point.term, point.text].filter(Boolean).join(": ");
+      return point.background ? [] : (point.cites ?? []).flatMap((cite) => madeCite(`section ${s + 1}, point ${p + 1}`, words, cite, passages) ?? []);
+    }),
+  );
 }
 
 function report(issues: ValidationIssue[]): ValidationReport {

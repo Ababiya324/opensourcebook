@@ -26,6 +26,7 @@ import { buildPassages, cutNotes, type Passage } from "../../sources/passages";
 import type { Citation, EngineContext, EngineOutput, JsonValue, NodeSource, OutputEngine, ValidationIssue, ValidationReport } from "../../studio/types";
 import type { ItemMaker } from "../makers";
 import { PipelineError } from "../retry";
+import { checkMadeCites, madeCite, supportProblems, type ChecksCites, type MadeCite } from "../cite-support";
 import type { QuizSettings } from "./definition";
 import { QuizChecks, summarize, type QuizBlueprint } from "./checks";
 import { createDefaultQuestionKinds } from "./default-kinds";
@@ -44,6 +45,8 @@ export interface AgentQuizBlueprint {
 export interface AgentQuizMakerOptions {
   work: AgentWork;
   kinds?: QuestionKindRegistry;
+  /** Whether the person turned on checking that cites support what they are cited for. */
+  checksCites?: ChecksCites;
 }
 
 /** What the agent has written so far, kept on the job after every change. */
@@ -126,12 +129,14 @@ class AgentQuizEngine implements OutputEngine<QuizSettings, AgentQuizBlueprint, 
 
   async validate(ctx: EngineContext<QuizSettings>, output: EngineOutput<QuizPayload>): Promise<ValidationReport> {
     const work = this.workFor(ctx);
-    return report(checkQuiz(work, output.payload.questions, output.payload.title));
+    // Whether each quote supports its question, when the person asked for it: told to the fix round, never blocking.
+    const support = await checkMadeCites(ctx, { work: this.options.work, agent: this.options.work.agent, checksCites: this.options.checksCites, pick: () => workPickFor(ctx) }, quizCites(output.payload.questions, work.passages));
+    return { ...report([...checkQuiz(work, output.payload.questions, output.payload.title), ...support.issues]), ...(support.revise ? { revise: true } : {}) };
   }
 
   async repair(ctx: EngineContext<QuizSettings>, output: EngineOutput<QuizPayload>, validation: ValidationReport): Promise<EngineOutput<QuizPayload>> {
     const work = this.workFor(ctx);
-    const problems = validation.issues.filter((issue) => issue.severity === "error").map(problemLine);
+    const problems = [...validation.issues.filter((issue) => issue.severity === "error").map(problemLine), ...supportProblems(validation.issues)];
     work.draft.finished = false;
     await work.save();
     await this.turn(ctx, work, [...itemParts(ctx, work), `You wrote this quiz (read_quiz shows it), and Open Sourcebook's last check of the whole quiz found:\n${problems.map((line) => `- ${line}`).join("\n")}\nFix those questions, then call finish_quiz again.`].join("\n\n"));
@@ -520,6 +525,14 @@ function readDraft(value: JsonValue | undefined): QuizDraft {
 
 function readSources(sources: NodeSource[]): NodeSource[] {
   return sources.filter((source) => source.envelope.accessLevel !== "metadata" && source.envelope.accessLevel !== "none");
+}
+
+/** Each question's cites that quote words, with the question and its explanation. */
+function quizCites(questions: readonly QuizQuestion[], passages: readonly Passage[]): MadeCite[] {
+  return (questions ?? []).flatMap((question, index) => {
+    const words = [question.prompt, question.feedback?.correct].filter(Boolean).join(" ");
+    return (question.cites ?? []).flatMap((cite) => madeCite(`question ${index + 1}`, words, cite, passages) ?? []);
+  });
 }
 
 function requirePassages(ctx: EngineContext<QuizSettings>): Passage[] {

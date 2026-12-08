@@ -1413,6 +1413,7 @@ export const fr: Translation = {
   },
   // Chat: what the person's agent is doing, above its reply
   agentSteps: {
+    checkingCites: "Vérification des citations",
     running: "{label}…",
     gettingStarted: "Démarrage",
     workedOne: "A travaillé en {n} étape",
@@ -1604,6 +1605,27 @@ export const fr: Translation = {
     changed: "Ce qui a changé",
     pickAny: "Choisissez tout ce qui convient.",
     unknown: "Cette partie de la réponse ne peut pas encore être affichée ici.",
+    supportPartly: "N’appuie qu’en partie ce pour quoi elle est citée",
+    supportNot: "N’appuie peut-être pas ce pour quoi elle est citée",
+    supportUnjudged: "Votre agent n’a pas pu juger cette citation",
+  },
+  // Sous une réponse terminée du chat : demande à votre agent si chaque citation appuie la phrase où elle se trouve
+  checkCites: {
+    fixedOne: "1 citation a été corrigée après vérification.",
+    fixedMany: "{n} citations ont été corrigées après vérification.",
+    check: "Vérifier les citations",
+    about: "Votre agent relit chaque citation et son passage, dans un nouveau tour, et marque une citation qui n’appuie peut-être pas sa phrase. Cela prend un tour de temps et d’utilisation, et il peut se tromper.",
+    checking: "Vérification des citations…",
+    done: "Citations vérifiées par votre agent, qui peut se tromper.",
+    failed: "Votre agent n’a pas pu vérifier les citations.",
+    tryAgain: "Réessayer",
+  },
+  // Réglages › Qui fait quoi : l’interrupteur pour vérifier les citations de chaque réponse
+  citeCheckSetting: {
+    everyAnswer: "Vérifier que les citations appuient ce qu’elles disent",
+    on: "Avant que vous voyiez une réponse du chat, et à la fin de la création de cartes, d’un quiz, d’un guide ou d’un audio, votre agent vérifie si chaque citation appuie ce pour quoi elle est citée, et a une occasion de corriger ce qui ne l’appuie peut-être pas. Les réponses prennent plus de temps, et cela ajoute un tour d’utilisation.",
+    off: "Désactivé. Vous pouvez toujours vérifier une réponse du chat à la fois avec Vérifier les citations, sous elle.",
+    didntSave: "Ce n’a pas été enregistré. Réessayez.",
   },
 
   // ============================================================

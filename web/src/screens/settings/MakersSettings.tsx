@@ -15,6 +15,7 @@ import type { TimeWords } from "../../make/makeTime";
 import { onRail } from "../../project/providers";
 import { VoicePicker } from "../../voice/VoicePicker";
 import { SectionHead } from "./SectionHead";
+import { CiteCheckSetting } from "./CiteCheckSetting";
 import { t } from "../../strings";
 import {
   hasMaker,
@@ -341,6 +342,7 @@ export function MakersSettings() {
       </>
       )}
       {error !== undefined && <p className="setnote err">{errorText(error)}</p>}
+      <CiteCheckSetting />
       <MakerDialogs makers={makers} />
     </section>
   );
@@ -406,6 +408,7 @@ export function MakersPhoneList() {
       </ul>
       )}
       {error !== undefined && <p className="setnote err">{errorText(error)}</p>}
+      <CiteCheckSetting />
       <MakerDialogs makers={makers} />
     </section>
   );

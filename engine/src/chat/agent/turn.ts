@@ -30,6 +30,7 @@ import { agentPrompt, agentSystemPrompt } from "./prompt";
 import type { AgentRequest, AgentToolRegistry, StepNote, StepResult, ToolTurn, TurnSources } from "./tools";
 import type { Cite } from "../../cards/contract";
 import { markUnchecked } from "../blocks";
+import type { CiteCheck } from "../cite-support";
 import { parsePartialJson } from "./partial-json";
 import type { ThreadAbout } from "../threads";
 import type { FetchLike } from "../../types";
@@ -392,6 +393,7 @@ export function assemble(steps: AgentStep[], lastWords?: string): ReplyContent {
     pieces: pieces as ReplyContent["pieces"],
     ...(written.cites.length ? { cites: written.cites } : {}),
     ...(written.covered !== undefined ? { covered: written.covered } : {}),
+    ...(written.citeCheck ? { citeCheck: written.citeCheck } : {}),
   };
 }
 
@@ -402,15 +404,17 @@ export function assemble(steps: AgentStep[], lastWords?: string): ReplyContent {
  * indexes). A reply that read the sources and in the end cites none shows
  * every block as not checked.
  */
-function writtenSoFar(results: StepResult[]): { pieces: OtherPiece[]; cites: Cite[]; after: OtherPiece[]; covered?: boolean } {
+function writtenSoFar(results: StepResult[]): { pieces: OtherPiece[]; cites: Cite[]; after: OtherPiece[]; covered?: boolean; citeCheck?: CiteCheck } {
   const calls = results.filter((result) => result.final);
   const pieces = calls.flatMap((call) => call.pieces ?? []);
   const covered = calls.map((call) => call.covered).filter((value) => value !== undefined).at(-1);
+  const citeCheck = calls.at(-1)?.citeCheck;
   return {
     pieces: calls.some((call) => call.uncited) ? markUnchecked(pieces) : pieces,
     cites: calls.at(-1)?.cites ?? [],
     after: calls.flatMap((call) => call.after ?? []),
     ...(covered !== undefined ? { covered } : {}),
+    ...(citeCheck ? { citeCheck } : {}),
   };
 }
 
@@ -471,6 +475,7 @@ function failed(problem: AgentProblem, steps: AgentStep[], limit?: { resets?: st
   return {
     pieces: [...written.pieces, { ...say(words), failure: true }, ...made] as ReplyContent["pieces"],
     ...(written.cites.length ? { cites: written.cites } : {}),
+    ...(written.citeCheck ? { citeCheck: written.citeCheck } : {}),
     failed: { reason: problem as ReplyFailureReason, ...(written.pieces.length ? { cutShort: true } : {}) },
   };
 }

@@ -29,6 +29,7 @@
  *   GET|POST /v1/projects/:id/chats   GET|PATCH|DELETE /v1/chats/:id   POST /v1/chats/:id/messages
  *   GET /v1/chats/:id/usage   GET /v1/skills   POST /v1/chats/:id/stop   GET /v1/agent
  *   POST /v1/chats/:id/messages/:messageId/pieces/:piece/close   (a make sheet's Cancel)
+ *   POST /v1/chats/:id/messages/:messageId/check-cites   GET|PUT /v1/cite-checking   (whether quotes support their sentences)
  *   GET|POST /v1/plans/:id/items/:itemId/thread   GET /v1/threads   (the thread on a made thing, in its chat)
  *   GET /v1/providers   PATCH /v1/providers/:id   (the person's agents that can answer the chat)
  *   GET|PUT /v1/setup   (first-time setup: how far the person is, and whether it is done)
@@ -104,7 +105,7 @@ import { createSource, deleteSource, getSource, getSourceFile, renameSource, ret
 import { agentDraft, agentFinish, agentStatus, agentTool, stopChat } from "./routes/agent";
 import { workFinish, workTool } from "./routes/work-turns";
 import { rememberEngineOrigin } from "./chat/agent/work";
-import { chatUsage, closeProposal, createChat, deleteChat, getChat, listChats, listSkills, sendMessage, updateChat } from "./routes/chats";
+import { checkCites, chatUsage, closeProposal, createChat, deleteChat, getChat, listChats, listSkills, sendMessage, updateChat } from "./routes/chats";
 import { getThread, listThreads, sendThreadMessage } from "./routes/threads";
 import { listDue } from "./routes/due";
 import { PlanLockedError } from "./studio/repositories/plans";
@@ -116,6 +117,7 @@ import { listMakeTimes } from "./routes/make-times";
 import { getActivity } from "./routes/activity";
 import { getSetup, putSetup } from "./routes/setup";
 import { getDrawing, putDrawing } from "./routes/drawing";
+import { getCiteChecking, putCiteChecking } from "./routes/cite-checking";
 import { listVideoMakers, styleSample } from "./routes/video-makers";
 import { deleteVoiceKey, getVoice, listVoiceOptions, putVoice, putVoiceKey, voiceSample } from "./routes/voice";
 import { consumerOptions, depsForEnv, keepJobsInBackground, refreshMakerStatus, refreshMakerStatusSoon, type EngineDeps } from "./wiring";
@@ -308,11 +310,15 @@ async function route(request: Request, deps: EngineDeps | undefined, ctx: Worker
   }
   const proposalClose = /^\/v1\/chats\/([^/]+)\/messages\/([^/]+)\/pieces\/(\d+)\/close$/.exec(path);
   if (method === "POST" && proposalClose) return closeProposal(request, decodeURIComponent(proposalClose[1]!), decodeURIComponent(proposalClose[2]!), Number(proposalClose[3]), deps);
+  const citeCheck = /^\/v1\/chats\/([^/]+)\/messages\/([^/]+)\/check-cites$/.exec(path);
+  if (method === "POST" && citeCheck) return checkCites(request, decodeURIComponent(citeCheck[1]!), decodeURIComponent(citeCheck[2]!), deps, ctx);
+  if (method === "GET" && path === "/v1/cite-checking") return getCiteChecking(request, deps);
+  if (method === "PUT" && path === "/v1/cite-checking") return putCiteChecking(request, deps);
   const agentTurn = /^\/v1\/agent-turns\/([^/]+)\/(tools|draft|finish)$/.exec(path);
   if (method === "POST" && agentTurn) {
     const id = decodeURIComponent(agentTurn[1]);
     if (agentTurn[2] === "draft") return agentDraft(request, id, deps);
-    return agentTurn[2] === "tools" ? agentTool(request, id, deps) : agentFinish(request, id, deps);
+    return agentTurn[2] === "tools" ? agentTool(request, id, deps) : agentFinish(request, id, deps, ctx);
   }
 
   if (method === "GET" && path === "/v1/outputs") return listOutputs(request, deps);

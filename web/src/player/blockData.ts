@@ -1,4 +1,4 @@
-import type { Json, JsonObject } from "../api/types";
+import type { CiteSupport, Json, JsonObject } from "../api/types";
 import { parseInline } from "./inlineMarks";
 import { t } from "../strings";
 
@@ -12,6 +12,8 @@ export interface Cite {
   locator?: { page?: number; endPage?: number; slide?: number; startMs?: number; cell?: string; charStart?: number; charEnd?: number };
   quote?: string;
   block?: number;
+  /** Whether the passage supports what it is cited for, when the person turned on checking cites. */
+  support?: CiteSupport;
 }
 
 /** One card of a set (engine/docs/flashcards.md, "Card"): a front, and a back it turns over to. */

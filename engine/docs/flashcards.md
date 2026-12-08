@@ -181,6 +181,7 @@ A citation points at the exact spot the content came from (DECISIONS #39).
 | `assetId` | string | Optional. The harvested asset (`/v1/assets/<assetId>`) for an `image`, `graph` or `moment` spot. |
 | `quote` | string | Optional. Words copied exactly from the passage; the validator checks they are there. |
 | `block` | number | Optional. Index of the block the cite grounds, counted over the card's front and then its back; absent means the whole card. A cite on the back is shown only once the card is turned over, so it never gives the answer away. |
+| `support` | object | Optional. `{ verdict, reason? }`, `verdict` one of `supports`, `partly`, `not`, `unjudged`: whether the passage supports what the cite is for, in the person's agent's judgement, set only when they turned on checking cites (`engine/docs/api.md`, "Checking that quotes support their sentences"). Never blocks a card. |
 
 **What the engine can point at today.** `passage` with `chunkId`, `locator`
 and a checked `quote` for text; `image` with `assetId` and `page` for a figure
