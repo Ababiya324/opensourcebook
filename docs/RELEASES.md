@@ -19,7 +19,7 @@ Every agent you might have, or an API key, and the same tools for each. Nine age
 - Every agent now gets what Claude Code and Codex get when it makes a video: its own shell, files and web in the video's folder, held there by its own lock, or by Open Sourcebook's for OpenCode and an API key on a Mac.
 - Where nothing can hold an agent on your computer, it has a **Full access** switch in setup and Settings › Providers. It is off until you turn it on. Settings says "Runs inside its own lock" for an agent that has one. Which agent has a lock on which system: [Your agent](guide/your-agent.md#full-access-and-the-lock-around-it).
 - An agent that is not on your computer yet has an **Install** button: it shows the exact line it will run, runs that agent's own installer once you say yes, and says what went wrong if it fails.
-- Cursor and GitHub Copilot sign in from the app's Sign in button, and Antigravity shows whether it is signed in.
+- Cursor, GitHub Copilot, Gemini CLI and Mistral Vibe sign in from the app's Sign in button, and OpenCode's accounts are added in Settings › Providers. Each agent says whether it is signed in, and where Open Sourcebook cannot tell, it says so instead of Ready.
 - More agents take the effort you pick (OpenCode, an API key, Qwen Code, Gemini CLI, Mistral Vibe), model pickers show the models your account really has, and token counts are right for GitHub Copilot and Antigravity.
 - Chat and every maker run only through your agent; the engine's own model key setting is gone.
 - A new chat starts on the model and effort you last picked, unless you set a default for the chat in Settings.
@@ -52,6 +52,8 @@ Every agent you might have, or an API key, and the same tools for each. Nine age
 
 **The app**
 
+- Updating is safer: an update that was cut off part way is finished by the next update or the next start, **Update and restart** says when an update failed instead of saying Updated, and a full disk ends with one plain line.
+- Open on your phone and Settings sit at the top right of every screen.
 - The example on Home is a finished project on how the eye sees colour: three sources of three kinds, a video, a quiz, flashcards and audio that play with nothing downloaded, and chats to read or carry on with your own agent.
 - Every word the app shows is in one file, so it can be translated ([how](TRANSLATING.md)). Settings › Appearance › Language picks one. Brazilian Portuguese was the first, then French.
 - Every error has a **Report this** button: it shows the short report first (version, system, agent and error code, nothing from your sources) and opens it as a GitHub issue for you to send.
