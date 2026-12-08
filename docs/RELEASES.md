@@ -64,6 +64,7 @@ Every agent you might have, or an API key, and the same tools for each. Nine age
 
 **What is rough**
 
+- The Sign in buttons for Gemini CLI, for Mistral Vibe, and for a ChatGPT or GitHub Copilot account inside OpenCode are new and have not been pressed on real accounts yet. If one fails, the app shows the steps to do it yourself. Tell us with **Report this**.
 - GitHub Copilot, Gemini CLI, Qwen Code and Mistral Vibe have not made a measured video yet. Gemini CLI and Mistral Vibe have not run on a real model ([What works](LIMITS.md#supported-agents)).
 - An agent turned to Full access runs commands anywhere on your computer as you, with nobody approving each one.
 
