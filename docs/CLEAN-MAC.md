@@ -42,10 +42,10 @@ Install Claude Code (or Codex, OpenCode, Antigravity, Cursor, GitHub Copilot, Ge
 ## An agent is installed but you are not signed in
 
 ```
-fix   Claude Code 2.1.327 is installed but not signed in: run `claude auth login` in a terminal.
+fix   Claude Code 2.1.327 is installed but not signed in: sign in from Settings, Providers in Open Sourcebook, or run `claude auth login` in a terminal.
 ```
 
-Run that command, then start Open Sourcebook again. Open Sourcebook starts anyway and the connector says `(no signed-in agent, the chat can't answer)`.
+Sign in from Settings, Providers once Open Sourcebook is open, or run that command and start Open Sourcebook again. An agent the app has no sign-in button for gets only the terminal line. Open Sourcebook starts anyway and the connector says `(no signed-in agent, the chat can't answer)`.
 
 ## The first start, in order
 

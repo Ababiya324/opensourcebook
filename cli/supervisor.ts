@@ -4,7 +4,8 @@
  * vite's Worker runtime). Output goes to a log file per program, not to the screen.
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { createWriteStream, existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { feed, openLog } from "./disk.ts";
 
 export interface Started {
   id: string;
@@ -19,7 +20,7 @@ export interface Started {
 }
 
 export function startProcess(id: string, command: string, args: string[], options: { cwd: string; env: NodeJS.ProcessEnv; log: string; /** Keep what the log holds (a restart) instead of starting it empty. */ append?: boolean }): Started {
-  const out = createWriteStream(options.log, { flags: options.append ? "a" : "w" });
+  const out = openLog(options.log, options.append ? "a" : "w");
   const child = spawn(command, args, {
     cwd: options.cwd,
     env: options.env,
@@ -27,8 +28,8 @@ export function startProcess(id: string, command: string, args: string[], option
     detached: process.platform !== "win32",
     windowsHide: true,
   });
-  child.stdout?.pipe(out, { end: false });
-  child.stderr?.pipe(out, { end: false });
+  // A log that can no longer be written (a full disk) never stops the program or the launcher: its output is dropped.
+  feed(out, child);
   const started: Started = {
     id,
     child,
@@ -39,7 +40,7 @@ export function startProcess(id: string, command: string, args: string[], option
         if (started.gone) return;
         started.gone = true;
         started.goneAt = Date.now();
-        out.end();
+        void out.end();
         resolve({ code, signal });
       };
       child.once("exit", finish);

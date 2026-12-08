@@ -4,9 +4,10 @@
  * script (`npm run browser` there) when none is found.
  */
 import { spawn } from "node:child_process";
-import { createWriteStream, existsSync, readdirSync, rmSync, statSync } from "node:fs";
+import { existsSync, readdirSync, rmSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { openLog } from "./disk.ts";
 
 /** The cache folder's name, and its name before the rename. */
 const CACHE_NAME = "opensourcebook-scenes";
@@ -75,7 +76,7 @@ export function percentIn(line: string): number | undefined {
 
 /** Downloads Chrome with the scenes service's script, telling `onPercent` how far it is. Resolves with whether it worked. */
 export function downloadChrome(root: string, log: string, onPercent: (percent: number) => void): Promise<boolean> {
-  const out = createWriteStream(log, { flags: "w" });
+  const out = openLog(log);
   return new Promise((resolve) => {
     const child = spawn(process.execPath, ["--experimental-strip-types", "--no-warnings", "scripts/browser.ts"], {
       cwd: join(root, "services", "scenes"),
@@ -93,11 +94,14 @@ export function downloadChrome(root: string, log: string, onPercent: (percent: n
         if (percent !== undefined) onPercent(percent);
       }
     });
-    child.stderr.pipe(out, { end: false });
-    child.once("error", () => resolve(false));
-    child.once("exit", (code) => {
-      out.end();
-      resolve(code === 0);
-    });
+    child.stderr.on("data", (chunk: Buffer) => out.write(chunk));
+    let ended = false;
+    const finish = (ok: boolean) => {
+      if (ended) return;
+      ended = true;
+      void out.end().then(() => resolve(ok));
+    };
+    child.once("error", () => finish(false));
+    child.once("close", (code) => finish(code === 0));
   });
 }

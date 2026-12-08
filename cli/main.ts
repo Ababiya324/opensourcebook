@@ -18,6 +18,7 @@ import { appDataOf, chooseAppData, engineState, usualAppData, useAppData } from 
 import { settleOldData } from "./old-data.ts";
 import { databaseId, importLocalDatabase, migrate, migrationFiles, needsMigrations, pastDatabaseIds, recoveryMarker, type Applied } from "./database.ts";
 import { build, buildFailed, isStale, planBuild, type Plan } from "./build.ts";
+import { diskFullMessage, diskWasFull } from "./disk.ts";
 import { install, installParts, linkedLine, linkedPackages, missingPackages, took, type Part } from "./install.ts";
 import { claimPort, pickPorts } from "./ports.ts";
 import { PROGRAMS, type Wiring } from "./programs.ts";
@@ -111,9 +112,14 @@ async function installMissing(): Promise<boolean> {
   });
   const began = Date.now();
   const line = progress(`Installing ${parts.length === 1 ? "a part" : `${parts.length} parts`} of Open Sourcebook (first run, a few minutes)`);
+  const full: Part[] = [];
   const results = await installParts(
     parts,
-    (part) => install(join(ROOT, part.dir), join(logs(), `install-${part.dir.replace(/[\\/]/g, "-")}.log`), HOME),
+    async (part) => {
+      const end = await install(join(ROOT, part.dir), join(logs(), `install-${part.dir.replace(/[\\/]/g, "-")}.log`), HOME);
+      if (end === "disk-full") full.push(part);
+      return end === "done";
+    },
     { line: (text) => line.line(text), waiting: (text) => line.update(text) },
     interactive ? {} : { heartbeatMs: 20_000 },
   );
@@ -123,7 +129,8 @@ async function installMissing(): Promise<boolean> {
     return true;
   }
   line.done("not finished");
-  for (const f of failed) say(`  ${f.part.name} could not be installed; npm's own words are in ${relative(join(logs(), `install-${f.part.dir.replace(/[\\/]/g, "-")}.log`))}. Check the network and run this again.`);
+  if (full.length) say(diskFullMessage(`installing ${full.map((p) => p.name).join(", ")}`, ROOT));
+  for (const f of failed.filter((r) => !full.includes(r.part))) say(`  ${f.part.name} could not be installed; npm's own words are in ${relative(join(logs(), `install-${f.part.dir.replace(/[\\/]/g, "-")}.log`))}. Check the network and run this again.`);
   return false;
 }
 
@@ -153,7 +160,8 @@ async function ensureDatabase(): Promise<boolean> {
   const line = progress("Setting up where your projects are kept (a database on this computer)");
   const log = join(logs(), "database.log");
   if (!(await migrate(engineDir, log))) {
-    line.done(`failed; the details are in ${relative(log)}.`);
+    line.done(diskWasFull() ? "not finished" : `failed; the details are in ${relative(log)}.`);
+    if (diskWasFull()) say(diskFullMessage("setting up where your projects are kept", ROOT));
     return false;
   }
   writePrivate(stateFile(), `${JSON.stringify({ ...state, databases: { ...applied, [id]: migrationFiles(engineDir) } }, null, 2)}\n`);
@@ -179,6 +187,10 @@ async function ensureBuilds(w: Wiring): Promise<boolean> {
     return true;
   }
   line.done("not finished");
+  if (diskWasFull()) {
+    say(diskFullMessage(`getting ${failed.map((f) => f.plan.program.label).join(", ")} ready`, ROOT));
+    return false;
+  }
   for (const f of failed) say(buildFailed(f.plan.program.label, relative(logOf(f.plan)), f.plan.program.dir));
   return false;
 }

@@ -8,8 +8,9 @@
 import { OLD_STATE_DIR, STATE_DIR } from "./state.ts";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
+import { feed, openLog } from "./disk.ts";
 import { writePrivate } from "./secrets.ts";
 import type { Program, Wiring } from "./programs.ts";
 
@@ -92,7 +93,7 @@ export type StepRunner = (args: string[], cwd: string, log: string) => Promise<b
 
 export const runStep: StepRunner = (args, cwd, log) =>
   new Promise((resolve) => {
-    const out = createWriteStream(log, { flags: "a" });
+    const out = openLog(log, "a");
     out.write(`\n$ node ${args.join(" ")}\n`);
     const child = spawn(process.execPath, args, {
       cwd,
@@ -101,16 +102,15 @@ export const runStep: StepRunner = (args, cwd, log) =>
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true,
     });
-    child.stdout.pipe(out, { end: false });
-    child.stderr.pipe(out, { end: false });
-    child.once("error", (error) => {
-      out.end(`\n${error.message}\n`);
-      resolve(false);
-    });
-    child.once("exit", (code) => {
-      out.end();
-      resolve(code === 0);
-    });
+    feed(out, child);
+    let ended = false;
+    const finish = (ok: boolean, last?: string) => {
+      if (ended) return;
+      ended = true;
+      void out.end(last).then(() => resolve(ok));
+    };
+    child.once("error", (error) => finish(false, `\n${error.message}\n`));
+    child.once("close", (code) => finish(code === 0));
   });
 
 /** Builds one program from scratch into its folder and keeps its key when every step worked. */

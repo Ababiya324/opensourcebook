@@ -3,6 +3,8 @@ import { test } from "node:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { signsInFromApp, type SignInAdapter } from "../signin.ts";
 import { agentLines, gather, chromeLine, ffmpegLine, lines, nodeLine, packagesLine, render, setupChecker, setupRows, voiceLine, webDevVarsLine, type AgentFacts, type Facts } from "../check.ts";
 
 // Read as the launcher reads it, at run time: the scenes service is its own program with its own checks.
@@ -36,6 +38,9 @@ test("agents: signed in, not signed in, not installed, not usable yet", () => {
   const out = agentLines([{ ...claude, signedIn: false }, codex]);
   assert.deepEqual(out[0], { status: "missing", text: "Claude Code 2.1.0 is installed but not signed in: run `claude auth login` in a terminal." });
   assert.equal(out.length, 2, "the sign-in line already says what to do");
+  // An agent the app can sign in to from its button is sent there first; the terminal line stays as the other way.
+  const gemini: AgentFacts = { id: "gemini", label: "Gemini CLI", installed: true, version: "0.72.0", signedIn: false, signIn: "gemini", signInHere: true };
+  assert.deepEqual(agentLines([claude, gemini])[1], { status: "note", text: "Gemini CLI 0.72.0 is installed but not signed in: sign in from Settings, Providers in Open Sourcebook, or run `gemini` in a terminal." });
   assert.equal(agentLines([claude, { ...codex, installed: true, version: "0.1" }])[1]!.text, "Codex 0.1 is installed; Open Sourcebook can't answer the chat with it yet.");
 });
 
@@ -205,4 +210,25 @@ test("setup checker: asks this computer, and answers many askers at once with on
   assert.deepEqual(rows.map((r) => r.id), ["node", "ffmpeg", "agent", "signin", "voice"]);
   assert.equal(rows.find((r) => r.id === "voice")!.optional, true, "no key, no voice");
   assert.notStrictEqual(check(), first, "once it has answered, the next ask looks again");
+});
+
+test("agents: whether the app can sign one in is what its adapter declares, read the way the sign-in button reads it", async () => {
+  const root = join(import.meta.dirname, "..", "..");
+  const state = mkdtempSync(join(tmpdir(), "opensourcebook-check-signin-"));
+  try {
+    const facts = await gather(root, { PATH: "", OPENSOURCEBOOK_STATE: state }, { voicesInstalled: {} });
+    assert.ok(Array.isArray(facts.agents));
+    const registry = (await import(pathToFileURL(join(root, "services", "agent-connector", "src", "agents", "registry.ts")).href)) as { createDefaultAgents(bins: Record<string, string | undefined>): { get(id: string): SignInAdapter | undefined } };
+    const adapters = registry.createDefaultAgents({});
+    for (const a of facts.agents as AgentFacts[]) {
+      const adapter = adapters.get(a.id);
+      if (adapter) assert.equal(Boolean(a.signInHere), signsInFromApp(adapter), a.id);
+    }
+    assert.ok((facts.agents as AgentFacts[]).some((a) => a.signInHere), "some agent signs in from the app");
+  } finally {
+    rmSync(state, { recursive: true, force: true });
+  }
+  assert.equal(signsInFromApp({ label: "A" }), false);
+  assert.equal(signsInFromApp({ label: "A", signInCommand: () => ({ bin: "a", args: ["login"] }) }), true);
+  assert.equal(signsInFromApp({ label: "A", signInAcp: () => ({ bin: "a", args: ["acp"], methodId: "m" }) }), true);
 });

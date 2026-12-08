@@ -14,6 +14,7 @@ import { CHROME_SIZE, findChrome } from "./chrome.ts";
 import { readEnvFile } from "./envfile.ts";
 import { missingPackages } from "./install.ts";
 import { PROGRAMS } from "./programs.ts";
+import { signsInFromApp, type SignInAdapter } from "./signin.ts";
 
 export interface AgentFacts {
   id: string;
@@ -23,6 +24,8 @@ export interface AgentFacts {
   signedIn?: boolean;
   unavailable?: string;
   signIn?: string;
+  /** The app can sign in to it from its button (Settings, Providers), as cli/signin.ts decides from what the adapter declares. */
+  signInHere?: boolean;
   /** It answers with an API key rather than an account: one the person gave the connector, or one set up for the agent itself. */
   apiKey?: boolean;
   /** How it answers, in the adapter's own words, when that is worth saying. */
@@ -77,7 +80,11 @@ export function agentLines(agents: AgentFacts[] | { error: string }): Line[] {
   const lines: Line[] = agents.filter((a) => a.installed).map((a): Line => {
     const name = `${a.label}${a.version ? ` ${a.version}` : ""}`;
     if (a.unavailable) return { status: "note", text: `${name} is installed; Open Sourcebook can't answer the chat with it yet.` };
-    if (!canAnswer(a)) return { status: ready.length ? "note" : "missing", text: `${name} is installed but not signed in: run \`${a.signIn ?? `${a.id} login`}\` in a terminal.` };
+    if (!canAnswer(a)) {
+      const line = `\`${a.signIn ?? `${a.id} login`}\``;
+      const how = a.signInHere ? `sign in from Settings, Providers in Open Sourcebook, or run ${line} in a terminal` : `run ${line} in a terminal`;
+      return { status: ready.length ? "note" : "missing", text: `${name} is installed but not signed in: ${how}.` };
+    }
     return { status: "ok", text: a.signedIn && !a.apiKey ? `${name}, signed in` : `${name}: ${a.note ?? "ready"}` };
   });
   // The agents this computer doesn't have are one line, not one each: they are choices, not problems.
@@ -215,10 +222,10 @@ async function agentFacts(root: string, env: NodeJS.ProcessEnv): Promise<AgentFa
   try {
     const registry = (await import(pathToFileURL(join(root, "services", "agent-connector", "src", "agents", "registry.ts")).href)) as {
       agentBins(env: NodeJS.ProcessEnv): Record<string, string | undefined>;
-      createDefaultAgents(bins: Record<string, string | undefined>, keys: object, settings: { keyHome?: string }): { list(): Array<{ id: string; label: string; signIn?: string; takesKey?: boolean; info(): Promise<Omit<AgentFacts, "id" | "label" | "signIn">> }> };
+      createDefaultAgents(bins: Record<string, string | undefined>, keys: object, settings: { keyHome?: string }): { list(): Array<SignInAdapter & { takesKey?: boolean; info(): Promise<Omit<AgentFacts, "id" | "label" | "signIn" | "signInHere">> }> };
     };
     const agents = registry.createDefaultAgents(registry.agentBins(env), {}, { keyHome: keyHomeOf(stateFolder(root, env)) }).list();
-    const facts = await Promise.all(agents.map(async (a) => ({ takesKey: a.takesKey, fact: { id: a.id, label: a.label, ...(a.signIn ? { signIn: a.signIn } : {}), ...(await a.info()) } })));
+    const facts = await Promise.all(agents.map(async (a) => ({ takesKey: a.takesKey, fact: { id: a.id, label: a.label, ...(a.signIn ? { signIn: a.signIn } : {}), ...(signsInFromApp(a) ? { signInHere: true } : {}), ...(await a.info()) } })));
     // A pasted API key is something set up in the app, not a program to install: told only once there is one.
     return facts.filter(({ takesKey, fact }) => !takesKey || fact.installed).map(({ fact }) => fact);
   } catch (error) {

@@ -4,6 +4,7 @@
  */
 import { join } from "node:path";
 import { usualAppData } from "../app-data.ts";
+import { diskFullMessage, isDiskFull } from "../disk.ts";
 import { settleOldData } from "../old-data.ts";
 import { stateFolder } from "../state.ts";
 import { agents, makers, styles } from "./makers.ts";
@@ -126,6 +127,7 @@ export async function runCommand(argv: string[], io: Io = defaultIo()): Promise<
     return answer.exit ?? 0;
   } catch (error) {
     if (error instanceof Problem) return fail(error.code, error.message, error.exit);
+    if (isDiskFull(error)) return fail("disk_full", diskFullMessage("what it was doing", io.root));
     if (io.env.OPENSOURCEBOOK_DEBUG) io.stderr(String((error as Error)?.stack ?? error));
     const said = error instanceof Error ? error.message.split("\n")[0] : String(error);
     return fail("internal", `Something went wrong in the opensourcebook command: ${said}. Run it again with OPENSOURCEBOOK_DEBUG=1 to see the whole error.`);

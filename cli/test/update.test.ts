@@ -13,7 +13,9 @@ import { after, test } from "node:test";
 import { runCommand, type Io } from "../commands/index.ts";
 import type { Ctx } from "../commands/table.ts";
 import { PROGRAMS } from "../programs.ts";
-import { restartFlags, runUpdate, type UpdateHooks } from "../commands/update.ts";
+import { defaultHooks, restartFlags, runUpdate, type UpdateHooks } from "../commands/update.ts";
+import { recordInstall, type InstallEnd } from "../install.ts";
+import { stubNpm } from "./stub-npm.ts";
 import { processStart, writeRunning } from "../record.ts";
 import { NEWER_LINE, checkForNewer, ifKnown, logSize, newerFrom, newerSaidSince, parseChanges, safeUrl } from "../update.ts";
 
@@ -52,7 +54,7 @@ function setUp(options: { shallow?: boolean } = {}): { seed: string; remote: str
   const seed = join(dir, "seed");
   mkdirSync(seed, { recursive: true });
   git(seed, "init", "-q", "-b", "main");
-  write(seed, ".gitignore", ".opensourcebook/\n.env\nengine/.wrangler/\n");
+  write(seed, ".gitignore", ".opensourcebook/\n.env\nengine/.wrangler/\nnode_modules/\n");
   write(seed, "package.json", '{"name":"opensourcebook"}\n');
   write(seed, "engine/package.json", '{"name":"engine"}\n');
   write(seed, "engine/package-lock.json", '{"lockfileVersion":3,"v":1}\n');
@@ -80,6 +82,8 @@ function setUp(options: { shallow?: boolean } = {}): { seed: string; remote: str
   write(copy, ".env", "MINE=1\n");
   write(copy, "engine/.wrangler/state/v3/d1/db.sqlite", "my projects\n");
   write(copy, "notes.txt", "my notes\n");
+  // Its packages are installed, as a start leaves them.
+  for (const dir of ["engine", "web"]) installed(copy, dir);
   return { seed, remote, copy };
 }
 
@@ -100,11 +104,27 @@ function ctxFor(root: string, flags: Ctx["flags"] = {}): Ctx & { said: string[] 
   return { args: {}, lists: {}, flags, json: false, progress: (l) => said.push(l), env: process.env, cwd: root, root, home: join(root, ".opensourcebook"), pollMs: 10, said };
 }
 
-function hooks(): UpdateHooks & { calls: string[] } {
+/** A folder's packages installed from the lockfile it has now, recorded as the launcher records an install that ended well. */
+function installed(root: string, dir: string): void {
+  write(root, join(dir, "node_modules", ".package-lock.json"), "{}");
+  recordInstall(join(root, ".opensourcebook"), join(root, dir));
+}
+
+/** Stands in for the installs: each folder ends as `ends` says ("done" unless told), and one that is done is recorded. */
+function hooks(ends: Record<string, InstallEnd> = {}): UpdateHooks & { calls: string[] } {
   const calls: string[] = [];
   return {
     calls,
-    install: async (_ctx, dirs) => (calls.push(`install ${dirs.join(",")}`), []),
+    install: async (ctx, dirs) => {
+      calls.push(`install ${dirs.join(",")}`);
+      return Object.fromEntries(
+        dirs.map((dir) => {
+          const end = ends[dir] ?? "done";
+          if (end === "done") installed(ctx.root, dir);
+          return [dir, end];
+        }),
+      );
+    },
     stop: async (ctx) => void calls.push(`stop at ${git(ctx.root, "rev-parse", "HEAD")}`),
     start: async (_ctx, flags) => (calls.push(`start ${flags.join(" ")}`), { ok: true, url: "http://127.0.0.1:9503" }),
   };
@@ -153,9 +173,95 @@ test("update moves forward, installs again only the package whose lockfile chang
   personFilesUntouched(copy);
   assert.equal(git(copy, "status", "--porcelain", "--untracked-files=no"), "");
 
-  const again = await runUpdate(ctxFor(copy), hooks());
+  const h2 = hooks();
+  const again = await runUpdate(ctxFor(copy), h2);
   assert.equal(again.data.updated, false);
-  assert.match(again.text, /^Open Sourcebook is up to date \(version [0-9a-f]{7} of /);
+  assert.match(again.text, /^Open Sourcebook is up to date \(version [0-9a-f]{7} of [^)]*\)\.$/);
+  assert.deepEqual(h2.calls, [], "a complete install is left alone");
+});
+
+/** A new version whose web app's packages change too. */
+function publishWeb(seed: string): string {
+  write(seed, "web/package-lock.json", `{"lockfileVersion":3,"w":${++n}}\n`);
+  return publish(seed, "The web app has new packages.");
+}
+
+test("an install an update could not finish is finished by the next update, and the summary says which was which", async () => {
+  const { seed, copy } = setUp();
+  publishWeb(seed);
+  const first = await runUpdate(ctxFor(copy), hooks({ web: "failed" }));
+  assert.equal(first.exit, 1);
+  assert.match(first.text, /Installed again because their packages changed: Engine\. The rest was left as it was\./);
+  assert.match(first.text, /Web app could not be installed; npm's own words are in .*install-web\.log/);
+
+  // The next version changes only the engine's packages; the web app is still finished.
+  publish(seed, "Another one.");
+  const h = hooks();
+  const ctx = ctxFor(copy);
+  const second = await runUpdate(ctx, h);
+  assert.deepEqual(h.calls, ["install engine,web"]);
+  assert.equal(second.exit, 0);
+  assert.deepEqual(second.data.installs, ["engine"]);
+  assert.deepEqual(second.data.unfinished, ["web"]);
+  assert.match(second.text, /Installed again because their packages changed: Engine\. Finished installing what an earlier update or start left unfinished: Web app\. The rest was left as it was\./);
+  assert.ok(ctx.said.includes("Finishing what an earlier update or start left unfinished: Web app"));
+
+  const third = hooks();
+  await runUpdate(ctxFor(copy), third);
+  assert.deepEqual(third.calls, [], "nothing left to finish");
+});
+
+test("an update with no newer version still finishes an install an earlier one left unfinished", async () => {
+  const { seed, copy } = setUp();
+  publishWeb(seed);
+  await runUpdate(ctxFor(copy), hooks({ web: "failed" }));
+  const h = hooks();
+  const answer = await runUpdate(ctxFor(copy), h);
+  assert.deepEqual(h.calls, ["install web"]);
+  assert.equal(answer.exit, 0);
+  assert.equal(answer.data.updated, false);
+  assert.match(answer.text, /^Open Sourcebook is up to date \(version [^)]*\)\.\nFinished installing what an earlier update or start left unfinished: Web app\. The rest was left as it was\.$/);
+});
+
+test("--check says it would finish an install an earlier update left unfinished", async () => {
+  const { seed, copy } = setUp();
+  publishWeb(seed);
+  await runUpdate(ctxFor(copy), hooks({ web: "failed" }));
+  publish(seed, "More.");
+  const h = hooks();
+  const answer = await runUpdate(ctxFor(copy, { check: true }), h);
+  assert.deepEqual(h.calls, []);
+  assert.deepEqual(answer.data.unfinished, ["web"]);
+  assert.match(answer.text, /It would install again: Engine\. It would finish installing what was left unfinished: Web app\./);
+});
+
+test("a full disk during the installs ends with one plain line and a non-zero exit, never a throw, and the next update finishes them", async () => {
+  const { seed, copy } = setUp();
+  publishWeb(seed);
+  const answer = await runUpdate(ctxFor(copy), hooks({ engine: "disk-full", web: "disk-full" }));
+  assert.equal(answer.exit, 1);
+  const last = answer.text.split("\n").pop()!;
+  assert.match(last, /^The disk is full( \([^)]* free\))?, so Open Sourcebook could not finish installing Engine, Web app\. Nothing of yours was changed: your projects, your settings and your keys are as they were\. Free some space, then run the same command again; it finishes what is left\.$/);
+  assert.doesNotMatch(answer.text, /Installed again|could not be installed; npm/);
+  personFilesUntouched(copy);
+  const h = hooks();
+  const again = await runUpdate(ctxFor(copy), h);
+  assert.deepEqual(h.calls, ["install engine,web"]);
+  assert.match(again.text, /Finished installing what an earlier update or start left unfinished: Engine, Web app\./);
+});
+
+test("with the real installs, npm running out of disk space ends with the plain line and exit 1", async () => {
+  const { seed, copy } = setUp();
+  publish(seed);
+  stubNpm(join(base, "bin"));
+  process.env.STUB_NPM = "full";
+  try {
+    const answer = await runUpdate(ctxFor(copy), { ...hooks(), install: defaultHooks.install });
+    assert.equal(answer.exit, 1);
+    assert.match(answer.text.split("\n").pop()!, /^The disk is full.*could not finish installing Engine\..*run the same command again/);
+  } finally {
+    delete process.env.STUB_NPM;
+  }
 });
 
 test("a running Open Sourcebook is stopped before the files change and started again on the ports it had", async () => {

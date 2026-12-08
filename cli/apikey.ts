@@ -14,8 +14,9 @@
  *   POST   /launcher/api-key/install    installs OpenCode again (after a failed try)
  */
 import { spawn } from "node:child_process";
-import { createWriteStream, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { openLog } from "./disk.ts";
 import { pathToFileURL } from "node:url";
 import { writePrivate } from "./secrets.ts";
 import { withOwnNode, type InstallState } from "./voice.ts";
@@ -63,15 +64,15 @@ export function installOpenCode(folder: string, pkg: { name: string; version: st
   // A package of its own, so npm installs here and nowhere else.
   writeFileSync(join(folder, "package.json"), `${JSON.stringify({ name: "opensourcebook-opencode", private: true }, null, 2)}\n`);
   mkdirSync(join(log, ".."), { recursive: true });
-  const out = createWriteStream(log, { flags: "w" });
+  const out = openLog(log);
   const npm = options.npm ?? (process.platform === "win32" ? "npm.cmd" : "npm");
   const args = ["install", "--no-audit", "--no-fund", "--save-exact", `${pkg.name}@${pkg.version}`];
   return new Promise((resolve) => {
     const child = spawn(npm, args, { cwd: folder, env: withOwnNode(options.env ?? process.env), stdio: ["ignore", "pipe", "pipe"], shell: process.platform === "win32", windowsHide: true });
     child.stdout.on("data", (chunk: Buffer) => out.write(chunk));
     child.stderr.on("data", (chunk: Buffer) => out.write(chunk));
-    child.once("error", (error) => out.end(`\n${error.message}\n`, () => resolve(false)));
-    child.once("close", (code) => out.end(() => resolve(code === 0)));
+    child.once("error", (error) => void out.end(`\n${error.message}\n`).then(() => resolve(false)));
+    child.once("close", (code) => void out.end().then(() => resolve(code === 0)));
   });
 }
 

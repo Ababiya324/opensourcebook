@@ -129,12 +129,18 @@ export class UnknownChoice extends Error {}
 /** How one agent can be signed in to from here: its ways, each with what starts it. */
 type Way = SignInWay & ({ kind: "command"; command: () => Command } | { kind: "acp"; acp: () => Acp });
 
-function waysOf(adapter: SignInAdapter): Way[] {
+/** What an adapter declares about signing in: enough to know its ways. */
+type Declared = Pick<SignInAdapter, "label" | "signInCommand" | "signInChoices" | "signInAcp">;
+
+function waysOf(adapter: Declared): Way[] {
   if (adapter.signInChoices?.length) return adapter.signInChoices.map((c) => ({ id: c.id, label: c.label, kind: "command", command: c.command }));
   if (adapter.signInCommand) return [{ id: "default", label: adapter.label, kind: "command", command: adapter.signInCommand }];
   if (adapter.signInAcp) return [{ id: "default", label: adapter.label, kind: "acp", acp: adapter.signInAcp }];
   return [];
 }
+
+/** True when the app can sign in to this agent from its button: the adapter declares at least one way. */
+export const signsInFromApp = (adapter: Declared): boolean => waysOf(adapter).length > 0;
 
 /** The sign-ins the launcher runs for the setup screen, one per agent at a time. */
 export class AgentSignIns {

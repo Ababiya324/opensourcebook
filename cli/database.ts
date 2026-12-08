@@ -5,9 +5,10 @@
  */
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, createHmac } from "node:crypto";
-import { createWriteStream, existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { appDataOf, engineState } from "./app-data.ts";
+import { feed, openLog } from "./disk.ts";
 
 /** The migration files, in the order wrangler applies them. */
 export function migrationFiles(engineDir: string): string[] {
@@ -249,7 +250,7 @@ export async function importLocalDatabase(engineDir: string, root: string, ids: 
  * Writes what happened to `log`. Resolves with whether it worked.
  */
 export function migrate(engineDir: string, log: string): Promise<boolean> {
-  const out = createWriteStream(log, { flags: "w" });
+  const out = openLog(log);
   const dbPath = nativeDbPath(engineDir);
   const migrations = migrationFiles(engineDir);
   const script = `
@@ -287,16 +288,15 @@ process.stdout.write("ok\\n");
       ["--no-warnings", "-e", script, dbPath, join(engineDir, "migrations"), JSON.stringify(migrations)],
       { cwd: engineDir, stdio: ["ignore", "pipe", "pipe"], windowsHide: true },
     );
-    child.stdout.pipe(out, { end: false });
-    child.stderr.pipe(out, { end: false });
-    child.once("error", (error) => {
-      out.end(`\n${error.message}\n`);
-      resolve(false);
-    });
-    child.once("exit", (code) => {
-      out.end();
-      resolve(code === 0);
-    });
+    feed(out, child);
+    let ended = false;
+    const finish = (ok: boolean, last?: string) => {
+      if (ended) return;
+      ended = true;
+      void out.end(last).then(() => resolve(ok));
+    };
+    child.once("error", (error) => finish(false, `\n${error.message}\n`));
+    child.once("close", (code) => finish(code === 0));
   });
 }
 

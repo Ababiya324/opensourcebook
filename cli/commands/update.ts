@@ -1,8 +1,12 @@
-/** `opensourcebook update`: the new version of this copy of Open Sourcebook, with only what changed installed again (cli/update.ts). */
+/**
+ * `opensourcebook update`: the new version of this copy of Open Sourcebook (cli/update.ts), with only what changed installed
+ * again, and anything an earlier update or start left not fully installed finished, by the same check a start makes.
+ */
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { install, linkedLine, linkedModules, packagesAnswer } from "../install.ts";
+import { diskFullMessage, isDiskFull } from "../disk.ts";
+import { install, linkedLine, linkedModules, missingPackages, packagesAnswer, type InstallEnd } from "../install.ts";
 import { PROGRAMS } from "../programs.ts";
 import { findLauncher } from "../record.ts";
 import { Refusal, canFastForward, fastForward, fetchBranch, gitIn, inspect, locate, newChanges, plan, safeUrl, target, versionOf, type Change, type Checkout, type Git, type Plan } from "../update.ts";
@@ -12,8 +16,8 @@ import { plural } from "./util.ts";
 
 /** The steps that act beyond git, so a test can stand in for them. */
 export interface UpdateHooks {
-  /** Installs each folder again; resolves with the folders that did not finish. */
-  install(ctx: Ctx, dirs: string[]): Promise<string[]>;
+  /** Installs each folder again; resolves with how each one ended. */
+  install(ctx: Ctx, dirs: string[]): Promise<Record<string, InstallEnd>>;
   /** Stops the running Open Sourcebook (`opensourcebook stop`: only what its launcher recorded). */
   stop(ctx: Ctx): Promise<void>;
   /** Starts Open Sourcebook again in the background with these launcher flags; resolves with its address, or why it did not start. */
@@ -25,17 +29,22 @@ const logOf = (ctx: Ctx, dir: string) => join(ctx.home, "logs", `install-${(dir 
 
 export const defaultHooks: UpdateHooks = {
   async install(ctx, dirs) {
-    mkdirSync(join(ctx.home, "logs"), { recursive: true });
+    try {
+      mkdirSync(join(ctx.home, "logs"), { recursive: true });
+    } catch (error) {
+      if (isDiskFull(error)) return Object.fromEntries(dirs.map((dir) => [dir, "disk-full" as const]));
+      throw error;
+    }
     const results = await Promise.all(
       dirs.map(async (dir) => {
         const target = linkedModules(join(ctx.root, dir));
         if (target) ctx.progress(linkedLine(nameOf(dir), { dir: dir || ".", target, answers: packagesAnswer(join(ctx.root, dir)) }).trim());
-        const ok = await install(join(ctx.root, dir), logOf(ctx, dir), ctx.home);
-        ctx.progress(`${nameOf(dir)}: ${ok ? "installed" : "did not finish"}`);
-        return ok ? undefined : dir;
+        const end = await install(join(ctx.root, dir), logOf(ctx, dir), ctx.home);
+        ctx.progress(`${nameOf(dir)}: ${end === "done" ? "installed" : "did not finish"}`);
+        return [dir, end] as const;
       }),
     );
-    return results.filter((d): d is string => d !== undefined);
+    return Object.fromEntries(results);
   },
   async stop(ctx) {
     await runGroup.commands.find((c) => c.action === "stop")!.run(ctx);
@@ -106,7 +115,7 @@ export function packageVersionAt(git: Git, commit: string): string | undefined {
  * could not (changes of the person's own, commits of its own, a file in the way), `blocked` says why and what to do,
  * the same words a real update would refuse with; nothing is changed either way.
  */
-function checkAnswer(root: string, git: Git, c: Checkout, to: string, dirs: string[]): { data: Record<string, unknown>; text: string } {
+function checkAnswer(root: string, git: Git, c: Checkout, to: string, dirs: string[], unfinished: string[]): { data: Record<string, unknown>; text: string } {
   let blocked: string | undefined;
   try {
     inspect(root, git);
@@ -124,10 +133,35 @@ function checkAnswer(root: string, git: Git, c: Checkout, to: string, dirs: stri
     p = { from: versionOf(git, c.head), to: versionOf(git, to), commits: Number(git(["rev-list", "--count", `${c.head}..${to}`]).out) || 0, installs: [], migrations: [], changed: [], changes: newChanges(git, c.head, to) };
   }
   const toVersion = packageVersionAt(git, to);
-  const summary = { from: p.from, to: p.to, ...(toVersion ? { toVersion } : {}), commits: p.commits, installs: p.installs, migrations: p.migrations, changes: p.changes };
-  const installs = p.installs.length ? `It would install again: ${p.installs.map(nameOf).join(", ")}.` : "Nothing would need installing again.";
+  const finish = unfinished.filter((dir) => !p.installs.includes(dir));
+  const summary = { from: p.from, to: p.to, ...(toVersion ? { toVersion } : {}), commits: p.commits, installs: p.installs, ...(finish.length ? { unfinished: finish } : {}), migrations: p.migrations, changes: p.changes };
+  const finishing = finish.length ? `It would finish installing what was left unfinished: ${finish.map(nameOf).join(", ")}.` : "";
+  const installs = p.installs.length ? [`It would install again: ${p.installs.map(nameOf).join(", ")}.`, finishing].filter(Boolean).join(" ") : finishing || "Nothing would need installing again.";
   const next = blocked ? `This copy cannot take it as it is: ${blocked}` : 'Run "opensourcebook update" to get it.';
   return { data: { updated: false, available: true, ...summary, ...(blocked ? { blocked } : {}) }, text: [`A newer version is out: ${p.to} (you have ${p.from}).`, ...whatIsNew(p.changes, p.commits), installs, next].join("\n") };
+}
+
+/**
+ * Installs what the new version changed and anything whose install is not complete (an earlier update or start that
+ * failed or was stopped midway), by the same check a start makes (`missingPackages`). Says which was which, and ends
+ * with one plain line when the disk was full.
+ */
+async function installWhatIsNeeded(ctx: Ctx, hooks: UpdateHooks, changed: string[], dirs: string[]): Promise<{ unfinished: string[]; lines: string[]; last?: string; exit: number }> {
+  const unfinished = missingPackages(ctx.root, ctx.home, dirs).filter((dir) => !changed.includes(dir));
+  if (!changed.length && !unfinished.length) return { unfinished, lines: [], exit: 0 };
+  if (changed.length) ctx.progress(`Installing again what changed: ${changed.map(nameOf).join(", ")}`);
+  if (unfinished.length) ctx.progress(`Finishing what an earlier update or start left unfinished: ${unfinished.map(nameOf).join(", ")}`);
+  const ends = await hooks.install(ctx, [...changed, ...unfinished]);
+  const done = (dir: string) => ends[dir] === "done";
+  const said: string[] = [];
+  if (changed.some(done)) said.push(`Installed again because their packages changed: ${changed.filter(done).map(nameOf).join(", ")}.`);
+  if (unfinished.some(done)) said.push(`Finished installing what an earlier update or start left unfinished: ${unfinished.filter(done).map(nameOf).join(", ")}.`);
+  const lines = said.length ? [`${said.join(" ")} The rest was left as it was.`] : [];
+  const failed = [...changed, ...unfinished].filter((dir) => ends[dir] === "failed");
+  for (const dir of failed) lines.push(`${nameOf(dir)} could not be installed; npm's own words are in ${logOf(ctx, dir)}. "opensourcebook start" tries again.`);
+  const full = [...changed, ...unfinished].filter((dir) => ends[dir] === "disk-full");
+  const last = full.length ? diskFullMessage(`installing ${full.map(nameOf).join(", ")}`, ctx.root) : undefined;
+  return { unfinished, lines, ...(last ? { last } : {}), exit: failed.length || full.length ? 1 : 0 };
 }
 
 /** Everything `opensourcebook update` does, in order. Throws a Problem when it changed nothing and says why. */
@@ -142,12 +176,16 @@ export async function runUpdate(ctx: Ctx, hooks: UpdateHooks = defaultHooks): Pr
     const unfetched = fetchBranch(git, c);
     if (unfetched) throw new Refusal("fetch_failed", `Could not fetch from ${safeUrl(c.url)} (git said: ${unfetched}). Nothing was changed; check the network and run opensourcebook update again.`);
     const to = target(git, c);
+    const dirs = ["", ...PROGRAMS.map((p) => p.dir)].filter((dir) => dir || existsSync(join(ctx.root, "node_modules")));
     if (!to) {
       const here = versionOf(git, c.head);
-      return { data: { updated: false, version: here }, text: `Open Sourcebook is up to date (version ${here}).` };
+      const upToDate = `Open Sourcebook is up to date (version ${here}).`;
+      // An earlier update or start that did not finish an install is finished here, unless Open Sourcebook is running on those packages.
+      if (checking || findLauncher(ctx.home)) return { data: { updated: false, version: here }, text: upToDate };
+      const done = await installWhatIsNeeded(ctx, hooks, [], dirs);
+      return { data: { updated: false, version: here, ...(done.unfinished.length ? { unfinished: done.unfinished } : {}) }, text: [upToDate, ...done.lines, ...(done.last ? [done.last] : [])].join("\n"), exit: done.exit };
     }
-    const dirs = ["", ...PROGRAMS.map((p) => p.dir)].filter((dir) => dir || existsSync(join(ctx.root, "node_modules")));
-    if (checking) return checkAnswer(ctx.root, git, c, to, dirs);
+    if (checking) return checkAnswer(ctx.root, git, c, to, dirs, missingPackages(ctx.root, ctx.home, dirs));
     if (!canFastForward(git, c.head, to)) throw ownCommits(c);
     const p = plan(git, ctx.root, c.head, to, dirs);
     const summary = { from: p.from, to: p.to, commits: p.commits, installs: p.installs, migrations: p.migrations, changes: p.changes };
@@ -165,15 +203,9 @@ export async function runUpdate(ctx: Ctx, hooks: UpdateHooks = defaultHooks): Pr
     }
 
     const lines = [`Open Sourcebook is updated: ${p.from} -> ${p.to} (${plural(p.commits, "change")}).`, ...whatIsNew(p.changes, p.commits)];
-    let exit = 0;
-    if (p.installs.length) {
-      ctx.progress(`Installing again what changed: ${p.installs.map(nameOf).join(", ")}`);
-      const failed = await hooks.install(ctx, p.installs);
-      const done = p.installs.filter((d) => !failed.includes(d));
-      if (done.length) lines.push(`Installed again because their packages changed: ${done.map(nameOf).join(", ")}. The rest was left as it was.`);
-      for (const dir of failed) lines.push(`${nameOf(dir)} could not be installed; npm's own words are in ${logOf(ctx, dir)}. "opensourcebook start" tries again.`);
-      if (failed.length) exit = 1;
-    } else lines.push("No packages changed, so nothing was installed again.");
+    const installed = await installWhatIsNeeded(ctx, hooks, p.installs, dirs);
+    let exit = installed.exit;
+    lines.push(...(installed.lines.length || installed.last ? installed.lines : ["No packages changed, so nothing was installed again."]));
     lines.push(dataLine(p));
 
     let url: string | undefined;
@@ -188,7 +220,8 @@ export async function runUpdate(ctx: Ctx, hooks: UpdateHooks = defaultHooks): Pr
         exit = 1;
       }
     } else lines.push('Start Open Sourcebook to use the new version: open it with its shortcut, or run "opensourcebook start" (or "npm start" in its folder).');
-    return { data: { updated: true, ...summary, restarted: Boolean(url), ...(url ? { url } : {}) }, text: lines.join("\n"), exit };
+    if (installed.last) lines.push(installed.last);
+    return { data: { updated: true, ...summary, ...(installed.unfinished.length ? { unfinished: installed.unfinished } : {}), restarted: Boolean(url), ...(url ? { url } : {}) }, text: lines.join("\n"), exit };
   } catch (error) {
     if (error instanceof Refusal) throw new Problem(error.code, error.message);
     throw error;
@@ -202,9 +235,9 @@ export const update: Group = {
     {
       thing: "",
       action: "update",
-      summary: "get the newest version of Open Sourcebook: only what changed is installed again, Open Sourcebook restarts if it was running, and it says what is new",
+      summary: "get the newest version of Open Sourcebook: only what changed (or an earlier run left unfinished) is installed again, Open Sourcebook restarts if it was running, and it says what is new",
       flags: [{ name: "check", help: "only say whether a newer version is out, what it brings and whether this copy can take it as it is; change nothing" }],
-      shape: "{ updated: boolean, version?: string, available?: boolean, from?: string, to?: string, toVersion?: string, blocked?: string, commits?: number, installs?: string[], migrations?: string[], changes?: [{ date, text }], restarted?: boolean, url?: string }",
+      shape: "{ updated: boolean, version?: string, available?: boolean, from?: string, to?: string, toVersion?: string, blocked?: string, commits?: number, installs?: string[], unfinished?: string[], migrations?: string[], changes?: [{ date, text }], restarted?: boolean, url?: string }",
       more: "The newest commit on the branch this copy was cloned from, by a fast-forward only; a shallow clone stays shallow. It changes nothing when this copy has changes of its own to Open Sourcebook's files, is on another branch, is not a git checkout, or has commits of its own, and says what to do. Your projects, .opensourcebook/, .env files and git-ignored files are never touched. The database where your projects are kept takes any new steps by itself the next time Open Sourcebook starts. At start Open Sourcebook says in one quiet line when a newer version is out (OPENSOURCEBOOK_UPDATE_CHECK=0 turns that off).",
       run: (ctx) => runUpdate(ctx),
     },

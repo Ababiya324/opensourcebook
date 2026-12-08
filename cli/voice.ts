@@ -5,8 +5,9 @@
  * install it too. Used by `opensourcebook voice install <id>` and by the voice screen's button through the launcher.
  */
 import { spawn } from "node:child_process";
-import { createWriteStream, existsSync, mkdirSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
+import { openLog } from "./disk.ts";
 
 /** Where the voices that run on this computer are, in a copy of Open Sourcebook. */
 export const voicesFolder = (root: string) => join(root, "services", "scenes", "voices");
@@ -44,7 +45,7 @@ export function installVoice(root: string, id: string, log: string, options: { e
   if (!localVoices(root).includes(id)) throw new Error(`"${id}" is not a voice that runs on this computer; there are ${localVoices(root).join(", ") || "none"}.`);
   const dir = join(voicesFolder(root), id);
   mkdirSync(dirname(log), { recursive: true });
-  const out = createWriteStream(log, { flags: "w" });
+  const out = openLog(log);
   const args = existsSync(join(dir, "package-lock.json")) ? ["ci", "--no-audit", "--no-fund"] : ["install", "--no-audit", "--no-fund"];
   const npm = options.npm ?? (process.platform === "win32" ? "npm.cmd" : "npm");
   return new Promise((resolve) => {
@@ -61,11 +62,11 @@ export function installVoice(root: string, id: string, log: string, options: { e
     child.stderr.on("data", lines);
     // Answered once the log is written out, so whoever reads it next sees all of it.
     child.once("error", (error) => {
-      out.end(`\n${error.message}\n`, () => resolve({ ok: false, log }));
+      void out.end(`\n${error.message}\n`).then(() => resolve({ ok: false, log }));
     });
     child.once("close", (code) => {
       if (rest.trim()) options.onLine?.(rest.trim());
-      out.end(() => resolve({ ok: code === 0, log }));
+      void out.end().then(() => resolve({ ok: code === 0, log }));
     });
   });
 }

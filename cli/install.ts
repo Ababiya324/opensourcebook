@@ -5,14 +5,17 @@
  *
  * Whether a folder needs one is read from the lockfile's content, never its file time: a fresh checkout gives every
  * lockfile a new time though nothing changed. The hash of the lockfile each install was made from is kept in the
- * launcher's own `.opensourcebook/installs.json`; with no record (a checkout installed by hand, or by an older launcher) the
+ * launcher's own `.opensourcebook/installs.json`, taken back when an install starts and written only when it ends well, so
+ * an install that failed or was stopped midway reads as needing one, at the next update and the next start alike
+ * (`missingPackages`, the one check both use). With no record (a checkout installed by hand, or by an older launcher) the
  * installed packages are compared with the lockfile, package by package. A `node_modules` that is a symbolic link is
  * never installed into, since `npm ci` would empty the folder it points at.
  */
 import { stateFolder } from "./state.ts";
+import { feed, isDiskFull, openLog } from "./disk.ts";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { createWriteStream, existsSync, lstatSync, readFileSync, readlinkSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, readlinkSync } from "node:fs";
 import { join, resolve as resolvePath } from "node:path";
 import { PROGRAMS } from "./programs.ts";
 import { writePrivate } from "./secrets.ts";
@@ -96,9 +99,13 @@ export function needsInstall(dir: string, home: string): boolean {
   return false;
 }
 
-/** The program folders (from the repo root) that need an install. */
-export function missingPackages(root: string, home = stateFolder(root)): string[] {
-  return PROGRAMS.map((p) => p.dir).filter((dir) => needsInstall(join(root, dir), home));
+/**
+ * The folders (from the repo root; every program's by default) whose install is not complete for the lockfile they
+ * have now: never installed, installed from another lockfile, or an install that failed or was stopped midway. Start
+ * and update both ask this.
+ */
+export function missingPackages(root: string, home = stateFolder(root), dirs: string[] = PROGRAMS.map((p) => p.dir)): string[] {
+  return dirs.filter((dir) => needsInstall(join(root, dir), home));
 }
 
 /** A program folder whose `node_modules` is a symbolic link: where it points, and whether the packages there answer. */
@@ -127,28 +134,44 @@ export function linkedLine(name: string, linked: Linked): string {
 
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 
+/** Takes back the record of a folder's install: an install that is starting speaks for nothing until it ends well. */
+export function forgetInstall(home: string, dir: string): void {
+  const all = recorded(home);
+  if (!(resolvePath(dir) in all)) return;
+  delete all[resolvePath(dir)];
+  writePrivate(join(home, RECORD), `${JSON.stringify(all, null, 2)}\n`);
+}
+
+/** How an install ended: it worked, it did not, or it did not because the disk is full. */
+export type InstallEnd = "done" | "failed" | "disk-full";
+
 /**
- * Runs `npm ci` (or `npm install` without a lockfile) in a folder and, when it worked, records which lockfile it was
- * made from in `home`. Resolves with whether it worked. A `node_modules` that is a symbolic link is refused, with the
- * reason in the log.
+ * Runs `npm ci` (or `npm install` without a lockfile) in a folder. With `home`, the record of the folder's install is
+ * taken back first and written again, with the lockfile's hash, only when npm ends well: an install that fails or is
+ * stopped midway leaves the folder needing its install, for the next update or start to finish. A `node_modules` that
+ * is a symbolic link is refused, with the reason in the log.
  */
-export function install(dir: string, log: string, home?: string): Promise<boolean> {
-  const out = createWriteStream(log, { flags: "w" });
+export function install(dir: string, log: string, home?: string): Promise<InstallEnd> {
+  const out = openLog(log);
   const link = linkedModules(dir);
-  if (link) {
-    return new Promise((resolve) => out.end(`${join(dir, "node_modules")} is a symbolic link to ${link}. Open Sourcebook does not install into a link, since npm would empty the folder it points at. Delete the link itself, or install in the folder it points at.\n`, () => resolve(false)));
+  if (link) return out.end(`${join(dir, "node_modules")} is a symbolic link to ${link}. Open Sourcebook does not install into a link, since npm would empty the folder it points at. Delete the link itself, or install in the folder it points at.\n`).then(() => "failed");
+  if (home) {
+    try {
+      forgetInstall(home, dir);
+    } catch (error) {
+      // Without the record taken back a stopped install could read as done, so npm does not run.
+      return out.end(`\nThe record of this folder's install could not be changed: ${(error as Error).message}\n`).then(() => (isDiskFull(error) || out.diskFull ? "disk-full" : "failed"));
+    }
   }
   const args = existsSync(join(dir, "package-lock.json")) ? ["ci", "--no-audit", "--no-fund"] : ["install", "--no-audit", "--no-fund"];
   return new Promise((resolve) => {
     const child = spawn(npm, args, { cwd: dir, stdio: ["ignore", "pipe", "pipe"], shell: process.platform === "win32", windowsHide: true });
-    child.stdout.pipe(out, { end: false });
-    child.stderr.pipe(out, { end: false });
-    child.once("error", (error) => {
-      out.end(`\n${error.message}\n`);
-      resolve(false);
-    });
-    child.once("exit", (code) => {
-      out.end();
+    feed(out, child);
+    let ended = false;
+    const finish = async (code: number | null, last?: string) => {
+      if (ended) return;
+      ended = true;
+      await out.end(last);
       if (code === 0 && home) {
         try {
           recordInstall(home, dir);
@@ -156,8 +179,10 @@ export function install(dir: string, log: string, home?: string): Promise<boolea
           // Without the record the next start compares the packages with the lockfile instead.
         }
       }
-      resolve(code === 0);
-    });
+      resolve(code === 0 ? "done" : out.diskFull ? "disk-full" : "failed");
+    };
+    child.once("error", (error) => void finish(null, `\n${error.message}\n`));
+    child.once("close", (code) => void finish(code));
   });
 }
 
