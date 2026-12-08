@@ -5,11 +5,12 @@
  * registry, and no part of the line ever comes from the request. It runs in a shell (PowerShell on Windows, where the
  * lines are PowerShell's), with the Node running this first on the PATH so an npm line works without an npm of the
  * person's own (cli/voice.ts), and without the launcher's own tokens (the connector's `agentEnv`). What it prints goes
- * to a log. After it ends, the agent is looked for again the way the status check looks; the person then signs in with
+ * to a log; when it fails, the log's last lines are given back with a plain reason read from them (`installReason`).
+ * After it ends, the agent is looked for again the way the status check looks; the person then signs in with
  * the agent's own sign-in as before, which Open Sourcebook never holds (cli/signin.ts).
  */
 import { spawn } from "node:child_process";
-import { createWriteStream, mkdirSync } from "node:fs";
+import { closeSync, createWriteStream, fstatSync, mkdirSync, openSync, readSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { UnknownAgent } from "./signin.ts";
@@ -21,15 +22,118 @@ export class NotConfirmed extends Error {}
 /** How long an install may run before it is stopped. */
 const WAIT_MS = 20 * 60_000;
 
-export type AgentInstallState = { agent: string; label: string; url?: string; command?: string; found?: boolean } & (
+/** Why an install did not finish, read from how it ended and the last lines it printed (`installReason`). */
+export type InstallReason = "offline" | "permission" | "missing-tool" | "timeout" | "other";
+
+/**
+ * A failed install: `message` says it in words (what an older web app shows); `reason` and `tool` say it as a code the
+ * web app has its own words for; `tail` is the last lines the installer printed, for the person to look at.
+ */
+type Failed = { state: "failed"; message: string; reason: InstallReason; tool?: string; tail?: string };
+
+/** `system`: the launcher's own system (`process.platform`), so a page seen from a phone still says this computer's steps. */
+export type AgentInstallState = { agent: string; label: string; system: NodeJS.Platform; url?: string; command?: string; found?: boolean } & (
   /** This system has no install line for it, only its install page. */
   | { state: "unsupported" }
   | { state: "idle" }
   | { state: "installing"; since: string }
   | { state: "done" }
-  | { state: "failed"; message: string }
+  | Failed
 );
-type Own = { state: "idle" } | { state: "installing"; since: string } | { state: "done" } | { state: "failed"; message: string };
+type Own = { state: "idle" } | { state: "installing"; since: string } | { state: "done" } | Failed;
+
+/** How many of the log's last lines, and characters, a failed install gives back. */
+export const TAIL_LINES = 12;
+export const TAIL_CHARS = 2000;
+/** How much of the end of the log is read to find them. */
+const TAIL_READ = 64 * 1024;
+
+/** A line as a terminal would show it: without colours and cursor moves, and only what a carriage return left last. */
+export function plainLine(line: string): string {
+  const clean = line
+    .replace(/\x1b\[[0-9;?]*[ -\/]*[@-~]/g, "")
+    .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, "")
+    .replace(/\x1b[@-Z\\-_]/g, "");
+  const parts = clean.split("\r");
+  return (parts.findLast((p) => p.trim() !== "") ?? "").replace(/[\x00-\x08\x0b-\x1f\x7f]/g, "").trimEnd();
+}
+
+/** The last lines of what an install printed, plain, at most `lines` of them and `chars` characters; the line the launcher wrote first is left out. */
+export function logTail(text: string, lines = TAIL_LINES, chars = TAIL_CHARS): string[] {
+  const all = text.split("\n").map(plainLine);
+  if (all[0]?.startsWith("$ ")) all.shift();
+  const kept = all.filter((l) => l.trim() !== "").slice(-lines);
+  while (kept.length && kept.join("\n").length > chars) {
+    if (kept.length === 1) kept[0] = kept[0]!.slice(-chars);
+    else kept.shift();
+  }
+  return kept;
+}
+
+/** A program's name as a person can read it: the last part of a path, letters, digits and a few signs, short. */
+function programName(said: string | undefined): string | undefined {
+  const name = said?.trim().replace(/^['"`‘’]+|['"`‘’:]+$/g, "").split(/[\\/]/).pop();
+  return name && /^[A-Za-z0-9][A-Za-z0-9._+-]{0,31}$/.test(name) ? name : undefined;
+}
+
+/** Lines that say a program the line needs is not on this computer, each with where the program's name is. */
+const NOT_FOUND: RegExp[] = [
+  /^(?:\S*\/)?(?:ba|da|z|k|fi)?sh:(?: line \d+:| \d+:)? (\S+): (?:command )?not found$/i,
+  /^(?:\S*\/)?zsh: command not found: (\S+)$/i,
+  /^(?:\S*\/)?env: '?([^':\s]+)'?: No such file or directory$/i,
+  /^'?(\S+?)'? is not recognized as an internal or external command/i,
+  /^(?:\S+ : )?The term '([^']+)' is not recognized as (?:the )?name of a cmdlet/i,
+];
+/** Lines that say the network or the host could not be reached. */
+const OFFLINE = /could not resolve host|getaddrinfo (?:enotfound|eai_again)|\benotfound\b|\beconnrefused\b|\beconnreset\b|\betimedout\b|\benetunreach\b|network is unreachable|failed to connect to|temporary failure in name resolution|name or service not known|no such host is known|unable to connect to the remote server|the remote name could not be resolved|npm err! network|\bcurl: \((?:6|7|28)\)/i;
+/** Lines that say something could not be written for lack of permission: the error itself, not any line with the word in it. */
+const PERMISSION = /\beacces\b|\beperm\b|permission denied|operation not permitted|access to the path .+ is denied|access is denied|are you root\?|requires? (?:elevated|administrator) (?:privileges|rights)/i;
+
+/**
+ * Why an install did not finish, from how it ended and the last lines it printed: the last line that says a known
+ * cause decides it (the cause is usually what is printed last). A warning, or a line that only mentions permissions,
+ * the network or a program without saying it failed, decides nothing, and when nothing is sure the answer is `other`.
+ */
+export function installReason(end: number | null | "timeout", tail: readonly string[]): { reason: InstallReason; tool?: string } {
+  if (end === "timeout") return { reason: "timeout" };
+  for (const line of [...tail].reverse()) {
+    const text = line.trim();
+    // A warning is not why it stopped.
+    if (/^(?:npm )?warn(?:ing)?\b/i.test(text)) continue;
+    for (const pattern of NOT_FOUND) {
+      const found = pattern.exec(text);
+      if (found) {
+        const tool = programName(found[1]);
+        return { reason: "missing-tool", ...(tool ? { tool } : {}) };
+      }
+    }
+    if (OFFLINE.test(text)) return { reason: "offline" };
+    if (PERMISSION.test(text)) return { reason: "permission" };
+  }
+  // The shell's own exit for a program it could not find.
+  if (end === 127) return { reason: "missing-tool" };
+  return { reason: "other" };
+}
+
+/** The end of the file at `path`, as text; empty when it cannot be read. */
+export function readEnd(path: string, bytes = TAIL_READ): string {
+  try {
+    const fd = openSync(path, "r");
+    try {
+      const size = fstatSync(fd).size;
+      const length = Math.min(size, bytes);
+      const buffer = Buffer.alloc(length);
+      readSync(fd, buffer, 0, length, size - length);
+      const text = buffer.toString("utf8");
+      // Read from the middle: the first line is only part of one.
+      return length < size ? text.slice(text.indexOf("\n") + 1) : text;
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    return "";
+  }
+}
 
 /** What this needs of an agent's adapter (services/agent-connector/src/agents/types.ts). */
 export interface InstallAdapter {
@@ -107,9 +211,9 @@ export class AgentInstalls {
     return { adapter, source };
   }
 
-  private base(adapter: InstallAdapter): { agent: string; label: string; url?: string; command?: string } {
+  private base(adapter: InstallAdapter): { agent: string; label: string; system: NodeJS.Platform; url?: string; command?: string } {
     const command = lineFor(adapter.install, this.o.platform);
-    return { agent: adapter.id, label: adapter.label, ...(adapter.install?.url ? { url: adapter.install.url } : {}), ...(command ? { command } : {}) };
+    return { agent: adapter.id, label: adapter.label, system: this.o.platform, ...(adapter.install?.url ? { url: adapter.install.url } : {}), ...(command ? { command } : {}) };
   }
 
   /** Where it stands; unless it is installing, whether the agent is found now, looked for again each time (Check again). */
@@ -140,11 +244,12 @@ export class AgentInstalls {
     this.states.set(id, started);
     const log = join(this.o.home, "logs", `agent-${id}-install.log`);
     const yourself = `You can run this yourself in a terminal: ${line}`;
-    const fail = (message: string) => this.states.set(id, { state: "failed", message });
     void this.run(line, log, source.agentEnv(this.o.env)).then(async (end) => {
-      if (end === "timeout") return fail(`Installing ${adapter.label} took too long and was stopped. ${yourself}`);
-      if (end !== 0) return fail(`Installing ${adapter.label} did not finish. What it said is in ${log}. ${yourself}`);
-      this.states.set(id, { state: "done" });
+      if (end === 0) return void this.states.set(id, { state: "done" });
+      const tail = logTail(readEnd(log));
+      const message =
+        end === "timeout" ? `Installing ${adapter.label} took too long and was stopped. ${yourself}` : `Installing ${adapter.label} did not finish. What it said is in ${log}. ${yourself}`;
+      this.states.set(id, { state: "failed", message, ...installReason(end, tail), ...(tail.length ? { tail: tail.join("\n") } : {}) });
     });
     return { ...base, ...started };
   }

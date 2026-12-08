@@ -28,16 +28,25 @@ export interface SignInWay {
   label: string;
 }
 
-export type SignInState = { agent: string; choices?: SignInWay[] } & (
+/** Why a sign-in did not finish, as a code the web app has its own words for. */
+export type SignInFailure = "timeout" | "still-signed-out" | "not-installed" | "other";
+
+/**
+ * `system`: the launcher's own system (`process.platform`), so a page seen from a phone still says this computer's steps.
+ * `lineOpensBrowser`: the agent's sign-in line, run in a terminal, opens the browser and ends by itself, as its one way
+ * here does (its `signInCommand`, the same program); not said when it signs in some other way, which may ask there.
+ */
+export type SignInState = { agent: string; system: NodeJS.Platform; lineOpensBrowser?: true; choices?: SignInWay[] } & (
   | { state: "idle" }
   /** This agent's sign-in needs a terminal (it asks something there), so it has no button. */
   | { state: "unsupported" }
   /** `code`: what the program said to enter on the sign-in page; `choice`: the way picked, when there were several. */
   | { state: "waiting"; since: string; url?: string; code?: string; choice?: string }
   | { state: "done" }
-  | { state: "failed"; message: string }
+  /** `message` says it in words (what an older web app shows); `kind` says it as a code. */
+  | { state: "failed"; message: string; kind: SignInFailure }
 );
-type Own = SignInState extends infer S ? (S extends { state: string } ? Omit<S, "agent" | "choices"> : never) : never;
+type Own = SignInState extends infer S ? (S extends { state: string } ? Omit<S, "agent" | "system" | "choices"> : never) : never;
 
 type Command = { bin: string; args: string[]; printsOnly?: boolean };
 type Acp = { bin: string; args: string[]; methodId: string };
@@ -115,13 +124,14 @@ function waysOf(adapter: SignInAdapter): Way[] {
 /** The sign-ins the launcher runs for the setup screen, one per agent at a time. */
 export class AgentSignIns {
   private readonly states = new Map<string, Own>();
-  private readonly o: { root: string; env: NodeJS.ProcessEnv; waitMs: number; source: () => Promise<SignInSource>; open: (url: string) => void };
+  private readonly o: { root: string; env: NodeJS.ProcessEnv; platform: NodeJS.Platform; waitMs: number; source: () => Promise<SignInSource>; open: (url: string) => void };
 
-  constructor(options: { root: string; env?: NodeJS.ProcessEnv; waitMs?: number; source?: () => Promise<SignInSource>; open?: (url: string) => void }) {
+  constructor(options: { root: string; env?: NodeJS.ProcessEnv; platform?: NodeJS.Platform; waitMs?: number; source?: () => Promise<SignInSource>; open?: (url: string) => void }) {
     const env = options.env ?? process.env;
     this.o = {
       root: options.root,
       env,
+      platform: options.platform ?? process.platform,
       waitMs: options.waitMs ?? WAIT_MS,
       source: options.source ?? (() => connectorSource(options.root, env)),
       open: options.open ?? ((url) => void openInBrowser(url)),
@@ -137,13 +147,14 @@ export class AgentSignIns {
 
   private view(id: string, ways: Way[], own: Own): SignInState {
     const choices = ways.length > 1 ? { choices: ways.map((w) => ({ id: w.id, label: w.label })) } : {};
-    return { agent: id, ...choices, ...own } as SignInState;
+    const browser = ways.length === 1 && ways[0]!.kind === "command" ? { lineOpensBrowser: true } : {};
+    return { agent: id, system: this.o.platform, ...browser, ...choices, ...own } as SignInState;
   }
 
   async state(id: string): Promise<SignInState> {
     const { adapter } = await this.adapter(id);
     const ways = waysOf(adapter);
-    if (!ways.length) return { agent: id, state: "unsupported" };
+    if (!ways.length) return { agent: id, system: this.o.platform, state: "unsupported" };
     return this.view(id, ways, this.states.get(id) ?? { state: "idle" });
   }
 
@@ -154,17 +165,17 @@ export class AgentSignIns {
   async start(id: string, choice?: string): Promise<SignInState> {
     const { adapter, source } = await this.adapter(id);
     const ways = waysOf(adapter);
-    if (!ways.length) return { agent: id, state: "unsupported" };
+    if (!ways.length) return { agent: id, system: this.o.platform, state: "unsupported" };
     const now = this.states.get(id);
     if (now?.state === "waiting") return this.view(id, ways, now);
     const way = ways.length === 1 ? ways[0]! : ways.find((w) => w.id === choice);
     if (!way) throw new UnknownChoice(`Pick how to sign in to ${adapter.label}: ${ways.map((w) => w.label).join(", ")}.`);
-    const fail = (message: string): SignInState => {
-      this.states.set(id, { state: "failed", message });
-      return this.view(id, ways, { state: "failed", message });
+    const fail = (message: string, kind: SignInFailure): SignInState => {
+      this.states.set(id, { state: "failed", message, kind });
+      return this.view(id, ways, { state: "failed", message, kind });
     };
     const info = await adapter.info();
-    if (!info.installed) return fail(`${adapter.label} isn't installed on this computer yet.`);
+    if (!info.installed) return fail(`${adapter.label} isn't installed on this computer yet.`, "not-installed");
     const terminal = adapter.signIn ? ` You can run \`${adapter.signIn}\` in a terminal instead.` : "";
     const waiting: Own = { state: "waiting", since: new Date().toISOString(), ...(ways.length > 1 ? { choice: way.id } : {}) };
     this.states.set(id, waiting);
@@ -185,27 +196,27 @@ export class AgentSignIns {
     };
     // How it ended: well (then the agent is asked whether it is signed in), or not.
     let ended = false;
-    const end = async (ok: boolean, message = `The sign-in did not finish.${terminal}`) => {
+    const end = async (ok: boolean, message = `The sign-in did not finish.${terminal}`, kind: SignInFailure = "other") => {
       if (ended) return;
       ended = true;
       clearTimeout(timer);
-      if (!ok) return void fail(message);
+      if (!ok) return void fail(message, kind);
       const after = await adapter.info().catch(() => undefined);
-      if (after && after.signedIn === false && !after.apiKey) return void fail(`The sign-in finished, but ${adapter.label} still says it is not signed in.${terminal}`);
+      if (after && after.signedIn === false && !after.apiKey) return void fail(`The sign-in finished, but ${adapter.label} still says it is not signed in.${terminal}`, "still-signed-out");
       this.states.set(id, { state: "done" });
     };
     const env = source.runner.agentEnv(this.o.env);
     const missing = `${adapter.label}'s program was not found, so it could not be started.${terminal}`;
     let child: ChildProcess;
-    if (way.kind === "acp") child = this.acp(way.acp(), source.runner, env, see, (ok) => void end(ok), () => void end(false, missing));
+    if (way.kind === "acp") child = this.acp(way.acp(), source.runner, env, see, (ok) => void end(ok), () => void end(false, missing, "not-installed"));
     else {
       const spawned = source.runner.run(command!.bin, command!.args, { env, onLine: see, onErrLine: see });
       child = spawned.child;
-      void spawned.exited.then((exit) => (exit.missing ? end(false, missing) : end(exit.code === 0)));
+      void spawned.exited.then((exit) => (exit.missing ? end(false, missing, "not-installed") : end(exit.code === 0)));
     }
     const timer = setTimeout(() => {
       source.runner.stop(child);
-      void end(false, `The sign-in was not finished in time.${terminal}`);
+      void end(false, `The sign-in was not finished in time.${terminal}`, "timeout");
     }, this.o.waitMs);
     timer.unref();
     return this.view(id, ways, waiting);

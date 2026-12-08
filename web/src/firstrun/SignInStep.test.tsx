@@ -102,14 +102,27 @@ describe("signing in from the agent step", () => {
   });
 
   it.each([
-    ["an agent whose sign-in asks something in a terminal", [{ agent: "claude", state: "unsupported" } as AgentSignInState]],
-    ["a web app run alone, with no launcher to ask", [[503, { error: "phone_unavailable", message: "No launcher." }] as [number, object]]],
-    ["a launcher from before the button", [[404, { error: "not_found", message: "No." }] as [number, object]]],
-  ])("keeps the terminal command for %s, and shows no button", async (_name, steps) => {
+    ["an agent whose sign-in asks something in a terminal", [{ agent: "claude", system: "win32", state: "unsupported" } as AgentSignInState], "Press the Windows key, type PowerShell, press Enter.", "press Enter."],
+    ["a web app run alone, with no launcher to ask", [[503, { error: "phone_unavailable", message: "No launcher." }] as [number, object]], "Open your terminal.", "press Return."],
+    ["a launcher from before the button", [[404, { error: "not_found", message: "No." }] as [number, object]], "Open your terminal.", "press Return."],
+  ])("shows the steps to run its sign-in line by hand, open, for %s, and no button", async (_name, steps, opening, paste) => {
     open(launcher(steps));
-    await waitFor(() => expect(screen.getByText("claude auth login")).toBeInTheDocument());
-    expect(screen.getByText(/Sign in once in a terminal/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Sign in|Try again/ })).not.toBeInTheDocument();
+    const list = await screen.findByRole("list", { name: "Steps to do it yourself" });
+    await waitFor(() => expect(within(list).getAllByRole("listitem")[0]).toHaveTextContent(opening));
+    expect(screen.getByText("Sign in to Claude Code in a terminal:")).toBeInTheDocument();
+    expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      opening,
+      "Copy this line:claude auth loginCopy",
+      `Paste it into the window that opened and ${paste}`,
+      "Follow what it asks.",
+    ]);
+    expect(screen.queryByRole("button", { name: /Sign in|Try again|Do it yourself/ })).not.toBeInTheDocument();
+  });
+
+  it("says first to do it on the computer Open Sourcebook runs on when the page is seen from another device", async () => {
+    open(launcher([[403, { error: "this_computer_only", message: "This is done in the browser on the computer Open Sourcebook runs on." }]]));
+    expect(await screen.findByText("Do this on the computer Open Sourcebook runs on.")).toBeInTheDocument();
+    expect(screen.getByText("claude auth login")).toBeInTheDocument();
   });
 
   it("is on the agent step for an agent that is installed but not signed in, and a finished sign-in checks the agents again", async () => {
@@ -131,4 +144,75 @@ describe("signing in from the agent step", () => {
     // The list of what this computer needs looks again too, so it does not go on saying the sign-in is missing.
     await waitFor(() => expect(calls.filter((c) => c.path === "/launcher/setup-check").length).toBeGreaterThanOrEqual(2));
   }, 10_000);
+});
+
+describe("a failed sign-in", () => {
+  const failed = (more: Partial<Extract<AgentSignInState, { state: "failed" }>> & { lineOpensBrowser?: boolean; system?: string } = {}): AgentSignInState => ({
+    agent: "claude",
+    system: "darwin",
+    state: "failed",
+    message: "The sign-in did not finish. You can run `claude auth login` in a terminal instead.",
+    kind: "other",
+    ...more,
+  });
+
+  it.each([
+    ["timeout", "You did not finish in the browser in time."],
+    ["still-signed-out", "The browser part finished, but Claude Code still says it is not signed in."],
+    ["not-installed", "Claude Code is not installed on this computer yet. Install it first."],
+    ["other", "Signing in to Claude Code did not finish."],
+  ] as const)("says why in plain words for %s", async (kind, words) => {
+    open(launcher([failed({ kind })]));
+    expect(await screen.findByRole("alert")).toHaveTextContent(words);
+    expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
+  });
+
+  it("never shows what the sign-in program said, even were a launcher to send it", async () => {
+    open(launcher([{ ...failed({ kind: "other" }), tail: "Your one-time code is ABCD-1234", output: "secret token" } as unknown as AgentSignInState]));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Signing in to Claude Code did not finish.");
+    expect(screen.queryByRole("button", { name: "Show what it said" })).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("ABCD-1234");
+    expect(document.body).not.toHaveTextContent("secret token");
+  });
+
+  it("offers Report this with the kind's code and the agent, never the line or its words", async () => {
+    open(launcher([failed({ kind: "still-signed-out" })]));
+    await userEvent.click(await screen.findByRole("button", { name: "Report this" }));
+    const body = document.querySelector(".report-this-box pre")!.textContent!;
+    expect(body).toContain("- Error code: agent_sign_in_still_signed_out");
+    expect(body).toContain("- About agent: claude");
+    for (const leak of ["auth login", "terminal", "still says"]) expect(body).not.toContain(leak);
+  });
+
+  it("offers Try again first, then Do it yourself, closed, whose steps say the browser opens when the line opens it", async () => {
+    const signedIn = vi.fn();
+    open(launcher([failed({ lineOpensBrowser: true })]), signedIn);
+    const again = await screen.findByRole("button", { name: "Try again" });
+    const yourself = screen.getByRole("button", { name: "Do it yourself" });
+    expect(again.compareDocumentPosition(yourself) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(yourself).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(yourself);
+    expect(yourself).toHaveFocus();
+    const list = screen.getByRole("list", { name: "Steps to do it yourself" });
+    expect(list).toHaveTextContent("Press Command and Space, type Terminal, press Return.");
+    expect(list).toHaveTextContent("A page opens in your browser. Sign in there.");
+    await userEvent.click(within(list).getByRole("button", { name: "Check again" }));
+    expect(signedIn).toHaveBeenCalledTimes(1);
+  });
+
+  it("says to follow what it asks when the line is not one that opens the browser", async () => {
+    open(launcher([failed()]));
+    await userEvent.click(await screen.findByRole("button", { name: "Do it yourself" }));
+    const list = screen.getByRole("list", { name: "Steps to do it yourself" });
+    expect(list).toHaveTextContent("Follow what it asks.");
+    expect(list).not.toHaveTextContent("A page opens in your browser.");
+  });
+
+  it("shows an older launcher's own words when it gives no kind", async () => {
+    const old = { ...failed() } as Extract<AgentSignInState, { state: "failed" }>;
+    delete old.kind;
+    open(launcher([old]));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The sign-in did not finish. You can run `claude auth login` in a terminal instead.");
+  });
 });

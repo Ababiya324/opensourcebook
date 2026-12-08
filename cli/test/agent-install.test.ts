@@ -3,16 +3,17 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { AgentInstalls, connectorInstalls, lineFor, NotConfirmed, shellFor, type InstallAdapter, type InstallSource } from "../agent-install.ts";
+import { writeFileSync } from "node:fs";
+import { AgentInstalls, connectorInstalls, installReason, lineFor, logTail, NotConfirmed, plainLine, readEnd, shellFor, TAIL_CHARS, TAIL_LINES, type InstallAdapter, type InstallSource } from "../agent-install.ts";
 import { UnknownAgent } from "../signin.ts";
 
 const root = join(import.meta.dirname, "..", "..");
 
-/** A shell that runs no line: it notes the line it was given and ends with `code` (Node, so it works on every system). */
-function fakeShell(code: number, ran: string[]) {
+/** A shell that runs no line: it notes the line it was given, prints `said` and ends with `code` (Node, so it works on every system). */
+function fakeShell(code: number, ran: string[], said: string[] = ["installing"]) {
   return (line: string) => {
     ran.push(line);
-    return { bin: process.execPath, args: ["-e", `console.log("installing"); process.exit(${code})`] };
+    return { bin: process.execPath, args: ["-e", `for (const l of ${JSON.stringify(said)}) console.error(l); process.exit(${code})`] };
   };
 }
 
@@ -21,7 +22,7 @@ function agent(found: boolean[], install: InstallAdapter["install"] = { command:
   return { id: "claude", label: "Claude Code", install, info: async () => ({ installed: found[Math.min(asked++, found.length - 1)]! }) };
 }
 
-function installs(adapter: InstallAdapter, platform: NodeJS.Platform, code: number, ran: string[], seen: { env?: NodeJS.ProcessEnv } = {}) {
+function installs(adapter: InstallAdapter, platform: NodeJS.Platform, code: number, ran: string[], seen: { env?: NodeJS.ProcessEnv } = {}, said?: string[]) {
   const home = mkdtempSync(join(tmpdir(), "opensourcebook-agent-install-"));
   const source: InstallSource = {
     adapter: (id) => (id === adapter.id ? adapter : undefined),
@@ -30,7 +31,7 @@ function installs(adapter: InstallAdapter, platform: NodeJS.Platform, code: numb
       return seen.env;
     },
   };
-  const made = new AgentInstalls({ root, home, platform, env: { PATH: process.env.PATH, PHONE_TOKEN: "secret" }, source: async () => source, shell: fakeShell(code, ran) });
+  const made = new AgentInstalls({ root, home, platform, env: { PATH: process.env.PATH, PHONE_TOKEN: "secret" }, source: async () => source, shell: fakeShell(code, ran, said) });
   return { made, home, remove: () => rmSync(home, { recursive: true, force: true }) };
 }
 
@@ -54,7 +55,7 @@ test("install: runs only the adapter's own line for this system, and the agent i
     const s = installs(agent([false, true]), platform, 0, ran, seen);
     try {
       const before = await s.made.state("claude");
-      assert.deepEqual(before, { agent: "claude", label: "Claude Code", url: "https://example.test/docs", command: line, found: false, state: "idle" });
+      assert.deepEqual(before, { agent: "claude", label: "Claude Code", system: platform, url: "https://example.test/docs", command: line, found: false, state: "idle" });
       const started = await s.made.start("claude", line);
       assert.equal(started.state, "installing");
       assert.equal((await s.made.start("claude", line)).state, "installing", "a second press while it runs starts nothing");
@@ -74,7 +75,7 @@ test("install: a system with no install line runs nothing and offers only the in
   const ran: string[] = [];
   const s = installs(agent([false], { command: "curl https://example.test/install -fsS | bash", url: "https://example.test/docs" }), "win32", 0, ran);
   try {
-    assert.deepEqual(await s.made.state("claude"), { agent: "claude", label: "Claude Code", url: "https://example.test/docs", found: false, state: "unsupported" });
+    assert.deepEqual(await s.made.state("claude"), { agent: "claude", label: "Claude Code", system: "win32", url: "https://example.test/docs", found: false, state: "unsupported" });
     assert.equal((await s.made.start("claude", "anything")).state, "unsupported");
     assert.deepEqual(ran, []);
   } finally {
@@ -92,6 +93,8 @@ test("install: a failed install says plainly what failed and the line to run you
     assert.equal(failed.found, false);
     assert.ok(failed.state === "failed" && failed.message.startsWith("Installing Claude Code did not finish."));
     assert.ok(failed.state === "failed" && failed.message.endsWith("You can run this yourself in a terminal: curl -fsSL https://example.test/install.sh | bash"));
+    assert.ok(failed.state === "failed" && failed.reason === "other");
+    assert.ok(failed.state === "failed" && failed.tail === "installing", "the last lines it printed, without the line the launcher wrote first");
     // The person ran it themselves: the next look finds it.
     assert.equal((await s.made.state("claude")).found, true);
     assert.equal(ran.length, 1);
@@ -160,6 +163,7 @@ test("install: one that takes too long is stopped with everything it started", {
     assert.ok(existsSync(pidFile), "the line started its program");
     const failed = await until(() => made.state("claude"), (v) => v.state !== "installing", 600);
     assert.ok(failed.state === "failed" && failed.message.includes("took too long"));
+    assert.ok(failed.state === "failed" && failed.reason === "timeout");
     const pid = Number(readFileSync(pidFile, "utf8"));
     const alive = () => {
       try {
@@ -171,6 +175,84 @@ test("install: one that takes too long is stopped with everything it started", {
     };
     for (let i = 0; i < 40 && alive(); i++) await new Promise((r) => setTimeout(r, 50));
     assert.equal(alive(), false, "the program the line started was stopped too");
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("install: a failed install gives back why as a code, with the program it missed and the last lines it printed", async () => {
+  const ran: string[] = [];
+  const said = ["Downloading...", "\x1b[31merror\x1b[0m: something went wrong", "bash: line 3: unzip: command not found"];
+  const s = installs(agent([false]), "linux", 127, ran, {}, said);
+  try {
+    await s.made.start("claude", "curl -fsSL https://example.test/install.sh | bash");
+    const failed = await until(() => s.made.state("claude"), (v) => v.state !== "installing");
+    assert.equal(failed.system, "linux");
+    assert.ok(failed.state === "failed");
+    assert.equal(failed.reason, "missing-tool");
+    assert.equal(failed.tool, "unzip");
+    assert.equal(failed.tail, "Downloading...\nerror: something went wrong\nbash: line 3: unzip: command not found");
+    assert.ok(failed.message.startsWith("Installing Claude Code did not finish."), "the words an older web app shows stay");
+  } finally {
+    s.remove();
+  }
+});
+
+test("install reasons: each code from sample last lines and how it ended", () => {
+  const cases: Array<[string, number | null | "timeout", string[], { reason: string; tool?: string }]> = [
+    ["stopped for taking too long", "timeout", ["Downloading 40%"], { reason: "timeout" }],
+    ["curl with no network", 6, ["curl: (6) Could not resolve host: example.test"], { reason: "offline" }],
+    ["npm with no network", 1, ["npm error code ENOTFOUND", "npm error syscall getaddrinfo", "npm error network request to https://registry.npmjs.org/x failed"], { reason: "offline" }],
+    ["PowerShell with no network", 1, ["irm : The remote name could not be resolved: 'example.test'"], { reason: "offline" }],
+    ["a refused connection", 1, ["Error: connect ECONNREFUSED 127.0.0.1:443"], { reason: "offline" }],
+    ["npm with no write access", 243, ["npm error code EACCES", "npm error syscall mkdir", "npm error path /usr/local/lib/node_modules/x", "npm error errno -13"], { reason: "permission" }],
+    ["sh with no write access", 1, ["mkdir: cannot create directory '/opt/x': Permission denied"], { reason: "permission" }],
+    ["Windows with no write access", 1, ["Access to the path 'C:\\Program Files\\x' is denied."], { reason: "permission" }],
+    ["bash without the program", 127, ["bash: line 1: curl: command not found"], { reason: "missing-tool", tool: "curl" }],
+    ["dash without the program", 127, ["sh: 1: unzip: not found"], { reason: "missing-tool", tool: "unzip" }],
+    ["sh by its path", 127, ["/bin/sh: npm: command not found"], { reason: "missing-tool", tool: "npm" }],
+    ["zsh without the program", 127, ["zsh: command not found: uv"], { reason: "missing-tool", tool: "uv" }],
+    ["env without the program", 127, ["/usr/bin/env: 'node': No such file or directory"], { reason: "missing-tool", tool: "node" }],
+    ["PowerShell without the program", 1, ["npm : The term 'npm' is not recognized as the name of a cmdlet, function, script file, or operable program."], { reason: "missing-tool", tool: "npm" }],
+    ["cmd without the program", 1, ["'uv' is not recognized as an internal or external command,"], { reason: "missing-tool", tool: "uv" }],
+    ["a program by its whole path", 127, ["bash: /usr/local/bin/bun: command not found"], { reason: "missing-tool", tool: "bun" }],
+    ["127 with nothing readable", 127, ["something odd"], { reason: "missing-tool" }],
+    ["a program name that is not a plain name", 127, ["bash: $(rm -rf ~)/x;y: command not found"], { reason: "missing-tool" }],
+    ["a line that only mentions permissions", 1, ["Setting permissions on ~/.local/bin", "Checking write permission: ok", "Error: the checksum did not match"], { reason: "other" }],
+    ["a tip about the network that is not the failure", 1, ["Tip: if the network is slow, try again later", "Error: unsupported architecture"], { reason: "other" }],
+    ["the cause printed last wins", 1, ["npm warn EACCES on an optional cache, ignored", "curl: (7) Failed to connect to example.test port 443"], { reason: "offline" }],
+    ["a warning is not the cause", 1, ["Error: unsupported architecture", "npm warn EACCES on an optional cache, ignored"], { reason: "other" }],
+    ["nothing printed", 1, [], { reason: "other" }],
+    ["the shell could not start", null, ["spawn /bin/sh ENOENT"], { reason: "other" }],
+  ];
+  for (const [name, end, tail, want] of cases) assert.deepEqual(installReason(end, tail), want, name);
+});
+
+test("install log tail: plain, the last lines only, capped in lines and characters", () => {
+  assert.equal(plainLine("\x1b[1;32mdone\x1b[0m"), "done");
+  assert.equal(plainLine("\x1b]0;title\x07Installing"), "Installing");
+  assert.equal(plainLine("10%\r50%\r100%"), "100%", "a progress line keeps only what was shown last");
+  assert.equal(plainLine("ok\x1b[K\x1b[2A"), "ok");
+  const many = Array.from({ length: 40 }, (_, i) => `line ${i}`);
+  assert.deepEqual(logTail(["$ curl x | bash", ...many].join("\n")), many.slice(-TAIL_LINES));
+  assert.deepEqual(logTail("$ curl x | bash\nonly\n\n\n"), ["only"], "the launcher's own first line and blank lines are left out");
+  const long = Array.from({ length: 12 }, (_, i) => `${i}`.padEnd(400, "x"));
+  const kept = logTail(long.join("\n"));
+  assert.ok(kept.join("\n").length <= TAIL_CHARS);
+  assert.equal(kept.at(-1), long.at(-1), "the last line is kept whole when it fits");
+  const one = logTail("y".repeat(5000));
+  assert.equal(one.length, 1);
+  assert.equal(one[0]!.length, TAIL_CHARS);
+  assert.deepEqual(logTail("a\r\nb\r\n"), ["a", "b"], "Windows line ends");
+});
+
+test("install log tail: only the end of a long log is read, from a whole line", () => {
+  const home = mkdtempSync(join(tmpdir(), "opensourcebook-agent-install-"));
+  try {
+    const log = join(home, "agent.log");
+    writeFileSync(log, `$ line\n${"z".repeat(100)}\npartial line here\nlast line\n`);
+    assert.equal(readEnd(log, 30), "partial line here\nlast line\n", "the cut line before it is left out");
+    assert.equal(readEnd(join(home, "none.log")), "");
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

@@ -144,13 +144,13 @@ test("turns a provider off, hides and stars a model, keeping what the engine ans
   expect(await within(section).findByRole("switch", { name: "Use Codex" })).toHaveAttribute("aria-checked", "false");
 });
 
-test("shows a signed-out provider's sign-in command as a step, and checks again fresh", async () => {
+test("shows a signed-out provider's sign-in line in its steps, and checks again fresh", async () => {
   const { calls } = renderApp("/settings?provider=claude", {
     "GET /v1/providers": listed({ ...claude, state: "signedOut", headline: "Not signed in", detail: "Run this on your computer, then check again.", signIn: "claude auth login" }),
   });
   const section = await screen.findByRole("region", { name: "Providers" });
   const how = await within(section).findByRole("list", { name: "How to connect Claude Code" });
-  expect(how).toHaveTextContent("Sign in once in a terminal:claude auth login");
+  expect(within(how).getByRole("list", { name: "Steps to do it yourself" })).toHaveTextContent("Copy this line:claude auth login");
   await userEvent.click(within(section).getByRole("button", { name: "Check again" }));
   expect(calls.some((c) => c.method === "GET" && c.path === "/v1/providers" && c.query.get("fresh") === "1")).toBe(true);
 });
@@ -169,7 +169,7 @@ test("a signed-out provider has a Sign in button where the launcher can start it
   await vi.waitFor(() => expect(calls.some((c) => c.method === "GET" && c.path === "/v1/providers" && c.query.get("fresh") === "1")).toBe(true), { timeout: 4000 });
 });
 
-test("a signed-out provider keeps the sign-in command to copy where the launcher cannot start its sign-in", async () => {
+test("a signed-out provider shows the steps to run its sign-in line by hand where the launcher cannot start its sign-in", async () => {
   renderApp("/settings?provider=claude", {
     "GET /v1/providers": listed({ ...claude, state: "signedOut", headline: "Not signed in", signIn: "claude auth login" }),
     "GET /launcher/agents/:id/sign-in": { agent: "claude", state: "unsupported" },
@@ -177,8 +177,11 @@ test("a signed-out provider keeps the sign-in command to copy where the launcher
   const section = await screen.findByRole("region", { name: "Providers" });
   const how = await within(section).findByRole("list", { name: "How to connect Claude Code" });
   await new Promise((r) => setTimeout(r, 50));
-  expect(how).toHaveTextContent("Sign in once in a terminal:claude auth login");
+  const steps = within(how).getByRole("list", { name: "Steps to do it yourself" });
+  expect(steps).toHaveTextContent("Copy this line:claude auth login");
+  expect(steps).toHaveTextContent("Follow what it asks.");
   expect(within(how).getByRole("button", { name: /Copy/ })).toBeInTheDocument();
+  expect(within(section).getAllByRole("button", { name: "Check again" })).toHaveLength(1);
   expect(within(how).queryByRole("button", { name: "Sign in" })).not.toBeInTheDocument();
 });
 

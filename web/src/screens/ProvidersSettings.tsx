@@ -2,7 +2,6 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router";
 import type { Provider, ProviderPatch, Providers } from "../api/types";
-import { CopyButton } from "../design/Buttons";
 import { Icon } from "../design/Icon";
 import { ProviderMark } from "../design/ProviderMark";
 import { AgentAccess } from "./AgentAccess";
@@ -161,15 +160,6 @@ function ago(at: string): string {
   return t("providersSettings.hoursAgo", { n: Math.round(s / 3600) });
 }
 
-function Command({ text }: { text: string }) {
-  return (
-    <div className="pv-cmd">
-      <code>{text}</code>
-      <CopyButton text={text} />
-    </div>
-  );
-}
-
 /**
  * How to connect a provider that can't answer: what is wrong, then the
  * steps its adapter gives (install it, when it isn't installed; sign in
@@ -196,20 +186,8 @@ function Setup({ provider: p, checking, onCheck }: { provider: Provider; checkin
           {install && (
             <li>
               {install.command ? (
-                // An Install button that runs its own install line, after a yes; the line to copy where there is none.
-                <InstallStep
-                  p={p}
-                  onInstalled={onCheck}
-                  fallback={
-                    <>
-                      {t("providersSettings.installIt")}
-                      <Command text={install.command} />
-                      <a href={install.url} target="_blank" rel="noreferrer">
-                        {t("providersSettings.itsInstallPageCap")}
-                      </a>
-                    </>
-                  }
-                />
+                // An Install button that runs its own install line, after a yes; the steps to run it by hand where there is none.
+                <InstallStep p={p} onInstalled={onCheck} />
               ) : (
                 <>
                   {t("providersSettings.installItFrom")}
@@ -222,19 +200,8 @@ function Setup({ provider: p, checking, onCheck }: { provider: Provider; checkin
           )}
           {signIn && (
             <li>
-              {/* A Sign in button that starts the agent's own sign-in in the browser; the line to copy where there is none. */}
-              <SignInStep
-                p={p}
-                onSignedIn={onCheck}
-                fallback={
-                  p.signIn ? (
-                    <>
-                      {t("providersSettings.signInOnce")}
-                      <Command text={p.signIn} />
-                    </>
-                  ) : undefined
-                }
-              />
+              {/* A Sign in button that starts the agent's own sign-in in the browser; the steps to run its line by hand where there is none. */}
+              <SignInStep p={p} onSignedIn={onCheck} />
             </li>
           )}
           <li>{t("providersSettings.comeBack")}</li>

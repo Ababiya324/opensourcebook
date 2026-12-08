@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Link } from "react-router";
 import { errorText, isApiError, isUnreachable } from "../api/errors";
 import { Icon } from "../design/Icon";
@@ -115,7 +115,8 @@ export function Missing({ what }: { what?: string }) {
   );
 }
 
-export function ErrorNotice({ error }: { error: unknown }) {
+/** An error with Report this. `children`, when given, are the words shown in place of the error's own. */
+export function ErrorNotice({ error, children }: { error: unknown; children?: ReactNode }) {
   if (!error) return null;
   const lines = isApiError(error) ? error.issueLines : [];
   return (
@@ -123,7 +124,7 @@ export function ErrorNotice({ error }: { error: unknown }) {
       <ReportThis error={error}>
         <Icon name="alert" />
         <div className="report-this-words">
-          {errorText(error)}
+          {children ?? errorText(error)}
           {lines.length > 0 && (
             <ul>
               {lines.map((l) => (

@@ -1,10 +1,31 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { errorText, isApiError } from "../api/errors";
 import type { AgentSignInState, Provider } from "../api/types";
 import { useApi } from "../app/context";
+import { Failure } from "../app/report";
+import { ErrorNotice } from "../app/Status";
 import { useLoad } from "../app/useLoad";
 import { CopyButton, OutlineButton } from "../design/Buttons";
 import { t } from "../strings";
+import { ManualSteps } from "./ManualSteps";
+
+type Failed = Extract<AgentSignInState, { state: "failed" }>;
+
+/** Why a sign-in failed, in plain words, from the launcher's code; an older launcher's own words otherwise. */
+function failedWords(state: Failed, name: string): string {
+  switch (state.kind) {
+    case "timeout":
+      return t("signInStep.failedTimeout");
+    case "still-signed-out":
+      return t("signInStep.failedSignedOut", { name });
+    case "not-installed":
+      return t("signInStep.failedNotInstalled", { name });
+    case "other":
+      return t("signInStep.failedOther", { name });
+    default:
+      return state.message;
+  }
+}
 
 /** How often a sign-in that is waiting for the browser is asked how it is going. */
 const POLL_MS = 2000;
@@ -13,12 +34,13 @@ const POLL_MS = 2000;
  * Signing in to an installed agent: a button that has the launcher start the agent's own sign-in, which opens the
  * browser and ends by itself (cli/signin.ts). An agent that can sign in to one of several accounts offers each as its
  * own button ("Sign in with ChatGPT"), and a sign-in that gives a code to enter on its page shows that code large, with
- * a Copy button and the page's link beside it. Where there is no such button (the web app run alone, a launcher from
- * before it, or an agent whose sign-in asks something in a terminal) it says the terminal command, as it always has.
- * Open Sourcebook never sees the login; it only asks how the sign-in is going, and calls `onSignedIn` when it is done.
- * A page that shows the command its own way passes it as `fallback`.
+ * a Copy button and the page's link beside it. A failed sign-in says why in plain words, with Report this, then Try
+ * again and "Do it yourself" (ManualSteps). Where there is no such button (the web app run alone, a page seen from a
+ * phone, a launcher from before it, or an agent whose sign-in asks something in a terminal) the steps to run its
+ * sign-in line in a terminal are the way, shown open. Open Sourcebook never sees the login, nor anything the sign-in
+ * program says; it only asks how the sign-in is going, and calls `onSignedIn` when it is done.
  */
-export function SignInStep({ p, onSignedIn, fallback, pollMs = POLL_MS }: { p: Provider; onSignedIn: () => void; fallback?: ReactNode; pollMs?: number }) {
+export function SignInStep({ p, onSignedIn, pollMs = POLL_MS }: { p: Provider; onSignedIn: () => void; pollMs?: number }) {
   const client = useApi();
   const loaded = useLoad(() => client.agentSignIn(p.id), [client, p.id]);
   const [now, setNow] = useState<AgentSignInState>();
@@ -46,17 +68,15 @@ export function SignInStep({ p, onSignedIn, fallback, pollMs = POLL_MS }: { p: P
     }
   }, [state?.state]);
 
-  const terminal = fallback !== undefined ? (
-    <>{fallback}</>
-  ) : p.signIn ? (
-    <>
-      {t("signInStep.inTerminal")} <code>{p.signIn}</code>
-    </>
-  ) : (
-    <>{t("signInStep.signInHere", { name: p.label })}</>
-  );
   const none = isApiError(loaded.error) || state === undefined || state.state === "unsupported";
-  if (none) return terminal;
+  if (none) {
+    if (!p.signIn) return <>{t("signInStep.signInHere", { name: p.label })}</>;
+    // No button: its sign-in line by hand. Only this computer's browser reaches the launcher, so a page it turned away
+    // is being seen from another device. Whether the line opens a browser is known only where the launcher has a button.
+    return (
+      <ManualSteps line={p.signIn} system={state?.system} then="follow" elsewhere={isApiError(loaded.error, "this_computer_only")} lead={t("signInStep.byHand", { name: p.label })} open />
+    );
+  }
 
   async function start(choice?: string) {
     setProblem(undefined);
@@ -114,9 +134,11 @@ export function SignInStep({ p, onSignedIn, fallback, pollMs = POLL_MS }: { p: P
         </span>
       )}
       {state.state === "failed" && (
-        <span className="fr-signin-more" role="alert">
-          {state.message}
-        </span>
+        <div className="fr-signin-failed">
+          {/* A report holds the kind's code and the agent's id; nothing the sign-in program said is ever here. */}
+          <ErrorNotice error={new Failure(`agent_sign_in_${(state.kind ?? "other").replace(/-/g, "_")}`, p.id)}>{failedWords(state, p.label)}</ErrorNotice>
+          {p.signIn && <ManualSteps line={p.signIn} system={state.system} then={state.lineOpensBrowser ? "browser" : "follow"} onCheck={onSignedIn} />}
+        </div>
       )}
       {state.state === "done" && (
         <span className="fr-signin-more" role="status">

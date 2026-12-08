@@ -21,7 +21,34 @@
 .fr-install-ok { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-caption); line-height: var(--lh-caption); font-weight: 600; color: var(--successText); }
 .fr-install-ok .ico { width: 14px; height: 14px; flex: none; }
 
+/* Why it failed, inside the error look: the plain reason, then "Show what it said" opening a quiet box of the last lines. */
+.fr-install-why { display: block; }
+.fr-said-toggle { display: inline-block; margin-top: var(--space-4); padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.fr-said { margin: 6px 0 0; max-height: 240px; overflow: auto; padding: var(--space-8) 10px; border: 1px solid var(--border); border-radius: var(--r-8); background: var(--bg); color: var(--mutedText); font-family: var(--font-mono); font-size: 12px; line-height: 17px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.fr-signin-failed { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-8); margin-top: 4px; min-width: 0; }
+
+/* Do it yourself (ManualSteps.tsx): a small button that opens numbered steps, or the steps alone where they are the way. */
+.fr-manual { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-8); align-self: stretch; min-width: 0; }
+.fr-disclose { display: inline-flex; align-items: center; gap: var(--space-4); padding: 2px 0; border: 0; background: none; color: var(--primaryText); font: inherit; font-size: var(--fs-label); line-height: var(--lh-label); font-weight: 600; cursor: pointer; }
+.fr-disclose:hover { text-decoration: underline; }
+.fr-disclose .ico { width: 13px; height: 13px; flex: none; transition: transform var(--dur-standard) var(--ease-out); }
+.fr-disclose[aria-expanded="true"] .ico { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .fr-disclose .ico { transition: none; } }
+.fr-manual-body { display: flex; flex-direction: column; gap: var(--space-8); align-self: stretch; min-width: 0; }
+.fr-manual-away { margin: 0; font-size: var(--fs-caption); line-height: var(--lh-caption); font-weight: 600; color: var(--text); }
+.fr-manual-lead { margin: 0; font-size: var(--fs-caption); line-height: var(--lh-caption); color: var(--text); }
+/* Its own counter, so the steps read 1 to 5 inside a step of setup's list too. */
+.fr-manual ol.fr-manual-steps { align-self: stretch; margin: 0; padding: 0; list-style: none; counter-reset: fr-manual; display: flex; flex-direction: column; gap: var(--space-8); font-size: var(--fs-caption); line-height: var(--lh-caption); color: var(--text); }
+.fr-manual ol.fr-manual-steps > li { counter-increment: fr-manual; position: relative; min-width: 0; padding-left: 26px; }
+.fr-manual ol.fr-manual-steps > li::before { content: counter(fr-manual); position: absolute; left: 0; top: 0; width: 18px; height: 18px; border-radius: var(--r-pill); background: var(--fill); color: var(--mutedText); font-size: 11px; line-height: 18px; font-weight: 700; text-align: center; }
+.fr-manual-line { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-8); margin-top: 6px; min-width: 0; }
+.fr-manual .fr-manual-line code { display: block; flex: 0 1 auto; min-width: 0; margin: 0; padding: 5px 9px; border-radius: var(--r-8); background: var(--surface); box-shadow: 0 0 0 1px var(--border); font-family: var(--font-mono); font-size: 12px; line-height: 17px; color: var(--text); overflow-wrap: anywhere; word-break: break-all; }
+.fr-manual-check { display: flex; margin-top: 6px; }
+.fr-manual-check .obtn { padding: 4px 12px; }
+
 @media (max-width: 640px) {
+  .fr-manual-line { flex-direction: column; align-items: flex-start; }
+  .fr-manual-check .obtn { min-height: 44px; }
   .fr-install-acts { display: flex; flex-wrap: nowrap; }
   .fr-install-acts .pbtn, .fr-install-acts .obtn { flex: 1 1 0; min-height: 44px; font-size: var(--fs-caption); line-height: var(--lh-caption); }
 }

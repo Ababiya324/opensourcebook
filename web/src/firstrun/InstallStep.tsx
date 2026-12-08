@@ -1,12 +1,60 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { errorText, isApiError } from "../api/errors";
 import type { AgentInstallState, Provider } from "../api/types";
 import { useApi } from "../app/context";
+import { Failure } from "../app/report";
+import { ErrorNotice } from "../app/Status";
 import { useLoad } from "../app/useLoad";
 import { OutlineButton, PRIMARY_BUTTON } from "../design/Buttons";
 import { Icon } from "../design/Icon";
 import { t } from "../strings";
+import { ManualSteps } from "./ManualSteps";
 import "./install-step.css";
+
+type Failed = Extract<AgentInstallState, { state: "failed" }>;
+
+/** Why an install failed, in plain words, from the launcher's reason code; an older launcher's own words otherwise. */
+function failedWords(state: Failed, name: string): string {
+  switch (state.reason) {
+    case "offline":
+      return t("installStep.failedOffline", { name });
+    case "permission":
+      return t("installStep.failedPermission", { name });
+    case "missing-tool":
+      return state.tool ? t("installStep.failedMissingTool", { tool: state.tool }) : t("installStep.failedMissingSomething");
+    case "timeout":
+      return t("installStep.failedTimeout", { name });
+    case "other":
+      return t("installStep.failedOther", { name });
+    default:
+      return state.message;
+  }
+}
+
+/** A failed install: why, in plain words, with what the installer said behind a button, and Report this. */
+function InstallFailed({ state, name }: { state: Failed; name: string }) {
+  const [said, setSaid] = useState(false);
+  const box = useId();
+  // A report holds the reason's code and the agent's id; never what the installer said, a path or the line.
+  const failure = new Failure(`agent_install_${(state.reason ?? "other").replace(/-/g, "_")}`, state.agent);
+  return (
+    <ErrorNotice error={failure}>
+      <span className="fr-install-why">{failedWords(state, name)}</span>
+      {state.tail && (
+        <>
+          <button type="button" className="fr-said-toggle" aria-expanded={said} aria-controls={said ? box : undefined} onClick={() => setSaid((v) => !v)}>
+            {t(said ? "installStep.hideSaid" : "installStep.showSaid")}
+          </button>
+          {said && (
+            <pre id={box} className="fr-said" tabIndex={0} aria-label={t("installStep.saidLabel")}>
+              {state.tail}
+            </pre>
+          )}
+        </>
+      )}
+    </ErrorNotice>
+  );
+}
 
 /** How often an install that is running is asked how it is going. */
 const POLL_MS = 2000;
@@ -15,10 +63,12 @@ const POLL_MS = 2000;
  * Installing an agent that is not on this computer: an Install button that first asks, showing the exact line it runs
  * (the agent's own install line for this system, from its adapter through the launcher, cli/agent-install.ts), then
  * has the launcher run it and follows it. When it is done the page checks the agents again (`onInstalled`); signing in
- * is the next step, with the agent's own sign-in. Where there is no button (the web app run alone, a launcher from
- * before it, or a system with no install line for this agent) it shows `fallback`, the line or page as before.
+ * is the next step, with the agent's own sign-in. A failed install says why in plain words, with Report this, then the
+ * ways forward in order: Try again, the agent's install page, and "Do it yourself" (ManualSteps). Where there is no
+ * button (the web app run alone, a page seen from a phone, a launcher from before it, or a system with no install line
+ * for this agent) the steps to run the line in a terminal are the way, shown open; `fallback` is for no line at all.
  */
-export function InstallStep({ p, fallback, onInstalled, pollMs = POLL_MS }: { p: Provider; fallback: ReactNode; onInstalled: () => void; pollMs?: number }) {
+export function InstallStep({ p, fallback = null, onInstalled, pollMs = POLL_MS }: { p: Provider; fallback?: ReactNode; onInstalled: () => void; pollMs?: number }) {
   const client = useApi();
   const loaded = useLoad(() => client.agentInstall(p.id), [client, p.id]);
   const [now, setNow] = useState<AgentInstallState>();
@@ -58,7 +108,23 @@ export function InstallStep({ p, fallback, onInstalled, pollMs = POLL_MS }: { p:
     }
   }, [state?.state]);
 
-  if (isApiError(loaded.error) || state === undefined || state.state === "unsupported" || !state.command) return <>{fallback}</>;
+  if (isApiError(loaded.error) || state === undefined || state.state === "unsupported" || !state.command) {
+    // No button: the line to run by hand, for the launcher's system when it said it. Only this computer's browser reaches
+    // the launcher, so a page it turned away is being seen from another device.
+    const line = state?.command ?? p.install?.command;
+    const page = state?.url ?? p.install?.url;
+    if (!line) return <>{fallback}</>;
+    return (
+      <div className="fr-install-step">
+        <ManualSteps line={line} system={state?.system} then="install" elsewhere={isApiError(loaded.error, "this_computer_only")} lead={t("installStep.byHand", { name: p.label })} open />
+        {page && (
+          <a className="fr-install-page" href={page} target="_blank" rel="noreferrer">
+            {t("installStep.page")}
+          </a>
+        )}
+      </div>
+    );
+  }
   const command = state.command;
 
   async function start() {
@@ -120,9 +186,10 @@ export function InstallStep({ p, fallback, onInstalled, pollMs = POLL_MS }: { p:
       )}
       {/* Once it is done only what came of it shows: the tick, or the warn that it is not seen yet. */}
       {state.state === "failed" && (
-        <div className="notice error fr-install-more" role="alert">
-          {state.message}
-        </div>
+        <>
+          <InstallFailed state={state} name={p.label} />
+          <ManualSteps line={command} system={state.system} then="install" onCheck={onInstalled} />
+        </>
       )}
       {state.state === "done" &&
         (state.found === false ? (

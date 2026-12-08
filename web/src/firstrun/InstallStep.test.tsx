@@ -102,13 +102,31 @@ describe("installing an agent with its own install line", () => {
   });
 
   it.each([
-    ["a system with no install line for it", [{ agent: "qwen", label: "Qwen Code", url: "https://example.test/docs", found: false, state: "unsupported" } as AgentInstallState]],
-    ["a web app run alone, with no launcher to ask", [[503, { error: "phone_unavailable", message: "No launcher." }] as [number, object]]],
-    ["a launcher from before the button", [[404, { error: "not_found", message: "No." }] as [number, object]]],
-  ])("keeps the line as before for %s, and shows no button", async (_name, steps) => {
+    ["a system with no install line for it", [{ agent: "qwen", label: "Qwen Code", system: "darwin", url: "https://example.test/docs", found: false, state: "unsupported" } as AgentInstallState], "Press Command and Space, type Terminal, press Return."],
+    ["a web app run alone, with no launcher to ask", [[503, { error: "phone_unavailable", message: "No launcher." }] as [number, object]], "Open your terminal."],
+    ["a launcher from before the button", [[404, { error: "not_found", message: "No." }] as [number, object]], "Open your terminal."],
+  ])("shows the steps to run the line by hand, open, for %s, and no button", async (_name, steps, opening) => {
     open(launcher(steps));
-    await waitFor(() => expect(screen.getByText(`Run this: ${line}`)).toBeInTheDocument());
-    expect(screen.queryByRole("button", { name: /Install/ })).not.toBeInTheDocument();
+    const list = await screen.findByRole("list", { name: "Steps to do it yourself" });
+    await waitFor(() => expect(list).toHaveTextContent(opening));
+    expect(screen.getByText("Install Qwen Code in a terminal:")).toBeInTheDocument();
+    expect(list).toHaveTextContent(`Copy this line:${line}`);
+    expect(list).toHaveTextContent("Paste it into the window that opened and press Return.");
+    expect(list).toHaveTextContent("Wait until it stops and you can type again.");
+    // The page's own list ends with coming back and Check again.
+    expect(list).not.toHaveTextContent("Come back here");
+    expect(within(list).getByRole("button", { name: "Copy" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Its install page" })).toHaveAttribute("href", "https://example.test/docs");
+    expect(screen.queryByRole("button", { name: /Install|Do it yourself/ })).not.toBeInTheDocument();
+    expect(screen.queryByText("Do this on the computer Open Sourcebook runs on.")).not.toBeInTheDocument();
+  });
+
+  it("says first to do it on the computer Open Sourcebook runs on when the page is seen from another device", async () => {
+    open(launcher([[403, { error: "this_computer_only", message: "This is done in the browser on the computer Open Sourcebook runs on." }]]));
+    const away = await screen.findByText("Do this on the computer Open Sourcebook runs on.");
+    const list = screen.getByRole("list", { name: "Steps to do it yourself" });
+    expect(away.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(list).toHaveTextContent("Open your terminal.");
   });
 
   it("is on the agent step for an agent that is not found, and Check again then finds it", async () => {
@@ -136,4 +154,98 @@ describe("installing an agent with its own install line", () => {
     expect(await screen.findByRole("button", { name: "Install Qwen Code" }, { timeout: 5000 })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Check again" })).toBeInTheDocument();
   }, 10_000);
+});
+
+describe("a failed install", () => {
+  const failed = (more: Partial<Extract<AgentInstallState, { state: "failed" }>> = {}): AgentInstallState => ({
+    ...base,
+    system: "darwin",
+    found: false,
+    state: "failed",
+    message: `Installing Qwen Code did not finish. What it said is in /Users/me/.opensourcebook/logs/agent-qwen-install.log. You can run this yourself in a terminal: ${line}`,
+    reason: "other",
+    ...more,
+  });
+
+  it.each([
+    ["offline", {}, "Qwen Code could not be downloaded. Check that this computer is online, then try again."],
+    ["permission", {}, "The installer was not allowed to save Qwen Code on this computer."],
+    ["missing-tool", { tool: "unzip" }, "The installer needs a program called unzip, which is not on this computer."],
+    ["missing-tool", {}, "The installer needs a program that is not on this computer."],
+    ["timeout", {}, "Installing Qwen Code took too long and was stopped."],
+    ["other", {}, "Installing Qwen Code did not finish."],
+  ] as const)("says why in plain words for %s %o", async (reason, more, words) => {
+    open(launcher([failed({ reason, ...more })]));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(words);
+    expect(alert).not.toHaveTextContent("/Users/me");
+  });
+
+  it("shows what the installer said only when asked, in a box behind a button that stays focused", async () => {
+    const tail = "Downloading...\nerror: something went wrong";
+    open(launcher([failed({ tail })]));
+    const toggle = await screen.findByRole("button", { name: "Show what it said" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText(/something went wrong/)).not.toBeInTheDocument();
+    toggle.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(toggle).toHaveTextContent("Hide what it said");
+    expect(toggle).toHaveFocus();
+    const said = screen.getByLabelText("What the installer said");
+    expect(said.tagName).toBe("PRE");
+    expect(said.textContent).toBe(tail);
+    expect(toggle).toHaveAttribute("aria-controls", said.id);
+    await userEvent.click(toggle);
+    expect(screen.queryByLabelText("What the installer said")).not.toBeInTheDocument();
+  });
+
+  it("has no Show what it said when the installer printed nothing", async () => {
+    open(launcher([failed()]));
+    await screen.findByRole("alert");
+    expect(screen.queryByRole("button", { name: "Show what it said" })).not.toBeInTheDocument();
+  });
+
+  it("offers Report this with the reason's code and the agent, never what it said, a path or the line", async () => {
+    open(launcher([failed({ reason: "missing-tool", tool: "unzip", tail: "bash: line 1: unzip: command not found\n/Users/me/secret" })]));
+    await userEvent.click(await screen.findByRole("button", { name: "Report this" }));
+    const body = document.querySelector(".report-this-box pre")!.textContent!;
+    expect(body).toContain("- Error code: agent_install_missing_tool");
+    expect(body).toContain("- About agent: qwen");
+    for (const leak of ["unzip", "/Users", "secret", "curl", "example.test", ".log"]) expect(body).not.toContain(leak);
+    const href = decodeURIComponent(screen.getByRole("link", { name: "Open on GitHub" }).getAttribute("href")!);
+    for (const leak of ["unzip", "/Users", "curl"]) expect(href).not.toContain(leak);
+  });
+
+  it("orders the ways forward: Try again, the install page, then Do it yourself, closed until pressed", async () => {
+    const installed = vi.fn();
+    open(launcher([failed()]), installed);
+    const again = await screen.findByRole("button", { name: "Install Qwen Code" });
+    expect(again).toHaveTextContent("Try again");
+    const page = screen.getByRole("link", { name: "Its install page" });
+    const yourself = screen.getByRole("button", { name: "Do it yourself" });
+    expect(again.compareDocumentPosition(page) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(page.compareDocumentPosition(yourself) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(yourself).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("list", { name: "Steps to do it yourself" })).not.toBeInTheDocument();
+    await userEvent.click(yourself);
+    expect(yourself).toHaveAttribute("aria-expanded", "true");
+    expect(yourself).toHaveFocus();
+    const list = screen.getByRole("list", { name: "Steps to do it yourself" });
+    expect(yourself).toHaveAttribute("aria-controls", list.parentElement!.id);
+    await userEvent.click(within(list).getByRole("button", { name: "Check again" }));
+    expect(installed).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["darwin", "Press Command and Space, type Terminal, press Return.", "press Return."],
+    ["win32", "Press the Windows key, type PowerShell, press Enter.", "press Enter."],
+    ["linux", "Open your terminal.", "press Return."],
+    ["freebsd", "Open your terminal.", "press Return."],
+  ])("says how to open a terminal on the launcher's system, %s, whatever the browser's", async (system, opening, paste) => {
+    open(launcher([failed({ system })]));
+    await userEvent.click(await screen.findByRole("button", { name: "Do it yourself" }));
+    const steps = within(screen.getByRole("list", { name: "Steps to do it yourself" })).getAllByRole("listitem");
+    expect(steps.map((li) => li.textContent)).toEqual([opening, `Copy this line:${line}Copy`, `Paste it into the window that opened and ${paste}`, "Wait until it stops and you can type again.", "Come back here and press Check again.Check again"]);
+  });
 });

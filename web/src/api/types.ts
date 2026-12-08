@@ -1331,29 +1331,40 @@ export interface ApiKeyView {
 
 export type VoiceInstallState = { voice: string } & ({ state: "idle" } | { state: "installing"; since: string } | { state: "done" } | { state: "failed"; message: string });
 
+/** The launcher's own system, as Node names it (`darwin`, `win32`, `linux`, ...). Absent from an older launcher. */
+export type LauncherSystem = "darwin" | "win32" | "linux" | (string & {});
+
+/** Why a sign-in did not finish (cli/signin.ts). Absent from an older launcher, which gives only `message`. */
+export type SignInFailure = "timeout" | "still-signed-out" | "not-installed" | "other";
+
 /**
  * Signing in to an agent from the setup screen, as the launcher runs it (cli/signin.ts). `unsupported`: its sign-in needs
  * a terminal. `choices`: the ways to sign in when it offers several (one per account it can use), one of which is picked.
- * `code`: what its sign-in said to enter on the sign-in page.
+ * `code`: what its sign-in said to enter on the sign-in page. `lineOpensBrowser`: its sign-in line, run in a terminal,
+ * opens the browser. Nothing the sign-in program says is ever given.
  */
-export type AgentSignInState = { agent: string; choices?: { id: string; label: string }[] } & (
+export type AgentSignInState = { agent: string; system?: LauncherSystem; lineOpensBrowser?: boolean; choices?: { id: string; label: string }[] } & (
   | { state: "idle" }
   | { state: "unsupported" }
   | { state: "waiting"; since: string; url?: string; code?: string; choice?: string }
   | { state: "done" }
-  | { state: "failed"; message: string }
+  | { state: "failed"; message: string; kind?: SignInFailure }
 );
+
+/** Why an install did not finish (cli/agent-install.ts). Absent from an older launcher, which gives only `message`. */
+export type InstallReason = "offline" | "permission" | "missing-tool" | "timeout" | "other";
 
 /**
  * Installing an agent from setup or Settings, as the launcher runs it (cli/agent-install.ts): its own install line for
- * this system (`command`), its install page, and whether it is found now. `unsupported`: this system has no line.
+ * this system (`command`), its install page, and whether it is found now. `unsupported`: this system has no line. A
+ * failed one says why (`reason`, with the program it missed as `tool`) and the last lines the installer printed (`tail`).
  */
-export type AgentInstallState = { agent: string; label: string; url?: string; command?: string; found?: boolean } & (
+export type AgentInstallState = { agent: string; label: string; system?: LauncherSystem; url?: string; command?: string; found?: boolean } & (
   | { state: "unsupported" }
   | { state: "idle" }
   | { state: "installing"; since: string }
   | { state: "done" }
-  | { state: "failed"; message: string }
+  | { state: "failed"; message: string; reason?: InstallReason; tool?: string; tail?: string }
 );
 
 /** One thing this computer needs, as the launcher reports it for first-time setup (cli/check.ts). */

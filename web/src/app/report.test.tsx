@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { ApiError } from "../api/errors";
 import type { Provider, Providers } from "../api/types";
 import { ErrorNotice } from "./Status";
-import { buildReport, osName, reportBody, reportUrl } from "./report";
+import { buildReport, Failure, osName, reportBody, reportUrl } from "./report";
 
 const providers = {
   connector: { configured: true, reachable: true },
@@ -29,6 +29,15 @@ describe("Report this", () => {
     const weird = { ...providers, providers: [{ ...providers.providers[0]!, id: "/Users/me/bin/agent", version: "1.0 /tmp/x" }] };
     expect(buildReport({ error: odd, version: "<script>", providers: weird, nav: mac })).toEqual({ version: "unknown", os: "macOS", agent: "none", code: "unknown (500)" });
     expect(buildReport({ error: new Error("Lecture 7 failed"), nav: mac }).code).toBe("app_error");
+  });
+
+  it("takes a failure the app names itself: its code and the agent it was about, each only when it is a plain name", () => {
+    const report = buildReport({ error: new Failure("agent_install_offline", "qwen"), version: "0.3.1", providers, nav: mac });
+    expect(report).toEqual({ version: "0.3.1", os: "macOS", agent: "claude 2.1.0", code: "agent_install_offline", about: "qwen" });
+    expect(reportBody(report)).toContain("- Error code: agent_install_offline\n- About agent: qwen\n");
+    expect(buildReport({ error: new Failure("/Users/me/x.log", "/tmp/agent"), nav: mac })).toMatchObject({ code: "unknown" });
+    expect(buildReport({ error: new Failure("agent_sign_in_timeout", "/tmp/agent"), nav: mac }).about).toBeUndefined();
+    expect(reportBody(buildReport({ error: leaky, nav: mac }))).not.toContain("About agent");
   });
 
   it("names the operating system only", () => {

@@ -68,7 +68,7 @@ function agent(f: ReturnType<typeof fake> | undefined, info: Array<{ installed: 
 /** The sign-ins for one agent, with the pages the launcher opened kept in `opened` instead of opening a browser. */
 const signIns = (adapter: SignInAdapter, run: SignInRunner, waitMs?: number, opened: string[] = []) => {
   const source: SignInSource = { adapter: (id) => (id === adapter.id ? adapter : undefined), runner: run };
-  return new AgentSignIns({ root, env: { PATH: process.env.PATH }, source: async () => source, open: (url) => void opened.push(url), ...(waitMs ? { waitMs } : {}) });
+  return new AgentSignIns({ root, env: { PATH: process.env.PATH }, platform: "darwin", source: async () => source, open: (url) => void opened.push(url), ...(waitMs ? { waitMs } : {}) });
 };
 
 const until = async <T>(read: () => Promise<T>, done: (v: T) => boolean): Promise<T> => {
@@ -85,7 +85,7 @@ test("sign-in: waits while the browser is open, keeps the address it printed, an
   try {
     const run = runner();
     const s = signIns(agent(f, [{ installed: true, signedIn: false }, { installed: true, signedIn: true }]), run);
-    assert.deepEqual(await s.state("claude"), { agent: "claude", state: "idle" });
+    assert.deepEqual(await s.state("claude"), { agent: "claude", system: "darwin", lineOpensBrowser: true, state: "idle" });
     const started = await s.start("claude");
     assert.equal(started.state, "waiting");
     const withUrl = await until(() => s.state("claude"), (v) => v.state === "waiting" && !!v.url);
@@ -93,7 +93,7 @@ test("sign-in: waits while the browser is open, keeps the address it printed, an
     assert.equal((await s.start("claude")).state, "waiting", "a second press while it waits starts nothing");
     assert.equal(run.seen.calls, 1);
     f.finish();
-    assert.deepEqual(await until(() => s.state("claude"), (v) => v.state === "done"), { agent: "claude", state: "done" });
+    assert.deepEqual(await until(() => s.state("claude"), (v) => v.state === "done"), { agent: "claude", system: "darwin", lineOpensBrowser: true, state: "done" });
   } finally {
     f.remove();
   }
@@ -109,6 +109,7 @@ test("sign-in: the program runs with the connector's environment for an agent, a
     const failed = await until(() => s.state("claude"), (v) => v.state === "failed");
     assert.deepEqual(Object.keys(run.seen.env ?? {}), ["PATH"], "run with the environment the runner made, not the launcher's own");
     assert.equal(failed.state === "failed" && failed.message, "The sign-in did not finish. You can run `claude auth login` in a terminal instead.");
+    assert.equal(failed.state === "failed" && failed.kind, "other");
     assert.ok(!JSON.stringify(failed).includes(SECRET), "what the program printed is not kept");
     const waitingJson = JSON.stringify(await s.state("claude"));
     assert.ok(!waitingJson.includes(SECRET));
@@ -126,6 +127,7 @@ test("sign-in: a program that ends well but leaves the agent signed out says so,
     f.finish();
     const failed = await until(() => out.state("claude"), (v) => v.state === "failed");
     assert.equal(failed.state === "failed" && failed.message, "The sign-in finished, but Claude Code still says it is not signed in. You can run `claude auth login` in a terminal instead.");
+    assert.equal(failed.state === "failed" && failed.kind, "still-signed-out");
     const key = signIns(agent(g, [{ installed: true, signedIn: false }, { installed: true, signedIn: false, apiKey: true }]), runner());
     await key.start("claude");
     g.finish();
@@ -140,12 +142,13 @@ test("sign-in: an agent that is not installed is told so and nothing is started;
   const none = runner();
   const missing = signIns(agent(undefined, [{ installed: false }], { signInCommand: () => ({ bin: "x", args: [] }) }), none);
   const said = await missing.start("claude");
-  assert.deepEqual(said, { agent: "claude", state: "failed", message: "Claude Code isn't installed on this computer yet." });
+  assert.deepEqual(said, { agent: "claude", system: "darwin", lineOpensBrowser: true, state: "failed", message: "Claude Code isn't installed on this computer yet.", kind: "not-installed" });
   assert.equal(none.seen.calls, 0);
   const gone = signIns(agent(undefined, [{ installed: true, signedIn: false }], { signInCommand: () => ({ bin: join(tmpdir(), "no-such-program-opensourcebook"), args: [] }) }), runner());
   await gone.start("claude");
   const failed = await until(() => gone.state("claude"), (v) => v.state === "failed");
   assert.equal(failed.state === "failed" && failed.message, "Claude Code's program was not found, so it could not be started. You can run `claude auth login` in a terminal instead.");
+  assert.equal(failed.state === "failed" && failed.kind, "not-installed");
 });
 
 test("sign-in: a browser that is never finished is given up on after the wait, and the program is stopped", async () => {
@@ -156,6 +159,7 @@ test("sign-in: a browser that is never finished is given up on after the wait, a
     await s.start("claude");
     const failed = await until(() => s.state("claude"), (v) => v.state === "failed");
     assert.equal(failed.state === "failed" && failed.message, "The sign-in was not finished in time. You can run `claude auth login` in a terminal instead.");
+    assert.equal(failed.state === "failed" && failed.kind, "timeout");
     const child = run.seen.children[0]!;
     await until(async () => child, (c) => c.exitCode !== null || c.signalCode !== null);
     assert.equal(existsSync(f.go), false, "it was stopped, not finished");
@@ -166,8 +170,8 @@ test("sign-in: a browser that is never finished is given up on after the wait, a
 
 test("sign-in: an agent whose sign-in asks something in a terminal has no button, and an agent that is not one is refused", async () => {
   const s = signIns(agent(undefined, [{ installed: true }]), runner());
-  assert.deepEqual(await s.state("claude"), { agent: "claude", state: "unsupported" });
-  assert.deepEqual(await s.start("claude"), { agent: "claude", state: "unsupported" });
+  assert.deepEqual(await s.state("claude"), { agent: "claude", system: "darwin", state: "unsupported" });
+  assert.deepEqual(await s.start("claude"), { agent: "claude", system: "darwin", state: "unsupported" });
   await assert.rejects(s.state("nope"), UnknownAgent);
   await assert.rejects(s.start("nope"), UnknownAgent);
 });
@@ -219,7 +223,7 @@ test("sign-in: an agent with several ways says them, starts only the one picked,
     const adapter = agent(undefined, [{ installed: true }], { id: "opencode", label: "OpenCode", signIn: "opencode auth login", signInChoices: [way("chatgpt", "ChatGPT"), way("github-copilot", "GitHub Copilot")] });
     const s = signIns(adapter, run, undefined, opened);
     const choices = [{ id: "chatgpt", label: "ChatGPT" }, { id: "github-copilot", label: "GitHub Copilot" }];
-    assert.deepEqual(await s.state("opencode"), { agent: "opencode", choices, state: "idle" });
+    assert.deepEqual(await s.state("opencode"), { agent: "opencode", system: "darwin", choices, state: "idle" });
     await assert.rejects(s.start("opencode"), UnknownChoice, "no way picked");
     await assert.rejects(s.start("opencode", "nope"), UnknownChoice, "a way it does not offer");
     assert.equal(run.seen.calls, 0);
@@ -298,13 +302,13 @@ test("sign-in over the agent's protocol: it is asked to sign in, its page is kep
     const run = runner();
     const opened: string[] = [];
     const s = signIns(acpAgent(f), run, undefined, opened);
-    assert.deepEqual(await s.state("vibe"), { agent: "vibe", state: "idle" });
+    assert.deepEqual(await s.state("vibe"), { agent: "vibe", system: "darwin", state: "idle" });
     assert.equal((await s.start("vibe")).state, "waiting");
     const withUrl = await until(() => s.state("vibe"), (v) => v.state === "waiting" && !!v.url);
     assert.equal(withUrl.state === "waiting" && withUrl.url, "https://auth.example/acp?state=1");
     assert.deepEqual(opened, [], "it opens the browser itself");
     f.finish();
-    assert.deepEqual(await until(() => s.state("vibe"), (v) => v.state === "done"), { agent: "vibe", state: "done" });
+    assert.deepEqual(await until(() => s.state("vibe"), (v) => v.state === "done"), { agent: "vibe", system: "darwin", state: "done" });
     const child = run.seen.children[0]!;
     await until(async () => child, (c) => c.exitCode !== null || c.signalCode !== null);
     assert.equal(child.signalCode, "SIGTERM", "stopped after it answered");
@@ -339,6 +343,7 @@ test("sign-in over the agent's protocol: an error answer, a method it does not o
     out.finish();
     const still = await until(() => signedOut.state("vibe"), (v) => v.state === "failed");
     assert.equal(still.state === "failed" && still.message, "The sign-in finished, but Mistral Vibe still says it is not signed in. You can run `vibe --setup` in a terminal instead.");
+    assert.equal(still.state === "failed" && still.kind, "still-signed-out");
   } finally {
     bad.remove();
     other.remove();
@@ -354,6 +359,7 @@ test("sign-in over the agent's protocol: a program that never answers is given u
     await s.start("vibe");
     const failed = await until(() => s.state("vibe"), (v) => v.state === "failed");
     assert.equal(failed.state === "failed" && failed.message, "The sign-in was not finished in time. You can run `vibe --setup` in a terminal instead.");
+    assert.equal(failed.state === "failed" && failed.kind, "timeout");
     const child = run.seen.children[0]!;
     await until(async () => child, (c) => c.exitCode !== null || c.signalCode !== null);
     await until(async () => existsSync(run.seen.cwd!), (there) => !there);
@@ -364,4 +370,24 @@ test("sign-in over the agent's protocol: a program that never answers is given u
   } finally {
     f.remove();
   }
+});
+
+test("sign-in: every answer says the launcher's own system, so a page seen elsewhere still says this computer's steps", async () => {
+  const adapter = agent(undefined, [{ installed: true }]);
+  const source: SignInSource = { adapter: (id) => (id === adapter.id ? adapter : undefined), runner: runner() };
+  for (const platform of ["win32", "linux", "darwin"] as const) {
+    const s = new AgentSignIns({ root, env: {}, platform, source: async () => source });
+    assert.equal((await s.state("claude")).system, platform);
+  }
+  const here = new AgentSignIns({ root, env: {}, source: async () => source });
+  assert.equal((await here.state("claude")).system, process.platform);
+});
+
+test("sign-in: says the line opens the browser only where its one way here is that same program", async () => {
+  const state = (over: Partial<SignInAdapter>) => signIns(agent(undefined, [{ installed: true }], over), runner()).state("claude");
+  assert.equal((await state({ signInCommand: () => ({ bin: "x", args: [] }) })).lineOpensBrowser, true);
+  const way = { id: "a", label: "A", command: () => ({ bin: "x", args: [] }) };
+  assert.equal((await state({ signInChoices: [way, { ...way, id: "b" }] })).lineOpensBrowser, undefined, "several ways: its line asks which");
+  assert.equal((await state({ signInAcp: () => ({ bin: "x", args: [], methodId: "m" }) })).lineOpensBrowser, undefined, "its own protocol: the line may ask in the terminal");
+  assert.equal((await state({})).lineOpensBrowser, undefined);
 });

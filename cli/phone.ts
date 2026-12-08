@@ -21,7 +21,8 @@
  *   POST   /launcher/voices/:id/install       installs it
  *   GET    /launcher/agents/:id/sign-in       how signing in to an agent from the setup screen is going
  *   POST   /launcher/agents/:id/sign-in       starts the agent's own sign-in, which opens the browser; `{ choice }` picks one of its ways
- *   GET    /launcher/agents/:id/install       how installing an agent is going, its install line, and whether it is found now
+ *   GET    /launcher/agents/:id/install       how installing an agent is going, its install line, and whether it is found now;
+ *                                             a failed one says why as a code and gives the last lines the installer printed
  *   POST   /launcher/agents/:id/install       runs the agent's own install line, with the yes to it (cli/agent-install.ts)
  *   GET    /launcher/api-key                  the providers an API key can be for, which one is kept, and setting up what runs it (cli/apikey.ts)
  *   POST   /launcher/api-key                  { provider, key? }: keeps the key (never sent back) and sets up what runs it

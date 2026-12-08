@@ -268,7 +268,6 @@ export const ptBR: Translation = {
   },
   // First-time setup: signing in to an agent
   signInStep: {
-    inTerminal: "Faça login uma vez no terminal:",
     signInHere: "Entre no {name} neste computador.",
     waiting: "Aguardando seu navegador…",
     tryAgain: "Tentar novamente",
@@ -739,11 +738,8 @@ export const ptBR: Translation = {
     minutesAgo: "há {n} min",
     hoursAgo: "há {n} h",
     howToConnect: "Como conectar {label}",
-    installIt: "Instale:",
     installItFrom: "Instale em ",
     itsInstallPage: "sua página de instalação",
-    itsInstallPageCap: "Sua página de instalação",
-    signInOnce: "Faça login uma vez no terminal:",
     comeBack: "Volte aqui e clique em Verificar novamente.",
     status: "Status",
     offNotUsed: "Desativado. O chat não usa {label}.",

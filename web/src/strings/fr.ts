@@ -267,7 +267,6 @@ export const fr: Translation = {
   },
   // First-time setup: signing in to an agent
   signInStep: {
-    inTerminal: "Connectez-vous une fois dans un terminal :",
     signInHere: "Connectez-vous à {name} sur cet ordinateur.",
     waiting: "En attente de votre navigateur…",
     tryAgain: "Réessayer",
@@ -738,11 +737,8 @@ export const fr: Translation = {
     minutesAgo: "il y a {n} min",
     hoursAgo: "il y a {n} h",
     howToConnect: "Comment connecter {label}",
-    installIt: "Installez-le :",
     installItFrom: "Installez-le depuis ",
     itsInstallPage: "sa page d’installation",
-    itsInstallPageCap: "Sa page d’installation",
-    signInOnce: "Connectez-vous une fois dans un terminal :",
     comeBack: "Revenez ici et appuyez sur Vérifier à nouveau.",
     status: "État",
     offNotUsed: "Désactivé. La conversation n’utilise pas {label}.",
