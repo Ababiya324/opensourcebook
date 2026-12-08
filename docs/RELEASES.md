@@ -6,11 +6,9 @@ A version is the `version` in the root `package.json`. Tag it as `v` and that nu
 
 ## Unreleased
 
-What lands on main after 0.3.1 goes here, one line each, and moves into the next version's notes when it is tagged.
+Nothing yet. What lands on main after 0.3.1 goes here, one line each, and moves into the next version's notes when it is tagged.
 
-- The example on Home is a finished project on how the eye sees colour: three sources of three kinds, a video, a quiz, flashcards and audio that play with nothing downloaded, and chats to read or carry on with your own agent.
-
-## 0.3.1
+## 0.3.1 (2026-12-08)
 
 Every agent you might have, or an API key, and the same tools for each. Nine agents can make videos now, each in a video's own folder with its own shell, files and web where something holds it there, and a pasted API key works with no agent at all. The app can be translated, and speaks French and Brazilian Portuguese. It is the CHANGES lines from 2026-12-03 to 2026-12-08.
 
@@ -54,6 +52,7 @@ Every agent you might have, or an API key, and the same tools for each. Nine age
 
 **The app**
 
+- The example on Home is a finished project on how the eye sees colour: three sources of three kinds, a video, a quiz, flashcards and audio that play with nothing downloaded, and chats to read or carry on with your own agent.
 - Every word the app shows is in one file, so it can be translated ([how](TRANSLATING.md)). Settings › Appearance › Language picks one. Brazilian Portuguese was the first, then French.
 - Every error has a **Report this** button: it shows the short report first (version, system, agent and error code, nothing from your sources) and opens it as a GitHub issue for you to send.
 - Open Sourcebook asks once whether to share usage statistics. Only anonymous numbers: which features are used, and how many people use Open Sourcebook. Settings › Updates has switches for that and for checking for updates automatically. The update check asks Open Sourcebook's own small server with only the version and the system ([Privacy](PRIVACY.md)).
