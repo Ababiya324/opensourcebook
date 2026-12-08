@@ -77,7 +77,7 @@ test('every local href, src and video poster resolves to a site file', async () 
   let checked = 0;
   for (const [, path] of html.matchAll(/\b(?:href|src|poster)="(\/[^"?#]*)(?:[?#][^"]*)?"/g)) {
     // `/docs/` is built from `docs-site/` into `install/site/docs/` on deploy and verified by `docs-site/test/built.test.mjs`.
-    if (path === '/' || path === '/docs/') continue;
+    if (path === '/' || path.startsWith('/docs/')) continue;
     assert.ok(!path.startsWith('//'), `external resource: ${path}`);
     // /llms.txt is served directly from site/, like the other static files.
     assert.ok((await stat(new URL(`.${path}`, site))).isFile(), path);
@@ -143,10 +143,8 @@ function runPage(navigator = {}, quiet = false) {
   ];
   const helpLinks = ['mac', 'win', 'linux'].map((os) => element({ os }));
   const helpNotes = ['mac', 'win', 'linux'].map((os) => element({ os }));
-  const screens = [element({ cap: 'First screen' }), element({ cap: 'Next screen' })];
-  const reels = [element({ name: 'Whiteboard' }), element({ name: 'Blueprint' })];
-  const single = Object.fromEntries(['.copy-command', '.copy-prompt', '.help-toggle', '.screen-cap', '.clip-style',
-    '.style-name', '.stage', '.film', '.film-sound', '.film-label', '.star-dialog', '.star-message',
+  const single = Object.fromEntries(['.copy-command', '.copy-prompt', '.help-toggle',
+    '.film', '.film-sound', '.film-label', '.star-dialog', '.star-message',
     '.star-retry', '.star-retry a', '.star-close', '.star-skip'].map((selector) => [selector, element()]));
   const starDialog = single['.star-dialog'];
   starDialog.open = false;
@@ -163,7 +161,8 @@ function runPage(navigator = {}, quiet = false) {
   const groups = {
     '.system': systems, '.dl': links,
     '.get [data-os]:not(.system)': [...links, ...commands, ...helpLinks, ...helpNotes],
-    '.screen': screens, '.reel': reels,
+    // The sections below the film find nothing here and stay as their markup.
+    '.sx-live': [],
   };
   const intervals = [];
   let copied;
@@ -183,7 +182,7 @@ function runPage(navigator = {}, quiet = false) {
     window: { matchMedia: () => ({ matches: quiet }) },
     setInterval(fn) { intervals.push(fn); }, setTimeout() {}, clearTimeout() {},
   });
-  return { systems, links, commands, helpLinks, helpNotes, help, single, film, screens, reels, intervals, copied: () => copied };
+  return { systems, links, commands, helpLinks, helpNotes, help, single, film, intervals, copied: () => copied };
 }
 
 const shown = (elements) => elements.filter((el) => !el.classList.contains('off')).map((el) => el.dataset.os);
@@ -253,14 +252,6 @@ for (const [name, navigator, expected] of [
     page.single['.help-toggle'].listeners.click();
     assert.ok(page.help.classList.contains('open'));
     assert.equal(page.single['.help-toggle'].attributes['aria-expanded'], 'true');
-    assert.equal(page.reels[0].playing, true);
-    page.single['.stage'].listeners.mouseenter();
-    page.intervals.forEach((tick) => tick());
-    assert.equal(page.reels[0].playing, true);
-    page.single['.stage'].listeners.mouseleave();
-    page.intervals.forEach((tick) => tick());
-    assert.equal(page.reels[1].playing, true);
-    assert.equal(page.single['.screen-cap'].textContent, 'Next screen');
   });
 }
 
@@ -318,10 +309,54 @@ test('on a phone, with less motion or data saving, the film waits as a still unt
   assert.equal(page.single['.film-label'].textContent, 'Play');
 });
 
-test('the page offers only the four styles 0.3 ships', () => {
-  const names = [...html.matchAll(/class="layer reel[^"]*"[^>]*data-name="([^"]+)"/g)].map(([, name]) => name);
-  assert.deepEqual(names.sort(), ['Blueprint', 'Documentary', 'Flat illustrated', 'Whiteboard']);
+// The sections below the film: their script, run with nothing but a hook that hands back its renderers.
+const below = executable.map(([, , source]) => source).find((source) => source.includes('window.osbBuild'));
+function renderers() {
+  let R;
+  vm.runInNewContext(below, { window: { osbBuild(r) { R = r; } }, document: {} });
+  return R;
+}
+
+test('the videos shown are in the four styles 0.3 ships, each with its file and still', async () => {
+  const styles = [...below.matchAll(/"style":"([^"]+)"/g)].map(([, name]) => name);
+  assert.equal(styles.length, 12);
+  for (const name of styles) assert.ok(['Whiteboard', 'Blueprint', 'Flat', 'Documentary'].includes(name), name);
+  for (const [, path] of below.matchAll(/"(?:src|poster)":"(\/media\/[^"]+)"/g)) assert.ok((await stat(new URL(`.${path}`, site))).isFile(), path);
   assert.doesNotMatch(html, /chalkboard|editorial ink|clip-ink/i);
+});
+
+test('without scripts the sections below the film still show: the chart, both windows and all four players', () => {
+  const page = html.slice(0, html.indexOf(below));
+  const rows = (page.match(/class="vx-row"/g) ?? []).length;
+  assert.equal(rows, (renderers().chart('time', '').rows.match(/class="vx-row"/g) ?? []).length);
+  assert.ok(rows >= 8);
+  assert.match(html, /<div class="ap s-answer">/);
+  assert.match(html, /<div class="ap s-sheet">/);
+  for (const key of ['fc', 'qz', 'au', 'guide']) assert.match(html, new RegExp(`data-p="${key}"[^>]*><div class="pl-stage">`), key);
+  assert.match(html, /Drawn after the app’s own players, with sample content\./);
+  // the made video in the Studio panel loads only when its step plays
+  assert.match(html, /<video data-src="\/media\/made\/[\w-]+\.mp4"[^>]*preload="none"/);
+});
+
+test('the chart reads minutes per plan dollar from the plan value, and leaves rows with no plan figure empty', () => {
+  const R = renderers();
+  const plan = R.chart('plan', '');
+  assert.equal(plan.title, 'Minutes of video per dollar of your plan');
+  const sonnet = plan.rows.match(/aria-label="Sonnet 5\.5 · low: up to ([\d.]+) min/);
+  assert.equal(Number(sonnet[1]), Math.floor(1178 / 20 / 0.94 * 10) / 10);
+  assert.match(plan.rows, /class="vx-model none">Gemini/);
+  assert.match(R.chart('time', '').rows, /Sonnet 5\.5 · low: 3\.7 min to make 1 min of video/);
+});
+
+test('the flashcards come back as not yet or got it, and the quiz marks both questions', () => {
+  const R = renderers();
+  assert.match(R.fc({}), /Card 1 of 3/);
+  assert.match(R.fc({ flip: true }), /data-act="fcGot"/);
+  assert.match(R.fc({ at: 3, marks: ['got', 'missed', 'got'] }), /2 got it · 1 not yet/);
+  assert.match(R.qz({ checked: true, ord: [0, 1, 2, 3] }), /<b class="yes">Right\.<\/b>/);
+  assert.match(R.qz({ checked: true }), /0 of 4 in place/);
+  assert.match(R.qz({ step: 2, checked: true, ord: [0, 1, 2, 3], pick: 2 }), /2 of 2/);
+  assert.match(R.guide({ yours: { 0: { term: 'Mine', text: 'My words.' } } }), /<b>Mine\.<\/b> My words\. <span class="gyours">yours<\/span>/);
 });
 
 // The Worker in front of site/: redirects to the one address, and videos answered in parts.
