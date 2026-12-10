@@ -5,10 +5,17 @@
 /// <reference types="node" />
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import { DatabaseSync, type SQLInputValue, type StatementSync } from "node:sqlite";
 import type { D1DatabaseLike, D1PreparedStatementLike } from "../types";
 
 const DEFAULT_MIGRATIONS_DIR = join(import.meta.dirname, "..", "..", "migrations");
+
+/**
+ * How many compiled statements one connection keeps. Most queries are fixed
+ * text, but an `IN (?, ?, ...)` list makes a new text for each length, so the
+ * oldest unused ones are dropped past this.
+ */
+export const STATEMENT_CACHE_SIZE = 256;
 
 export function migrationFiles(migrationsDir: string = DEFAULT_MIGRATIONS_DIR): string[] {
   if (!existsSync(migrationsDir)) return [];
@@ -36,6 +43,10 @@ export function openSqliteD1(path: string, options: OpenSqliteD1Options = {}): P
   const raw = new DatabaseSync(path);
   raw.exec("PRAGMA foreign_keys = ON");
   raw.exec("PRAGMA journal_mode = WAL");
+  // With WAL, NORMAL waits for the disk only at checkpoints, not on every
+  // commit. A crash of the app loses nothing; a power cut can lose the last
+  // few commits but never corrupts the file.
+  raw.exec("PRAGMA synchronous = NORMAL");
   raw.exec("CREATE TABLE IF NOT EXISTS _migrations (name TEXT PRIMARY KEY NOT NULL, applied_at TEXT NOT NULL)");
   const migrationsDir = options.migrationsDir ?? DEFAULT_MIGRATIONS_DIR;
   const applied = new Set(
@@ -59,16 +70,32 @@ export function openSqliteD1(path: string, options: OpenSqliteD1Options = {}): P
 
 function wrap(path: string, raw: DatabaseSync): PersistentSqliteD1 {
   const readRows = new WeakMap<D1PreparedStatementLike, () => { results: unknown[] }>();
+  // Compiling SQL (parse, check against the schema, plan) costs more than a
+  // simple read itself, so each text is compiled once and reused. Values are
+  // passed at each call and node:sqlite runs synchronously, so two requests
+  // sharing one compiled statement never see each other's values.
+  const compiled = new Map<string, StatementSync>();
+  const statementFor = (query: string): StatementSync => {
+    let statement = compiled.get(query);
+    if (statement) {
+      compiled.delete(query);
+    } else {
+      statement = raw.prepare(query);
+      if (compiled.size >= STATEMENT_CACHE_SIZE) compiled.delete(compiled.keys().next().value as string);
+    }
+    compiled.set(query, statement);
+    return statement;
+  };
   const prepare = (query: string): D1PreparedStatementLike => {
     let params: SQLInputValue[] = [];
-    const read = () => ({ results: raw.prepare(query).all(...params).map((row) => ({ ...row })) });
+    const read = () => ({ results: statementFor(query).all(...params).map((row) => ({ ...row })) });
     const statement: D1PreparedStatementLike = {
       bind(...values: unknown[]) {
         params = values.map(toSqlValue);
         return statement;
       },
       async first<T>(column?: string): Promise<T | null> {
-        const row = raw.prepare(query).get(...params) as Record<string, unknown> | undefined;
+        const row = statementFor(query).get(...params) as Record<string, unknown> | undefined;
         if (!row) return null;
         return (column ? row[column] : { ...row }) as T;
       },
@@ -76,7 +103,7 @@ function wrap(path: string, raw: DatabaseSync): PersistentSqliteD1 {
         return read() as { results: T[] };
       },
       async run() {
-        const result = raw.prepare(query).run(...params);
+        const result = statementFor(query).run(...params);
         return { success: true, meta: { changes: Number(result.changes) } };
       },
     };
@@ -107,6 +134,7 @@ function wrap(path: string, raw: DatabaseSync): PersistentSqliteD1 {
       }
     },
     close() {
+      compiled.clear();
       raw.close();
     },
   };

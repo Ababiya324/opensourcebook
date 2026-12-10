@@ -2,6 +2,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import type { JobQueueBatch } from "../../src/jobs/types";
 import { NativeJobQueues } from "../../src/native/job-queue";
@@ -96,6 +97,23 @@ describe("in-process job queue", () => {
     if (finished.length < 2) await queues.poll();
     expect(finished).toEqual(["h1", "h2"]);
     expect(maxRunning).toBe(1);
+    await queues.stop();
+  });
+
+  it("writes in WAL mode with synchronous NORMAL", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "osb-q-"));
+    dirs.push(dir);
+    const queues = new NativeJobQueues({
+      path: join(dir, "queue.sqlite"),
+      byteQueue: "re-byte-jobs",
+      heavyQueue: "re-heavy-jobs",
+      deadLetterQueue: "re-byte-jobs-dlq",
+      onBatch: async () => {},
+    });
+    const db = (queues as unknown as { db: DatabaseSync }).db;
+    expect(db.prepare("PRAGMA journal_mode").get()).toEqual({ journal_mode: "wal" });
+    // 1 is NORMAL; the default, 2, is FULL.
+    expect(db.prepare("PRAGMA synchronous").get()).toEqual({ synchronous: 1 });
     await queues.stop();
   });
 
