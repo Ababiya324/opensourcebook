@@ -38,6 +38,16 @@ describe("persistent sqlite D1", () => {
     second.close();
   });
 
+  it("writes in WAL mode with synchronous NORMAL", () => {
+    const dir = mkdtempSync(join(tmpdir(), "osb-d1-"));
+    dirs.push(dir);
+    const db = openSqliteD1(join(dir, "db.sqlite"));
+    expect(db.raw.prepare("PRAGMA journal_mode").get()).toEqual({ journal_mode: "wal" });
+    // 1 is NORMAL; the default, 2, is FULL.
+    expect(db.raw.prepare("PRAGMA synchronous").get()).toEqual({ synchronous: 1 });
+    db.close();
+  });
+
   it("runs a batch as one transaction", async () => {
     const dir = mkdtempSync(join(tmpdir(), "osb-d1-"));
     dirs.push(dir);

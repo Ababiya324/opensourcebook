@@ -43,6 +43,10 @@ export function openSqliteD1(path: string, options: OpenSqliteD1Options = {}): P
   const raw = new DatabaseSync(path);
   raw.exec("PRAGMA foreign_keys = ON");
   raw.exec("PRAGMA journal_mode = WAL");
+  // With WAL, NORMAL waits for the disk only at checkpoints, not on every
+  // commit. A crash of the app loses nothing; a power cut can lose the last
+  // few commits but never corrupts the file.
+  raw.exec("PRAGMA synchronous = NORMAL");
   raw.exec("CREATE TABLE IF NOT EXISTS _migrations (name TEXT PRIMARY KEY NOT NULL, applied_at TEXT NOT NULL)");
   const migrationsDir = options.migrationsDir ?? DEFAULT_MIGRATIONS_DIR;
   const applied = new Set(
